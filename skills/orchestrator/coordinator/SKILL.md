@@ -131,8 +131,9 @@ inputs or one of Parallel by default's three reasons.
 
 - **The user's message**: an answer goes through step 5. A priority, for every
   project here, goes to `project.py <folder> priority set '<their words>' --match
-  <term>`. A status request reads `status --json` and shows `--html` in `html_render`
-  ([status](references/status.md)), changing no plan. Anything else updates the plan.
+  <term>`. A status request runs `status --json --html` and shows its page in
+  `html_render` ([status](references/status.md)), changing no plan. Anything else
+  updates the plan.
 - **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into
