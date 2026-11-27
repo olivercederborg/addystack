@@ -63,8 +63,9 @@ now, and make "regenerates on either merge order" part of its proof.
 Start each with `delegate_task`: the PR owner row of t3-delegation's Roles table as
 `target`, the title `◇ <project> · <unit>` (a review takes t3-delegation's `◎` title
 and Reviewers row), `isolation: "worktree"`, `mode: "async"`, a stable
-`clientRequestId`, and the brief below. Record its thread link and `taskId` in Workers.
-Work on another machine follows [across machines](references/across-machines.md).
+`clientRequestId`, and the brief below. Record its thread link and `taskId` in Workers,
+and issue links once known (`worker --issue`). Work on another machine follows
+[across machines](references/across-machines.md).
 
 The brief follows orchestrate's The brief, with `standing-rules.md` pasted in full and
 these lines, the `Worker of:` link bare, with no prose or brackets around it. A research
@@ -130,7 +131,8 @@ inputs or one of Parallel by default's three reasons.
 
 - **The user's message**: an answer goes through step 5. A priority, for every
   project here, goes to `project.py <folder> priority set '<their words>' --match
-  <term>`. Anything else updates the plan.
+  <term>`. A status request shows `scripts/project.py <folder> status` and changes no
+  plan ([status](references/status.md)). Anything else updates the plan.
 - **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into
