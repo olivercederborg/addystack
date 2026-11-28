@@ -176,8 +176,10 @@ def plan(resolved: Resolved) -> Tuple[List[Change], Dict[Path, Union[str, bytes]
     if ledger_data != wanted:
         writes[LEDGER.expanduser()] = json.dumps(wanted, indent=2) + "\n"
     agent = _agent(resolved)
+    # The status page's changes run first, so a page launchctl can't stop leaves the memory
+    # guard as it was rather than unloaded.
     machine = [Change(kind, target, detail, source=target if start else None)
-               for kind, target, detail, start in guard_changes + page_changes]
+               for kind, target, detail, start in page_changes + guard_changes]
     return changes + ([agent] if agent else []) + _commands(resolved) + _renamed_skills(resolved) + _skill_links(resolved) + machine, writes
 
 

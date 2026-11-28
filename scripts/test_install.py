@@ -1268,6 +1268,20 @@ class StatusPage(Home):
         self.assertIn("ok    status page: not needed", out)
         self.assertEqual(self.ok("status-page").stdout, "")
 
+    def test_a_page_launchctl_cant_stop_leaves_the_memory_guard_running(self):
+        self.write(self.config, json.dumps({"coordinator": {"statusPage": True}, "hooks": {"preset": "all"}}))
+        self.serve()
+        self.ok("install")
+        guard = self.home / "Library/LaunchAgents/addystack.agent-memory-guard.plist"
+        guard.write_text(guard.read_text().replace("agent_memory_guard.py", "old.py"))
+        self.plist.write_text(self.plist.read_text().replace("--port", "--old-port"))
+        self.stub("launchctl", f'echo "$*" >> {self.launchctl_log}\ncase "$*" in *coordinator-status*) '
+                  f'test "$1" = print || exit 5 ;; esac\ncase $1 in print) test -f {self.loaded} || exit 113 ;; esac')
+        before = len(self.calls())
+        self.assertNotEqual(self.cli("install").returncode, 0)
+        self.assertFalse([call for call in self.calls()[before:] if "agent-memory-guard" in call and call.startswith("bootout")])
+        self.assertIn("old.py", guard.read_text())
+
     def test_off_leaves_an_agent_set_up_by_hand(self):
         self.write(self.plist, "<plist/>")
         self.loaded.touch()
