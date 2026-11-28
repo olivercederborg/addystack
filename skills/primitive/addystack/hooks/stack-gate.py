@@ -29,7 +29,7 @@ def passes(why):
 if not re.search(r"\bgh\b.*\bpr\b.*\b(?:create|new)\b", command, re.S):  # most commands: no parse, no gh
     passes("no `gh pr create`")
 
-from shell_dirs import ASSIGNMENT, Walk, code_of, flag, unreadable
+from shell_dirs import ASSIGNMENT, Walk, code_of, gh_flag, gh_options, unreadable
 
 code = code_of(command)
 
@@ -48,7 +48,9 @@ for _, words, lead in walk:
         (globals_ if rest[0].startswith(("-R", "--repo")) else names).extend(rest[:taken])
         rest = rest[taken:]
     args = globals_ + rest
-    if names not in (["pr", "create"], ["pr", "new"]) or {"-h", "--help"} & set(args):
+    helps = [value for name, value in gh_options(args)[0] if name in ("-h", "--help")]  # not a flag's value
+    if names not in (["pr", "create"], ["pr", "new"]) or any((value or "true").lower() not in ("false", "f", "0")
+                                                              for value in helps):
         continue
     # -R wins over GH_REPO, as in gh; a GH_REPO the command sets any other way, it passes.
     inline = [word[len("GH_REPO="):] for word in words[:at] if word.startswith("GH_REPO=")]
