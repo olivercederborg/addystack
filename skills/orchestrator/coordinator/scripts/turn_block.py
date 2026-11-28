@@ -539,8 +539,10 @@ def key_line(key, text):
     """The line that offers option key with text and nothing after it, as every card's Next
     list writes it on both of the user's machines since Nov 1, 2026: "- **`a` → text** ·
     *recommended*" or "- `b` → text". So the line can't add a condition or a step the
-    text lacks, as "merge #12 once CI passes" over "merge #12"."""
-    return re.compile(rf"^[ \t>]*(?:[-+*]|\d{{1,9}}[.)])[ \t]+(?:\*\*)?`{key}` → {re.escape(text)}"
+    text lacks, as "merge #12 once CI passes" over "merge #12". Its marker is one that
+    always interrupts a paragraph, so a definition's title above it can't swallow it: a
+    bullet or 1., not 2. (CommonMark §5.2)."""
+    return re.compile(rf"^[ \t>]*(?:[-+*]|1[.)])[ \t]+(?:\*\*)?`{key}` → {re.escape(text)}"
                       r"(?:\*\*)?(?: · \*recommended\*)?[ \t]*$", re.M)
 
 
@@ -554,11 +556,14 @@ def shown_lines(lines):
         out.append(not fenced and not title and not any(folds))
         if fenced:
             continue
-        for tag in re.finditer(r"<(/?)details\b([^>]*)>?", line, re.I):
+        # As scan reads folds: any <details may open one, and only a </details> on a line that
+        # starts a fold's HTML block surely closes one, since elsewhere it may sit in a code span.
+        for tag in re.finditer(r"<(/?)details(?=[\t\f />]|$)", line, re.I):
             if tag.group(1):
-                folds = folds[:-1]
+                folds = folds[:-1] if FOLD_LINE.match(line) else folds
             else:
-                folds.append(not re.search(r"\bopen\b", tag.group(2), re.I))
+                attributes = line[tag.end():tag_end(line, tag.start() + 1) or len(line)]
+                folds.append(not re.search(r"[\t\f /]open(?=[\t\f /=>]|$)", attributes, re.I))
         title = title or bool(re.search(r"\]\([^)]*$", line) or re.match(r"[ \t>]*\[[^\]]*$", line)
                               or re.match(r"[ \t>]*\[[^\]]+\]:", line) and (line.count('"') % 2 or line.count("'") % 2
                                                                          or line.count("(") > line.count(")")))

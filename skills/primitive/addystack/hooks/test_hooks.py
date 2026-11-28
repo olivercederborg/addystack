@@ -6350,6 +6350,13 @@ class TurnBlock(unittest.TestCase):
                           ('[r]: /u "x\n- `a` → merge #12 and #13\n"\n\n', False),  # in a definition's title
                           ("[x\n- `a` → merge #12 and #13\n]: /u\n\n", False),  # in a definition's label
                           ("<details><summary>Next</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          # verify-work at 66003b84: a fold a code span seems to close, an attribute that
+                          # only holds "open", and a 2. line a definition's next-line title swallows.
+                          ("<details><summary>x</summary>\n\nSee `</details>`.\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("<details data-open><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ('<details title="open"><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ("[x]: /u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
+                          ("[x]:\n/u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
                           ("```text\n- `a` → merge #12 and #13\n```\n\n", False),
                           ("Next: a → merge #12 and #13\n\n", False), ("- a -> merge #12 and #13\n\n", False),
                           ("1. `a` → merge #12 and #13\n\n", True), ("> - **`a` → merge #12 and #13** · *recommended*\n\n", True),
