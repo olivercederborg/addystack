@@ -6307,6 +6307,7 @@ class TurnBlock(unittest.TestCase):
         # R206 H1: a card showed "a → merge #12" over a block whose option merged #13 too.
         for shown, go in [("- **`a` → merge #12** · *recommended*\n\n", False),
                           ("- **`a` → merge #12 and #134**\n\n", False),  # #13 isn't #134
+                          ("- **`a` → premerge #12 and #13**\n\n", False),  # whole words at the start too
                           ("- **`a` → merge #12 and #1**\n\n", False), ("✅ Done.\n\n", False),
                           ("- `b` → merge #12 and #13\n\n", True),  # the text, whichever line shows it
                           ("- **`a` → merge #12 and #13**, then watch\n\n", True),
