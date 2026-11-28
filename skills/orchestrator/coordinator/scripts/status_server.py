@@ -40,7 +40,8 @@ _STARTED = os.urandom(8).hex()
 _ORDER = {"unknown": 0, "active": 0, "parked": 1, "closed": 2}
 
 # (folder name, project.md stamp, tick.json stamp or 0), one per folder holding a project.md,
-# then the timer's .tick stamp. A stamp is (mtime_ns, ctime_ns): ctime moves on a chmod too,
+# then the files every project shares: (the timer's .tick stamp, the priority line's file
+# stamp), each 0 when missing. A stamp is (mtime_ns, ctime_ns): ctime moves on a chmod too,
 # so a file that turns readable gets read again.
 Signature = tuple
 
@@ -50,9 +51,15 @@ def signature(root: Path) -> Signature:
     try:
         names = _folders(root)
     except OSError as error:
-        return (("", "unlisted", error.errno), _stamp(root / project.TIMER_STAMP) or 0)
+        return (("", "unlisted", error.errno), _shared(root))
     found = [(name, _stamp(root / name / "project.md"), _stamp(root / name / "tick.json") or 0) for name in names]
-    return (*found, _stamp(root / project.TIMER_STAMP) or 0)
+    return (*found, _shared(root))
+
+
+def _shared(root: Path) -> tuple:
+    """The stamps of the files in root every project reads: the timer's, and the priority
+    line's, which orders each queue."""
+    return _stamp(root / project.TIMER_STAMP) or 0, _stamp(root / project.PRIORITY_FILE) or 0
 
 
 def _folders(root: Path) -> list[str]:

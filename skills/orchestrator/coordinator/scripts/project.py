@@ -853,7 +853,7 @@ def snapshot(folder: Path) -> dict:
     as_of = {"project": _mtime(folder / "project.md"), "tick": _mtime(folder / "tick.json")}
     try:
         lines = (folder / "project.md").read_text().split("\n")
-        data = status_data(lines, live=False)
+        data = status_data(lines, live=False, line=_held(folder))  # queue show's order
         try:
             threads, prs, prs_at = _seen(folder / "tick.json")
         except (OSError, ValueError):  # the project still shows, with no tick data
@@ -876,7 +876,7 @@ def snapshot(folder: Path) -> dict:
                 state = prs.get(pr["ref"])
                 if isinstance(state, list) and len(state) == 2:
                     pr["state"], pr["draft"] = state
-                    if PR_ROW.match(unit["state"]):  # the tick reads only these rows' PRs
+                    if PR_ROW.match(unit["state"]):  # the rows whose PRs every tick reads, Watches aside
                         read.append(prs_at.get(pr["ref"]))
                 elif PR_ROW.match(unit["state"]) and pr["url"] is not None:
                     read.append(None)

@@ -223,12 +223,13 @@ class Snapshot(Folders, unittest.TestCase):
 
 
 class Page(Folders, unittest.TestCase):
-    def test_the_signature_changes_with_project_md_tick_json_and_the_timer_stamp(self):
+    def test_the_signature_changes_with_project_md_tick_json_the_timer_and_the_priority_line(self):
         folder = self.write()
         (self.orchestrate / "reports").mkdir()  # a folder with no project.md isn't a project
         seen = status_server.signature(self.orchestrate)
         self.assertEqual([row[0] for row in seen[:-1]], ["export"])
-        for path in (folder / "project.md", folder / "tick.json", self.orchestrate / ".tick"):
+        for path in (folder / "project.md", folder / "tick.json", self.orchestrate / ".tick",
+                     self.orchestrate / project.PRIORITY_FILE):
             with self.subTest(path.name):
                 path.touch()
                 os.utime(path, ns=(10**18, 10**18 + len(seen)))
