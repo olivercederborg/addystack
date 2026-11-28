@@ -197,7 +197,9 @@ diff, and `check-body.mjs` passes on the body.
   `gh stack submit --auto`, which opens a draft for every layer without a PR, so the
   approval must cover each one; `--auto` skips the editor, which an agent can't answer).
   A layer built outside the stack's checkout, such as in another worktree, joins with
-  `gh stack link <base branch or PR> <branch>`, which needs no local stack. When there's
+  `gh stack link`, which needs no local stack: `gh stack link <stack number> <branch>`, or
+  each PR from the bottom up, then the branch, since `link` puts its first argument on the
+  default branch. When there's
   no stacking tool, use `git push` and `gh pr create --title … --body-file …`. If the
   stacking tool fails, fix what it reports and rerun it; don't switch to `git push` or
   `gh pr create`.
