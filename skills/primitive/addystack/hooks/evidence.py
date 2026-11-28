@@ -345,8 +345,9 @@ def left_out_mutants(folders: list[Path], refs: list[str],
     """(path, survivors) for each regular file under folders, a head's evidence folders,
     whose name says mutant or mutation and that holds a survivor `ignore` doesn't skip or 3
     results (`killed:` or `survived:` lines), when refs, a Done's mutants evidence, don't
-    name that file. Fewer, all killed or skipped, hide nothing, and `check` wouldn't take them. verify-108-1 saved a log with three
-    survivors there on Nov 8, 2026, and recorded Done without it. Files and folders compare
+    name that file. Fewer, all killed or skipped, hide nothing, and `check` wouldn't take
+    them. verify-108-1 saved a log with three survivors there on Nov 8, 2026, and recorded
+    Done without it. Files and folders compare
     by device and inode, so a case-variant path, a hard link, or a linked folder counts once.
     It raises OSError for a file or folder it can't read, since that could hide a survivor
     too; `is_dir()` and `is_file()` would read one as absent."""
