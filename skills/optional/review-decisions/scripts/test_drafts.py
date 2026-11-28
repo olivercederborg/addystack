@@ -92,6 +92,11 @@ class Read(unittest.TestCase):
     def test_an_unclosed_last_block_hides_earlier_ones(self):
         self.assertIsNone(drafts.read(f'{block(review())}\n<!-- review-decisions:drafts v1 {{"pr": 12'))
 
+    def test_a_last_block_without_a_version_hides_earlier_ones(self):
+        for later in ('<!-- review-decisions:drafts {"pr": 12} -->', '<!-- review-decisions:drafts'):
+            with self.subTest(later=later):
+                self.assertIsNone(drafts.read(f'{block(review())}\n{later}'))
+
     def test_an_unclosed_earlier_block_never_swallows_a_later_one(self):
         later = review(summary='later', comments=[], replies=[])
         self.assertEqual(drafts.read(f'<!-- review-decisions:drafts v1 {{"pr": 12\nChanged.\n{block(later)}'), later)

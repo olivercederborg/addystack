@@ -30,7 +30,7 @@ import sys
 
 MARK, VERSION = 'review-decisions:drafts', 1
 BLOCK = re.compile(rf'<!-- {MARK} v(\d+)\s(.*?)\s*-->', re.S)
-START = f'<!-- {MARK} v'
+START = f'<!-- {MARK}'
 SHA = re.compile(r'[0-9a-f]{40}')
 SIDES = ('RIGHT', 'LEFT')
 VERDICTS = ('approve', 'comment')
@@ -79,8 +79,9 @@ def render(drafts: dict) -> str:
 
 def read(text: str) -> dict | None:
     """The last block's drafts, or None without one, or when it is another version or malformed."""
-    # The last marker decides, closed or not: an unclosed later block must not revive an earlier
-    # one, and an unclosed earlier one must not swallow a later block.
+    # The last marker decides, closed or not, with a version or without: a later block that is
+    # unclosed or lost its version must not revive an earlier one, and an unclosed earlier one
+    # must not swallow a later block.
     start = (text or '').rfind(START)
     block = BLOCK.match(text, start) if start >= 0 else None
     if block is None or int(block[1]) != VERSION:
