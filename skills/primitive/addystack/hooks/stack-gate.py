@@ -52,10 +52,11 @@ for _, words, lead in walk:
     if names not in (["pr", "create"], ["pr", "new"]) or any((value or "true").lower() not in ("false", "f", "0")
                                                               for value in helps):
         continue
-    # -R wins over GH_REPO, as in gh; a GH_REPO the command sets any other way, it passes.
+    # -R wins over GH_REPO, as in gh; a GH_REPO the command sets any other way, or a GH_HOST,
+    # which the hook's own `gh repo view` wouldn't see, it passes.
     inline = [word[len("GH_REPO="):] for word in words[:at] if word.startswith("GH_REPO=")]
     base, repo = gh_flag(args, "-B", "--base"), gh_flag(args, "-R", "--repo") or (inline[-1] if inline else None)
-    if repo is None and "GH_REPO" in code:
+    if repo is None and "GH_REPO" in code or "GH_HOST" in code:
         continue
     if base and not unreadable(base) and not (repo and unreadable(repo)) and "dir" not in walk.unknown:
         creates.append((base, repo, walk.cwd))

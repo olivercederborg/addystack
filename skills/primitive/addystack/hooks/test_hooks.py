@@ -1788,6 +1788,7 @@ class StackGate(unittest.TestCase):
         self.assertFalse(self.denies("GH_REPO=org/core gh pr create --base develop"))
         self.assertTrue(self.denies("GH_REPO=org/core gh pr create --base main"))
         self.assertFalse(self.denies("export GH_REPO=org/core; gh pr create --base develop"))  # can't tell: passes
+        self.assertFalse(self.denies("GH_HOST=git.example gh pr create -R org/app --base develop"))
 
     def test_passes_a_create_on_the_default_branch_or_without_a_base(self):
         for command in ("gh pr create --draft --base main --title t", "gh pr create --draft --fill",
