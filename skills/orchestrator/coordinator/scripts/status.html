@@ -22,6 +22,7 @@
       text-underline-offset: 2px; }
   a:hover { text-decoration-color: currentColor; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  ul.cards { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
   .box { border: 1px solid var(--border, GrayText); border-radius: var(--radius, 8px); padding: 12px 16px;
          background: var(--card, transparent); min-width: 0; }
   .box.top { border-color: var(--warning, orange); }
@@ -157,7 +158,7 @@ function draw(data) {
                  needsYou(data)];
   for (const group of data.groups) {
     const dot = el("span", { class: `dot tone-${TONE[group.state] || "muted"}` });
-    parts.push(section([dot, group.state], group.units.length, el("ul", {}, group.units.map((worker) => unit(worker, group.state)))));
+    parts.push(section([dot, group.state], group.units.length, el("ul", { class: "cards" }, group.units.map((worker) => unit(worker, group.state)))));
   }
   if (data.unread_rows.length)
     parts.push(section("Unread rows", data.unread_rows.length, el("div", { class: "note warning" },
