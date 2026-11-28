@@ -5,7 +5,8 @@ GraphQL walk. It owns the time windows, so the pick only weighs the numbers.
     standing = {login.lower(): {'asks': int, 'share': float}}
 
 - **An open ask**: a pending review request on an open PR, made in the last 7 days, of
-  someone who hasn't reviewed that PR yet. A request to look again after a push isn't one.
+  someone who hasn't reviewed that PR yet. A request to look again after a push isn't one,
+  nor is one on the PR being handed off: it's this pick's own work, not load elsewhere.
 - **A share**: the PRs someone reviewed since `share since`, at most 14 days back, out of
   every PR each person reviewed in that time; bots and authors' own PRs don't count. 0 for
   everyone before the first review.
@@ -36,10 +37,11 @@ query($owner: String!, $name: String!, $after: String) {
 }''' % PAGE
 
 
-def read(logins: list, share_since: dt.date, now: dt.datetime, gh) -> dict:
-    """Each login's standing, from the PRs updated in the last 14 days. gh is handoff's `_gh`;
-    a failed read raises, so nobody's load is ever guessed."""
-    return tally(_pulls(gh, now - dt.timedelta(days=SHARE_DAYS)), logins, share_since, now)
+def read(logins: list, share_since: dt.date, now: dt.datetime, gh, pr: int | None = None) -> dict:
+    """Each login's standing, from the PRs updated in the last 14 days, without counting asks on
+    `pr`, the PR being handed off. gh is handoff's `_gh`; a failed read raises, so nobody's load
+    is ever guessed."""
+    return tally(_pulls(gh, now - dt.timedelta(days=SHARE_DAYS)), logins, share_since, now, pr)
 
 
 def _pulls(gh, since: dt.datetime) -> list:
@@ -58,8 +60,10 @@ def _pulls(gh, since: dt.datetime) -> list:
         after = found['pageInfo']['endCursor']
 
 
-def tally(pulls: list, logins: list, share_since: dt.date, now: dt.datetime) -> dict:
-    """The standing of each login from these PR nodes: pure, so tests feed it nodes."""
+def tally(pulls: list, logins: list, share_since: dt.date, now: dt.datetime, pr: int | None = None) -> dict:
+    """The standing of each login from these PR nodes: pure, so tests feed it nodes. Requests on
+    `pr` aren't open asks, so whoever this PR already asks keeps their reuse point; its reviews
+    still count in shares, since those are past work."""
     asked_since = now - dt.timedelta(days=ASK_DAYS)
     shared_since = max(now - dt.timedelta(days=SHARE_DAYS),
                        dt.datetime.combine(share_since, dt.time(), tzinfo=dt.timezone.utc))
@@ -73,7 +77,7 @@ def tally(pulls: list, logins: list, share_since: dt.date, now: dt.datetime) -> 
                 login, at = _login(review['author']), _time(review['submittedAt'])
                 reviews[login] = max(reviews.get(login, at), at)
         reviewed |= {(login, pull['number']) for login, at in reviews.items() if login != author and at >= shared_since}
-        if pull['state'] != 'OPEN':
+        if pull['state'] != 'OPEN' or pull['number'] == pr:
             continue
         asked = {}
         for event in pull['timelineItems']['nodes']:

@@ -270,7 +270,7 @@ def _facts(number: int) -> dict:
     if text is not None:
         rules, settings = reviewers.parse(text), reviewers.settings(text)
         everyone = reviewers.unique(name for rule in rules for name in rule['names'])
-        people = standing.read(everyone, settings['share_since'], dt.datetime.now(dt.timezone.utc), _gh)
+        people = standing.read(everyone, settings['share_since'], dt.datetime.now(dt.timezone.utc), _gh, number)
     comments = map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/issues/{number}/comments?per_page=100',
                                           '--jq', '.[] | {login: .user.login, body} | tojson')))
     return {'viewer': viewer, 'author': author, 'body': pr['body'] or '', 'base': pr['base']['sha'],

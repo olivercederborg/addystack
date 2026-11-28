@@ -50,6 +50,13 @@ class Tally(unittest.TestCase):
             pull(4, reviews=[('dave', 10, 'User')]))                                   # before `share since`
         self.assertEqual({login: entry['share'] for login, entry in known.items()}, {'alice': 0.5, 'bob': 0.25, 'dave': 0.0})
 
+    def test_asks_on_the_pr_being_handed_off_dont_count_but_its_reviews_do(self):
+        pulls = [pull(1, pending=['alice'], asked=[('alice', 1)], reviews=[('bob', 1, 'User')]),
+                 pull(2, pending=['alice'], asked=[('alice', 1)])]
+        known = standing.tally(pulls, ['alice', 'bob'], SINCE, NOW, pr=1)
+        self.assertEqual((known['alice']['asks'], known['bob']['share']), (1, 1.0))
+        self.assertEqual(standing.tally(pulls, ['alice', 'bob'], SINCE, NOW)['alice']['asks'], 2)
+
     def test_the_share_window_is_14_days_when_the_cutoff_is_older(self):
         known = self.tally(pull(1, reviews=[('dave', 13, 'User'), ('bob', 15, 'User')]), share_since=dt.date(2026, 1, 1))
         self.assertEqual((known['dave']['share'], known['bob']['share']), (1.0, 0.0))
