@@ -309,7 +309,7 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     kept = {path.rsplit("/", 1)[-1] for path in paths - deleted}
 
     def joins(text: str, at: int) -> bool:
-        return 0 <= at < len(text) and bool(FILE_CHAR.match(text[at]))
+        return at < len(text) and bool(FILE_CHAR.match(text[at]))  # callers pass at >= 0
 
     def ends(text: str, at: int) -> bool:
         return not joins(text, at) or text[at] == "." and not joins(text, at + 1)
