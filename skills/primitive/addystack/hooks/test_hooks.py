@@ -6356,6 +6356,12 @@ class TurnBlock(unittest.TestCase):
                           ("<details data-open><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
                           ('<details title="open"><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
                           ("[x]: /u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
+                          # verify-work at d32bf268: a fold an attribute seems to close or open, and code.
+                          ('<details title="</details>"><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ('<details><summary title="</details>">x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ('<details class="a open b"><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ("<details open><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("Intro.\n\n    - `a` → merge #12 and #13\n\n", False),
                           ("[x]:\n/u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
                           ("```text\n- `a` → merge #12 and #13\n```\n\n", False),
                           ("Next: a → merge #12 and #13\n\n", False), ("- a -> merge #12 and #13\n\n", False),

@@ -540,29 +540,28 @@ def key_line(key, text):
     *recommended*" or "- `b` → text". So the line can't add a condition or a step the
     text lacks, as "merge #12 once CI passes" over "merge #12". Its marker is one that
     always interrupts a paragraph, so a definition's title above it can't swallow it: a
-    bullet or 1., not 2. (CommonMark §5.2)."""
-    return re.compile(rf"^[ \t>]*(?:[-+*]|1[.)])[ \t]+(?:\*\*)?`{key}` → {re.escape(text)}"
+    bullet or 1., not 2. (CommonMark §5.2), indented under 4 spaces, past which it's code."""
+    return re.compile(rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+(?:\*\*)?`{key}` → {re.escape(text)}"
                       r"(?:\*\*)?(?: · \*recommended\*)?[ \t]*$", re.M)
 
 
 def shown_lines(lines):
-    """For each line, whether the user sees it: outside fenced code and a collapsed
-    <details> fold past its summary line, and after no line that leaves a link's parentheses,
-    a definition's title, or a label that starts a line open, since each may run on into
-    text the renderer never shows (CommonMark §4.7, §6.3)."""
+    """For each line, whether the user sees it: outside fenced code and any <details> fold
+    past its summary line, and after no line that leaves a link's parentheses, a
+    definition's title, or a label that starts a line open, since each may run on into text
+    the renderer never shows (CommonMark §4.7, §6.3). A fold counts as collapsed, open or
+    not, from any <details to a line that starts with </details>, or ends on a line that
+    opens it, since an attribute or a code span can hold either, and reading them would need
+    HTML's tokenizer."""
     out, folds, title = [], [], False
     for line, fenced in zip(lines, in_fence(lines)):
         out.append(not fenced and not title and not any(folds))
         if fenced:
             continue
-        # As scan reads folds: any <details may open one, and only a </details> on a line that
-        # starts a fold's HTML block surely closes one, since elsewhere it may sit in a code span.
-        for tag in re.finditer(r"<(/?)details(?=[\t\f />]|$)", line, re.I):
-            if tag.group(1):
-                folds = folds[:-1] if FOLD_LINE.match(line) else folds
-            else:
-                attributes = line[tag.end():tag_end(line, tag.start() + 1) or len(line)]
-                folds.append(not re.search(r"[\t\f /]open(?=[\t\f /=>]|$)", attributes, re.I))
+        if re.match(r" {0,3}</details(?=[\t\f />]|$)", line, re.I):
+            folds = folds[:-1]
+        elif not re.match(r" {0,3}<details\b.*</details>\s*$", line, re.I):  # a fold on one line holds no key line
+            folds = folds + [True] * len(OPENS_FOLD.findall(line))
         title = title or bool(re.search(r"\]\([^)]*$", line) or re.match(r"[ \t>]*\[[^\]]*$", line)
                               or re.match(r"[ \t>]*\[[^\]]+\]:", line) and (line.count('"') % 2 or line.count("'") % 2
                                                                          or line.count("(") > line.count(")")))
