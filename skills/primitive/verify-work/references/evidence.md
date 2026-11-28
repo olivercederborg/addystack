@@ -52,8 +52,10 @@ Ref: the diff.
 For money, auth, and migration paths. Make 3 to 5 mutants in the changed functions, such
 as a flipped condition or a dropped branch or clause. Run the tests against each in a
 temp worktree, and log one line per mutant: `killed: <mutant>` when a test fails,
-`survived: <mutant>` when they all pass. A survivor is a Blocker on these paths and a
-Cleanup elsewhere; the recorder refuses Done while the log has one.
+`survived: <mutant>` when they all pass. Name the file in the line, as in
+`survived: money.ts drops toFixed(2)`. A survivor is a Blocker on these paths and a
+Cleanup elsewhere; the recorder refuses Done while the log has one, unless every file it
+names is one the change deletes.
 
 Show: the `killed:` and `survived:` lines, as logged.
 
