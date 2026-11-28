@@ -1,6 +1,6 @@
 """Tests for evidence.py: which change types a diff needs evidence for, and which refs
 back them, on real git repos."""
-import json, os, pathlib, shutil, struct, subprocess, sys, tempfile, unittest, zlib
+import json, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, unittest, zlib
 
 import evidence, verdicts
 
@@ -202,6 +202,52 @@ class Classify(Repo):
             evidence.classify(self.repo, self.base, "nope")
 
 
+class DeletedOnly(Repo):
+    """deleted_only says a survivor hides nothing only when every file it names is one the
+    change deletes."""
+
+    def placed(self, head, mutants, base=None):
+        ignore = evidence.deleted_only(self.repo, base or self.base, head)
+        return {mutant: ignore(mutant) for mutant in mutants}
+
+    def test_names_place_deleted_files_by_path_or_path_end(self):
+        self.base = self.change({"evals/x/src/money.ts": "a\n", ".github/workflows/ci.yml": "b\n",
+                                 "src/keep.ts": "c\n"}, "Add files")
+        head = self.change({"evals/x/src/money.ts": None, ".github/workflows/ci.yml": None})
+        self.assertEqual(self.placed(head, [
+            "money.ts drops toFixed(2)", "(evals/x/src/money.ts:12) flips a sign", "drops toFixed(2) in money.ts.",
+            ".github/workflows/ci.yml skips the job", "src/money.ts drops toFixed(2)",
+            "money.ts and keep.ts drop a check", "drop the alias clause", "ghost.ts drops a branch",
+            "x/src/money.ts:3", "ney.ts drops a check"]), {
+            "money.ts drops toFixed(2)": True, "(evals/x/src/money.ts:12) flips a sign": True,
+            "drops toFixed(2) in money.ts.": True, ".github/workflows/ci.yml skips the job": True,
+            "src/money.ts drops toFixed(2)": True, "money.ts and keep.ts drop a check": False,
+            "drop the alias clause": False, "ghost.ts drops a branch": False, "x/src/money.ts:3": True,
+            "ney.ts drops a check": False})
+
+    def test_a_change_that_deletes_nothing_skips_no_survivor(self):
+        head = self.change({"src/api.ts": "export function list(all) {}\n"})
+        self.assertEqual(self.placed(head, ["api.ts drops all", "README.md typo"]),
+                         {"api.ts drops all": False, "README.md typo": False})
+
+    def test_a_renamed_file_is_kept(self):
+        self.git("config", "diff.renames", "false")  # a user's config that reads a rename as delete and add
+        self.base = self.change({"old/money.ts": "export const cents = 100\n"}, "Add money")
+        head = self.change({"old/money.ts": None, "new/cash.ts": "export const cents = 100\n"})
+        self.assertEqual(self.placed(head, ["old/money.ts drops toFixed(2)"]), {"old/money.ts drops toFixed(2)": False})
+
+    def test_a_file_at_the_base_or_merge_base_counts_as_kept(self):
+        self.base = self.change({"fixtures/money.ts": "a\n", "src/rates.ts": "b\n"}, "Add files")
+        head = self.change({"fixtures/money.ts": None})
+        self.git("checkout", "-q", "-b", "main-later", self.base)
+        later = self.change({"lib/money.ts": "c\n", "src/rates.ts": None}, "Move on")
+        self.git("checkout", "-q", head)
+        self.assertEqual(self.placed(head, ["money.ts drops toFixed(2)", "fixtures/money.ts drops toFixed(2)"],
+                                     base=later), {"money.ts drops toFixed(2)": False,
+                                                   "fixtures/money.ts drops toFixed(2)": True})
+        self.assertEqual(self.placed(head, ["rates.ts flips a rate"], base=later), {"rates.ts flips a rate": False})
+
+
 class Check(Repo):
     def file(self, name, text="x\n"):
         path = self.dir / name
@@ -368,6 +414,69 @@ class Recording(Repo):
         # A Not done reads no folder, so it records with neither log passed.
         self.assertEqual(self.record(head, "not-done", evidence={"idiom": idiom}, findings=["one survives"]).verdict,
                          "not-done")
+
+    FIXTURE = "evals/review-teammate-pr/later-milestone/head/src/money.ts"
+
+    def test_a_survivor_only_in_a_file_the_change_deletes_backs_done(self):
+        """skills#329, Nov 28, 2026: a log saved before #152, whose one survivor is in a
+        fixture the PR deletes, refused its Done."""
+        self.base = self.change({self.FIXTURE: "x\n", "db/replica.sql": "x\n"}, "Add the fixture")
+        head = self.change({self.FIXTURE: None, "db/replica.sql": None})
+        log = self.saved(head, "mutants.txt", "killed: money.ts divides by 10 instead of 100\n"
+                                              "survived: money.ts drops toFixed(2)\n"
+                                              "killed: replica.sql: first v2 catalog row loses its catalog\n")
+        with self.assertRaisesRegex(verdicts.VerdictError, r"^Done needs evidence: mutants \(run here\): mutants\.txt in "
+                                                           r"this head's evidence folder isn't passed, and a Done passes "
+                                                           r"every mutant log → --evidence mutants=<log>$"):
+            self.record(head)  # 3 results still ask to be passed, as an all-killed log does
+        self.assertEqual(self.record(head, evidence={"mutants": [log]}).verdict, "done")
+        self.saved(head, "mutants-old.log", f"survived: {self.FIXTURE}:3 drops toFixed(2).\n")  # too few to pass
+        self.assertEqual(self.record(head, evidence={"mutants": [log]}).verdict, "done")
+
+    def test_a_survivor_the_change_keeps_or_cannot_place_refuses_done(self):
+        self.base = self.change({self.FIXTURE: "x\n", "src/money.ts": "x\n", "src/format.ts": "x\n"}, "Add files")
+        idiom = [self.media("idiom.txt", "none: a fixture\n")]
+        head = self.change({self.FIXTURE: None, "src/format.ts": "y\n"})
+        cases = {"money.ts drops toFixed(2)": "src/money.ts at head, so `money.ts` places a kept file too",
+                 "src/format.ts drops the pad": "a file the change edits",
+                 "drop the alias clause": "no file named",
+                 "ghost.ts drops a branch": "a name that places no file"}
+        for mutant, why in cases.items():
+            with self.subTest(why):
+                log = self.media("mutants.log", f"killed: a\nkilled: b\nsurvived: {mutant}\n")
+                with self.assertRaisesRegex(verdicts.VerdictError, rf"mutants \(supplied\): 1 survived \({re.escape(mutant)}\)"):
+                    self.record(head, evidence={"mutants": [log], "idiom": idiom})
+
+    def test_a_mixed_log_refuses_done_naming_only_the_kept_survivor(self):
+        self.base = self.change({self.FIXTURE: "x\n", "src/format.ts": "x\n"}, "Add files")
+        idiom = [self.media("idiom.txt", "none: a fixture\n")]
+        head = self.change({self.FIXTURE: None, "src/format.ts": "y\n"})
+        log = self.saved(head, "mutants.log", "survived: money.ts drops toFixed(2)\n"
+                                              "survived: format.ts drops the pad (12 tests passed)\n")
+        with self.assertRaisesRegex(verdicts.VerdictError, r"isn't passed, and a Done passes every mutant log; it shows "
+                                                           r"1 survived \(format\.ts drops the pad \(12 tests passed\)\), so"):
+            self.record(head, evidence={"idiom": idiom})
+        log = self.media("passed.log", "killed: a\nsurvived: money.ts drops toFixed(2)\nsurvived: format.ts drops the pad\n")
+        with self.assertRaisesRegex(verdicts.VerdictError, r"mutants \(supplied\): 1 survived \(format\.ts drops the pad\) →"):
+            self.record(head, evidence={"idiom": idiom, "mutants": [log]})
+
+    def test_a_required_mutants_log_skips_only_survivors_in_deleted_files(self):
+        self.base = self.change({self.FIXTURE: "x\n"}, "Add the fixture")
+        head = self.change({self.FIXTURE: None, "src/auth/login.ts": "export function login() {}\n"})
+        idiom = [self.media("idiom.txt", "none: a fixture\n")]
+        log = self.media("mutants.log", "killed: a\nkilled: b\nsurvived: money.ts drops toFixed(2)\n")
+        receipt = self.record(head, evidence={"mutants": [log], "idiom": idiom})
+        self.assertEqual((receipt.verdict, list(receipt.required)), ("done", ["mutants", "idiom"]))
+        log = self.media("mutants.log", "killed: a\nkilled: b\nsurvived: login.ts skips the lockout\n")
+        with self.assertRaisesRegex(verdicts.VerdictError, r"mutants \(src/auth/login\.ts: auth path\): 1 survived"):
+            self.record(head, evidence={"mutants": [log], "idiom": idiom})
+
+    def test_a_done_on_a_deleted_file_survivor_stands_on_the_same_diff(self):
+        self.base = self.change({self.FIXTURE: "x\n"}, "Add the fixture")
+        head = self.change({self.FIXTURE: None})
+        log = self.saved(head, "mutants.txt", "killed: a\nkilled: b\nsurvived: money.ts drops toFixed(2)\n")
+        receipt = self.record(head, evidence={"mutants": [log]})
+        self.assertIn("Done stands", verdicts.known(self.repo, receipt, self.base, head))
 
     @unittest.skipIf(os.geteuid() == 0, "root reads any file")
     def test_a_mutant_log_done_cannot_read_refuses_done_but_not_a_not_done(self):

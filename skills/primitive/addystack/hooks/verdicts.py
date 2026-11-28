@@ -32,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import asdict, astuple, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -218,11 +219,14 @@ def record(cwd: Path, target: ReviewTarget, hook_context: str | None, verdict: s
     for kind in require or []:
         required.setdefault(kind, []).append("--require: the intent implies it")
     required = {kind: required[kind] for kind in kinds.KINDS if kind in required}
-    gaps = [(kind, gap, required[kind]) for kind in required if (gap := kinds.done_gap(kind, evidence.get(kind, [])))]
-    if "mutants" not in required and (survived := kinds.survivors(evidence.get("mutants", []))):
+    # Only a Done reads gaps, so a Not done records when the trees won't read.
+    deleted = _deleted_only(cwd, base, head) if verdict == "done" else kinds.KEEP_ALL
+    gaps = [(kind, gap, required[kind]) for kind in required
+            if (gap := kinds.done_gap(kind, evidence.get(kind, []), deleted))]
+    if "mutants" not in required and (survived := kinds.survivors(evidence.get("mutants", []), deleted)):
         gaps.append(("mutants", survived, ["supplied"]))  # a survivor the verifier found refuses Done on any path
     # Only a Done reads them, so a Not done still revokes one when the folder won't read.
-    left = _left_out_mutants(cwd, head, evidence.get("mutants", [])) if verdict == "done" else []
+    left = _left_out_mutants(cwd, head, evidence.get("mutants", []), deleted) if verdict == "done" else []
     if left:
         survived = [mutant for _, mutants in left for mutant in mutants]
         gaps.append(("mutants", f"{_shown([Path(path).name for path, _ in left])} in this head's evidence folder "
@@ -376,10 +380,21 @@ def last(cwd: Path, branch: str) -> Receipt | None:
     return None
 
 
-def _left_out_mutants(cwd: Path, head: str, passed: list[str]) -> list:
+def _deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
+    """evidence.deleted_only, its errors as VerdictError."""
+    import evidence
+
+    try:
+        return evidence.deleted_only(cwd, base, head)
+    except evidence.EvidenceError as error:
+        raise VerdictError(str(error))
+
+
+def _left_out_mutants(cwd: Path, head: str, passed: list[str], ignore: Callable[[str], bool]) -> list:
     """evidence.left_out_mutants for the mutant logs saved for `head`, in a folder named by
-    its SHA or a prefix of 7 or more: a Done that leaves one out would hide its survivors.
-    VerdictError when the folder won't read, since any error could hide a log."""
+    its SHA or a prefix of 7 or more: a Done that leaves one out would hide its survivors,
+    except those `ignore` skips. VerdictError when the folder won't read, since any error
+    could hide a log."""
     import evidence as kinds
 
     saved = _store(cwd).parent / "evidence"
@@ -389,7 +404,7 @@ def _left_out_mutants(cwd: Path, head: str, passed: list[str]) -> list:
         except FileNotFoundError:  # no evidence saved yet
             folders = []
         return kinds.left_out_mutants([folder for folder in folders if len(folder.name) >= 7
-                                       and head.startswith(folder.name)], passed)
+                                       and head.startswith(folder.name)], passed, ignore)
     except OSError as error:
         raise VerdictError(f"Done reads every mutant log in this head's evidence folder, and {error}")
 
@@ -454,11 +469,12 @@ def _rebased(cwd: Path, receipt: Receipt, base: str, head: str) -> bool:
         return False
     needed = {*receipt.evidence, *receipt.required, *classify(cwd, base, head)}
     try:
+        deleted = _deleted_only(cwd, base, head)
         for kind in needed:
             refs, problems = kinds.check(kind, receipt.evidence.get(kind, []), cwd)
-            if problems or kinds.done_gap(kind, refs):
+            if problems or kinds.done_gap(kind, refs, deleted):
                 return False
-        if _left_out_mutants(cwd, head, receipt.evidence.get("mutants", [])):
+        if _left_out_mutants(cwd, head, receipt.evidence.get("mutants", []), deleted):
             return False
     except (OSError, ValueError, kinds.EvidenceError, VerdictError):  # a log gone or unreadable since: read it again
         return False

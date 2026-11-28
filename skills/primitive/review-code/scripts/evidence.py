@@ -17,7 +17,8 @@ copy can't break the merge gate's reads.
 
 A ref `not-run:<reason>` names a check that couldn't run here: it's allowed for any kind,
 but never backs Done. A Done also passes every mutant log the head's evidence folder holds
-(left_out_mutants), so a survivor in one refuses it whether or not the kind was required.
+(left_out_mutants), so a survivor in one refuses it whether or not the kind was required,
+unless it names only files the change deletes (deleted_only).
 
 Known limits: classify is a text heuristic and a floor, not a parser, and the verifier
 adds the kinds it misses with `--require`. Contract reads `-U0` hunk headers, so it
@@ -30,6 +31,7 @@ import os
 import re
 import stat
 import subprocess
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
@@ -86,6 +88,12 @@ MEDIA = {suffix: re.compile(magic, re.S) for suffixes, magic in [
     for suffix in suffixes}
 MUTANT_LINE = re.compile(r"^(killed|survived):[ \t]*(\S.*)$", re.M)  # `\s*` would take the next line as the mutant
 MUTANT_LOG = re.compile(r"mutant|mutation", re.I)  # a file name; a test log can quote `survived:` too
+# A file a mutant names, as `money.ts drops toFixed(2)` or `(scripts/env.py:94)`: a run of
+# path characters with a dot or slash between word characters, so `drop` in `drop the pad`
+# names no file called drop. A sentence's closing dot isn't part of it.
+PATH_RUN = re.compile(r"[\w./-]+")
+NAMED_FILE = re.compile(r"\w[./][\w.]")
+KEEP_ALL = lambda mutant: False  # the `ignore` that skips no survivor
 SOURCE_URL = re.compile(r"https?://[^\s<>()\[\]]+")
 NO_PATTERN = re.compile(r"none:\s*\S")
 
@@ -272,18 +280,44 @@ def _sourced(line: str) -> bool:
             and any("." in (urlsplit(url).hostname or "") for url in urls))
 
 
-def survivors(refs: list[str]) -> str | None:
-    """The `survived:` mutants in `check`ed mutants logs, or None when there are none."""
+def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
+    """Whether a mutant names only files `base...head` deletes: a survivor there hides
+    nothing, since, as in classify, a file the change only deletes has no code left to
+    mutate. A name places each file at the base, the merge base, or the head whose path it
+    is or ends after a slash, so `money.ts` places `src/money.ts` and `lib/money.ts`. The
+    names must place a file, and only deleted ones, so a survivor that names no file, names
+    a file it can't place, or places one the change keeps or renames still counts."""
+    deleted = {path for path in _git(cwd, "diff", "--name-only", "--diff-filter=D", "--find-renames", "-z",
+                                     f"{base}...{head}").split("\0") if path}
+    if not deleted:
+        return KEEP_ALL
+    fork = _git(cwd, "merge-base", base, head).strip()
+    paths = {path for rev in (base, fork, head) for path in _git(cwd, "ls-tree", "-r", "--name-only", "-z", rev).split("\0")
+             if path}
+
+    def placed(mutant: str) -> bool:
+        names = {run.rstrip(".") for run in PATH_RUN.findall(mutant)}
+        files = {path for name in names if NAMED_FILE.search(name) for path in paths
+                 if path == name or path.endswith("/" + name)}
+        return bool(files) and files <= deleted
+    return placed
+
+
+def survivors(refs: list[str], ignore: Callable[[str], bool] = KEEP_ALL) -> str | None:
+    """The `survived:` mutants in `check`ed mutants logs that `ignore` doesn't skip, such as
+    deleted_only's, or None when there are none."""
     found = [mutant for ref in refs if not ref.startswith(NOT_RUN)
-             for outcome, mutant in MUTANT_LINE.findall(Path(ref).read_text(errors="replace")) if outcome == "survived"]
+             for outcome, mutant in MUTANT_LINE.findall(Path(ref).read_text(errors="replace"))
+             if outcome == "survived" and not ignore(mutant)]
     return f"{len(found)} survived ({'; '.join(found)})" if found else None
 
 
-def left_out_mutants(folders: list[Path], refs: list[str]) -> list[tuple[str, list[str]]]:
+def left_out_mutants(folders: list[Path], refs: list[str],
+                     ignore: Callable[[str], bool] = KEEP_ALL) -> list[tuple[str, list[str]]]:
     """(path, survivors) for each regular file under folders, a head's evidence folders,
-    whose name says mutant or mutation and that holds a survivor or 3 results (`killed:` or
-    `survived:` lines), when refs, a Done's mutants evidence, don't name that file. Fewer, all
-    killed, hide nothing, and `check` wouldn't take them. verify-108-1 saved a log with three
+    whose name says mutant or mutation and that holds a survivor `ignore` doesn't skip or 3
+    results (`killed:` or `survived:` lines), when refs, a Done's mutants evidence, don't
+    name that file. Fewer, all killed or skipped, hide nothing, and `check` wouldn't take them. verify-108-1 saved a log with three
     survivors there on Nov 8, 2026, and recorded Done without it. Files and folders compare
     by device and inode, so a case-variant path, a hard link, or a linked folder counts once.
     It raises OSError for a file or folder it can't read, since that could hide a survivor
@@ -316,8 +350,9 @@ def left_out_mutants(folders: list[Path], refs: list[str]) -> list[tuple[str, li
                     continue  # reading a FIFO would wait for a writer
                 read.add(key)
                 results = MUTANT_LINE.findall(Path(path).read_text(errors="replace"))
-                if any(outcome == "survived" for outcome, _ in results) or len(results) >= 3:
-                    found.append((path, [mutant for outcome, mutant in results if outcome == "survived"]))
+                survived = [mutant for outcome, mutant in results if outcome == "survived" and not ignore(mutant)]
+                if survived or len(results) >= 3:
+                    found.append((path, survived))
     return found
 
 
@@ -337,11 +372,12 @@ def dev_cost_growth(refs: list[str]) -> str | None:
     return f"dev cost grew: {', '.join(grew)}" if grew else None
 
 
-def done_gap(kind: str, refs: list[str]) -> str | None:
-    """Why `check`ed refs don't back Done for `kind`, or None when they do."""
+def done_gap(kind: str, refs: list[str], ignore: Callable[[str], bool] = KEEP_ALL) -> str | None:
+    """Why `check`ed refs don't back Done for `kind`, or None when they do; a mutants
+    survivor `ignore` skips doesn't count."""
     if not [ref for ref in refs if not ref.startswith(NOT_RUN)]:
         reasons = [ref[len(NOT_RUN):].strip() for ref in refs]
         return f"not run here ({'; '.join(reasons)})" if reasons else "no evidence"
     if kind == "toolchain":
         return dev_cost_growth(refs)
-    return survivors(refs) if kind == "mutants" else None
+    return survivors(refs, ignore) if kind == "mutants" else None
