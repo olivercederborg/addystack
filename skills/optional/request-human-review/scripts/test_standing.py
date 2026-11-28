@@ -93,6 +93,12 @@ class Tally(unittest.TestCase):
         self.assertEqual(standing._working_days_before(saturday_noon, 3), dt.datetime(2026, 12, 9, tzinfo=dt.timezone.utc))
         self.assertEqual(standing._working_days_before(NOW, 3), NOW - dt.timedelta(days=5))
 
+    def test_activity_before_the_walk_doesnt_give_a_date(self):
+        # A comment from 20 days ago sits on a PR someone updated today; any later activity
+        # could be on a PR the 14-day walk never read, so no date is given.
+        known = self.tally(pull(1, comments=[('alice', 20)]))
+        self.assertEqual(known['alice']['away'], 'no activity in 14 days')
+
     def test_a_comment_or_an_authored_commit_counts_as_activity_and_none_at_all_is_away(self):
         known = self.tally(pull(1, comments=[('alice', 1)], commits=[('bob', 2)]))
         self.assertEqual({login: entry['away'] for login, entry in known.items()},

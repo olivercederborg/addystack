@@ -84,7 +84,7 @@ def tally(pulls: list, busy: set, logins: list, share_since: dt.date, now: dt.da
     """The standing of each login from these PR nodes and Busy logins: pure, so tests feed it
     nodes. Requests on `pr` aren't open asks, so whoever this PR already asks keeps their reuse
     point; its reviews still count in shares, since those are past work."""
-    asked_since = now - dt.timedelta(days=ASK_DAYS)
+    asked_since, walked_since = now - dt.timedelta(days=ASK_DAYS), now - dt.timedelta(days=SHARE_DAYS)
     shared_since = max(now - dt.timedelta(days=SHARE_DAYS),
                        dt.datetime.combine(share_since, dt.time(), tzinfo=dt.timezone.utc))
     asks, reviewed, seen = {}, set(), {}
@@ -101,8 +101,10 @@ def tally(pulls: list, busy: set, logins: list, share_since: dt.date, now: dt.da
                 *((_login((entry['commit']['author'] or {}).get('user')), entry['commit']['authoredDate'])
                   for entry in pull['commits']['nodes'])]
         for login, at in acts:
-            if login:
-                at = at if isinstance(at, dt.datetime) else _time(at)
+            at = at if isinstance(at, dt.datetime) else _time(at)
+            # Only activity inside the walk counts: an older date on a recently updated PR could
+            # hide later activity on a PR the walk never reads.
+            if login and at >= walked_since:
                 seen[login] = max(seen.get(login, at), at)
         reviewed |= {(login, pull['number']) for login, at in reviews.items() if login != author and at >= shared_since}
         if pull['state'] != 'OPEN' or pull['number'] == pr:
