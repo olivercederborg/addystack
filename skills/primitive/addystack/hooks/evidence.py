@@ -284,8 +284,9 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     nothing, since, as in classify, a file the change only deletes has no code left to
     mutate. A name places each file at the base, the merge base, or the head whose path it
     is or ends after a slash, so `money.ts` places `src/money.ts` and `lib/money.ts`. The
-    names must place a file, and only deleted ones, so a survivor that names no file, names
-    a file it can't place, or places one the change keeps or renames still counts."""
+    mutant must name a file, and each name must place only deleted ones, so a survivor that
+    names no file, names one it can't place, or places one the change keeps or renames
+    still counts."""
     deleted = {path for path in _git(cwd, "diff", "--name-only", "--diff-filter=D", "--find-renames", "-z",
                                      f"{base}...{head}").split("\0") if path}
     if not deleted:
@@ -295,10 +296,9 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
              if path}
 
     def placed(mutant: str) -> bool:
-        names = {run.rstrip(".") for run in PATH_RUN.findall(mutant)}
-        files = {path for name in names if NAMED_FILE.search(name) for path in paths
-                 if path == name or path.endswith("/" + name)}
-        return bool(files) and files <= deleted
+        names = [name for run in PATH_RUN.findall(mutant) if NAMED_FILE.search(name := run.rstrip("."))]
+        places = [{path for path in paths if path == name or path.endswith("/" + name)} for name in names]
+        return bool(places) and all(files and files <= deleted for files in places)
     return placed
 
 

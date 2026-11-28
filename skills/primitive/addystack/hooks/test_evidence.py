@@ -218,12 +218,12 @@ class DeletedOnly(Repo):
             "money.ts drops toFixed(2)", "(evals/x/src/money.ts:12) flips a sign", "drops toFixed(2) in money.ts.",
             ".github/workflows/ci.yml skips the job", "src/money.ts drops toFixed(2)",
             "money.ts and keep.ts drop a check", "drop the alias clause", "ghost.ts drops a branch",
-            "x/src/money.ts:3", "ney.ts drops a check", "drops the pad"]), {
+            "x/src/money.ts:3", "ney.ts drops a check", "drops the pad", "money.ts and ghost.ts drop a check"]), {
             "money.ts drops toFixed(2)": True, "(evals/x/src/money.ts:12) flips a sign": True,
             "drops toFixed(2) in money.ts.": True, ".github/workflows/ci.yml skips the job": True,
             "src/money.ts drops toFixed(2)": True, "money.ts and keep.ts drop a check": False,
             "drop the alias clause": False, "ghost.ts drops a branch": False, "x/src/money.ts:3": True,
-            "ney.ts drops a check": False, "drops the pad": False})
+            "ney.ts drops a check": False, "drops the pad": False, "money.ts and ghost.ts drop a check": False})
 
     def test_a_change_that_deletes_nothing_skips_no_survivor(self):
         head = self.change({"src/api.ts": "export function list(all) {}\n"})
