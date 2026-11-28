@@ -2736,12 +2736,25 @@ class MergeGate(unittest.TestCase):
                     self.verify(n)
                     reason = self.reason(f"gh pr merge {n}", said=("fix it", self.card(options, text=self.CARD), "a"))
                     self.assertIn(f'the user\'s "a" picks nothing: your reply before it doesn\'t show option a\'s '
-                                  f'text "{text}" above its turn block', reason)
+                                  f'text "{text}" on its own line', reason)
                     self.assertIsNone(self.reason(f"gh pr merge {n}", said=("fix it", self.card(options), "a")))
                     # review-loop r1: a link reference's title renders nothing, so it shows nothing.
                     hidden = self.CARD + f'[ref]: /url "{text}"\n\n'
-                    self.assertIn("holds markup that can hide text", self.reason(
+                    self.assertIn("on its own line", self.reason(
                         f"gh pr merge {n}", said=("fix it", self.card(options, text=hidden), "a")))
+
+    def test_a_pick_merges_only_the_text_on_its_keys_line(self):
+        # D-r209b (review-loop r3): a card shows "a → merge #12" and "b → merge #12 and #13"
+        # while its hidden block swaps the two texts; neither key merges #13.
+        self.scenario(prs={13: None})
+        self.verify(13)
+        options = [{"key": "a", "class": "stop:merge", "text": "merge #12 and #13"},
+                   {"key": "b", "class": "stop:merge", "text": "merge #12"}]
+        card = self.card(options, text=self.CARD[:self.CARD.index("**Next**")] + "**Next**\n\n- `a` → merge #12\n"
+                                       "- `b` → merge #12 and #13\n\n")
+        self.assertIn('doesn\'t show option a\'s text "merge #12 and #13" on its own line',
+                      self.reason("gh pr merge 13", said=("fix it", card, "a")))
+        self.assertIsNone(self.reason("gh pr merge 13", said=("fix it", self.card(options), "a")))
 
     def test_a_pick_of_a_batch_cards_merge_is_the_go_for_each_pr_it_names(self):
         # R204: a coordinator's batch card offers one plain request for every merge of a
@@ -5043,7 +5056,7 @@ class PushGate(unittest.TestCase):
         referenced = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
                                            text="- `a` → push #6119\n\n[r]: /u \"push #6119 (dismisses the teammate's approval)\"\n\n"))
         self.assertIn("shows no stop:push option", self.reason("gh stack push", said=referenced + ("push #6119",)))
-        self.assertIn("holds markup that can hide text", self.reason("gh stack push", said=referenced + ("a",)))  # r3
+        self.assertIn("on its own line", self.reason("gh stack push", said=referenced + ("a",)))
         self.assertIn("doesn't show option a's text \"push #6119 (dismisses the teammate's approval)\"",
                       self.reason("gh stack push", said=hidden + ("a",)))  # R209: nor a key's pick
         self.assertIsNone(self.reason("gh stack push", said=card + ("a",)))
@@ -5383,7 +5396,7 @@ class PushGate(unittest.TestCase):
                 self.assertIsNotNone(self.reason(self.COORDINATOR, said=("fix it", hidden, "push #6119"), cwd=self.dir))
         # review-loop r3 (Codex): a shown option that wraps with CRLF still counts as shown.
         crlf = {**go, "text": "push #6119\r\n(dismisses teammate's approval)"}
-        shown = claude_wrote("Next: a → " + crlf["text"] + "\r\n\r\n" + block({"state": "stop", "needs": [
+        shown = claude_wrote("- `a` → " + crlf["text"] + "\r\n\r\n" + block({"state": "stop", "needs": [
             {"id": 1, "kind": "decide", "name": "push #6119"}], "options": [crlf]}))
         self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", shown, "push #6119"), cwd=self.dir))
         bad = claude_wrote(self.CARD + block({"state": "stop", "options": [{**go, "class": "push"}]}))
@@ -6213,8 +6226,8 @@ class TurnBlock(unittest.TestCase):
         self.assertEqual(turn_block.in_fence(["</details>"]), [False])
         # Raw HTML in the block itself doesn't count.
         option = {"key": "a", "class": "stop:merge", "text": "merge <T> #12"}
-        self.assertEqual(turn_block.picked(f"Done.\n\n- `a` → `merge <T> #12`\n\n<!--turn\n"
-                                           f"{json.dumps({**self.STOP, 'options': [option]})}\n-->", "a").text, "merge <T> #12")
+        self.assertEqual(turn_block.certain(f"Done.\n\n<!--turn\n{json.dumps({**self.STOP, 'options': [option]})}\n-->")[0].text,
+                         "merge <T> #12")
 
     def test_rejects_bad_json(self):
         for body, reason in [
@@ -6316,8 +6329,8 @@ class TurnBlock(unittest.TestCase):
         for shown, go in [("- **`a` → merge #12** · *recommended*\n\n", False),
                           ("- **`a` → merge #12 and #134**\n\n", False),  # #13 isn't #134
                           ("- **`a` → premerge #12 and #13**\n\n", False),  # whole words at the start too
-                          # review-loop r1 and r2: markup that can hold words the renderer never shows
-                          # refuses the pick, wherever it sits outside fenced code.
+                          # review-loop r1-r3: text the renderer never shows can't show an option; the
+                          # key line is the only text that counts.
                           ('- `a` → merge #12\n\n[ref]: /url "merge #12 and #13"\n\n', False),
                           ('- `a` → merge #12\n\n[ref]: /url\n"merge #12 and #13"\n\n', False),
                           ('- `a` → merge #12\n\n> [r]: /url "merge #12 and #13"\n\n', False),
@@ -6328,19 +6341,35 @@ class TurnBlock(unittest.TestCase):
                           ("[worker](<t3-thread://v2/a/b%3Ac>) is done.\n\n- `a` → merge #12 and #13\n\n", True),
                           ("- `a` → merge #12 <span hidden>merge #12 and #13</span>\n\n", False),
                           ("<details open><summary>x</summary>\n\nmore\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
+                          ('- `a` → merge #12\n\n![- `a` → merge #12 and #13](x.png)\n\n', False),  # r3: alt text
+                          ("- `a` → merge #12 and #13 ![x](y.png)\n\n", False),
+                          ("- `a` → merge #12 and #13 <merge it>\n\n", False),  # r3: a bare tag
+                          ('- `a` → merge #12\n\n[foo\\]bar]: /u "- `a` → merge #12 and #13"\n\n', False),  # r3
+                          ('- `a` → merge #12\n\n[foo\n- `a` → merge #12 and #13]: /u\n\n', False),  # r3
+                          ("[x](/u\n- `a` → merge #12 and #13\n)\n\n", False),  # in a title that runs on
+                          ("<details><summary>Next</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("```text\n- `a` → merge #12 and #13\n```\n\n", False),
+                          ("Next: a → merge #12 and #13\n\n", False), ("- a -> merge #12 and #13\n\n", False),
+                          ("1. `a` → merge #12 and #13\n\n", True), ("> - **`a` → merge #12 and #13** · *recommended*\n\n", True),
                           ("```text\n[build]: all tests passed\n```\n\n- `a` → merge #12 and #13\n\n", True),
-                          ("- `a` → merge #12 and #13 · [#12](https://x/pull/12), <https://x/pull/13>\n\n", True),
+                          ("See [#12](https://x/pull/12), [#13](/u \"t\") and <https://x/pull/13>.\n\n- `a` → merge #12 and #13\n\n", True),
                           ("<details><summary>Checks</summary>\n\n- ok\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
                           # Markup inside the text, rendered or not, isn't its text as written: a re-ask, not a wrong merge.
                           ("- `a` → merge **#12** and #13\n\n", False), ("- `a` → merge #12 <b>and</b> #13\n\n", False),
                           ("- **`a` → merge #12 and #1**\n\n", False), ("✅ Done.\n\n", False),
-                          ("- `b` → merge #12 and #13\n\n", True),  # the text, whichever line shows it
-                          ("- **`a` → merge #12 and #13**, then watch\n\n", True),
+                          ("- `b` → merge #12 and #13\n\n", False),  # D-r209b: only on its own key's line
+                          ("- **`a` → merge #12 and #13**, then watch\n\n", False),  # more than the text
+                          ("- `a` → merge #12 and #13 once CI passes\n\n", False),
                           ("- `a` → merge #12 and #13\r\n\r\n", True)]:
             with self.subTest(shown=shown):
                 reply = shown + block({**self.STOP, "options": self.STOP["options"][:1]})
                 self.assertEqual(turn_block.picked(reply, "a") is not None, go)
                 self.assertEqual(turn_block.shows(reply, turn_block.options(reply)[0]), go)
+        # D-r209b, the a/b swap: each text shows, but on the other key's line.
+        swapped = "- `a` → merge #12\n- `b` → merge #12 and #13\n\n" + block({**self.STOP, "options": [
+            {"key": "a", "class": "stop:merge", "text": "merge #12 and #13"}, {"key": "b", "class": "stop:merge", "text": "merge #12"}]})
+        self.assertIsNone(turn_block.picked(swapped, "a"))
+        self.assertIsNone(turn_block.picked(swapped, "b"))
         # Only the option picked must show: b's text hidden doesn't stop a pick of a.
         reply = "- `a` → merge #12 and #13\n\n" + block(self.STOP)
         self.assertEqual(turn_block.picked(reply, "a").key, "a")

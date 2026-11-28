@@ -534,44 +534,55 @@ def certain(view):
         return None
 
 
-# Markup that can hold words the renderer never shows: a link reference definition, past
-# any list or quote markers, whose title may sit on the next line; a link or image whose
-# parentheses hold more than a destination without spaces, bare or in <>, as a T3 thread
-# link's (a title, or spaces, which every go's text has) or run past the line; and a tag with an attribute value or `hidden`, not a bare one such as <details open>
-# or the generics in `Effect<A, E>`.
-DEFINITION = re.compile(r"[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t>]*)*\[[^\]\n]+\]:")
-LINK_TAIL = re.compile(r"\]\((?!(?:<[^<>\s]*>|[^\s()<>\"']*)\))")
+# Markup on a key's line that can hold its words where the renderer never shows them: an
+# image's alt text, a link's title or one that runs past the line, a definition's `]:`.
+HIDING = re.compile(r"!\[|\]\((?!(?:<[^<>\s]*>|[^\s()<>\"']*)\))|\]:")
 
 
-def hides(text):
-    """Whether text, outside fenced code, which shows as written, holds markup that can hide
-    words (DEFINITION, LINK_TAIL, or a tag with an attribute value or hidden). A tag its
-    line doesn't end is text, as CommonMark reads it; picked refuses a reply where one
-    hides the lines after it."""
-    lines = text.split("\n")
+def key_line(key, text):
+    """The line that offers option key with text and nothing after it, as every card's Next
+    list writes it on both of the user's machines since Nov 1, 2026: "- **`a` → text** ·
+    *recommended*" or "- `b` → text". So the line can't add a condition or a step the
+    text lacks, as "merge #12 once CI passes" over "merge #12"."""
+    return re.compile(rf"^[ \t>]*(?:[-+*]|\d{{1,9}}[.)])[ \t]+(?:\*\*)?`{key}` → {re.escape(text)}"
+                      r"(?:\*\*)?(?: · \*recommended\*)?[ \t]*$", re.M)
+
+
+def shown_lines(lines):
+    """For each line, whether the user sees it: outside fenced code, a collapsed <details>
+    fold past its summary line, and a link whose parentheses an earlier line left open, so
+    its title may run on (CommonMark §6.3)."""
+    out, folds, title = [], [], False
     for line, fenced in zip(lines, in_fence(lines)):
+        out.append(not fenced and not title and not any(folds))
         if fenced:
             continue
-        if DEFINITION.match(line) or LINK_TAIL.search(line):
-            return True
-        at = 0
-        while (at := line.find("<", at)) >= 0:
-            link, tag = re.compile(AUTOLINK).match(line, at), TAG.match(line, at)
-            end = tag_end(line, at + 1 + (line[at + 1] == "/")) if tag and not link else None
-            if end is not None and re.search(r"=|\shidden\b", line[at:end], re.I):
-                return True
-            at = link.end() if link else end or at + 1
-    return False
+        for tag in re.finditer(r"<(/?)details\b([^>]*)>?", line, re.I):
+            if tag.group(1):
+                folds = folds[:-1]
+            else:
+                folds.append(not re.search(r"\bopen\b", tag.group(2), re.I))
+        title = title or bool(re.search(r"\]\([^)]*$", line))
+    return out
 
 
 def shows(reply: str, option: Option) -> bool:
-    """Whether the reply's text before its turn block shows option's text: holds it as
-    written, as whole words, so "merge #12" isn't shown by "merge #123", with ’ as ' and line
-    endings as lines_ended writes them, and holds no markup that can hide words (hides). The
-    block is hidden, so a key picks only what the user read. Text the source splits with markup, as "merge **#13**", isn't
-    shown: a refused pick costs a re-ask, a wrong one a merge. Raises Malformed."""
-    shown, same = before_block(reply), lambda text: lines_ended(text).replace("’", "'")
-    return not hides(shown) and re.search(rf"(?<!\w){re.escape(same(option.text))}(?!\w)", same(shown)) is not None
+    """Whether the reply above its turn block offers option on its own key's line (key_line),
+    as whole words, with ’ as ' and line endings as lines_ended writes them, and the user
+    sees that line (shown_lines) with no image, link title, definition, or tag other than a
+    PLAIN one or an autolink on it. The block is hidden, so a key picks only the text the
+    user read beside that key. Markup inside the text, as "merge **#13**", or another
+    spelling of the key isn't shown: a refused pick costs a re-ask, a wrong one a merge.
+    Raises Malformed."""
+    same = lambda text: lines_ended(text).replace("’", "'")
+    text, lines = same(before_block(reply)), None
+    for found in key_line(option.key, same(option.text)).finditer(text):
+        lines = lines or (text.split("\n"), shown_lines(text.split("\n")))
+        first, last = text.count("\n", 0, found.start()), text.count("\n", 0, found.end())
+        if all(lines[1][first:last + 1]) and not any(
+                HIDING.search(line) or not plain(line) for line in lines[0][first:last + 1]):
+            return True
+    return False
 
 
 def picked(reply: str | None, prompt: str) -> Option | None:
