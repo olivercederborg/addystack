@@ -88,10 +88,12 @@ MEDIA = {suffix: re.compile(magic, re.S) for suffixes, magic in [
     for suffix in suffixes}
 MUTANT_LINE = re.compile(r"^(killed|survived):[ \t]*(\S.*)$", re.M)  # `\s*` would take the next line as the mutant
 MUTANT_LOG = re.compile(r"mutant|mutation", re.I)  # a file name; a test log can quote `survived:` too
-# A file a mutant names, as `money.ts drops toFixed(2)` or `(scripts/env.py:94)`: a run of
-# path characters with a dot or slash between word characters, so `drop` in `drop the pad`
-# names no file called drop. A sentence's closing dot isn't part of it.
-PATH_RUN = re.compile(r"[\w./-]+")
+# A file a mutant names, as `money.ts drops toFixed(2)` or `(scripts/env.py:94);`: a word
+# between spaces, less the brackets, quotes, and punctuation at its edges and a `:line`
+# after it, with a dot or slash between word characters, so `drop` in `drop the pad`
+# names no file called drop. Only edges are cut, so `+page.ts` stays itself, and a name
+# a cut leaves partial, such as `(group)/page.ts`, places nothing and keeps the survivor.
+NAME_EDGES = re.compile(r"^[(\[{<\"'`]+|(?:[)\]}>\"'`,;:.!?]|:\d+)+$")
 NAMED_FILE = re.compile(r"\w[./][\w.]")
 KEEP_ALL = lambda mutant: False  # the `ignore` that skips no survivor
 SOURCE_URL = re.compile(r"https?://[^\s<>()\[\]]+")
@@ -299,7 +301,7 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
              if path}
 
     def placed(mutant: str) -> bool:
-        names = [name for run in PATH_RUN.findall(mutant) if NAMED_FILE.search(name := run.rstrip("."))]
+        names = [name for word in mutant.split() if NAMED_FILE.search(name := NAME_EDGES.sub("", word))]
         places = [{path for path in paths if path == name or path.endswith("/" + name)} for name in names]
         return bool(places) and all(files and files <= deleted for files in places)
     return placed

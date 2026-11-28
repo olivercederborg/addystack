@@ -212,18 +212,24 @@ class DeletedOnly(Repo):
 
     def test_names_place_deleted_files_by_path_or_path_end(self):
         self.base = self.change({"evals/x/src/money.ts": "a\n", ".github/workflows/ci.yml": "b\n",
-                                 "src/keep.ts": "c\n", "evals/x/pad": "d\n"}, "Add files")
-        head = self.change({"evals/x/src/money.ts": None, ".github/workflows/ci.yml": None, "evals/x/pad": None})
+                                 "src/keep.ts": "c\n", "evals/x/pad": "d\n", "src/+page.ts": "e\n",
+                                 "evals/x/page.ts": "f\n"}, "Add files")
+        head = self.change({"evals/x/src/money.ts": None, ".github/workflows/ci.yml": None, "evals/x/pad": None,
+                            "evals/x/page.ts": None})
         self.assertEqual(self.placed(head, [
             "money.ts drops toFixed(2)", "(evals/x/src/money.ts:12) flips a sign", "drops toFixed(2) in money.ts.",
             ".github/workflows/ci.yml skips the job", "src/money.ts drops toFixed(2)",
             "money.ts and keep.ts drop a check", "drop the alias clause", "ghost.ts drops a branch",
-            "x/src/money.ts:3", "ney.ts drops a check", "drops the pad", "money.ts and ghost.ts drop a check"]), {
+            "x/src/money.ts:3", "ney.ts drops a check", "drops the pad", "money.ts and ghost.ts drop a check",
+            "+page.ts drops the guard", "`page.ts`: drops the guard", "(evals/x/page.ts:3:9); drops it",
+            "[page.ts] drops it", "(group)/page.ts drops it"]), {
             "money.ts drops toFixed(2)": True, "(evals/x/src/money.ts:12) flips a sign": True,
             "drops toFixed(2) in money.ts.": True, ".github/workflows/ci.yml skips the job": True,
             "src/money.ts drops toFixed(2)": True, "money.ts and keep.ts drop a check": False,
             "drop the alias clause": False, "ghost.ts drops a branch": False, "x/src/money.ts:3": True,
-            "ney.ts drops a check": False, "drops the pad": False, "money.ts and ghost.ts drop a check": False})
+            "ney.ts drops a check": False, "drops the pad": False, "money.ts and ghost.ts drop a check": False,
+            "+page.ts drops the guard": False, "`page.ts`: drops the guard": True, "(evals/x/page.ts:3:9); drops it": True,
+            "[page.ts] drops it": True, "(group)/page.ts drops it": False})
 
     def test_paths_are_from_the_root_in_a_subfolder_or_with_diff_relative(self):
         self.base = self.change({"money.ts": "a\n", "src/money.ts": "b\n"}, "Add files")
