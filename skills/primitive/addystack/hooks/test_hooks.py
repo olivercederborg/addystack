@@ -2304,11 +2304,11 @@ class MergeGate(unittest.TestCase):
         self.scenario(prs={12: None})
         self.verify(12)
         for go in ["just merge it for me", "merge it and start next", "Can you merge #12?", "merge it",
-                   "a, and merge it", "a + merge it", "go ahead and merge 14 and 15", "Merge them.",
+                   "a, and merge it", "a + merge it", "go ahead and merge 12 and 15", "Merge them.",
                    "great, lets merge the pr", "Can you please merge it.", "can you merge all the PRs that are ready",
-                   "a, and merge it when it’s passing ci", "merge both, then `a`", "merge #17 and #18 -> c",
-                   "sounds good mark them ready for review and merge in that order", "  merge the stack of #53-#55 ",
-                   # A go that names a repo is held to its PRs, so these name #12 here.
+                   "a, and merge it when it’s passing ci", "merge both, then `a`", "merge #12 and #18 -> c",
+                   "sounds good mark them ready for review and merge in that order", "  merge the stack of #11-#13 ",
+                   # A go is held to the PRs it names, so these name #12 here.
                    "merge r#12", "merge o/r#12", "go ahead and merge r#12 and skills#118",
                    # Oct 25, 2026: denied as a go until "the ones" counted as a target.
                    "can you just merge the ones that are ready to be merged now?", "merge those",
@@ -2711,7 +2711,7 @@ class MergeGate(unittest.TestCase):
                 reason = self.reason("gh pr merge 12", said=(
                     "fix it", self.card([{"key": "a", "class": "stop:merge", "text": text}]), "a"))
                 self.assertIsNone(reason) if go else self.assertIn("not a merge of #12", reason)
-        self.assertIsNone(self.reason("gh pr merge 12", said=("merge #13",)))  # a typed go isn't held to its PRs
+        self.assertIn("isn't a merge of #12", self.reason("gh pr merge 12", said=("merge #13",)))  # nor a typed go
 
     def test_a_pick_of_a_batch_cards_merge_is_the_go_for_each_pr_it_names(self):
         # R204: a coordinator's batch card offers one plain request for every merge of a
@@ -2789,7 +2789,7 @@ class MergeGate(unittest.TestCase):
         self.scenario(prs={12: None})
         self.verify(12)
         for text in ["merge #12 and dotfiles #36", "merge r #12", "merge o/r #12 and dotfiles #36",
-                     "merge r #10 through #12", "merge #13"]:  # no repo word, so as unheld as before
+                     "merge r #10 through #12"]:
             with self.subTest(text=text):
                 self.assertIsNone(self.reason("gh pr merge 12", said=(text,)))
         # verify-work's re-check, Nov 10, 2026: a word NOT_REPO misses, on a PR the go also
@@ -2802,7 +2802,7 @@ class MergeGate(unittest.TestCase):
                      "merge dotfiles#12", "merge dotfiles#1", "merge #55 and dotfiles#12",
                      "merge #10-dotfiles#14",  # round 2: a joined repo at a range's end
                      "merge dotfiles #36 and #12",  # round 3: a bare PR after a repo-named one
-                     "merge sam/12306#12"]:
+                     "merge sam/12306#12", "merge #13"]:
             with self.subTest(text=text):
                 self.assertIn(f"the user's \"{text}\" isn't a merge of #12", self.reason("gh pr merge 12", said=(text,)))
         # gh stack merge takes every PR below the top one, so a go can't place any of them elsewhere.
@@ -2815,6 +2815,26 @@ class MergeGate(unittest.TestCase):
                 reason = self.reason("gh stack merge 12", said=(
                     "fix it", self.card([{"key": "a", "class": "stop:merge", "text": text}]), "a"))
                 self.assertIn("not a merge of #12", reason)
+
+    def test_a_typed_go_is_held_to_the_bare_prs_it_names(self):
+        # R206 M11 and M11b: "merge #12, #13, and #14" was a go for #15, since only a go that
+        # named a repo was held to its PRs. A go that names no PR still covers any.
+        for text in ["merge #12, #13, and #14", "merge #12, #13 and #14", "merge 12, 13 and 14"]:
+            for n, go in [(12, True), (14, True), (15, False), (11, False)]:
+                with self.subTest(text=text, pr=n):
+                    self.scenario(prs={n: None})
+                    self.verify(n)
+                    reason = self.reason(f"gh pr merge {n}", said=(text,))
+                    self.assertIsNone(reason) if go else self.assertIn(f'"{text}" isn\'t a merge of #{n}', reason)
+        # gh stack merge takes every open PR up to its target, so a go must name that top PR.
+        self.scenario(prs={12: None, 13: None, 14: None})
+        for n in (12, 13, 14):
+            self.verify(n)
+        for text, go in [("merge #12", False), ("merge #12 and #13", False), ("merge #12, #13 and #14", True),
+                         ("merge #12 through #14", True), ("merge them", True), ("merge the stack", True)]:
+            with self.subTest(text=text):
+                reason = self.reason("gh stack merge 14", said=(text,))
+                self.assertIsNone(reason) if go else self.assertIn(f'"{text}" isn\'t a merge of #14', reason)
 
     def workflow(self, text, name="ci.yml"):
         """Commit a workflow to main; PRs made after it branch from it."""

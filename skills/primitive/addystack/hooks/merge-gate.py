@@ -18,8 +18,8 @@ a Strict stack merged 11 minutes after main went red, and a noyer PR merged with
 no review, and no verify-work run on its final commit. The go never stands in for the
 verdict or for failing checks. A command that writes out more than one merge is denied, since the
 checks read one. A go is a short literal merge request (merge_go.py), or a
-pick of the reply's stop:merge option whose text is itself one (turn_block.py) and names the
-PR or none; a T3 delegated child, a question, or a "don't merge" gives none. A pick answers
+pick of the reply's stop:merge option whose text is itself one (turn_block.py); either names
+the PR or none. A T3 delegated child, a question, or a "don't merge" gives none. A pick answers
 the last reply before it, past messages T3 says another agent sent that landed in the same
 turn, such as a worker's result that arrived as they typed, whose own turn blocks never
 count; a denial says what a pick picked and why it isn't a go. Messages another thread sent
@@ -111,17 +111,16 @@ def user_go(numbers, owner, repo):
     """(go, note): whether the user's latest prompt in this session asks to merge the last
     of numbers, pr, and, for a prompt that doesn't, why: what a key picked, or that a typed
     prompt is neither a key nor a go. A
-    go is a literal go (merge_go.py), held to the PRs it names when it names one with its
-    repo, as "dotfiles #36" or dotfiles#36, or a key that picks an option of the reply it answered (user_turn.answered,
-    turn_block.picked) that is a stop:merge, is itself a literal go, and names pr or no PR,
-    and no PR of numbers in another repo (merge_go.names).
+    go is a literal go (merge_go.py), or a key that picks an option of the reply it answered
+    (user_turn.answered, turn_block.picked) that is a stop:merge and is itself a literal go;
+    either names pr or no PR, and no PR of numbers in another repo (merge_go.names).
     stop:merge also covers marking ready, so "mark #17 ready, but don't merge" isn't one. A
     pick needs that reply's turn block, so an earlier reply's option, a reply without one,
     or a block in a message another agent sent gives no go."""
     pr = numbers[-1]
     try:
         import turn_block, user_turn
-        from merge_go import literal_go, names, REPO_NAMED
+        from merge_go import literal_go, names
         found = user_turn.exchanges(payload)
         if found is None:
             return False, None
@@ -129,10 +128,10 @@ def user_go(numbers, owner, repo):
         prompt = found[-1].prompt if found else ""
         said = user_turn.said(prompt)
         if literal_go(prompt):
-            # A typed go that names a PR with its repo is held to its PRs, as a pick is:
-            # "merge dotfiles#12" is no go for #12 here, and a word before " #N" may be a
-            # step or a refusal NOT_REPO misses ("skippy #12").
-            if not REPO_NAMED.search(prompt) or names(prompt, pr, owner, repo, numbers):
+            # A typed go is held to the PRs it names, as a pick is: "merge #12, #13 and #14"
+            # is no go for #15, "merge dotfiles#12" none for #12 here, and a word before " #N"
+            # may be a step or a refusal NOT_REPO misses ("skippy #12").
+            if names(prompt, pr, owner, repo, numbers):
                 return True, None
             return False, f"{said} isn't a merge of #{pr}"
         key = turn_block.PICK.fullmatch(prompt)

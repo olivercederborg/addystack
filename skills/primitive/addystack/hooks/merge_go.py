@@ -19,7 +19,7 @@ import re
 # A repo's name before " #N", as in "dotfiles #36", but no word a sentence puts there:
 # "merge after #36" waits, "merge #55, skip #36" refuses, "merge #55 and fix #36" adds a
 # step, and "PR #36", "stack #3", or "merge 5 #36" names no repo. No list holds every such
-# word, so merge-gate.py holds a go that names a repo to the PRs it names (REPO_NAMED).
+# word, so merge-gate.py holds every go to the PRs it names (names).
 # push-gate.py reads the same names, so a push step ("restack #6091") names no repo either.
 NOT_REPO = (r"(?:after|before|until|till|once|when|then|than|later|maybe|but|except|excluding|unless|not"
             r"|no|never|dont|skip|drop|ignore|hold|without|with|on|onto|into|in|from|for|of|by|to"
@@ -76,7 +76,8 @@ def spans(text):
     like a PR, with a digit or holding a #, but doesn't read as one, or a range chained onto
     another, as "#10 through dotfiles #12 through #14", which can hide its middle end's repo."""
     text = REPO_REF.sub(r"\1", text)  # "dotfiles #36" reads as dotfiles#36
-    text = re.sub(r"\s*-\s*", "-", COUNT.sub(" ", text)).replace(",", " ").replace("&", " ")  # REFS joins
+    text = COUNT.sub(" ", text).replace("->", " ")  # "merge #17 and #18 -> c" picks c after them
+    text = re.sub(r"\s*-\s*", "-", text).replace(",", " ").replace("&", " ")  # REFS joins
     words = [word.strip("()").rstrip(".!?;:") for word in text.split()]
     refs = []
     for at, word in enumerate(words):
