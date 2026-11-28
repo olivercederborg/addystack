@@ -1,9 +1,9 @@
 """Which text a tool call is about to post, and where, for named-links-check.py. Owns every
-rule about it: the routes (gh pr create but not its --dry-run, edit, and comment in Bash; T3's pull_request_create
-and pull_request_update; Linear's save_issue, save_comment, and save_project, directly or
-through Executor's `call`), gh's body flags, a heredoc the same command writes to its body
-file, a body file's bounds, and Linear's fields and patch operations. Titles and relation
-fields are never posted text here.
+rule about it: the routes (gh pr create but not its --dry-run, edit, and comment in Bash;
+T3's pull_request_create and pull_request_update; Linear's save_issue, save_comment, and
+save_project, directly or through Executor's `call`), gh's body flags, a heredoc the same
+command writes to its body file, a body file's bounds, and Linear's fields and patch
+operations. Titles and relation fields are never posted text here.
 
 A body it can't place, such as stdin, a FIFO, a device, an oversized or unreadable file, or
 a file the command writes some other way than a heredoc, yields no Post, so the check
