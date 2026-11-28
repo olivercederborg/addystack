@@ -871,6 +871,11 @@ class Guard(Home):
         self.assertEqual(self.zshenv.read_bytes(), b"# caf\xe9\n")
         self.assertFalse(self.loaded.exists())
 
+    def test_the_readme_shows_the_block_install_writes(self):
+        # Removal matches the block's exact lines, so the README must show those lines.
+        import guard
+        self.assertIn(f"```sh\n{guard.LIMIT_LINES}```", (KIT / "hooks" / "README.md").read_text())
+
     def test_another_host_profile_leaves_the_limit(self):
         # The block is only ever written on the darwin profile; a .zshenv synced to another
         # host keeps it, and that host never reads the file.
