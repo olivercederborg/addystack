@@ -534,45 +534,44 @@ def certain(view):
         return None
 
 
-# Markup that shows none of its text: a link's destination and title, and a link reference
-# definition, whose title may sit on the next line.
-LINK_TAIL = re.compile(r"\]\((?:[^()\n]|\([^()\n]*\))*\)")
-DEFINITION = re.compile(r" {0,3}\[[^\]\n]+\]:")
+# Markup that can hold words the renderer never shows: a link reference definition, past
+# any list or quote markers, whose title may sit on the next line; a link or image whose
+# parentheses hold more than a bare destination (a title, a <destination>) or run past the
+# line; and a tag with an attribute value or `hidden`, not a bare one such as <details open>
+# or the generics in `Effect<A, E>`.
+DEFINITION = re.compile(r"[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t>]*)*\[[^\]\n]+\]:")
+LINK_TAIL = re.compile(r"\]\((?![^\s()<>\"']*\))")
 
 
-def seen(text):
-    """text as the user reads it, near enough to find an option's text in: tags (not
-    autolinks) with their attributes and links' destinations and titles dropped, since they
-    show nothing, then emphasis, code and escape marks, with ’ as '. A tag the line doesn't
-    end is text, as CommonMark reads it; picked refuses a reply where one hides the lines
-    after it. None when a line starts a link reference definition, whose title, on its line
-    or the next, the reader can't bound."""
-    out = []
-    for line in lines_ended(text).replace("’", "'").split("\n"):
-        if DEFINITION.match(line):
-            return None
-        kept, at, start = [], 0, 0
-        while (start := line.find("<", start)) >= 0:
-            link, tag = re.compile(AUTOLINK).match(line, start), TAG.match(line, start)
-            if link or not tag:
-                start = link.end() if link else start + 1
-                continue
-            end = tag_end(line, start + 1 + (line[start + 1] == "/"))
-            if end is None:
-                break
-            kept.append(line[at:start])
-            at = start = end
-        line = LINK_TAIL.sub("]", "".join(kept) + line[at:])
-        out.append(re.sub(r"[*_`\[\]\\]", "", line))
-    return "\n".join(out)
+def hides(text):
+    """Whether text, outside fenced code, which shows as written, holds markup that can hide
+    words (DEFINITION, LINK_TAIL, or a tag with an attribute value or hidden). A tag its
+    line doesn't end is text, as CommonMark reads it; picked refuses a reply where one
+    hides the lines after it."""
+    lines = text.split("\n")
+    for line, fenced in zip(lines, in_fence(lines)):
+        if fenced:
+            continue
+        if DEFINITION.match(line) or LINK_TAIL.search(line):
+            return True
+        at = 0
+        while (at := line.find("<", at)) >= 0:
+            link, tag = re.compile(AUTOLINK).match(line, at), TAG.match(line, at)
+            end = tag_end(line, at + 1 + (line[at + 1] == "/")) if tag and not link else None
+            if end is not None and re.search(r"=|\shidden\b", line[at:end], re.I):
+                return True
+            at = link.end() if link else end or at + 1
+    return False
 
 
 def shows(reply: str, option: Option) -> bool:
-    """Whether the reply's text before its turn block shows option's text, both as seen
-    reads them, as whole words, so "merge #12" isn't shown by "merge #123": the block is
-    hidden, so a key picks only what the user read. Raises Malformed."""
-    shown, text = seen(before_block(reply)), seen(option.text)
-    return bool(shown and text and re.search(rf"(?<!\w){re.escape(text)}(?!\w)", shown))
+    """Whether the reply's text before its turn block shows option's text: holds it as
+    written, as whole words, so "merge #12" isn't shown by "merge #123", with ’ as ', and
+    holds no markup that can hide words (hides). The block is hidden, so a key picks only
+    what the user read. Text the source splits with markup, as "merge **#13**", isn't
+    shown: a refused pick costs a re-ask, a wrong one a merge. Raises Malformed."""
+    shown, same = before_block(reply), lambda text: text.replace("’", "'")
+    return not hides(shown) and re.search(rf"(?<!\w){re.escape(same(option.text))}(?!\w)", same(shown)) is not None
 
 
 def picked(reply: str | None, prompt: str) -> Option | None:

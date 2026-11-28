@@ -6315,15 +6315,22 @@ class TurnBlock(unittest.TestCase):
         for shown, go in [("- **`a` → merge #12** · *recommended*\n\n", False),
                           ("- **`a` → merge #12 and #134**\n\n", False),  # #13 isn't #134
                           ("- **`a` → premerge #12 and #13**\n\n", False),  # whole words at the start too
-                          # review-loop r1: text that renders nothing doesn't show it, and markup around
-                          # text that renders doesn't hide it.
+                          # review-loop r1 and r2: markup that can hold words the renderer never shows
+                          # refuses the pick, wherever it sits outside fenced code.
                           ('- `a` → merge #12\n\n[ref]: /url "merge #12 and #13"\n\n', False),
                           ('- `a` → merge #12\n\n[ref]: /url\n"merge #12 and #13"\n\n', False),
+                          ('- `a` → merge #12\n\n> [r]: /url "merge #12 and #13"\n\n', False),
                           ('- `a` → merge #12 <span title="merge #12 and #13">x</span>\n\n', False),
                           ('- `a` → [merge #12](/u "merge #12 and #13")\n\n', False),
-                          ("- `a` → merge **#12** and _#13_\n\n", True),
-                          ("- `a` → merge [#12](https://x/pull/12) and [#13](https://x/pull/13)\n\n", True),
-                          ("- `a` → merge \\#12 and `#13`\n\n", True), ("- `a` → merge #12 <b>and</b> #13\n\n", True),
+                          ('- `a` → [merge #12](/pr\n  "merge #12 and #13")\n\n', False),
+                          ("- `a` → merge #12 and #13, ![x](<a b>)\n\n", False),
+                          ("- `a` → merge #12 <span hidden>merge #12 and #13</span>\n\n", False),
+                          ("- `a` → merge #12 and #13 <details open><summary>x</summary></details>\n\n", True),
+                          ("```text\n[build]: all tests passed\n```\n\n- `a` → merge #12 and #13\n\n", True),
+                          ("- `a` → merge #12 and #13 · [#12](https://x/pull/12), <https://x/pull/13>\n\n", True),
+                          ("<details><summary>Checks</summary>\n\n- ok\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
+                          # Markup inside the text, rendered or not, isn't its text as written: a re-ask, not a wrong merge.
+                          ("- `a` → merge **#12** and #13\n\n", False), ("- `a` → merge #12 <b>and</b> #13\n\n", False),
                           ("- **`a` → merge #12 and #1**\n\n", False), ("✅ Done.\n\n", False),
                           ("- `b` → merge #12 and #13\n\n", True),  # the text, whichever line shows it
                           ("- **`a` → merge #12 and #13**, then watch\n\n", True),
@@ -6336,6 +6343,8 @@ class TurnBlock(unittest.TestCase):
         reply = "- `a` → merge #12 and #13\n\n" + block(self.STOP)
         self.assertEqual(turn_block.picked(reply, "a").key, "a")
         self.assertIsNone(turn_block.picked(reply, "b"))
+        underscore = {"key": "a", "class": "stop:merge", "text": "merge acme/prod_api#12"}  # review-loop r2
+        self.assertIsNone(turn_block.picked("- `a` → merge acme/prodapi#12\n\n" + block({**self.STOP, "options": [underscore]}), "a"))
         option = {"key": "a", "class": "stop:merge", "text": "merge Ana’s #12"}  # ’ reads as '
         self.assertEqual(turn_block.picked("- `a` → merge Ana's #12\n\n" + block({**self.STOP, "options": [option]}),
                                            "a").text, "merge Ana’s #12")
