@@ -37,7 +37,7 @@ import re
 import resource
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import hookset
 from config import Resolved
@@ -163,7 +163,7 @@ def shell_limit() -> Optional[int]:
     return max(limits)
 
 
-def plan(resolved: Resolved, writes: Dict[Path, str], owned: bool) -> Tuple[List[Tuple[str, Path, str, bool]], bool]:
+def plan(resolved: Resolved, writes: Dict[Path, Union[str, bytes]], owned: bool) -> Tuple[List[Tuple[str, Path, str, bool]], bool]:
     """Each change as (kind, target, detail, start), and whether the ledger records the
     guard as install's once they're made; reconcile runs a stop before writing the ledger. Kind `guard` starts the agent from its plist when start
     is True, and stops it and removes the plist when False; `shell-limit` is a write only,
@@ -178,12 +178,11 @@ def plan(resolved: Resolved, writes: Dict[Path, str], owned: bool) -> Tuple[List
             changes.append(("guard", path, "stops the agent memory guard and removes its plist: its hook isn't selected",
                             False))
         # Only the darwin profile ever gets the block; another host may share a synced .zshenv.
-        # Bytes, so the rest keeps its line endings, and surrogateescape, which _write
-        # encodes back, so bytes that aren't UTF-8 round-trip too.
+        # Bytes in and out, so the rest keeps its line endings and encoding, whatever they are.
         raw = _read_bytes(zshenv()) if hookset.host_profile() == "darwin" else None
         kept, removed = _LIMIT_BLOCK.subn(b"", raw) if raw is not None else (raw, 0)
         if removed:
-            writes[zshenv()] = kept.decode(errors="surrogateescape")
+            writes[zshenv()] = kept
             changes.append(("shell-limit", zshenv(), "removes the agent-shell process limit: its hook isn't selected",
                             False))
         return changes, False

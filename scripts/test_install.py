@@ -871,6 +871,22 @@ class Guard(Home):
         self.assertEqual(self.zshenv.read_bytes(), b"# caf\xe9\n")
         self.assertFalse(self.loaded.exists())
 
+    def test_removal_keeps_utf8_bytes_under_a_latin1_locale(self):
+        import guard
+        self.env.update({"LC_ALL": "en_US.ISO8859-1", "PYTHONUTF8": "0"})
+        self.zshenv.write_bytes(b"# caf\xc3\xa9\n" + guard.LIMIT_LINES.encode())
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_bytes(), b"# caf\xc3\xa9\n")
+
+    def test_a_settings_file_with_an_escaped_surrogate_stays_as_it_was(self):
+        # Only the .zshenv removal writes raw bytes; other writes stay strict UTF-8.
+        before = '{"custom":"\\udc80"}\n'
+        self.write(self.settings, before)
+        self.select(False)
+        self.assertNotEqual(self.cli("install").returncode, 0)
+        self.assertEqual(self.settings.read_text(), before)
+
     def test_the_readme_shows_the_block_install_writes(self):
         # Removal matches the block's exact lines, so the README must show those lines.
         import guard
