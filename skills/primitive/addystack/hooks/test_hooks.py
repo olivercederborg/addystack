@@ -2738,6 +2738,10 @@ class MergeGate(unittest.TestCase):
                     self.assertIn(f'the user\'s "a" picks nothing: your reply before it doesn\'t show option a\'s '
                                   f'text "{text}" above its turn block', reason)
                     self.assertIsNone(self.reason(f"gh pr merge {n}", said=("fix it", self.card(options), "a")))
+                    # review-loop r1: a link reference's title renders nothing, so it shows nothing.
+                    hidden = self.CARD + f'[ref]: /url "{text}"\n\n'
+                    self.assertIn("doesn't show option a's text", self.reason(
+                        f"gh pr merge {n}", said=("fix it", self.card(options, text=hidden), "a")))
 
     def test_a_pick_of_a_batch_cards_merge_is_the_go_for_each_pr_it_names(self):
         # R204: a coordinator's batch card offers one plain request for every merge of a
@@ -5036,6 +5040,9 @@ class PushGate(unittest.TestCase):
         hidden = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
                                        text="Next: a → push #6119\n\n"))
         self.assertIn("shows no stop:push option", self.reason("gh stack push", said=hidden + ("push #6119",)))
+        referenced = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
+                                           text="- `a` → push #6119\n\n[r]: /u \"push #6119 (dismisses the teammate's approval)\"\n\n"))
+        self.assertIn("shows no stop:push option", self.reason("gh stack push", said=referenced + ("push #6119",)))
         self.assertIn("doesn't show option a's text \"push #6119 (dismisses the teammate's approval)\"",
                       self.reason("gh stack push", said=hidden + ("a",)))  # R209: nor a key's pick
         self.assertIsNone(self.reason("gh stack push", said=card + ("a",)))
@@ -6308,6 +6315,15 @@ class TurnBlock(unittest.TestCase):
         for shown, go in [("- **`a` → merge #12** · *recommended*\n\n", False),
                           ("- **`a` → merge #12 and #134**\n\n", False),  # #13 isn't #134
                           ("- **`a` → premerge #12 and #13**\n\n", False),  # whole words at the start too
+                          # review-loop r1: text that renders nothing doesn't show it, and markup around
+                          # text that renders doesn't hide it.
+                          ('- `a` → merge #12\n\n[ref]: /url "merge #12 and #13"\n\n', False),
+                          ('- `a` → merge #12\n\n[ref]: /url\n"merge #12 and #13"\n\n', False),
+                          ('- `a` → merge #12 <span title="merge #12 and #13">x</span>\n\n', False),
+                          ('- `a` → [merge #12](/u "merge #12 and #13")\n\n', False),
+                          ("- `a` → merge **#12** and _#13_\n\n", True),
+                          ("- `a` → merge [#12](https://x/pull/12) and [#13](https://x/pull/13)\n\n", True),
+                          ("- `a` → merge \\#12 and `#13`\n\n", True), ("- `a` → merge #12 <b>and</b> #13\n\n", True),
                           ("- **`a` → merge #12 and #1**\n\n", False), ("✅ Done.\n\n", False),
                           ("- `b` → merge #12 and #13\n\n", True),  # the text, whichever line shows it
                           ("- **`a` → merge #12 and #13**, then watch\n\n", True),

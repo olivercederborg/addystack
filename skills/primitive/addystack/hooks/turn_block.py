@@ -534,12 +534,45 @@ def certain(view):
         return None
 
 
+# Markup that shows none of its text: a link's destination and title, and a link reference
+# definition, whose title may sit on the next line.
+LINK_TAIL = re.compile(r"\]\((?:[^()\n]|\([^()\n]*\))*\)")
+DEFINITION = re.compile(r" {0,3}\[[^\]\n]+\]:")
+
+
+def seen(text):
+    """text as the user reads it, near enough to find an option's text in: tags (not
+    autolinks) with their attributes and links' destinations and titles dropped, since they
+    show nothing, then emphasis, code and escape marks, with ’ as '. A tag the line doesn't
+    end is text, as CommonMark reads it; picked refuses a reply where one hides the lines
+    after it. None when a line starts a link reference definition, whose title, on its line
+    or the next, the reader can't bound."""
+    out = []
+    for line in lines_ended(text).replace("’", "'").split("\n"):
+        if DEFINITION.match(line):
+            return None
+        kept, at, start = [], 0, 0
+        while (start := line.find("<", start)) >= 0:
+            link, tag = re.compile(AUTOLINK).match(line, start), TAG.match(line, start)
+            if link or not tag:
+                start = link.end() if link else start + 1
+                continue
+            end = tag_end(line, start + 1 + (line[start + 1] == "/"))
+            if end is None:
+                break
+            kept.append(line[at:start])
+            at = start = end
+        line = LINK_TAIL.sub("]", "".join(kept) + line[at:])
+        out.append(re.sub(r"[*_`\[\]\\]", "", line))
+    return "\n".join(out)
+
+
 def shows(reply: str, option: Option) -> bool:
-    """Whether the reply's text before its turn block shows option's text, as whole words,
-    so "merge #12" isn't shown by "merge #123": the block is hidden, so a key picks only what
-    the user read. Both sides as the renderer reads lines, with ’ as '. Raises Malformed."""
-    seen = lambda text: lines_ended(text).replace("’", "'")
-    return re.search(rf"(?<!\w){re.escape(seen(option.text))}(?!\w)", seen(before_block(reply))) is not None
+    """Whether the reply's text before its turn block shows option's text, both as seen
+    reads them, as whole words, so "merge #12" isn't shown by "merge #123": the block is
+    hidden, so a key picks only what the user read. Raises Malformed."""
+    shown, text = seen(before_block(reply)), seen(option.text)
+    return bool(shown and text and re.search(rf"(?<!\w){re.escape(text)}(?!\w)", shown))
 
 
 def picked(reply: str | None, prompt: str) -> Option | None:
