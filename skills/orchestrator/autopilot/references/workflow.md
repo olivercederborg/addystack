@@ -125,8 +125,8 @@ review at once, since it may have posted before the watch, and again on each wak
   user, and don't request a reviewer; that stays a stop. Then wait until each person it
   requested has reviewed (`gh pr view <N> --json reviewRequests` lists none) and each
   one's `scripts/github.sh reviewed <N> <login>` has an `active` approval whose
-  `commit_id` is the head. That leads to the merge line as the App's approval would. merge-gate denies a merge while a request is pending or nobody
-  has approved the head.
+  `commit_id` is the head. That leads to the merge line as the App's approval would.
+  merge-gate denies a merge until each requested person has approved the head.
 - **Not approved**: the body names required checks that failed or didn't finish. Fix
   them as any failed check; the push starts the App's re-review. When they pass without
   a push, such as on a rerun, the App doesn't review again: tell the user it needs a new

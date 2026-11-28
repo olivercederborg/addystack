@@ -13,9 +13,11 @@ command would merge, and deny it unless
   changes: its checks and verdict ran against the older base, GitHub can't require
   up-to-date branches here, and owner threads build and merge PRs in parallel,
 - in a checkout whose policy names a review App (resolved.py), the PR's head is approved
-  by that App or by a person who can push to the repo, neither has an active request for changes, and no requested
-  review is pending: a base that keeps stale approvals would otherwise merge a head the App
-  hasn't reviewed, or one whose handoff named several people before each reviewed.
+  by that App or by a person who can push to the repo, neither has an active request for
+  changes, every person whose review was requested approved the head, and no requested
+  review is pending: a base that keeps stale approvals would otherwise merge a head the
+  App hasn't reviewed, and GitHub drops a request once its reviewer leaves any review, so
+  one approval would pass a handoff that named several people.
 GitHub can't require checks on these private repos on a free plan (branch protection and
 rulesets return HTTP 403), so nothing on GitHub's side stops a red merge. On Oct 11, 2026
 a Strict stack merged 11 minutes after main went red, and a noyer PR merged with no CI,
@@ -162,14 +164,25 @@ def review_reasons(n, pull, app):
     """Why PR n can't merge yet in a checkout whose policy names the review App app: each
     reviewer's latest approval or request for changes counts when it's the App's (GitHub
     names it by its slug here) or that of a person who can push to the repo, since on a
-    public repo anyone can approve, and one of them must approve the head."""
+    public repo anyone can approve, and one of them must approve the head. So must each
+    person whose review was requested and not withdrawn, as the timeline records it."""
     head = pull["headRefOid"]
     counted = [review for review in pull["latestOpinionatedReviews"]["nodes"] if review["author"]
                and (review["author"]["__typename"] == "User" and review["authorCanPushToRepository"]
                     or review["author"]["login"] == app)]
+    requested = {}
+    for event in pull["timelineItems"]["nodes"]:
+        login = (event["requestedReviewer"] or {}).get("login")
+        if login:
+            requested[login] = event["__typename"] == "ReviewRequestedEvent"
+    approved = {review["author"]["login"] for review in counted
+                if review["state"] == "APPROVED" and (review["commit"] or {}).get("oid") == head}
+    missing = sorted(login for login, still in requested.items() if still and login not in approved)
     reasons = []
     pending = pull["reviewRequests"]["totalCount"]
-    if pending:
+    if missing:
+        reasons.append(f"#{n} waits on an approval of its head from each requested reviewer: {', '.join(missing)}")
+    elif pending:  # a team's request names no person
         reasons.append(f"#{n} waits on {pending} requested review{'s' if pending > 1 else ''}: wait for each")
     if any(review["state"] == "CHANGES_REQUESTED" for review in counted):
         reasons.append(f"#{n} has a request for changes from {app}[bot] or a person: address it and wait for "
@@ -300,6 +313,9 @@ try:
                    "reviewRequests { totalCount } "
                    "latestOpinionatedReviews(first: 100) { nodes { state authorCanPushToRepository "
                    "author { __typename login } commit { oid } } } "
+                   "timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT], last: 100) { "
+                   "nodes { __typename ... on ReviewRequestedEvent { requestedReviewer { ... on User { login } } } "
+                   "... on ReviewRequestRemovedEvent { requestedReviewer { ... on User { login } } } } } "
                    "commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }"
                    for n in numbers)
     query = (f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ "
