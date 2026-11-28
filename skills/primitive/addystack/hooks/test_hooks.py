@@ -2740,7 +2740,7 @@ class MergeGate(unittest.TestCase):
                     self.assertIsNone(self.reason(f"gh pr merge {n}", said=("fix it", self.card(options), "a")))
                     # review-loop r1: a link reference's title renders nothing, so it shows nothing.
                     hidden = self.CARD + f'[ref]: /url "{text}"\n\n'
-                    self.assertIn("doesn't show option a's text", self.reason(
+                    self.assertIn("holds markup that can hide text", self.reason(
                         f"gh pr merge {n}", said=("fix it", self.card(options, text=hidden), "a")))
 
     def test_a_pick_of_a_batch_cards_merge_is_the_go_for_each_pr_it_names(self):
@@ -5043,6 +5043,7 @@ class PushGate(unittest.TestCase):
         referenced = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
                                            text="- `a` → push #6119\n\n[r]: /u \"push #6119 (dismisses the teammate's approval)\"\n\n"))
         self.assertIn("shows no stop:push option", self.reason("gh stack push", said=referenced + ("push #6119",)))
+        self.assertIn("holds markup that can hide text", self.reason("gh stack push", said=referenced + ("a",)))  # r3
         self.assertIn("doesn't show option a's text \"push #6119 (dismisses the teammate's approval)\"",
                       self.reason("gh stack push", said=hidden + ("a",)))  # R209: nor a key's pick
         self.assertIsNone(self.reason("gh stack push", said=card + ("a",)))

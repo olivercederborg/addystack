@@ -107,6 +107,9 @@ def letter_miss(reply, key):
     option = next((option for option in offered if option.key == key), None)
     if option is None:
         return f"your reply before it offers no option {key}"
+    if turn_block.hides(turn_block.before_block(reply)):
+        return (f"your reply before it holds markup that can hide text, such as a link title, a reference definition, or "
+                f"a tag's attribute, so the gate can't tell the user saw option {key}: offer it again without that markup")
     if not turn_block.shows(reply, option):
         return (f'your reply before it doesn\'t show option {key}\'s text "{option.text}" above its turn block, so '
                 "the user didn't see what it picks: offer it again with that text in the reply")
