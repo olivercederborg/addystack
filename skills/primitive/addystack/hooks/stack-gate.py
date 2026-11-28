@@ -28,13 +28,9 @@ def passes(why):
 if not re.search(r"\bgh\b.*\bpr\s+(?:create|new)\b", command, re.S):  # most commands: no parse, no gh
     passes("no `gh pr create`")
 
-from shell_dirs import ASSIGNMENT, HEREDOC, QUOTED, Walk, flag, unreadable
+from shell_dirs import ASSIGNMENT, Walk, code_of, flag, unreadable
 
-code = HEREDOC.sub("", command)
-code = re.sub(r"'((?!#)[^'\s;&|<>]*)'|\"((?!#)[^\"\s;&|<>\\$`]*)\"", lambda m: m.group(1) or m.group(2) or "''", code)
-code = QUOTED.sub("''", code)
-code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)
-code = re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M)
+code = code_of(command)
 
 walk = Walk(code, payload.get("cwd") or os.getcwd())
 creates = []  # (base, -R repo or None, checkout)

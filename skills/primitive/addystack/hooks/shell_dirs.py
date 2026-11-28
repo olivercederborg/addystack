@@ -24,6 +24,18 @@ OPAQUE = ("eval", "source", ".")  # run code in this shell that the gate doesn't
 # drops HEREDOC and puts '' for QUOTED, which reads as unreadable().
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\1\b", re.S)
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+
+
+def code_of(command):
+    """The command without heredoc bodies, quoted strings, redirections, and comments. A
+    quoted single word ('feat/x') is an argument, so it keeps its value, unless it starts with
+    #, which would then read as a comment."""
+    code = HEREDOC.sub("", command)
+    code = re.sub(r"'((?!#)[^'\s;&|<>]*)'|\"((?!#)[^\"\s;&|<>\\$`]*)\"", lambda m: m.group(1) or m.group(2) or "''", code)
+    code = QUOTED.sub("''", code)
+    code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # redirections aren't arguments
+    return re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M)  # nor are comments
+
 # Each merge a command runs, its arguments in group 2, except with NOT_A_MERGE's flags: --help
 # only prints, and --disable-auto only turns auto-merge off.
 MERGE = re.compile(r"\bgh\s+(pr|stack)\s+merge\b([^;&|\n]*)")
