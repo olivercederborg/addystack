@@ -2740,7 +2740,8 @@ class MergeGate(unittest.TestCase):
             data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
             data["repository"]["p12"]["reviewRequests"] = {"totalCount": pending}
             data["repository"]["p12"]["latestOpinionatedReviews"] = {"nodes": [
-                {"state": state, "author": {"__typename": kind, "login": login}, "commit": {"oid": oid or self.pr(12)}}
+                {"state": state, "authorCanPushToRepository": login != "stranger",
+                 "author": {"__typename": kind, "login": login}, "commit": {"oid": oid or self.pr(12)}}
                 for state, kind, login, oid in nodes]}
             pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
         for nodes in [[("APPROVED", "Bot", "acme-reviewer", None)], [("APPROVED", "User", "sam", None)],
@@ -2749,7 +2750,9 @@ class MergeGate(unittest.TestCase):
                 reviews(*nodes)
                 self.assertIsNone(self.reason("gh pr merge 12"))
         stale = "#12 has no approval of its head"
-        for nodes in [[], [("APPROVED", "Bot", "acme-reviewer", self.main)], [("APPROVED", "Bot", "other-bot", None)]]:
+        # Review of #141: on a public repo anyone can approve, so only a person who can push counts.
+        for nodes in [[], [("APPROVED", "Bot", "acme-reviewer", self.main)], [("APPROVED", "Bot", "other-bot", None)],
+                      [("APPROVED", "User", "stranger", None)]]:
             with self.subTest(nodes=nodes):
                 reviews(*nodes)
                 self.assertIn(stale, self.reason("gh pr merge 12"))
