@@ -196,10 +196,10 @@ diff, and `check-body.mjs` passes on the body.
 - **Submit with the stacking tool** the repo uses or the user's rules name (for example
   `gh stack submit --auto`, which opens a draft for every layer without a PR, so the
   approval must cover each one; `--auto` skips the editor, which an agent can't answer).
-  A layer built outside the stack's checkout, such as in another worktree, joins with
-  `gh stack link`, which needs no local stack: `gh stack link <stack number> <branch>`, or
-  each PR from the bottom up, then the branch, since `link` puts its first argument on the
-  default branch. When there's
+  With gh stack, a layer built outside the stack's checkout, such as in another worktree,
+  joins with `gh stack link`, which needs no local stack: `gh stack link <stack number>
+  <branch>`, or each PR from the bottom up, then the branch, since `link` puts its first
+  argument on the default branch unless `--base` names the bottom PR's base. When there's
   no stacking tool, use `git push` and `gh pr create --title … --body-file …`. If the
   stacking tool fails, fix what it reports and rerun it; don't switch to `git push` or
   `gh pr create`.

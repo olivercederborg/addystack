@@ -8,7 +8,8 @@ From Nov 14 to 28, 2026, agents in 12 sessions stacked a PR with `gh pr create -
 another worktree than the stack's, on a work repo and on this kit's own repo.
 `gh stack link` builds or grows the GitHub stack from branch names or PR numbers, with no
 local stack, so it covers that case. It takes the whole stack, bottom first, and puts the
-bottom on the default branch, so the denial names that order, not the base alone.
+bottom on the default branch unless `--base` names another, so the denial names that order,
+not the base alone.
 It reads the command as push-gate.py does, without the heredoc bodies, quoted strings,
 redirections, and comments, and each create's checkout through shell_dirs.Walk. It passes
 when it can't tell: a base or repo only the shell can expand, a checkout it can't place, or a
@@ -81,9 +82,10 @@ for base, repo, where in creates:
               f"stack instead. In the checkout that holds the stack: `gh stack add <branch>`, commit, then "
               f"`gh stack submit --auto`. For a branch built elsewhere, such as another worktree: push it, then "
               f"run `gh stack link` with the whole stack, bottom first. When {base}'s PR tops a GitHub stack: "
-              f"`gh stack link <stack number> <branch>`. Otherwise list each PR by number, from the one on {trunk} "
-              f"up to {base}'s: `gh stack link <bottom PR> … <{base}'s PR> <branch>`. Listing {base} alone would "
-              f"move its PR onto {trunk}. Either opens a draft PR on {base}; `gh pr edit` then sets its title and "
+              f"`gh stack link <stack number> <branch>`. Otherwise list each PR by number, from the bottom one up to "
+              f"{base}'s, with `--base` naming the bottom PR's base when it isn't {trunk}: `gh stack link [--base "
+              f"<bottom's base>] <bottom PR> … <{base}'s PR> <branch>`. Listing {base} alone would move its PR onto "
+              f"{trunk}. Either opens a draft PR on {base}; `gh pr edit` then sets its title and "
               f"body. A PR that belongs on {trunk} takes `--base {trunk}`.")
     if DRY_RUN:
         print(reason + "\nwould deny")
