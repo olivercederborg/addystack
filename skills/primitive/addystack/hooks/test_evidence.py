@@ -260,11 +260,14 @@ class DeletedOnly(Repo):
             "src/account settings/money.ts drops it", "fixtures/page.ts and src/login.ts#L42 drop it",
             "fixtures/page.ts,ghost.ts drop it", "fixtures/page.ts,[src/login.ts] drop it",
             "fixtures/page.ts and ghost.sh drop it", "fixtures/page.ts and ghost.yml drop it",
-            "fixtures/page.ts#L3 drops it", "(fixtures/page.ts:3) drops it"]), {
+            "fixtures/page.ts#L3 drops it", "(fixtures/page.ts:3) drops it", "fixtures/page.ts and src/x drop it",
+            "fixtures/page.ts and again fixtures/page.ts:4 drop it", "fixtures/page.ts and login.tsx, login.ts drop it"]), {
             "src/account settings/money.ts drops it": False, "fixtures/page.ts and src/login.ts#L42 drop it": False,
             "fixtures/page.ts,ghost.ts drop it": False, "fixtures/page.ts,[src/login.ts] drop it": False,
             "fixtures/page.ts and ghost.sh drop it": False, "fixtures/page.ts and ghost.yml drop it": False,
-            "fixtures/page.ts#L3 drops it": True, "(fixtures/page.ts:3) drops it": True})
+            "fixtures/page.ts#L3 drops it": True, "(fixtures/page.ts:3) drops it": True,
+            "fixtures/page.ts and src/x drop it": False, "fixtures/page.ts and again fixtures/page.ts:4 drop it": True,
+            "fixtures/page.ts and login.tsx, login.ts drop it": False})
 
     def test_paths_are_from_the_root_in_a_subfolder_or_with_diff_relative(self):
         self.base = self.change({"money.ts": "a\n", "src/money.ts": "b\n"}, "Add files")

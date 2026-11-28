@@ -284,8 +284,8 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     nothing, since, as in classify, a file the change only deletes has no code left to
     mutate. Free text has no reliable file syntax, so when in doubt the survivor counts.
     It counts when the name of any file the change keeps or renames, at the base, the merge
-    base, or the head, appears in it on its own, even inside a longer path, as `money.ts`
-    in `fixtures/money.ts` while `src/money.ts` stays. Otherwise each deleted file's name
+    base, or the head, appears in it with no file-name character after it, even inside a
+    longer path or name, as `money.ts` in `fixtures/money.ts` while `src/money.ts` stays. Otherwise each deleted file's name
     with a dot in it (`pad` is a word as often as a file) counts where no file-name
     character follows it, and the path written up to it, when a slash or a file-name
     character comes before it, is the file's or ends it after a slash. The mutant must name
@@ -312,8 +312,7 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
             start = text.find(name, start + 1)
 
     def placed(mutant: str) -> bool:
-        if any((start == 0 or mutant[start - 1] == "/" or not joins(mutant, start - 1))
-               for name in kept for start, _ in occurrences(mutant, name)):
+        if any(next(occurrences(mutant, name), None) for name in kept):
             return False
         rest = list(mutant)
         for path in deleted:
