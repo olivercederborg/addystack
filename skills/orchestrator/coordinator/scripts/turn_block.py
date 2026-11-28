@@ -551,18 +551,20 @@ def shown_lines(lines):
     past its summary line, and after no line that leaves a link's parentheses, a
     definition's title, or a label that starts a line open, since each may run on into text
     the renderer never shows (CommonMark §4.7, §6.3). A fold counts as collapsed, open or
-    not, from any <details to a line that starts with </details>, or ends on a line that
-    opens it, since an attribute or a code span can hold either, and reading them would need
-    HTML's tokenizer."""
+    not, from any <details to a line that starts with </details>, or a line that starts with
+    one ends with it, every other <details on a line opening one more, since an attribute or
+    a code span can hold either tag, and reading them would need HTML's tokenizer."""
     out, folds, title = [], [], False
     for line, fenced in zip(lines, in_fence(lines)):
         out.append(not fenced and not title and not any(folds))
         if fenced:
             continue
+        opens = len(OPENS_FOLD.findall(line))
         if re.match(r" {0,3}</details(?=[\t\f />]|$)", line, re.I):
             folds = folds[:-1]
-        elif not re.match(r" {0,3}<details\b.*</details>\s*$", line, re.I):  # a fold on one line holds no key line
-            folds = folds + [True] * len(OPENS_FOLD.findall(line))
+        elif re.match(r" {0,3}<details(?=[\t\f />]|$).*</details>\s*$", line, re.I):  # its own fold closes on it
+            opens -= 1
+        folds = folds + [True] * max(opens, 0)
         title = title or bool(re.search(r"\]\([^)]*$", line) or re.match(r"[ \t>]*\[[^\]]*$", line)
                               or re.match(r"[ \t>]*\[[^\]]+\]:", line) and (line.count('"') % 2 or line.count("'") % 2
                                                                          or line.count("(") > line.count(")")))
