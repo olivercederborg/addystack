@@ -287,12 +287,14 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     mutant must name a file, and each name must place only deleted ones, so a survivor that
     names no file, names one it can't place, or places one the change keeps or renames
     still counts."""
-    deleted = {path for path in _git(cwd, "diff", "--name-only", "--diff-filter=D", "--find-renames", "-z",
-                                     f"{base}...{head}").split("\0") if path}
+    # Both from the repo's root, so a checkout's subfolder, or `diff.relative`, can't drop
+    # the folder that tells `money.ts` from `src/money.ts`.
+    deleted = {path for path in _git(cwd, "diff", "--name-only", "--no-relative", "--diff-filter=D", "--find-renames",
+                                     "-z", f"{base}...{head}").split("\0") if path}
     if not deleted:
         return KEEP_ALL
     fork = _git(cwd, "merge-base", base, head).strip()
-    paths = {path for rev in (base, fork, head) for path in _git(cwd, "ls-tree", "-r", "--name-only", "-z", rev).split("\0")
+    paths = {path for rev in (base, fork, head) for path in _git(cwd, "ls-tree", "-r", "--full-tree", "--name-only", "-z", rev).split("\0")
              if path}
 
     def placed(mutant: str) -> bool:

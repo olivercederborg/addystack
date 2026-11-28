@@ -225,6 +225,17 @@ class DeletedOnly(Repo):
             "drop the alias clause": False, "ghost.ts drops a branch": False, "x/src/money.ts:3": True,
             "ney.ts drops a check": False, "drops the pad": False, "money.ts and ghost.ts drop a check": False})
 
+    def test_paths_are_from_the_root_in_a_subfolder_or_with_diff_relative(self):
+        self.base = self.change({"money.ts": "a\n", "src/money.ts": "b\n"}, "Add files")
+        head = self.change({"money.ts": None})
+        for cwd, config in [(self.repo / "src", "false"), (self.repo, "true"), (self.repo / "src", "true")]:
+            with self.subTest(cwd=cwd.name, relative=config):
+                self.git("config", "diff.relative", config)
+                ignore = evidence.deleted_only(cwd, self.base, head)
+                self.assertFalse(ignore("money.ts drops a check"))
+        head = self.change({"src/money.ts": None})  # now both are deleted
+        self.assertTrue(evidence.deleted_only(self.repo / "src", self.base, head)("money.ts drops a check"))
+
     def test_a_change_that_deletes_nothing_skips_no_survivor(self):
         head = self.change({"src/api.ts": "export function list(all) {}\n"})
         self.assertEqual(self.placed(head, ["api.ts drops all", "README.md typo"]),
