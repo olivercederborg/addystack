@@ -50,8 +50,8 @@ for _, words, lead in walk:
         rest = rest[taken:]
     args = globals_ + rest
     helps = [value for name, value in gh_options(args)[0] if name in ("-h", "--help")]  # not a flag's value
-    if names not in (["pr", "create"], ["pr", "new"]) or any((value or "true").lower() not in ("false", "f", "0")
-                                                              for value in helps):
+    if names not in (["pr", "create"], ["pr", "new"]) or helps and (helps[-1] or "true").lower() not in (
+            "false", "f", "0"):  # the last one wins, as in gh
         continue
     # -R wins over GH_REPO, as in gh; a GH_REPO the command sets any other way, or a GH_HOST,
     # which the hook's own `gh repo view` wouldn't see, it passes.

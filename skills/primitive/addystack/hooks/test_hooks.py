@@ -1778,7 +1778,8 @@ class StackGate(unittest.TestCase):
                 # gh's -R before or between its command words, and a value that looks like an assignment
                 "gh -R org/app pr create --base feature", "gh pr -R org/app create --base feature",
                 "gh pr create --title status=ok --base feature", "gh pr create --draft \\\n  --base feature",
-                "gh pr create --base feature --title --help", "gh pr create --base=\\\nfeature"):
+                "gh pr create --base feature --title --help", "gh pr create --base=\\\nfeature",
+                "gh pr create --help --help=false --base feature"):
             with self.subTest(command=command):
                 self.assertTrue(self.denies(command))
 
