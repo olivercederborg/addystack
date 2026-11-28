@@ -37,7 +37,7 @@ query($owner: String!, $name: String!, $after: String) {
 }''' % PAGE
 
 
-def read(logins: list, share_since: dt.date, now: dt.datetime, gh, pr: int | None = None) -> dict:
+def read(logins: list, share_since: dt.date, now: dt.datetime, gh, pr: int) -> dict:
     """Each login's standing, from the PRs updated in the last 14 days, without counting asks on
     `pr`, the PR being handed off. gh is handoff's `_gh`; a failed read raises, so nobody's load
     is ever guessed."""

@@ -278,6 +278,24 @@ class Facts(unittest.TestCase):
                          ('carol', None, None, ['alice', 'bob']))
         self.assertEqual(len(facts['handoffs']), 1, "the author's handoff doesn't stand in for the App's own")
 
+    def test_the_load_read_leaves_out_this_prs_own_asks(self):
+        answers = {
+            'contents': 'priority: 3 2 1\nopen ask: 1\nshare: 10\nreuse: 1\nshare since: 2026-12-01\n\n'
+                        '## billing\n/packages/billing/ @alice @bob\n',
+            'requested_reviewers': '', 'reviews': '', 'comments': '', 'files': '',
+            'pulls/7': json.dumps({'user': {'login': 'carol'}, 'body': None, 'base': {'sha': BASE}, 'head': {'sha': HEAD}})}
+        def gh(*arguments, missing_ok=False):
+            path = next(argument for argument in arguments if argument.startswith('repos/'))
+            return next(answer for name, answer in answers.items() if name in path.split('/', 3)[-1])
+        reads = []
+        def read(logins, share_since, now, gh, pr):
+            reads.append(pr)
+            return {}
+        with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', lambda command: 'reviewer-app[bot]\n'), \
+             patch.object(handoff.standing, 'read', read):
+            handoff._facts(7)
+        self.assertEqual(reads, [7], 'the PR being handed off is the one whose asks are left out')
+
 
 if __name__ == '__main__':
     unittest.main()
