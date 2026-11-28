@@ -43,7 +43,7 @@ watch T3 ended, since a block names no PR. Of 544 quiet `running` turns in a rep
 Nov 23-27, 2026, 101 had named a PR in their own text that the card on screen didn't.
 From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads showed
 again a card the user already had."""
-import json, os, pathlib, re, sys, time
+import json, os, re, sys, time
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -163,17 +163,12 @@ def remote_workers(thread, known):
     a thread end, so nothing here wakes on it. known(id) says whether T3 here has a thread."""
     import project_md
     found = []
-    for path in pathlib.Path(os.environ.get("ADDYSTACK_ORCHESTRATE", "~/.local/state/orchestrate")).expanduser().glob(
-            "*/project.md"):
-        lines = path.read_text().splitlines()
-        head = next((project_md.LINK.search(line) for line in lines if line.startswith("Coordinator:")), None)
-        if not head or head.group(2) != thread:
-            continue
+    for environment, lines in project_md.coordinated(thread):
         start = next((at for at, line in enumerate(lines) if line.strip() == "## Workers"), len(lines))
         stop = next((at for at in range(start + 1, len(lines)) if lines[at].startswith("## ")), len(lines))
         for row in project_md.workers(lines, start, stop)[0]:  # an odd row is the tick's to flag
             if project_md.THREAD_ROW.match(row.get("State", "")) and remote(
-                    row.get("Thread", ""), head.group(1), known):
+                    row.get("Thread", ""), environment, known):
                 found.append(row.get("Worker", "?"))
     return found
 

@@ -3,7 +3,7 @@
 thread links, its PR references, and its Workers table. coordinator/scripts/project.py,
 which writes the file, and card-check.py, which reads it at Stop, share this module;
 scripts/copies.txt copies it into coordinator/scripts."""
-import re
+import os, pathlib, re
 
 CELL = re.compile(r"(?<!\\)\|")  # a cell ends at a | that isn't escaped
 LINK = re.compile(r"t3-thread://v2/([^/>\s)]+)/([^>\s)]+)")  # bare, in <…>, or a Markdown link's (…)
@@ -11,6 +11,18 @@ LINK = re.compile(r"t3-thread://v2/([^/>\s)]+)/([^>\s)]+)")  # bare, in <…>, o
 PR_REF = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)|(?<![\w/.-])([\w.-]+(?:/[\w.-]+)?)#(\d+)\b"
                     r"|(?<![\w/#])#(\d+)\b")
 THREAD_ROW = re.compile(r"(running|overdue|unknown)\b")  # a row whose thread should be running
+
+
+def coordinated(thread):
+    """(environment id, lines) of each project.md in the orchestrate folder
+    (ADDYSTACK_ORCHESTRATE, else ~/.local/state/orchestrate) whose `Coordinator:` line
+    links to thread: the projects that thread coordinates."""
+    root = pathlib.Path(os.environ.get("ADDYSTACK_ORCHESTRATE", "~/.local/state/orchestrate")).expanduser()
+    for path in sorted(root.glob("*/project.md")):
+        lines = path.read_text().splitlines()
+        head = next((LINK.search(line) for line in lines if line.startswith("Coordinator:")), None)
+        if head and head.group(2) == thread:
+            yield head.group(1), lines
 
 
 def cells(row):
