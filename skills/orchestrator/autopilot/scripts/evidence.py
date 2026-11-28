@@ -288,9 +288,10 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     mutate. Free text has no reliable file syntax (`[id].ts`, `old money.ts`, and
     `Stack.Screen` all occur), so it doesn't parse names out of the text: it looks for the
     names of the files at the base, the merge base, and the head in it. A file's name counts
-    where no file-name character joins it on either side; after a slash, the path written
-    there must be the file's path or end it after a slash, so `money.ts` names
-    `src/money.ts` and `lib/money.ts`, and `lib/money.ts` names only the second. The mutant
+    where no file-name character joins it on its right; where a slash or one joins it on
+    its left, the path written there must be the file's path or end it after a slash, so
+    `money.ts` names `src/money.ts` and `lib/money.ts`, `lib/money.ts` names only the
+    second, and `+page.ts` doesn't name `page.ts`. The mutant
     must name a deleted file with a dot in its name (`pad` is a word as often as a file),
     name no file the change keeps or renames, and write no code file (`ghost.ts`) that
     names none of them, or the survivor still counts."""
@@ -301,8 +302,8 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     if not deleted:
         return KEEP_ALL
     fork = _git(cwd, "merge-base", base, head).strip()
-    paths = {path for rev in (base, fork, head) for path in _git(cwd, "ls-tree", "-r", "--full-tree", "--name-only", "-z", rev).split("\0")
-             if path}
+    paths = {path for rev in (base, fork, head)
+             for path in _git(cwd, "ls-tree", "-r", "--full-tree", "--name-only", "-z", rev).split("\0") if path}
 
     joins = lambda text, at: at < len(text) and bool(FILE_CHAR.match(text[at]))
 
@@ -316,8 +317,8 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
                 while written and (mutant[written - 1] == "/" or joins(mutant, written - 1)):
                     written -= 1
                 path_end = mutant[written:end]
-                if ((not start or mutant[start - 1] == "/" or not joins(mutant, start - 1))
-                        and (not joins(mutant, end) or mutant[end] == "." and not joins(mutant, end + 1))
+                # A name joined on its left is part of the path written there, which must be the file's.
+                if ((not joins(mutant, end) or mutant[end] == "." and not joins(mutant, end + 1))
                         and (written == start or path == path_end or path.endswith("/" + path_end))):
                     if path not in deleted:
                         return False

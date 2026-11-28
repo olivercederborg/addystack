@@ -240,10 +240,14 @@ class DeletedOnly(Repo):
                   'bug back (LoginRoute never mounts; the mock keys on the literal route name)')  # faceid-relogin's log
         self.assertEqual(self.placed(head, [
             "money.ts and [id].ts drop a guard", "money.ts and .npmrc drop a guard", "`old money.ts` drops a guard",
-            "money.ts drops the check", layout, "money.ts.bak drops a guard", "_layout.tsx, money.ts: 2 survive"]), {
+            "money.ts drops the check", layout, "money.ts.bak drops a guard", "_layout.tsx, money.ts: 2 survive",
+            "xmoney.ts drops a guard", "money.ts and (ghost.ts:3) drop it", "money.ts and ghost.sql drop it",
+            "money.ts, x.npmrc, and .npmrc drop it"]), {
             "money.ts and [id].ts drop a guard": False, "money.ts and .npmrc drop a guard": False,
             "`old money.ts` drops a guard": False, "money.ts drops the check": False, layout: True,
-            "money.ts.bak drops a guard": False, "_layout.tsx, money.ts: 2 survive": True})
+            "money.ts.bak drops a guard": False, "_layout.tsx, money.ts: 2 survive": True,
+            "xmoney.ts drops a guard": False, "money.ts and (ghost.ts:3) drop it": False,
+            "money.ts and ghost.sql drop it": False, "money.ts, x.npmrc, and .npmrc drop it": False})
 
     def test_paths_are_from_the_root_in_a_subfolder_or_with_diff_relative(self):
         self.base = self.change({"money.ts": "a\n", "src/money.ts": "b\n"}, "Add files")
