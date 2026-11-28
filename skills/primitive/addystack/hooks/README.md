@@ -95,11 +95,11 @@ import and the Replies and Next sections from `~/.claude/CLAUDE.md`, and the rep
 from `~/.codex/AGENTS.md`, so sessions don't load them twice.
 
 Codex sends Bash commands to PreToolUse in Claude's payload shape, so `merge-gate.py`,
-`ready-gate.py`, and `push-gate.py` run there unchanged. Codex also gives hooks
+`ready-gate.py`, `push-gate.py`, and `stack-gate.py` run there unchanged. Codex also gives hooks
 the session's cwd and never `exec_command`'s `workdir`, and a T3 thread's cwd is a
 scratch folder. A command that reaches its repo only through `workdir` gets checked
 against the wrong repo: `merge-gate.py`
-denies with "not a git repository" or checks the wrong PR. Start such commands with
+denies with "not a git repository" or checks the wrong PR, and `stack-gate.py` lets the create through. Start such commands with
 `cd <checkout> && …` on a literal, unquoted path, which the gates read.
 
 ## Agent memory guard
