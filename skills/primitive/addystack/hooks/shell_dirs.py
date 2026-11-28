@@ -40,8 +40,8 @@ def code_of(command):
     code = HEREDOC.sub("", command)
     code = re.sub(r"'((?!#)[^'\s;&|<>]*)'|\"((?!#)[^\"\s;&|<>\\$`]*)\"", lambda m: m.group(1) or m.group(2) or "''", code)
     code = QUOTED.sub("''", code)
-    code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # redirections aren't arguments
-    return joined(re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M))  # nor are comments
+    code = joined(re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M))  # comments aren't arguments
+    return re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # nor are redirections, once lines are joined
 
 # Each merge a command runs, its arguments in group 2, except with NOT_A_MERGE's flags: --help
 # only prints, and --disable-auto only turns auto-merge off.

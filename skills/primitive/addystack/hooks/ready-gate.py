@@ -43,9 +43,9 @@ code = HEREDOC.sub("", command)
 code = re.sub(r"'((?!#)[^'\s;&|<>$]*)'|\"((?!#)[^\"\s;&|<>\\$`]*|\$\{?[A-Za-z_]\w*\}?)\"",
               lambda m: m.group(1) or m.group(2) or "''", code)  # a quoted "$n" stays a variable
 code = QUOTED.sub("''", code)
-code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # redirections aren't arguments
-# Nor are comments: a # that starts a word, so not after an escaped space.
+# Comments aren't arguments: a # that starts a word, so not after an escaped space.
 code = joined(re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M))  # then continuations
+code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # nor are redirections, once lines are joined
 # gh commands that move a PR's head or base, or the branch a bare `gh pr ready` reads; co is
 # checkout's built-in alias. Aliases from `gh alias set` aren't read.
 SHIFTS = {("pr", "checkout"), ("pr", "co"), ("pr", "update-branch"), ("pr", "merge")}
