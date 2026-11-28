@@ -566,11 +566,11 @@ def hides(text):
 
 def shows(reply: str, option: Option) -> bool:
     """Whether the reply's text before its turn block shows option's text: holds it as
-    written, as whole words, so "merge #12" isn't shown by "merge #123", with ’ as ', and
-    holds no markup that can hide words (hides). The block is hidden, so a key picks only
-    what the user read. Text the source splits with markup, as "merge **#13**", isn't
+    written, as whole words, so "merge #12" isn't shown by "merge #123", with ’ as ' and line
+    endings as lines_ended writes them, and holds no markup that can hide words (hides). The
+    block is hidden, so a key picks only what the user read. Text the source splits with markup, as "merge **#13**", isn't
     shown: a refused pick costs a re-ask, a wrong one a merge. Raises Malformed."""
-    shown, same = before_block(reply), lambda text: text.replace("’", "'")
+    shown, same = before_block(reply), lambda text: lines_ended(text).replace("’", "'")
     return not hides(shown) and re.search(rf"(?<!\w){re.escape(same(option.text))}(?!\w)", same(shown)) is not None
 
 
