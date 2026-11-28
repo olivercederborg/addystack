@@ -123,6 +123,13 @@ class PostedText(unittest.TestCase):
         self.assertEqual(self.posts("Bash", bash('gh pr edit 12 --body "a \\"quoted\\" #3"')),
                          [posted_text.Post("gh pr edit 12", 'a "quoted" #3')])
 
+    def test_a_dry_run_create_posts_nothing(self):
+        for command in ("gh pr create --dry-run -b 'see DEV-4'", "gh pr new --dry-run=true -b 'see DEV-4'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.posts("Bash", bash(command)), [])
+        self.assertEqual(self.posts("Bash", bash("gh pr create --dry-run=false -b 'see DEV-4'")),
+                         [posted_text.Post("gh pr create", "see DEV-4")])
+
     def test_a_heredoc_body_in_a_substitution_or_on_stdin(self):
         command = 'gh pr create --title t --body "$(cat <<\'EOF\'\n## Summary\nCloses #12 "quoted"\nEOF\n)"'
         [post] = self.posts("Bash", bash(command))

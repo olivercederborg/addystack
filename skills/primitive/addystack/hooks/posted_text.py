@@ -1,5 +1,5 @@
 """Which text a tool call is about to post, and where, for named-links-check.py. Owns every
-rule about it: the routes (gh pr create, edit, and comment in Bash; T3's pull_request_create
+rule about it: the routes (gh pr create but not its --dry-run, edit, and comment in Bash; T3's pull_request_create
 and pull_request_update; Linear's save_issue, save_comment, and save_project, directly or
 through Executor's `call`), gh's body flags, a heredoc the same command writes to its body
 file, a body file's bounds, and Linear's fields and patch operations. Titles and relation
@@ -81,7 +81,7 @@ def _bash(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]
     command = tool_input.get("command")
     if not isinstance(command, str) or not re.search(r"\bgh\b", command):
         return []
-    from shell_dirs import ASSIGNMENT, HEREDOC, OPAQUE, QUOTED, Walk, gh_options  # only a gh command pays for shutil
+    from shell_dirs import ASSIGNMENT, HEREDOC, OPAQUE, QUOTED, Walk, gh_options, gh_switch  # only a gh command pays for shutil
     # A heredoc's body, None when the shell expands it (an unquoted delimiter and a $ or `),
     # so what it posts can't be known here.
     bodies: List[Optional[str]] = []
@@ -180,6 +180,8 @@ def _bash(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]
         if words[lead:lead + 2] != ["gh", "pr"] or len(words) < lead + 3 or words[lead + 2] not in _SUBCOMMANDS:
             continue
         flags, positional = gh_options(words[lead + 3:])
+        if words[lead + 2] in ("create", "new") and gh_switch(words[lead + 3:], "--dry-run"):
+            continue  # prints the PR and posts nothing, so a denial would pass the real create
         body_flags = [(name, given) for name, given in flags if name in ("-b", "--body", "-F", "--body-file")]
         if not body_flags:
             continue
