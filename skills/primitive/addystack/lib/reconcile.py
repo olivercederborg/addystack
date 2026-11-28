@@ -330,7 +330,8 @@ def _replace(path: Path, text: str) -> None:
     # the old file's was, then given that file's mode.
     descriptor = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600 if mode is not None else 0o666)
     try:
-        with os.fdopen(descriptor, "w") as file:
+        # surrogateescape writes back the bytes guard.plan read undecoded; other text has none.
+        with os.fdopen(descriptor, "w", errors="surrogateescape") as file:
             file.write(text)
             if mode is not None:
                 os.fchmod(file.fileno(), mode)

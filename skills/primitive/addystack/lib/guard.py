@@ -178,15 +178,12 @@ def plan(resolved: Resolved, writes: Dict[Path, str], owned: bool) -> Tuple[List
             changes.append(("guard", path, "stops the agent memory guard and removes its plist: its hook isn't selected",
                             False))
         # Only the darwin profile ever gets the block; another host may share a synced .zshenv.
-        # Bytes, so a file that isn't UTF-8 only matters once it holds the block, and the rest
-        # keeps its line endings.
+        # Bytes, so the rest keeps its line endings, and surrogateescape, which _write
+        # encodes back, so bytes that aren't UTF-8 round-trip too.
         raw = _read_bytes(zshenv()) if hookset.host_profile() == "darwin" else None
         kept, removed = _LIMIT_BLOCK.subn(b"", raw) if raw is not None else (raw, 0)
         if removed:
-            try:
-                writes[zshenv()] = kept.decode()
-            except UnicodeDecodeError as error:
-                raise ValueError(f"can't read {zshenv()}: {error}") from error
+            writes[zshenv()] = kept.decode(errors="surrogateescape")
             changes.append(("shell-limit", zshenv(), "removes the agent-shell process limit: its hook isn't selected",
                             False))
         return changes, False

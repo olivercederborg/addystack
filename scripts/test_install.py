@@ -861,6 +861,16 @@ class Guard(Home):
         self.ok("install")
         self.assertEqual(self.zshenv.read_bytes(), b"# caf\xe9\nexport A=1\n")
 
+    def test_a_zshenv_that_isnt_utf8_still_loses_the_limit(self):
+        self.select()
+        self.ok("install")
+        with self.zshenv.open("ab") as file:
+            file.write(b"# caf\xe9\n")
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_bytes(), b"# caf\xe9\n")
+        self.assertFalse(self.loaded.exists())
+
     def test_another_host_profile_leaves_the_limit(self):
         # The block is only ever written on the darwin profile; a .zshenv synced to another
         # host keeps it, and that host never reads the file.
