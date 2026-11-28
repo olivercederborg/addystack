@@ -229,7 +229,21 @@ class DeletedOnly(Repo):
             "drop the alias clause": False, "ghost.ts drops a branch": False, "x/src/money.ts:3": True,
             "ney.ts drops a check": False, "drops the pad": False, "money.ts and ghost.ts drop a check": False,
             "+page.ts drops the guard": False, "`page.ts`: drops the guard": True, "(evals/x/page.ts:3:9); drops it": True,
-            "[page.ts] drops it": True, "(group)/page.ts drops it": False})
+            "[page.ts] drops it": False, "(group)/page.ts drops it": False})  # a bracket can be part of a name
+
+    def test_any_kept_file_name_counts_and_code_notation_does_not(self):
+        """Review round 2: names no word split reads whole, and words that look like files."""
+        self.base = self.change({"fixtures/money.ts": "a\n", "src/[id].ts": "b\n", "src/old money.ts": "c\n",
+                                 ".npmrc": "d\n", "ui/_layout.tsx": "e\n", "src/check": "f\n"}, "Add files")
+        head = self.change({"fixtures/money.ts": None, "ui/_layout.tsx": None})
+        layout = ('M2 M1 plus Stack.Screen "credentials-login" renamed "sign-in" in _layout.tsx · 1/1 pass with the '
+                  'bug back (LoginRoute never mounts; the mock keys on the literal route name)')  # faceid-relogin's log
+        self.assertEqual(self.placed(head, [
+            "money.ts and [id].ts drop a guard", "money.ts and .npmrc drop a guard", "`old money.ts` drops a guard",
+            "money.ts drops the check", layout, "money.ts.bak drops a guard", "_layout.tsx, money.ts: 2 survive"]), {
+            "money.ts and [id].ts drop a guard": False, "money.ts and .npmrc drop a guard": False,
+            "`old money.ts` drops a guard": False, "money.ts drops the check": False, layout: True,
+            "money.ts.bak drops a guard": False, "_layout.tsx, money.ts: 2 survive": True})
 
     def test_paths_are_from_the_root_in_a_subfolder_or_with_diff_relative(self):
         self.base = self.change({"money.ts": "a\n", "src/money.ts": "b\n"}, "Add files")

@@ -88,13 +88,13 @@ MEDIA = {suffix: re.compile(magic, re.S) for suffixes, magic in [
     for suffix in suffixes}
 MUTANT_LINE = re.compile(r"^(killed|survived):[ \t]*(\S.*)$", re.M)  # `\s*` would take the next line as the mutant
 MUTANT_LOG = re.compile(r"mutant|mutation", re.I)  # a file name; a test log can quote `survived:` too
-# A file a mutant names, as `money.ts drops toFixed(2)` or `(scripts/env.py:94);`: a word
-# between spaces, less the brackets, quotes, and punctuation at its edges and a `:line`
-# after it, with a dot or slash between word characters, so `drop` in `drop the pad`
-# names no file called drop. Only edges are cut, so `+page.ts` stays itself, and a name
-# a cut leaves partial, such as `(group)/page.ts`, places nothing and keeps the survivor.
+# A character a file name can hold, so a name inside a longer one, such as `page.ts` in
+# `+page.ts`, doesn't name that file.
+FILE_CHAR = re.compile(r"[\w.+\-@$~#%=&\[\]]")
+# A word written as a code file, less the brackets, quotes, punctuation, and `:line` at its
+# edges, as `ghost.ts` in `(ghost.ts:3)`.
 NAME_EDGES = re.compile(r"^[(\[{<\"'`]+|(?:[)\]}>\"'`,;:.!?]|:\d+)+$")
-NAMED_FILE = re.compile(r"\w[./][\w.]")
+WRITTEN_FILE = re.compile(r"\.(sql|prisma)$|" + CODE_FILE.pattern)
 KEEP_ALL = lambda mutant: False  # the `ignore` that skips no survivor
 SOURCE_URL = re.compile(r"https?://[^\s<>()\[\]]+")
 NO_PATTERN = re.compile(r"none:\s*\S")
@@ -285,11 +285,15 @@ def _sourced(line: str) -> bool:
 def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     """Whether a mutant names only files `base...head` deletes: a survivor there hides
     nothing, since, as in classify, a file the change only deletes has no code left to
-    mutate. A name places each file at the base, the merge base, or the head whose path it
-    is or ends after a slash, so `money.ts` places `src/money.ts` and `lib/money.ts`. The
-    mutant must name a file, and each name must place only deleted ones, so a survivor that
-    names no file, names one it can't place, or places one the change keeps or renames
-    still counts."""
+    mutate. Free text has no reliable file syntax (`[id].ts`, `old money.ts`, and
+    `Stack.Screen` all occur), so it doesn't parse names out of the text: it looks for the
+    names of the files at the base, the merge base, and the head in it. A file's name counts
+    where no file-name character joins it on either side; after a slash, the path written
+    there must be the file's path or end it after a slash, so `money.ts` names
+    `src/money.ts` and `lib/money.ts`, and `lib/money.ts` names only the second. The mutant
+    must name a deleted file with a dot in its name (`pad` is a word as often as a file),
+    name no file the change keeps or renames, and write no code file (`ghost.ts`) that
+    names none of them, or the survivor still counts."""
     # Both from the repo's root, so a checkout's subfolder, or `diff.relative`, can't drop
     # the folder that tells `money.ts` from `src/money.ts`.
     deleted = {path for path in _git(cwd, "diff", "--name-only", "--no-relative", "--diff-filter=D", "--find-renames",
@@ -300,10 +304,30 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     paths = {path for rev in (base, fork, head) for path in _git(cwd, "ls-tree", "-r", "--full-tree", "--name-only", "-z", rev).split("\0")
              if path}
 
+    joins = lambda text, at: at < len(text) and bool(FILE_CHAR.match(text[at]))
+
     def placed(mutant: str) -> bool:
-        names = [name for word in mutant.split() if NAMED_FILE.search(name := NAME_EDGES.sub("", word))]
-        places = [{path for path in paths if path == name or path.endswith("/" + name)} for name in names]
-        return bool(places) and all(files and files <= deleted for files in places)
+        spans, named = [], False
+        for path in paths:
+            name = path.rsplit("/", 1)[-1]
+            start = mutant.find(name)
+            while start != -1:
+                end, written = start + len(name), start
+                while written and (mutant[written - 1] == "/" or joins(mutant, written - 1)):
+                    written -= 1
+                path_end = mutant[written:end]
+                if ((not start or mutant[start - 1] == "/" or not joins(mutant, start - 1))
+                        and (not joins(mutant, end) or mutant[end] == "." and not joins(mutant, end + 1))
+                        and (written == start or path == path_end or path.endswith("/" + path_end))):
+                    if path not in deleted:
+                        return False
+                    spans.append((start, end))
+                    named = named or "." in name
+                start = mutant.find(name, start + 1)
+        return named and not any(
+            WRITTEN_FILE.search(NAME_EDGES.sub("", word.group()))
+            and not any(start < word.end() and end > word.start() for start, end in spans)
+            for word in re.finditer(r"\S+", mutant))
     return placed
 
 
