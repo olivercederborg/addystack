@@ -1778,7 +1778,7 @@ class StackGate(unittest.TestCase):
                 # gh's -R before or between its command words, and a value that looks like an assignment
                 "gh -R org/app pr create --base feature", "gh pr -R org/app create --base feature",
                 "gh pr create --title status=ok --base feature", "gh pr create --draft \\\n  --base feature",
-                "gh pr create --base feature --title --help"):
+                "gh pr create --base feature --title --help", "gh pr create --base=\\\nfeature"):
             with self.subTest(command=command):
                 self.assertTrue(self.denies(command))
 
@@ -4609,7 +4609,8 @@ class ReadyGate(unittest.TestCase):
                         "gh pr create --draft --fill", "gh pr create --draft=1", "gh pr create -d", "gh pr create --web",
                         "gh pr create --draft --dry-run=false --fill", "gh pr create -d --web=false",
                         "gh stack submit --auto", "gh pr view 12", "gh pr ready --help",
-                        "echo 'gh pr ready 12'", "git commit -m \"gh pr ready 12\"", "cat <<EOF\ngh pr ready 12\nEOF"]:
+                        "echo 'gh pr ready 12'", "git commit -m \"gh pr ready 12\"", "cat <<EOF\ngh pr ready 12\nEOF",
+                        "gh pr create \\\n  --draft --base main"]:
             with self.subTest(command=command):
                 self.assertEqual(self.output(command), {})
         self.assertFalse(os.path.exists(self.scenario_path + ".calls"))  # never asked gh
@@ -5362,7 +5363,9 @@ class PushGate(unittest.TestCase):
                         f"cd {{repo}} && git push origin {self.BRANCH}", f"git -C {{repo}} push origin {self.BRANCH}",
                         f"FOO=1 time git push origin {self.BRANCH}", f"if git push origin {self.BRANCH}; then echo ok; fi",
                         "gh stack submit --auto", "gh stack push --remote origin", f"env git push origin {self.BRANCH}",
-                        "d=$(cd {repo}/.. && pwd); cd {repo} && gh stack push"]:
+                        "d=$(cd {repo}/.. && pwd); cd {repo} && gh stack push",
+                        # a line continuation, and a backslash that ends a comment, which continues nothing
+                        f"git push origin \\\n  {self.BRANCH}", f"# push it \\\ngit push origin {self.BRANCH}"]:
             with self.subTest(command=command):
                 cwd = self.repo if "{repo}" not in command else elsewhere
                 self.dismisses(self.reason(command, cwd=cwd))

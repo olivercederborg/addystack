@@ -26,7 +26,7 @@ through `workdir`, and a hook timeout, which Codex lets through. `gh stack submi
 without a terminal, which opens drafts."""
 import json, os, re, signal, subprocess, sys
 
-from shell_dirs import ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, unreadable
+from shell_dirs import ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, joined, unreadable
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~", 1)
@@ -45,7 +45,7 @@ code = re.sub(r"'((?!#)[^'\s;&|<>$]*)'|\"((?!#)[^\"\s;&|<>\\$`]*|\$\{?[A-Za-z_]\
 code = QUOTED.sub("''", code)
 code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # redirections aren't arguments
 # Nor are comments: a # that starts a word, so not after an escaped space.
-code = re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M)
+code = joined(re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M))  # then continuations
 # gh commands that move a PR's head or base, or the branch a bare `gh pr ready` reads; co is
 # checkout's built-in alias. Aliases from `gh alias set` aren't read.
 SHIFTS = {("pr", "checkout"), ("pr", "co"), ("pr", "update-branch"), ("pr", "merge")}

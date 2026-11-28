@@ -26,16 +26,22 @@ HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\1\b", re.S)
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 
 
+def joined(code):
+    """code with each line continuation removed, as bash does: a backslash-newline goes, with no
+    space, unless the backslash is itself escaped. Run it after comments are stripped, since a
+    backslash that ends a comment is the comment's, so the next line still runs."""
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1", code)
+
+
 def code_of(command):
     """The command without heredoc bodies, quoted strings, redirections, comments, and line
-    continuations. A
-    quoted single word ('feat/x') is an argument, so it keeps its value, unless it starts with
-    #, which would then read as a comment."""
+    continuations. A quoted single word ('feat/x') is an argument, so it keeps its value,
+    unless it starts with #, which would then read as a comment."""
     code = HEREDOC.sub("", command)
     code = re.sub(r"'((?!#)[^'\s;&|<>]*)'|\"((?!#)[^\"\s;&|<>\\$`]*)\"", lambda m: m.group(1) or m.group(2) or "''", code)
-    code = QUOTED.sub("''", code).replace("\\\n", " ")  # a line the shell continues is one command
+    code = QUOTED.sub("''", code)
     code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # redirections aren't arguments
-    return re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M)  # nor are comments
+    return joined(re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M))  # nor are comments
 
 # Each merge a command runs, its arguments in group 2, except with NOT_A_MERGE's flags: --help
 # only prints, and --disable-auto only turns auto-merge off.
