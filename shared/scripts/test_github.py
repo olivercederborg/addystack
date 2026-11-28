@@ -143,6 +143,10 @@ class Required(unittest.TestCase):
                     status = ["Requested reviews", bucket, "github-actions", 0, "", "", 1, "status"]
                     self.assertEqual(self.required(draft=False, checks=[lint, status], **rule),
                                      f"Requested reviews\t{state}\nrequired: {verdict}\n")
+        # Another app's bot isn't the required app's, though the required app's bot is known here.
+        status = ["Requested reviews", "pass", "vercel", 0, "", "", 1, "status"]
+        self.assertEqual(self.required(draft=False, required=["Requested reviews\t15368"], checks=[lint, status]),
+                         "Requested reviews\tnot reported\nrequired: not all passed\n")
         # A person whose login is the app's id or its slug isn't the app's bot.
         for login in ("user:15368", "user:github-actions"):
             status = ["Requested reviews", "pass", login, 0, "", "", 1, "status"]
