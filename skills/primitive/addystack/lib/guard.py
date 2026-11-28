@@ -21,8 +21,8 @@ Both follow the `agent-memory-guard-notice` hook's selection (hookset.guard_want
   Without a limit of LIMIT or less, install appends LIMIT_LINES to the .zshenv zsh reads
   (`$ZDOTDIR`, else home), once, and doctor reports a limit that still doesn't apply. Once
   it's deselected on the darwin profile, install removes LIMIT_LINES from that .zshenv
-  wherever they appear unchanged as whole lines, whoever set up the guard, and leaves the rest of the
-  file, emptied or not; a limit the user wrote or edited stays. A .zshenv that exists but
+  wherever they appear unchanged as whole lines, whoever added them or set up the guard,
+  and leaves the rest of the file, emptied or not; any other or edited limit stays. A .zshenv that exists but
   can't be read stops the install before anything is written.
 
 `ADDYSTACK_LAUNCHCTL` overrides the launchctl it runs, so tests use a stub by absolute

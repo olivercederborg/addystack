@@ -18,7 +18,8 @@ you had.
   `addystack update` does it for you.
 - **Memory guard off removes its shell limit** (macOS): once the
   `agent-memory-guard-notice` hook is deselected, `addystack install` also removes the
-  `ulimit -Su 3000` block it appended to `.zshenv`. A limit you wrote or edited stays.
+  `ulimit -Su 3000` block it appended to `.zshenv`, and any exact copy of it, whoever
+  added it. Any other or edited limit stays.
 
 ## v0.1.0
 
