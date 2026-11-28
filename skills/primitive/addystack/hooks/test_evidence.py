@@ -212,18 +212,18 @@ class DeletedOnly(Repo):
 
     def test_names_place_deleted_files_by_path_or_path_end(self):
         self.base = self.change({"evals/x/src/money.ts": "a\n", ".github/workflows/ci.yml": "b\n",
-                                 "src/keep.ts": "c\n"}, "Add files")
-        head = self.change({"evals/x/src/money.ts": None, ".github/workflows/ci.yml": None})
+                                 "src/keep.ts": "c\n", "evals/x/pad": "d\n"}, "Add files")
+        head = self.change({"evals/x/src/money.ts": None, ".github/workflows/ci.yml": None, "evals/x/pad": None})
         self.assertEqual(self.placed(head, [
             "money.ts drops toFixed(2)", "(evals/x/src/money.ts:12) flips a sign", "drops toFixed(2) in money.ts.",
             ".github/workflows/ci.yml skips the job", "src/money.ts drops toFixed(2)",
             "money.ts and keep.ts drop a check", "drop the alias clause", "ghost.ts drops a branch",
-            "x/src/money.ts:3", "ney.ts drops a check"]), {
+            "x/src/money.ts:3", "ney.ts drops a check", "drops the pad"]), {
             "money.ts drops toFixed(2)": True, "(evals/x/src/money.ts:12) flips a sign": True,
             "drops toFixed(2) in money.ts.": True, ".github/workflows/ci.yml skips the job": True,
             "src/money.ts drops toFixed(2)": True, "money.ts and keep.ts drop a check": False,
             "drop the alias clause": False, "ghost.ts drops a branch": False, "x/src/money.ts:3": True,
-            "ney.ts drops a check": False})
+            "ney.ts drops a check": False, "drops the pad": False})
 
     def test_a_change_that_deletes_nothing_skips_no_survivor(self):
         head = self.change({"src/api.ts": "export function list(all) {}\n"})
@@ -246,6 +246,15 @@ class DeletedOnly(Repo):
                                      base=later), {"money.ts drops toFixed(2)": False,
                                                    "fixtures/money.ts drops toFixed(2)": True})
         self.assertEqual(self.placed(head, ["rates.ts flips a rate"], base=later), {"rates.ts flips a rate": False})
+
+    def test_a_file_only_at_the_merge_base_counts_as_kept(self):
+        """A file the change renames that the base has since deleted is only at the merge base."""
+        self.base = self.change({"fixtures/money.ts": "a\n", "old/money.ts": "export const cents = 100\n"}, "Add")
+        head = self.change({"fixtures/money.ts": None, "old/money.ts": None, "new/cash.ts": "export const cents = 100\n"})
+        self.git("checkout", "-q", "-b", "main-later", self.base)
+        later = self.change({"old/money.ts": None}, "Drop old")
+        self.git("checkout", "-q", head)
+        self.assertEqual(self.placed(head, ["money.ts drops toFixed(2)"], base=later), {"money.ts drops toFixed(2)": False})
 
 
 class Check(Repo):
@@ -475,6 +484,7 @@ class Recording(Repo):
         self.base = self.change({self.FIXTURE: "x\n"}, "Add the fixture")
         head = self.change({self.FIXTURE: None})
         log = self.saved(head, "mutants.txt", "killed: a\nkilled: b\nsurvived: money.ts drops toFixed(2)\n")
+        self.saved(head, "mutants-old.txt", "survived: money.ts drops the currency code\n")  # too few to pass
         receipt = self.record(head, evidence={"mutants": [log]})
         self.assertIn("Done stands", verdicts.known(self.repo, receipt, self.base, head))
 
