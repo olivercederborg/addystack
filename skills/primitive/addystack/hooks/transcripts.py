@@ -16,7 +16,8 @@ preview annotation reads as the comment the user wrote on it: a quote link carri
 its `comment` parameter, and the context T3 appends after the message in a `comment:`
 field, a `Comment:` line, or a citation's `comment`. The rest of that context, such as
 terminal output, page elements, diffs, a PR chip's description, and a captured window's
-data, is dropped.
+data, is dropped. A PR chip's label reads as the PR it links, owner/repo#N on github.com, so a
+gate holds a go on a chip ("merge <chip>") to that PR.
 
 A reply is the assistant's text: Claude Code's `"type": "assistant"` entries with `text`
 parts, one entry per part, and Codex's `response_item` messages with `role: "assistant"`
@@ -42,6 +43,12 @@ NEXT_FIELD = re.compile(r"(?i)^(?:targets: |requested visual changes:|screenshot
                         r"<element_context>|</|[a-z]+:$)")
 # A PR chip is a review-comment record on "PR #N" whose comment is T3's description of the PR.
 PR_REFERENCE = re.compile(r'<context kind="review-comment"[^>]*>\nfile: PR #\d+\n.*?</context>', re.S)
+# A PR chip's label in the typed text, "[Review comment: #130; ref=<id>]", and the line in its
+# record that links the PR. The title before the link is the PR's own text, so only a link
+# that ends the line counts: a link in the title can't stand in for it.
+PR_CHIP = re.compile(r"\[Review comment: #(\d+); ref=([^\]\n]*)\]")
+PR_LINK = re.compile(r"^ +The pull request is #(\d+), titled .*, at `(https://([^/\s`]+)/([\w.-]+)/([\w.-]+)/pull/(\d+))`\.$",
+                     re.M)
 # A captured window's accessibility data, which T3 adds after a window screenshot.
 WINDOW = re.compile(r"Untrusted captured-window data follows as JSON\..*?End untrusted captured-window data\.", re.S)
 # T3's inline labels for what it appends: "[assistant-quote-1]", "[Review comment: …; ref=…]".
@@ -59,6 +66,20 @@ def comment(match):
         return parse_qs(urlparse(match.group(1)).query).get("comment", [""])[0]
     except ValueError:  # a malformed link, such as "t3-citation://[x", carries no comment
         return ""
+
+
+def pr_chip(match, text):
+    """A PR chip as the PR it shows, so a gate holds "merge <chip>" to that PR: owner/repo#130
+    on github.com, and its link on another host, which only unwatch-gate reads. With no
+    record that links the same PR, it reads as "[unread PR chip #130]", which no gate takes
+    as a go, rather than a bare #130 that names the PR in any repo."""
+    number, ref = match.groups()
+    record = re.search(rf'<context kind="review-comment" id="{re.escape(ref)}">\nfile: PR #{number}\n.*?</context>',
+                       text, re.S)
+    link = record and PR_LINK.search(record.group(0))
+    if not (link and link[1] == link[6] == number):
+        return f"[unread PR chip #{number}]"
+    return f"{link[4]}/{link[5]}#{number}" if link[3].lower() == "github.com" else link[2]
 
 
 def appended_comments(match):
@@ -161,6 +182,8 @@ def reply_text(entry):
     return text if text.strip() else None
 
 
+# How a Codex rollout records a turn's end.
+CODEX_ENDS = {"task_complete": "ended", "turn_aborted": "interrupted"}
 # What Claude Code records for a Stop a hook continued: a `decision: block` and additionalContext.
 # A hook's non-blocking error (hook_non_blocking_error) lands in the same summary's hookErrors
 # but ends the turn as any Stop does.
@@ -197,17 +220,23 @@ def said(parts):
 def stops(found):
     """Each turn boundary in found, a transcript's entries, by position: "continued" at a
     Stop's stop_hook_summary record when a hook continued the turn there (a CONTINUED record
-    for that Stop's toolUseID), "ended" at one that ended the turn, and "interrupted" at the
-    record of a turn the user interrupted, which ends it without a Stop."""
-    continued = {part.get("toolUseID") for entry in found if isinstance(entry, dict)
-                 and isinstance(part := entry.get("attachment"), dict) and part.get("type") in CONTINUED}
-    out = {}
+    for that Stop's toolUseID), "ended" at one that ended the turn and at Codex's
+    `task_complete` event, and "interrupted" at the record of a turn the user interrupted,
+    which ends it without a Stop, and at Codex's `turn_aborted`. A Codex `final_answer` isn't
+    one: a Stop hook can continue the turn past it. found may be any
+    iterable, read once, so a caller can stream a long transcript through it."""
+    continued, summaries, out = set(), {}, {}
     for at, entry in enumerate(found):
+        if isinstance(entry, dict) and isinstance(part := entry.get("attachment"), dict) and part.get("type") in CONTINUED:
+            continued.add(part.get("toolUseID"))
         if isinstance(entry, dict) and entry.get("type") == "system" and entry.get("subtype") == "stop_hook_summary":
-            out[at] = "continued" if entry.get("toolUseID") in continued else "ended"
+            summaries[at] = entry.get("toolUseID")
+        elif isinstance(entry, dict) and entry.get("type") == "event_msg" and isinstance(
+                payload := entry.get("payload"), dict) and payload.get("type") in CODEX_ENDS:
+            out[at] = CODEX_ENDS[payload["type"]]
         elif any(text.startswith(INTERRUPTED) for text in said(text_parts(entry) or [])):
             out[at] = "interrupted"
-    return out
+    return {**out, **{at: "continued" if tool in continued else "ended" for at, tool in summaries.items()}}
 
 
 def entry_text(entry):
@@ -220,7 +249,8 @@ def typed(text):
     if command := COMMAND.search(text) if text.lstrip().startswith("<command-") else None:
         name, args = command.groups()
         return " ".join(part for part in (name.strip(), typed(args or "")) if part)
-    text = APPENDED.sub(appended_comments, MARKER.sub("", WINDOW.sub("", text)))
+    text = WINDOW.sub("", text)
+    text = APPENDED.sub(appended_comments, MARKER.sub("", PR_CHIP.sub(lambda chip: pr_chip(chip, text), text)))
     text = QUOTE.sub(comment, ATTACHMENT.sub("", text)).strip()
     return "" if text.startswith(NOT_TYPED) or OTHER_THREAD.match(text) else text
 
@@ -240,10 +270,20 @@ def agent_sent(senders, seen, text):
     return creators[min(seen[text], len(creators) - 1)] == "agent"
 
 
+def parsed(line):
+    """A transcript line's entry, or None for one it can't parse, which counts as a prompt
+    the user didn't type."""
+    try:
+        return json.loads(line)
+    except (ValueError, RecursionError):  # Python 3.9 recurses on deep nesting
+        return None
+
+
 class Exchange(NamedTuple):
     reply: Optional[str]  # the last assistant text since the prompt before; None if there's none
     prompt: str  # as prompts() gives it
     agent: bool = False  # T3's state database says only other agents ever sent its text
+    ended: bool = False  # a turn's end (stops) follows the reply, so the user saw it as its turn's last
 
 
 def exchanges(path, strict=False):
@@ -261,37 +301,39 @@ def exchanges(path, strict=False):
     are no prompt, so the prompt after them answers the reply before them. An exchange's agent is True only for a prompt whose text T3 says
     only other agents sent, so neither a copy whose sender pairing is in doubt, a typed
     message whose text reads as "", such as one starting "Caveat:", nor one that only
-    looks like a wake is one."""
-    out, seen, reply, command = [], {}, None, False
+    looks like a wake is one. Its ended is True when a turn ended or was interrupted after
+    its reply (stops), so the user read that reply as the turn's, rather than a prompt
+    landing mid-turn; a Stop a hook continued doesn't end one."""
+    out, seen, reply, command, ended = [], {}, None, False, False
     try:
         found = SESSION_ID.search(pathlib.Path(path).stem)
         if strict and not found:
             raise ValueError(f"no session id in {path}")
         senders = t3_child.senders(found.group(0), strict) if found else {}
+        with open(path) as transcript:  # two streamed passes: where turns end, then the exchanges
+            ends = stops(parsed(line) for line in transcript)
         with open(path) as transcript:
-            for line in transcript:
-                try:
-                    entry = json.loads(line)
-                except (ValueError, RecursionError):  # Python 3.9 recurses on deep nesting
-                    entry = None  # a line it can't parse counts as a prompt the user didn't type
+            for at, entry in enumerate(parsed(line) for line in transcript):
                 text = prompt_text(entry)
                 if text is None:
                     said = reply_text(entry)
-                    reply, command = (said, False) if said else (reply, command)
+                    reply, command, ended = (said, False, False) if said else (
+                        reply, command, ended or ends.get(at) in ("ended", "interrupted"))
                     continue
+                ended = ended or ends.get(at) in ("ended", "interrupted")
                 sent = "\n".join(texts(text_parts(entry))).strip()
                 if note := SENDER_NOTE.match(sent):
                     sent = sent[note.end():]
                 # A command Claude Code ran itself, such as /compact: the next prompt answers the reply before it.
                 if command and sent.startswith("<local-command-stdout>"):
-                    reply, command = out.pop().reply, False
+                    (reply, *_, ended), command = out.pop(), False
                     continue
                 command = sent.startswith("<command-name>")
                 sent_by_agent = bool(senders) and bool(sent) and agent_sent(senders, seen, sent)
                 # Only a text the user never sent is surely another agent's, however T3's copies pair.
                 out.append(Exchange(reply, "" if sent_by_agent else text,
-                                    sent_by_agent and "user" not in senders[sent]))
-                reply = None
+                                    sent_by_agent and "user" not in senders[sent], ended))
+                reply, ended = None, False
     except (OSError, TypeError, UnicodeDecodeError, RecursionError):  # partway too, so an earlier go doesn't stand
         return []
     return out
