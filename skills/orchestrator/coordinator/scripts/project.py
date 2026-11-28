@@ -829,7 +829,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     return due, {"threads": threads, "prs": kept, "sent": sent}
 
 
-def status_data(lines: list[str], *, live: bool = True) -> dict:
+def status_data(lines: list[str], *, live: bool = True, line: Priority | None = None) -> dict:
     """The project's overview as JSON-ready data, read-only. Text stays as project.md holds
     it, unescaped. Groups come in STATUS_ORDER, each Workers row a unit
     with its worker, thread link, State, PRs, Issue, and Waits on. Live fields come from
@@ -842,8 +842,9 @@ def status_data(lines: list[str], *, live: bool = True) -> dict:
                   "groups": [], "unread_rows": [], "decisions": _body(lines, "Decisions"),
                   "phases": _body(lines, "Phases")}
     try:
-        items = project_queue.read(lines)
-        data["queue"] = None if items is None else [asdict(item) for item in items]
+        items = project_queue.read(lines, _ahead(line, lines), held_since=_said(line))  # queue show's order
+        data["queue"] = None if items is None else [
+            {key: value for key, value in asdict(item).items() if key != "band"} for item in items]
     except project_queue.QueueError as error:
         data["queue_unread"] = str(error)
     if "## Workers" in lines:
@@ -1118,7 +1119,7 @@ def main(argv: list[str]) -> int:
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
-            data = status_data(lines, live=not args.no_live)
+            data = status_data(lines, live=not args.no_live, line=_held(args.dir))
             if args.html:
                 page = _write_page(args.dir.resolve().name, status_html(data))
             if args.json:

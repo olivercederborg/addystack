@@ -629,7 +629,7 @@ class Status(unittest.TestCase):
         self.assertEqual({key: data[key] for key in ("project", "goal", "queue", "queue_unread", "decisions", "phases")}, {
             "project": "export", "goal": "Ship the export.", "queue_unread": None,
             "queue": [{"id": 1, "kind": "decide", "name": "pick the export format", "source": "coordinator",
-                       "since": "2026-11-20 09:00"}],
+                       "since": "2026-11-20 09:00", "batch": ""}],
             "decisions": ["- 2026-11-20 · coordinator: CSV first."],
             "phases": ["- 2026-11-01 · 01-spike: spike done · phases/01-spike.md"]})
         self.assertEqual([(group["state"], [unit["worker"] for unit in group["units"]]) for group in data["groups"]],
@@ -674,6 +674,14 @@ class Status(unittest.TestCase):
         block = path.read_text().split('<script type="application/json" id="status-data">')[1].split("</script>")[0]
         self.assertEqual(json.loads(base64.b64decode(json.loads(block)).decode()), data)
         self.assertNotIn("html_path", self.status())
+
+    def test_the_queue_comes_in_queue_shows_order_under_a_priority_line(self):
+        self.run_project("queue", "add", "decide", "approve the urgent export PR")
+        self.run_project("priority", "set", "urgent first", "--match", "urgent")
+        shown = self.run_project("queue", "show")
+        names = [item["name"] for item in self.status("--no-live")["queue"]]
+        self.assertEqual(names, ["approve the urgent export PR", "pick the export format"])
+        self.assertIn(f"need you · {names[0]} · coordinator", shown)
 
     def test_a_pr_on_two_rows_is_read_once(self):
         self.write(**{"| other#5 |": "| #12 |"})

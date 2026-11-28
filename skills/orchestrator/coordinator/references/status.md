@@ -41,7 +41,7 @@ prints only the data or only the path.
 ## The data
 
 `status --json` prints `status_data(lines, live=True)` from `scripts/project.py`:
-`project`, `goal`, `queue` (items, or null with no Queue) and `queue_unread`, `groups` in
+`project`, `goal`, `queue` (items in `queue show`'s order, under any priority line, or null with no Queue) and `queue_unread`, `groups` in
 the order above, each `{state, units}`, then `unread_rows`, `decisions`, and `phases`.
 Text is as project.md holds it, unescaped. `--no-live` skips `t3` and `gh`, so a unit has
 no `thread_status` and a PR no `read`, `title`, `state`, `draft`, or `checks`; it still
