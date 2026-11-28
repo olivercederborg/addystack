@@ -48,8 +48,10 @@ the reviewer.
   <base>...<head>`).
 - **The decisions**, from the first source that has them:
   1. **The handoff**: a PR comment ending in an `addystack-handoff:v1` block, which an
-     App's needs-human review posts. When there are several, the App's last one wins
-     (`app` below), then anyone else's last one:
+     App's needs-human review posts. When there are several, take the App's last one
+     (`app` below) and anyone else's last one, and walk the union of their decisions by
+     `key`, the App's entry winning for a key both have. Another person's handoff adds
+     decisions; it never drops or rewords the App's:
 
      ```sh
      gh api "repos/{owner}/{repo}/issues/<PR>/comments" --paginate --jq '.[]
@@ -60,11 +62,11 @@ the reviewer.
        | select(.handoff != null)'
      ```
 
-     Its `decisions` each hold `id` (`D<n>` or null), `gate`, `decision`, `ask` (the
-     question the person answers), `why`, `code` (`path:line`), and `domain`. Its
-     `reviewers` lists who was asked, each with the `domains` they cover, and `head` is
-     the commit it judged. A comment whose block doesn't parse is skipped, never the
-     whole scan.
+     Its `decisions` each hold `key` (the decision's identity across reviews), `id`
+     (`D<n>` or null), `gate`, `decision`, `ask` (the question the person answers), `why`,
+     `code` (`path:line`), and `domain`. Its `reviewers` lists who was asked, each with the
+     `domains` they cover, and `base` and `head` are the own diff it judged. A comment whose
+     block doesn't parse is skipped, never the whole scan.
   2. **The App's review**: the latest review by an App whose body lists **Needs a
      human**; each item there is a decision, except **Second opinion** below.
   3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
@@ -102,11 +104,11 @@ the reviewer.
   - `C` skip it and review the decisions anyway.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
-  you compare, the handoff's too, and stop and say so when one can't be fetched. A
+  you compare, each handoff's too, and stop and say so when one can't be fetched. A
   retarget, or a base branch that took in part of a stack, moves the merge base with the
-  same head and base name. When the decisions were judged at another own diff (the
-  handoff's `base` and `head`), read the delta between the two, find the decisions in it as
-  in source 3, walk each new or changed one, and mark each decision it touched.
+  same head and base name. When a handoff's decisions were judged at another own diff (its
+  `base` and `head`), read the delta between the two, find the decisions in it as in source
+  3, walk each new or changed one, and mark each decision it touched.
 
 **Done when:** the head, every decision with its `code`, the artifacts, and the code
 review's state are known.
@@ -117,7 +119,8 @@ One turn shows:
 
 - What the PR does for a user or caller, not its title, with its size and head.
 - **Triage**: one line per decision, `D2 · interface · Should totals be a public RPC? ·
-  src/totals.ts:40`. The handoff's entry for the reviewer's login names their domains:
+  src/totals.ts:40`. A handoff's entry for the reviewer's login, the App's first, names
+  their domains:
   those decisions come first, and the rest say whom they went to.
 - **Time**: an estimate as a range, from the decision count and how much code and
   artifact each needs read.
