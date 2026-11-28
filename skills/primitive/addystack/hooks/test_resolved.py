@@ -272,7 +272,9 @@ class RepoFile(Fixture):
                      '{ "review": { "app": "x", "required": true } }',
                      # Agents paste the slug into shell commands, so only a slug is accepted.
                      '{ "review": { "app": "x\'; touch pwned; echo \'" } }', '{ "review": { "app": "My Reviewer" } }',
-                     '{ "review": { "app": "my-reviewer[bot]" } }']:
+                     '{ "review": { "app": "my-reviewer[bot]" } }',
+                     # Python's $ also matches before a final newline, which the pattern rules out.
+                     '{ "review": { "app": "ok-app\\n" } }']:
             with self.subTest(text=text):
                 path = self.with_file(text, origin="git@github.com:sam/skills.git")
                 self.assertEqual(self.fields(path, "review", "trust"),
