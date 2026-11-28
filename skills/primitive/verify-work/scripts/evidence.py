@@ -93,7 +93,6 @@ MUTANT_LOG = re.compile(r"mutant|mutation", re.I)  # a file name; a test log can
 FILE_CHAR = re.compile(r"[\w.+\-@$~\[\]]")
 # Text left that could still name a file, as `ghost.sh`, `a/b`, or `Stack.Screen`.
 PATH_LIKE = re.compile(r"\S[./]\S")
-KEEP_ALL = lambda mutant: False  # the `ignore` that skips no survivor
 SOURCE_URL = re.compile(r"https?://[^\s<>()\[\]]+")
 NO_PATTERN = re.compile(r"none:\s*\S")
 
@@ -280,30 +279,40 @@ def _sourced(line: str) -> bool:
             and any("." in (urlsplit(url).hostname or "") for url in urls))
 
 
+def keep_all(mutant: str) -> bool:
+    """The `ignore` that skips no survivor."""
+    return False
+
+
 def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     """Whether a mutant names only files `base...head` deletes: a survivor there hides
     nothing, since, as in classify, a file the change only deletes has no code left to
     mutate. Free text has no reliable file syntax, so when in doubt the survivor counts.
     It counts when the name of any file the change keeps or renames, at the base, the merge
     base, or the head, appears in it with no file-name character after it, even inside a
-    longer path or name, as `money.ts` in `fixtures/money.ts` while `src/money.ts` stays. Otherwise each deleted file's name
-    with a dot in it (`pad` is a word as often as a file) counts where no file-name
-    character follows it, and the path written up to it, when a slash or a file-name
-    character comes before it, is the file's or ends it after a slash. The mutant must name
-    one, and once those are cut, nothing left may look like a path (`x.y`, `a/b`), so a
-    survivor that also names `ghost.sh` or `Stack.Screen` still counts."""
+    longer path or name, as `money.ts` in `fixtures/money.ts` while `src/money.ts` stays.
+    Otherwise each deleted file's name with a dot in it (`pad` is a word as often as a
+    file) counts where no file-name character follows it, and the path written up to it,
+    when a slash or a file-name character comes before it, is the file's or ends it after a
+    slash. The mutant must name one, and once those are cut, nothing left may look like a
+    path (`x.y`, `a/b`), so a survivor that also names `ghost.sh` or `Stack.Screen` still
+    counts."""
     # Both from the repo's root, so a checkout's subfolder, or `diff.relative`, can't drop
     # the folder that tells `money.ts` from `src/money.ts`.
     deleted = {path for path in _git(cwd, "diff", "--name-only", "--no-relative", "--diff-filter=D", "--find-renames",
                                      "-z", f"{base}...{head}").split("\0") if path}
     if not deleted:
-        return KEEP_ALL
+        return keep_all
     fork = _git(cwd, "merge-base", base, head).strip()
     paths = {path for rev in (base, fork, head)
              for path in _git(cwd, "ls-tree", "-r", "--full-tree", "--name-only", "-z", rev).split("\0") if path}
     kept = {path.rsplit("/", 1)[-1] for path in paths - deleted}
-    joins = lambda text, at: 0 <= at < len(text) and bool(FILE_CHAR.match(text[at]))
-    ends = lambda text, at: not joins(text, at) or text[at] == "." and not joins(text, at + 1)
+
+    def joins(text: str, at: int) -> bool:
+        return 0 <= at < len(text) and bool(FILE_CHAR.match(text[at]))
+
+    def ends(text: str, at: int) -> bool:
+        return not joins(text, at) or text[at] == "." and not joins(text, at + 1)
 
     def occurrences(text: str, name: str):
         start = text.find(name)
@@ -329,7 +338,7 @@ def deleted_only(cwd: Path, base: str, head: str) -> Callable[[str], bool]:
     return placed
 
 
-def survivors(refs: list[str], ignore: Callable[[str], bool] = KEEP_ALL) -> str | None:
+def survivors(refs: list[str], ignore: Callable[[str], bool] = keep_all) -> str | None:
     """The `survived:` mutants in `check`ed mutants logs that `ignore` doesn't skip, such as
     deleted_only's, or None when there are none."""
     found = [mutant for ref in refs if not ref.startswith(NOT_RUN)
@@ -339,7 +348,7 @@ def survivors(refs: list[str], ignore: Callable[[str], bool] = KEEP_ALL) -> str 
 
 
 def left_out_mutants(folders: list[Path], refs: list[str],
-                     ignore: Callable[[str], bool] = KEEP_ALL) -> list[tuple[str, list[str]]]:
+                     ignore: Callable[[str], bool] = keep_all) -> list[tuple[str, list[str]]]:
     """(path, survivors) for each regular file under folders, a head's evidence folders,
     whose name says mutant or mutation and that holds a survivor `ignore` doesn't skip or 3
     results (`killed:` or `survived:` lines), when refs, a Done's mutants evidence, don't
@@ -399,7 +408,7 @@ def dev_cost_growth(refs: list[str]) -> str | None:
     return f"dev cost grew: {', '.join(grew)}" if grew else None
 
 
-def done_gap(kind: str, refs: list[str], ignore: Callable[[str], bool] = KEEP_ALL) -> str | None:
+def done_gap(kind: str, refs: list[str], ignore: Callable[[str], bool] = keep_all) -> str | None:
     """Why `check`ed refs don't back Done for `kind`, or None when they do; a mutants
     survivor `ignore` skips doesn't count."""
     if not [ref for ref in refs if not ref.startswith(NOT_RUN)]:

@@ -220,7 +220,7 @@ def record(cwd: Path, target: ReviewTarget, hook_context: str | None, verdict: s
         required.setdefault(kind, []).append("--require: the intent implies it")
     required = {kind: required[kind] for kind in kinds.KINDS if kind in required}
     # Only a Done reads gaps, so a Not done records when the trees won't read.
-    deleted = _deleted_only(cwd, base, head) if verdict == "done" else kinds.KEEP_ALL
+    deleted = _deleted_only(cwd, base, head) if verdict == "done" else kinds.keep_all
     gaps = [(kind, gap, required[kind]) for kind in required
             if (gap := kinds.done_gap(kind, evidence.get(kind, []), deleted))]
     if "mutants" not in required and (survived := kinds.survivors(evidence.get("mutants", []), deleted)):
