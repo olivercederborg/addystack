@@ -116,6 +116,16 @@ class Snapshot(Folders, unittest.TestCase):
         self.tick(folder, {**TICK, "threads": threads, "prsAt": {"acme/app#12": now - 3600, "acme/app#13": now - 60}})
         self.assertEqual(project.snapshot(folder)["asOf"]["tick"], now - 3600)
 
+    def test_a_finished_rows_pr_shows_the_ticks_last_look_but_doesnt_date_the_card(self):
+        folder = self.write()
+        now = time.time()
+        threads = {key: {**value, "at": now - 60} for key, value in TICK["threads"].items()}
+        # The tick read #13 while its row ran and stopped once the row went done, keeping that look.
+        self.tick(folder, {**TICK, "threads": threads, "prsAt": {"acme/app#12": now - 60, "acme/app#13": now - 7200}})
+        card = project.snapshot(folder)
+        self.assertEqual(self.units(card)["probe"]["prs"][0]["state"], "MERGED")
+        self.assertEqual(card["asOf"]["tick"], now - 60)
+
     def test_a_live_row_the_tick_holds_no_look_for_leaves_the_card_with_no_tick_data(self):
         folder = self.write()
         now = time.time()

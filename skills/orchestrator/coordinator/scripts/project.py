@@ -876,7 +876,8 @@ def snapshot(folder: Path) -> dict:
                 state = prs.get(pr["ref"])
                 if isinstance(state, list) and len(state) == 2:
                     pr["state"], pr["draft"] = state
-                    read.append(prs_at.get(pr["ref"]))
+                    if PR_ROW.match(unit["state"]):  # the tick reads only these rows' PRs
+                        read.append(prs_at.get(pr["ref"]))
                 elif PR_ROW.match(unit["state"]) and pr["url"] is not None:
                     read.append(None)
         # A read time that isn't a number is undated too, so odd tick data can't hide the card.
