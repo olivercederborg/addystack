@@ -1777,7 +1777,7 @@ class StackGate(unittest.TestCase):
                 "gh pr create -dB t3/numbered-project-goals",
                 # gh's -R before or between its command words, and a value that looks like an assignment
                 "gh -R org/app pr create --base feature", "gh pr -R org/app create --base feature",
-                "gh pr create --title status=ok --base feature"):
+                "gh pr create --title status=ok --base feature", "gh pr create --draft \\\n  --base feature"):
             with self.subTest(command=command):
                 self.assertTrue(self.denies(command))
 
@@ -1796,6 +1796,7 @@ class StackGate(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertFalse(self.denies(command))
         self.assertFalse(self.denies("gh pr create --base develop", FAKE_TRUNK="develop"))
+        self.assertFalse(self.denies("gh pr create --base \\\nmain"))
 
     def test_passes_when_it_cant_tell(self):
         for command in ("gh pr create --base \"$BASE\"", "cd $W && gh pr create --base x",

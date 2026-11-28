@@ -27,12 +27,13 @@ QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 
 
 def code_of(command):
-    """The command without heredoc bodies, quoted strings, redirections, and comments. A
+    """The command without heredoc bodies, quoted strings, redirections, comments, and line
+    continuations. A
     quoted single word ('feat/x') is an argument, so it keeps its value, unless it starts with
     #, which would then read as a comment."""
     code = HEREDOC.sub("", command)
     code = re.sub(r"'((?!#)[^'\s;&|<>]*)'|\"((?!#)[^\"\s;&|<>\\$`]*)\"", lambda m: m.group(1) or m.group(2) or "''", code)
-    code = QUOTED.sub("''", code)
+    code = QUOTED.sub("''", code).replace("\\\n", " ")  # a line the shell continues is one command
     code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # redirections aren't arguments
     return re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M)  # nor are comments
 
