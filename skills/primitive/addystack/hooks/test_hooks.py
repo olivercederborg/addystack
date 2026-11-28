@@ -6347,6 +6347,8 @@ class TurnBlock(unittest.TestCase):
                           ('- `a` → merge #12\n\n[foo\\]bar]: /u "- `a` → merge #12 and #13"\n\n', False),  # r3
                           ('- `a` → merge #12\n\n[foo\n- `a` → merge #12 and #13]: /u\n\n', False),  # r3
                           ("[x](/u\n- `a` → merge #12 and #13\n)\n\n", False),  # in a title that runs on
+                          ('[r]: /u "x\n- `a` → merge #12 and #13\n"\n\n', False),  # in a definition's title
+                          ("[x\n- `a` → merge #12 and #13\n]: /u\n\n", False),  # in a definition's label
                           ("<details><summary>Next</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
                           ("```text\n- `a` → merge #12 and #13\n```\n\n", False),
                           ("Next: a → merge #12 and #13\n\n", False), ("- a -> merge #12 and #13\n\n", False),

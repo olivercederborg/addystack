@@ -534,11 +534,6 @@ def certain(view):
         return None
 
 
-# Markup on a key's line that can hold its words where the renderer never shows them: an
-# image's alt text, a link's title or one that runs past the line, a definition's `]:`.
-HIDING = re.compile(r"!\[|\]\((?!(?:<[^<>\s]*>|[^\s()<>\"']*)\))|\]:")
-
-
 def key_line(key, text):
     """The line that offers option key with text and nothing after it, as every card's Next
     list writes it on both of the user's machines since Nov 1, 2026: "- **`a` → text** ·
@@ -549,9 +544,10 @@ def key_line(key, text):
 
 
 def shown_lines(lines):
-    """For each line, whether the user sees it: outside fenced code, a collapsed <details>
-    fold past its summary line, and a link whose parentheses an earlier line left open, so
-    its title may run on (CommonMark §6.3)."""
+    """For each line, whether the user sees it: outside fenced code and a collapsed
+    <details> fold past its summary line, and after no line that leaves a link's parentheses,
+    a definition's title, or a label that starts a line open, since each may run on into
+    text the renderer never shows (CommonMark §4.7, §6.3)."""
     out, folds, title = [], [], False
     for line, fenced in zip(lines, in_fence(lines)):
         out.append(not fenced and not title and not any(folds))
@@ -562,27 +558,25 @@ def shown_lines(lines):
                 folds = folds[:-1]
             else:
                 folds.append(not re.search(r"\bopen\b", tag.group(2), re.I))
-        title = title or bool(re.search(r"\]\([^)]*$", line))
+        title = title or bool(re.search(r"\]\([^)]*$", line) or re.match(r"[ \t>]*\[[^\]]*$", line)
+                              or re.match(r"[ \t>]*\[[^\]]+\]:", line) and (line.count('"') % 2 or line.count("'") % 2
+                                                                         or line.count("(") > line.count(")")))
     return out
 
 
 def shows(reply: str, option: Option) -> bool:
-    """Whether the reply above its turn block offers option on its own key's line (key_line),
-    as whole words, with ’ as ' and line endings as lines_ended writes them, and the user
-    sees that line (shown_lines) with no image, link title, definition, or tag other than a
-    PLAIN one or an autolink on it. The block is hidden, so a key picks only the text the
-    user read beside that key. Markup inside the text, as "merge **#13**", or another
-    spelling of the key isn't shown: a refused pick costs a re-ask, a wrong one a merge.
-    Raises Malformed."""
+    """Whether the reply above its turn block offers option on its own key's line
+    (key_line), with ’ as ' and line endings as lines_ended writes them, and the user sees
+    that line (shown_lines). The line holds nothing but its key and the text, so no markup
+    beside them can hide words. The block is hidden, so a key picks only the text the user
+    read beside that key. Markup inside the text, as "merge **#13**", or another spelling of
+    the key isn't shown: a refused pick costs a re-ask, a wrong one a merge. Raises
+    Malformed."""
     same = lambda text: lines_ended(text).replace("’", "'")
-    text, lines = same(before_block(reply)), None
-    for found in key_line(option.key, same(option.text)).finditer(text):
-        lines = lines or (text.split("\n"), shown_lines(text.split("\n")))
-        first, last = text.count("\n", 0, found.start()), text.count("\n", 0, found.end())
-        if all(lines[1][first:last + 1]) and not any(
-                HIDING.search(line) or not plain(line) for line in lines[0][first:last + 1]):
-            return True
-    return False
+    text = same(before_block(reply))
+    seen = shown_lines(text.split("\n"))
+    return any(all(seen[text.count("\n", 0, found.start()):text.count("\n", 0, found.end()) + 1])
+               for found in key_line(option.key, same(option.text)).finditer(text))
 
 
 def picked(reply: str | None, prompt: str) -> Option | None:
