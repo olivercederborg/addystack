@@ -77,10 +77,11 @@ the reviewer.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
 - **A current code review**: a submitted review at the head, never one this skill posted
-  (its summary ends with `<!-- review-decisions -->`), that is an App's, the reviewer's
-  own APPROVED one (a clean `review-code` pass approves with no body), or one whose body or
-  first new inline comment opens with the agent disclosure (`review-code`'s). A review made
-  only of replies, the author's answers or this skill's, isn't a code review:
+  (its summary ends with `<!-- review-decisions -->`), that is the reviewer's own APPROVED
+  one (a clean `review-code` pass approves with no body), or one whose body or first new
+  inline comment opens with the agent disclosure, as `review-code`'s and the App's do.
+  Another bot's review isn't one. A review made only of replies, the author's answers or
+  this skill's, isn't a code review:
 
   ```sh
   gh api "repos/{owner}/{repo}/pulls/<PR>/reviews" --paginate \
