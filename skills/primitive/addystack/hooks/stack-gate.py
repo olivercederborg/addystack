@@ -53,7 +53,8 @@ import resolved  # here, so a broken config module fails only a create with a ba
 
 for base, repo, where in creates:
     try:
-        if resolved.policy(where).pushVia != "gh-stack":
+        policy = resolved.policy(where)
+        if policy.pushVia != "gh-stack" or "unresolved" in policy.matched:  # a fallback isn't the repo's policy
             continue
         view = subprocess.run(["gh", "repo", "view", *([repo] if repo else []), "--json", "defaultBranchRef",
                                "-q", ".defaultBranchRef.name"], cwd=where, capture_output=True, text=True, timeout=20)

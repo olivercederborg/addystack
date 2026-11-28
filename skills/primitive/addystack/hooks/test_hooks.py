@@ -1793,6 +1793,13 @@ class StackGate(unittest.TestCase):
                 self.assertFalse(self.denies(command))
         self.assertFalse(self.denies("gh pr create --base x", FAKE_TRUNK=""))
 
+    def test_passes_a_checkout_whose_policy_it_cant_resolve(self):
+        subprocess.run(["git", "-C", str(self.repo), "remote", "add", "upstream", "https://github.com/other/project.git"],
+                       check=True)
+        policy = {"policy": {"repos": [{"match": {"remote": "acme"}, "pushVia": "gh-stack"}]}}
+        env = resolved_state(self.dir / "state", json.dumps(policy))
+        self.assertFalse(self.denies("gh pr create --base feature", ADDYSTACK_STATE=env["ADDYSTACK_STATE"]))
+
     def test_passes_a_checkout_that_pushes_with_git(self):
         env = resolved_state(self.dir / "state", json.dumps({"policy": {"defaults": {"pushVia": "git"}}}))
         self.assertFalse(self.denies("gh pr create --base feature", ADDYSTACK_STATE=env["ADDYSTACK_STATE"]))
