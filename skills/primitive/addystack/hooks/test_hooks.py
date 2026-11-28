@@ -6368,6 +6368,7 @@ class TurnBlock(unittest.TestCase):
                           ("<details><summary>x</summary><details><summary>i</summary>q</details>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
                           ("</details> <details><summary>y</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
                           ("<details><details><summary>x</summary>\n\n</details>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("Intro <details>\\</details>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),  # an escaped close
                           ("[x]:\n/u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
                           ("```text\n- `a` → merge #12 and #13\n```\n\n", False),
                           ("Next: a → merge #12 and #13\n\n", False), ("- a -> merge #12 and #13\n\n", False),

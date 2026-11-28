@@ -550,9 +550,10 @@ def shown_lines(lines):
     past its summary line, and after no line that leaves a link's parentheses, a
     definition's title, or a label that starts a line open, since each may run on into text
     the renderer never shows (CommonMark §4.7, §6.3). A fold counts as collapsed, open or
-    not, from any <details to a line that starts with </details>, or a line that starts with
-    one ends with it, every other <details on a line opening one more, since an attribute or
-    a code span can hold either tag, and reading them would need HTML's tokenizer."""
+    not: each <details on a line opens one, except that a line starting with <details and
+    ending with </details> closes its own, and a line starting with </details> closes one.
+    An attribute or a code span can hold either tag, and reading them would need HTML's
+    tokenizer."""
     out, folds, title = [], [], False
     for line, fenced in zip(lines, in_fence(lines)):
         out.append(not fenced and not title and not any(folds))
