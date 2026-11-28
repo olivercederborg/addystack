@@ -29,7 +29,8 @@ prints only the data or only the path.
     dropped, replaced, absorbed) gets no read. A thread on another machine, or a read
     that fails, shows `unread`;
   - each PR in Branch or PR with its title, state, draft, and check counts, or `no
-    checks`, `checks unread`, or `unread`. A PR from another repo than the checkout's is
+    checks`, `checks unread`, or `unread`. A row in a final state shows its PRs' names and
+    links only, with no `gh` call, since its State says how it ended. A PR from another repo than the checkout's is
     named `owner/repo#N`. A `#N` or `repo#N` whose repo the checkout's origin can't tell
     shows `repo unknown`, with no `gh` call;
   - the Issue cell, when the table has the column and the cell isn't empty;

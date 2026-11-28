@@ -893,7 +893,8 @@ def _body(lines: list[str], name: str) -> list[str]:
 
 def _unit(row: dict[str, str], origin: str, live: bool, reads: dict) -> dict:
     """One Workers row as status_data's unit. `thread_status` is there only when the thread
-    was read: live, linked, on this machine's T3 or `unread`, and its row not FINAL."""
+    was read: live, linked, on this machine's T3 or `unread`, and its row not FINAL. A
+    FINAL row's PRs aren't read either: its State says how it ended."""
     state = row.get(COLUMNS["state"], "")
     link = LINK.search(row.get(COLUMNS["thread"], ""))
     unit: dict = {"worker": row.get("Worker", "?"), "thread": link.group(0) if link else None, "state": state}
@@ -903,7 +904,7 @@ def _unit(row: dict[str, str], origin: str, live: bool, reads: dict) -> dict:
         unit["thread_status"] = (seen.get("status") or "unread") if seen else "unread"
     refs: set[str] = set()
     _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
-    unit["prs"] = [_pr_data(ref, origin, live, reads)
+    unit["prs"] = [_pr_data(ref, origin, live and not FINAL.match(state), reads)
                    for ref in sorted(refs, key=lambda ref: (ref.split("#")[0], int(ref.split("#")[1])))]
     issue, waits = row.get(COLUMNS["issue"], ""), row.get(COLUMNS["waits"], "")
     unit["issue"], unit["waits_on"] = (issue if issue not in EMPTY else None), (waits if waits not in EMPTY else None)

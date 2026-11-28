@@ -647,9 +647,8 @@ class Status(unittest.TestCase):
                                "checks": {"pass": 1, "pending": 2}}]},
             "probe": {"worker": "probe", "thread": "t3-thread://v2/env/w2", "state": "done", "issue": None,
                       "waits_on": None,
-                      "prs": [{"ref": "acme/app#13", "name": "#13", "url": "https://github.com/acme/app/pull/13",
-                               "read": True, "title": "Spike the format", "state": "MERGED", "draft": False,
-                               "checks": {}}]}})
+                      "prs": [{"ref": "acme/app#13", "name": "#13",  # a done row's PR: named, not read
+                               "url": "https://github.com/acme/app/pull/13"}]}})
         self.assertEqual((self.dir / "project.md").read_text(), before)
         self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
 
@@ -663,7 +662,7 @@ class Status(unittest.TestCase):
     def test_json_and_html_together_read_live_state_once_and_print_the_pages_path(self):
         alone = self.status()
         t3_alone, gh_alone = len(self.calls("t3")), len(self.calls("gh"))
-        self.assertEqual((t3_alone, gh_alone), (1, 6))  # w1's thread; view and checks for each of 3 PRs
+        self.assertEqual((t3_alone, gh_alone), (1, 4))  # w1's thread; view and checks for the 2 PRs on rows not done
         for tool in ("t3", "gh"):
             (self.fake / f"{tool}-calls.jsonl").unlink()
         data = self.status("--html")
@@ -681,7 +680,7 @@ class Status(unittest.TestCase):
         units = self.units(self.status())
         self.assertEqual(units["remote"]["prs"], units["build"]["prs"])
         self.assertEqual(sorted(call["key"] for call in self.calls("gh")),
-                         ["acme/app#12", "acme/app#12", "acme/app#13", "acme/app#13"])  # a view and checks each
+                         ["acme/app#12", "acme/app#12"])  # a view and checks; the done row's #13 isn't read
 
     def test_a_thread_on_another_machine_or_in_a_final_row_is_never_read(self):
         self.status()
@@ -689,11 +688,11 @@ class Status(unittest.TestCase):
 
     def test_a_failed_pr_or_checks_read_is_marked_unread(self):
         self.checks["acme/app#12"] = [1, "HTTP 502"]
-        del self.prs["acme/app#13"]
+        del self.prs["acme/other#5"]
         units = self.units(self.status())
         self.assertIsNone(units["build"]["prs"][0]["checks"])
-        self.assertEqual(units["probe"]["prs"], [{"ref": "acme/app#13", "name": "#13",
-                                                  "url": "https://github.com/acme/app/pull/13", "read": False}])
+        self.assertEqual(units["remote"]["prs"], [{"ref": "acme/other#5", "name": "acme/other#5",
+                                                   "url": "https://github.com/acme/other/pull/5", "read": False}])
 
     def test_a_pr_whose_repo_is_unknown_is_unresolved_with_no_gh_call(self):
         subprocess.run(["git", "-C", str(self.checkout), "remote", "remove", "origin"], check=True)
