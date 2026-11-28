@@ -42,12 +42,6 @@ class Post(NamedTuple):
 # A body file past this is no PR body or comment gh would send (GitHub caps a body at 65,536
 # characters), so it isn't read.
 _MOST_BYTES = 512 * 1024
-# The gh options that take a value, from gh 2.105's --help for pr create, edit, and comment,
-# so a value is never read as a flag or an argument; short forms mean the same in all three.
-_VALUED = {"-R", "--repo", "-t", "--title", "-b", "--body", "-F", "--body-file", "-B", "--base", "-H", "--head",
-           "-a", "--assignee", "-l", "--label", "-m", "--milestone", "-p", "--project", "-r", "--reviewer",
-           "-T", "--template", "--recover", "--attach",
-           *(f"--{change}-{what}" for change in ("add", "remove") for what in ("assignee", "label", "project", "reviewer"))}
 _SUBCOMMANDS = {"create", "new", "edit", "comment"}
 # Commands that only read the files they name, so naming the body file before gh changes
 # nothing; a redirect into it still does.
@@ -87,7 +81,7 @@ def _bash(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]
     command = tool_input.get("command")
     if not isinstance(command, str) or not re.search(r"\bgh\b", command):
         return []
-    from shell_dirs import ASSIGNMENT, HEREDOC, OPAQUE, QUOTED, Walk  # only a gh command pays for shutil
+    from shell_dirs import ASSIGNMENT, HEREDOC, OPAQUE, QUOTED, Walk, gh_options  # only a gh command pays for shutil
     # A heredoc's body, None when the shell expands it (an unquoted delimiter and a $ or `),
     # so what it posts can't be known here.
     bodies: List[Optional[str]] = []
@@ -185,7 +179,7 @@ def _bash(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]
     for index, (words, lead, text, at) in enumerate(pieces):
         if words[lead:lead + 2] != ["gh", "pr"] or len(words) < lead + 3 or words[lead + 2] not in _SUBCOMMANDS:
             continue
-        flags, positional = _options(words[lead + 3:])
+        flags, positional = gh_options(words[lead + 3:])
         body_flags = [(name, given) for name, given in flags if name in ("-b", "--body", "-F", "--body-file")]
         if not body_flags:
             continue
@@ -263,40 +257,6 @@ def _file(path: str) -> Optional[str]:
     finally:
         if handle is not None:
             os.close(handle)
-
-
-def _options(args: List[str]) -> Tuple[List[Tuple[str, Optional[str]]], List[str]]:
-    """gh's flags in args as (name, value) pairs, value None for a bare switch, and its
-    positional arguments, read as gh's pflag does: `-bx` and `-b x` give -b its value, a
-    valued flag takes the next word even when it starts with -, and `--` ends the flags."""
-    pairs: List[Tuple[str, Optional[str]]] = []
-    positional: List[str] = []
-    at = 0
-    while at < len(args):
-        arg, at = args[at], at + 1
-        if arg == "--":
-            return pairs, positional + args[at:]
-        if arg.startswith("--"):
-            name, equals, given = arg.partition("=")
-            if not equals and name in _VALUED and at < len(args):
-                given, at, equals = args[at], at + 1, "="
-            pairs.append((name, given if equals else None))
-        elif arg.startswith("-") and len(arg) > 1:
-            letters = arg[1:]
-            while letters:
-                name, letters = "-" + letters[0], letters[1:]
-                if letters.startswith("="):
-                    pairs.append((name, letters[1:]))
-                    break
-                if name in _VALUED:
-                    if not letters and at < len(args):
-                        letters, at = args[at], at + 1
-                    pairs.append((name, letters))
-                    break
-                pairs.append((name, None))
-        else:
-            positional.append(arg)
-    return pairs, positional
 
 
 def _t3(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
