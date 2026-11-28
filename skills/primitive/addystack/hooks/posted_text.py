@@ -31,7 +31,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 # The tool names whose calls may post text, as one regex both runtimes' manifest entries
 # carry; test_named_links checks the manifest against it.
 MATCHER = ("Bash|mcp__t3-code__pull_request_(create|update)"
-           "|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor-.+__call")
+           "|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call")
 
 
 class Post(NamedTuple):
@@ -363,5 +363,5 @@ _ROUTES: List[Tuple[str, Callable[["re.Match", dict, Optional[str]], List[Post]]
     ("Bash", _bash),
     (r"mcp__t3-code__pull_request_(create|update)", _t3),
     (r"mcp__.*[Ll]inear.*__save_(issue|comment|project)", _direct),
-    (r"mcp__executor-.+__call", _executor),
+    (r"mcp__executor(-.+)?__call", _executor),
 ]

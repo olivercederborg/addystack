@@ -260,6 +260,9 @@ class PostedText(unittest.TestCase):
                  call("tools.linear-mcp.save_issue", {"id": "JOK-1", "description": "JOK-3"})]
         self.assertEqual(self.posts("mcp__executor-work__call", {"calls": calls}),
                          [posted_text.Post("save_issue JOK-1", "JOK-3")])
+        # An Executor server registered with no name after it.
+        self.assertEqual(self.posts("mcp__executor__call", {"calls": calls}),
+                         [posted_text.Post("save_issue JOK-1", "JOK-3")])
 
     def test_unexpected_shapes_post_nothing(self):
         for tool, tool_input in (("Bash", None), ("Bash", {"command": 3}), ("Read", {"command": "gh pr create -b x"}),
@@ -270,7 +273,8 @@ class PostedText(unittest.TestCase):
 
     def test_the_matcher_names_exactly_the_routes(self):
         for tool in ("Bash", "mcp__t3-code__pull_request_create", "mcp__t3-code__pull_request_update",
-                     "mcp__claude_ai_Linear__save_project", "mcp__linear__save_comment", "mcp__executor-work__call"):
+                     "mcp__claude_ai_Linear__save_project", "mcp__linear__save_comment", "mcp__executor-work__call",
+                     "mcp__executor__call"):
             self.assertTrue(re.fullmatch(posted_text.MATCHER, tool), tool)
         for tool in ("Read", "mcp__t3-code__pull_request_merge", "mcp__linear__get_issue", "mcp__executor-x__execute"):
             self.assertFalse(re.fullmatch(posted_text.MATCHER, tool), tool)
