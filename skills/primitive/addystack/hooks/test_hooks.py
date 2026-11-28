@@ -1774,13 +1774,24 @@ class StackGate(unittest.TestCase):
                 # addystack, Nov 26, 2026
                 "gh pr create --repo olivercederborg/addystack --draft --base coordinator-status-view "
                 "--head coordinator-status-tab-live --body-file b.md",
-                "gh pr create -dB t3/numbered-project-goals"):
+                "gh pr create -dB t3/numbered-project-goals",
+                # gh's -R before or between its command words, and a value that looks like an assignment
+                "gh -R org/app pr create --base feature", "gh pr -R org/app create --base feature",
+                "gh pr create --title status=ok --base feature"):
             with self.subTest(command=command):
                 self.assertTrue(self.denies(command))
+
+    def test_reads_the_repo_a_command_line_gh_repo_names(self):
+        gh = self.dir / "bin" / "gh"  # org/core's default branch is develop, every other repo's main
+        gh.write_text("#!/bin/sh\n[ \"${3:-$GH_REPO}\" = org/core ] && echo develop || echo main\n")
+        self.assertFalse(self.denies("GH_REPO=org/core gh pr create --base develop"))
+        self.assertTrue(self.denies("GH_REPO=org/core gh pr create --base main"))
+        self.assertFalse(self.denies("export GH_REPO=org/core; gh pr create --base develop"))  # can't tell: passes
 
     def test_passes_a_create_on_the_default_branch_or_without_a_base(self):
         for command in ("gh pr create --draft --base main --title t", "gh pr create --draft --fill",
                         "gh pr create --help --base x", "echo 'gh pr create --base x'",
+                        "echo gh pr create --base x", "grep -n gh pr create --base x notes.md",
                         "cat <<EOF\ngh pr create --base x\nEOF"):
             with self.subTest(command=command):
                 self.assertFalse(self.denies(command))

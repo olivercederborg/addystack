@@ -26,7 +26,7 @@ def passes(why):
     sys.exit(0)
 
 
-if not re.search(r"\bgh\b.*\bpr\s+(?:create|new)\b", command, re.S):  # most commands: no parse, no gh
+if not re.search(r"\bgh\b.*\bpr\b.*\b(?:create|new)\b", command, re.S):  # most commands: no parse, no gh
     passes("no `gh pr create`")
 
 from shell_dirs import ASSIGNMENT, Walk, code_of, flag, unreadable
@@ -36,14 +36,25 @@ code = code_of(command)
 walk = Walk(code, payload.get("cwd") or os.getcwd())
 creates = []  # (base, -R repo or None, checkout)
 for _, words, lead in walk:
-    words = [word for word in words[lead:] if not ASSIGNMENT.match(word)]
-    if "gh" not in words:
+    at = lead  # the walk's lead may already skip the piece's assignments
+    while at < len(words) and (ASSIGNMENT.match(words[at]) or words[at] == "env"):
+        at += 1
+    if words[at:at + 1] != ["gh"]:  # gh run as a command, not text such as `echo gh pr create`
         continue
-    args = words[words.index("gh") + 1:]
-    named = [word for word in args if not word.startswith("-")]
-    if named[:2] not in (["pr", "create"], ["pr", "new"]) or {"-h", "--help"} & set(args):
+    # gh takes the repo (-R repo, -Rrepo, --repo=repo) before or between its command words.
+    rest, globals_, names = words[at + 1:], [], []
+    while rest and len(names) < 2:
+        taken = 2 if rest[0] in ("-R", "--repo") else 1
+        (globals_ if rest[0].startswith(("-R", "--repo")) else names).extend(rest[:taken])
+        rest = rest[taken:]
+    args = globals_ + rest
+    if names not in (["pr", "create"], ["pr", "new"]) or {"-h", "--help"} & set(args):
         continue
-    base, repo = gh_flag(args, "-B", "--base"), gh_flag(args, "-R", "--repo")
+    # -R wins over GH_REPO, as in gh; a GH_REPO the command sets any other way, it passes.
+    inline = [word[len("GH_REPO="):] for word in words[:at] if word.startswith("GH_REPO=")]
+    base, repo = gh_flag(args, "-B", "--base"), gh_flag(args, "-R", "--repo") or (inline[-1] if inline else None)
+    if repo is None and "GH_REPO" in code:
+        continue
     if base and not unreadable(base) and not (repo and unreadable(repo)) and "dir" not in walk.unknown:
         creates.append((base, repo, walk.cwd))
 if not creates:
