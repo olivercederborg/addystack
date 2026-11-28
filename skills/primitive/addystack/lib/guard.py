@@ -21,7 +21,7 @@ Both follow the `agent-memory-guard-notice` hook's selection (hookset.guard_want
   Without a limit of LIMIT or less, install appends LIMIT_LINES to the .zshenv zsh reads
   (`$ZDOTDIR`, else home), once, and doctor reports a limit that still doesn't apply. Once
   it's deselected on the darwin profile, install removes LIMIT_LINES from that .zshenv
-  wherever they appear unchanged, whoever set up the guard, and leaves the rest of the
+  wherever they appear unchanged as whole lines, whoever set up the guard, and leaves the rest of the
   file, emptied or not; a limit the user wrote or edited stays. A .zshenv that exists but
   can't be read stops the install before anything is written.
 
@@ -33,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import os
 import plistlib
+import re
 import resource
 import subprocess
 from pathlib import Path
@@ -52,6 +53,9 @@ LIMIT_LINES = (
     "# addystack: agent shells stop forking past 3,000 user processes, the backstop for fork storms.\n"
     "[[ -n ${CLAUDECODE-} || -n ${T3CODE_CLI_PATH-} || -n ${T3CODE_THREAD_ID-} || -n ${CODEX_THREAD_ID-} ]] &&\n"
     "  [[ $(ulimit -Su) == unlimited || $(ulimit -Su) -gt 3000 ]] && ulimit -Su 3000\n")
+
+# LIMIT_LINES as whole lines, so an edited first line keeps the block and the line after it.
+_LIMIT_BLOCK = re.compile(rb"(?m)^" + re.escape(LIMIT_LINES.encode()))
 
 
 def plist() -> Path:
@@ -177,9 +181,10 @@ def plan(resolved: Resolved, writes: Dict[Path, str], owned: bool) -> Tuple[List
         # Bytes, so a file that isn't UTF-8 only matters once it holds the block, and the rest
         # keeps its line endings.
         raw = _read_bytes(zshenv()) if hookset.host_profile() == "darwin" else None
-        if raw is not None and LIMIT_LINES.encode() in raw:
+        kept, removed = _LIMIT_BLOCK.subn(b"", raw) if raw is not None else (raw, 0)
+        if removed:
             try:
-                writes[zshenv()] = raw.replace(LIMIT_LINES.encode(), b"").decode()
+                writes[zshenv()] = kept.decode()
             except UnicodeDecodeError as error:
                 raise ValueError(f"can't read {zshenv()}: {error}") from error
             changes.append(("shell-limit", zshenv(), "removes the agent-shell process limit: its hook isn't selected",

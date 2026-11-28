@@ -840,10 +840,20 @@ class Guard(Home):
 
     def test_removing_the_limit_keeps_the_rest_of_the_bytes(self):
         import guard
-        self.zshenv.write_bytes(b"echo hi\r\nexport A=1\r" + guard.LIMIT_LINES.encode())
+        self.zshenv.write_bytes(b"echo hi\r\nA=1\rB=2\n" + guard.LIMIT_LINES.encode())
         self.select(False)
         self.ok("install")
-        self.assertEqual(self.zshenv.read_bytes(), b"echo hi\r\nexport A=1\r")
+        self.assertEqual(self.zshenv.read_bytes(), b"echo hi\r\nA=1\rB=2\n")
+
+    def test_only_a_whole_block_at_a_line_start_is_removed(self):
+        # A copy whose first line was edited stays, so the next line isn't joined into its
+        # comment; two unchanged copies both go.
+        import guard
+        edited = "# edited: " + guard.LIMIT_LINES + "export MY_SETTING=yes\n"
+        self.write(self.zshenv, edited + guard.LIMIT_LINES + "echo x\n" + guard.LIMIT_LINES)
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_text(), edited + "echo x\n")
 
     def test_a_zshenv_that_isnt_utf8_doesnt_stop_an_install_without_the_guard(self):
         self.zshenv.write_bytes(b"# caf\xe9\nexport A=1\n")
