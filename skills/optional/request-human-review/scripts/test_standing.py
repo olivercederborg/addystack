@@ -50,6 +50,15 @@ class Tally(unittest.TestCase):
             pull(4, reviews=[('dave', 10, 'User')]))                                   # before `share since`
         self.assertEqual({login: entry['share'] for login, entry in known.items()}, {'alice': 0.5, 'bob': 0.25, 'dave': 0.0})
 
+    def test_read_leaves_out_asks_on_the_pr_it_is_handed(self):
+        pulls = [pull(7, pending=['alice'], asked=[('alice', 1)]), pull(8, pending=['alice'], asked=[('alice', 1)])]
+        def gh(*arguments):
+            if 'user(login' in arguments[-1]:
+                return json.dumps({'data': {'u0': {'status': None}}})
+            return json.dumps({'data': {'repository': {'pullRequests': {
+                'nodes': pulls, 'pageInfo': {'hasNextPage': False, 'endCursor': None}}}}})
+        self.assertEqual(standing.read(['alice'], SINCE, NOW, gh, 7)['alice']['asks'], 1)
+
     def test_asks_on_the_pr_being_handed_off_dont_count_but_its_reviews_do(self):
         pulls = [pull(1, pending=['alice'], asked=[('alice', 1)], reviews=[('bob', 1, 'User')]),
                  pull(2, pending=['alice'], asked=[('alice', 1)])]
