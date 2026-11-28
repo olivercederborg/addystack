@@ -16,8 +16,8 @@ preview annotation reads as the comment the user wrote on it: a quote link carri
 its `comment` parameter, and the context T3 appends after the message in a `comment:`
 field, a `Comment:` line, or a citation's `comment`. The rest of that context, such as
 terminal output, page elements, diffs, a PR chip's description, and a captured window's
-data, is dropped. A PR chip's label reads as the PR it links, owner/repo#N on github.com, so a
-gate holds a go on a chip ("merge <chip>") to that PR.
+data, is dropped. A PR chip's label on github.com reads as the PR it links, owner/repo#N, so
+a gate holds a go on a chip ("merge <chip>") to that PR; any other chip is dropped.
 
 A reply is the assistant's text: Claude Code's `"type": "assistant"` entries with `text`
 parts, one entry per part, and Codex's `response_item` messages with `role: "assistant"`
@@ -69,17 +69,16 @@ def comment(match):
 
 
 def pr_chip(match, text):
-    """A PR chip as the PR it shows, so a gate holds "merge <chip>" to that PR: owner/repo#130
-    on github.com, and its link on another host, which only unwatch-gate reads. With no
-    record that links the same PR, it reads as "[unread PR chip #130]", which no gate takes
-    as a go, rather than a bare #130 that names the PR in any repo."""
+    """A PR chip on github.com as the PR it shows, owner/repo#130, so a gate holds "merge
+    <chip>" to that PR. Any other chip, on another host or with no record that links the
+    same PR, is dropped, as every chip was before, so it limits no go."""
     number, ref = match.groups()
     record = re.search(rf'<context kind="review-comment" id="{re.escape(ref)}">\nfile: PR #{number}\n.*?</context>',
                        text, re.S)
     link = record and PR_LINK.search(record.group(0))
-    if not (link and link[1] == link[6] == number):
-        return f"[unread PR chip #{number}]"
-    return f"{link[4]}/{link[5]}#{number}" if link[3].lower() == "github.com" else link[2]
+    if not (link and link[1] == link[6] == number and link[3].lower() == "github.com"):
+        return ""
+    return f"{link[4]}/{link[5]}#{number}"
 
 
 def appended_comments(match):
