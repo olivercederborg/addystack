@@ -128,7 +128,8 @@ request. It reads `.github/REVIEWERS` at the PR's base: each decision's domain i
 its code is in, or the PR's main change's when its file is in no domain, such as an ADR. For
 the PR's main area (the domain with the most decisions among those listing a P1 or P2 other
 than the author, else the one with the most decisions, ties going by name), it asks whoever
-scores highest among everyone the file names but the author and anyone already asked: the
+scores highest among everyone the file names but the author and anyone already asked, or,
+when everyone free is already asked, keeps one of them on it without a new request: the
 domain's P1, P2 or P3 points from the settings above REVIEWERS' first domain, less their
 open review asks and their share of recent reviews, as `scripts/standing.py` counts them
 (`scripts/reviewers.py` names the settings). Each other domain the people picked so far

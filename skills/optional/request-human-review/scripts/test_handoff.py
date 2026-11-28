@@ -172,6 +172,15 @@ class Plan(unittest.TestCase):
                                    'standing': {**known, 'zoe': {'asks': 0, 'share': 0.0, 'away': None}}}, chosen=('bob',), with_suggested=True)
         self.assertEqual(later['request'], [])
 
+    def test_the_main_area_falls_to_someone_already_asked_when_nobody_else_is_free(self):
+        # auth is the main area (a tie on count, then by name); its owner dave and billing's alice
+        # are away, so bob, already asked, is the only one free: bob keeps auth, with no new request.
+        drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/auth/b.ts:3')),
+                            self.facts(engaged=['bob'], standing=standing(away={'alice', 'dave'})))
+        self.assertEqual(drafted['request'], [])
+        self.assertIn({'login': 'bob', 'role': 'kept', 'domains': ['auth', 'billing']}, handoff.read(drafted['comment'])['reviewers'])
+        self.assertIn('- Nobody new: the people already asked cover these decisions', drafted['comment'])
+
     def test_people_who_are_away_are_skipped_and_named_with_why(self):
         drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')), self.facts(standing=standing(away={'alice'})))
         self.assertEqual(drafted['request'], [{'login': 'bob', 'role': 'P2', 'domains': ['billing']}])
