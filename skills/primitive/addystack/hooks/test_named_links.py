@@ -73,6 +73,7 @@ class MergeGoStillReadsTheOption(unittest.TestCase):
     REPLY = ("🟡 **Merge #124, so a retried upload stops creating a second receipt?**\n\n"
              "| PR | State |\n|---|---|\n"
              "| [#124, A retry reuses its receipt](https://github.com/acme/app/pull/124) | draft |\n\n"
+             "**Next**\n\n- **`a` → merge #124** · *recommended*\n\n"
              + block({"state": "stop", "needs": [], "options": [
                  {"key": "a", "class": "stop:merge", "text": "merge #124"}]}))
 

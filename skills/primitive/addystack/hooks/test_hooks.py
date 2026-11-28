@@ -6424,7 +6424,9 @@ class TurnBlockAgainstCommonMark(unittest.TestCase):
             return rng.choice(["", "", "", trimmed()]) + text + rng.choice(["", "", "", trimmed()])
         for case in range(60000):
             ending = rng.choice(["\n", "\r\n", "\r"])
-            reply = "\n".join([line() for _ in range(rng.randrange(1, 8))] + [valid] + rng.choice([[], [""]]))
+            # The line that shows the option's text, as a real card's Next line does (turn_block.shows).
+            reply = "\n".join([line() for _ in range(rng.randrange(1, 8))] + ["- `a` → merge #12", "", valid]
+                              + rng.choice([[], [""]]))
             reply = (rng.choice(["", "", trimmed()]) + reply).replace("\n", ending)
             if turn_block.picked(reply, "a") is None:
                 # A pick only the imported view refuses, and the oracle shows there as text.
