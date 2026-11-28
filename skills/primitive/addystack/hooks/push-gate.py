@@ -11,7 +11,7 @@ rule failed twice on Nov 24, 2026, on a work repo's #6119; PushGate in test_hook
 replays both.
 
 Only the user's latest prompt allows such a push (user_turn.py): a pick of a `stop:push`
-option, in the reply it answers, or a typed request, either one at most 200 characters, a
+option the reply it answers shows (turn_block.picked), or a typed request, either one at most 200 characters, a
 request whose whole text is a push verb (push, force-push, restack, rebase, sync, or
 submit) with its object and each PR (#N), or none for a lone approval, then the dismissal
 set off by "(", a comma, or "and" ("yes: push #6119 (dismisses the … approval)"), which may
@@ -418,16 +418,10 @@ def unmet(go, explicit=False):
 
 def offered(reply):
     """The reply's stop:push options that are a go for every live approval and that the
-    user saw: the text before the turn block shows the option's text, or ()."""
+    user saw, each one a key would pick (turn_block.picked), or ()."""
     import turn_block  # here, as user_turn: a broken module then gives no go, not a crash
-    found = turn_block.certain(reply) if isinstance(reply, str) else None
-    if found is None or found != turn_block.certain(reply.strip(turn_block.JS_SPACE)):
-        return ()
-    # Both as the renderer reads lines (before_block's text is lines_ended), and above any
-    # spelling of the block's opener parse takes, such as `<!--turn`.
-    seen = lambda text: turn_block.lines_ended(text).replace("’", "'")
-    shown = seen(turn_block.before_block(reply))
-    return tuple(option for option in found if option.cls == "stop:push" and seen(option.text) in shown
+    found = (turn_block.picked(reply, key) for key in "abc")
+    return tuple(option for option in found if option is not None and option.cls == "stop:push"
                  and (go := literal_go(option.text)) and not unmet(go))
 
 

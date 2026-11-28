@@ -26,7 +26,9 @@ interrupts a paragraph. A line reader can tell whether a top-level fence holds i
 when it can place every fence line, so `picked` returns None for a reply with a fence
 marker after a list marker or `>`, indented 4+ or by a tab, or in an indented fence a less
 indented line may end with its list item: merge-gate reads a pick as a merge go, and a
-refused one costs the user a typed go. Raw HTML can hide the block in three ways, and a
+refused one costs the user a typed go. A pick counts only when the text above the block
+shows the option's text (`shows`), so a card showing "a → merge #12" over a block whose
+option says "merge #12 and #13" merges neither (R206 H1). Raw HTML can hide the block in three ways, and a
 pick counts only when the lines outside fences before it, inline code included, since a
 code span doesn't hide a `<` once a link destination eats its backtick, hold none of them:
 - An element the renderer reads by HTML's rules, not CommonMark's, as text to its end tag:
@@ -533,13 +535,22 @@ def certain(view):
         return None
 
 
+def shows(reply: str, option: Option) -> bool:
+    """Whether the reply's text before its turn block shows option's text, as whole words,
+    so "merge #12" isn't shown by "merge #123": the block is hidden, so a key picks only what
+    the user read. Both sides as the renderer reads lines, with ’ as '. Raises Malformed."""
+    seen = lambda text: lines_ended(text).replace("’", "'")
+    return re.search(rf"(?<!\w){re.escape(seen(option.text))}(?!\w)", seen(before_block(reply))) is not None
+
+
 def picked(reply: str | None, prompt: str) -> Option | None:
     """The option the prompt picks from the reply's block: None when the reply is None, its
     block isn't certain, with the same options, both as written and after JS trim(), the
-    prompt isn't exactly one key ("a", " A. "; not "a, skip 3" or "a?"), or the block has no
-    option with that key."""
+    prompt isn't exactly one key ("a", " A. "; not "a, skip 3" or "a?"), the block has no
+    option with that key, or the reply doesn't show that option's text (shows)."""
     match = PICK.fullmatch(prompt) if isinstance(prompt, str) and isinstance(reply, str) else None
     found = certain(reply) if match else None
     if found is None or found != certain(reply.strip(JS_SPACE)):
         return None
-    return next((option for option in found if option.key == match.group(1).lower()), None)
+    option = next((option for option in found if option.key == match.group(1).lower()), None)
+    return option if option is not None and shows(reply, option) else None
