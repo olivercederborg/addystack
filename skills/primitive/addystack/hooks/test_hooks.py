@@ -6325,7 +6325,7 @@ class TurnBlock(unittest.TestCase):
                           ('- `a` → [merge #12](/pr\n  "merge #12 and #13")\n\n', False),
                           ("- `a` → merge #12 and #13, ![x](<a b>)\n\n", False),
                           ("- `a` → merge #12 <span hidden>merge #12 and #13</span>\n\n", False),
-                          ("- `a` → merge #12 and #13 <details open><summary>x</summary></details>\n\n", True),
+                          ("<details open><summary>x</summary>\n\nmore\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
                           ("```text\n[build]: all tests passed\n```\n\n- `a` → merge #12 and #13\n\n", True),
                           ("- `a` → merge #12 and #13 · [#12](https://x/pull/12), <https://x/pull/13>\n\n", True),
                           ("<details><summary>Checks</summary>\n\n- ok\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
