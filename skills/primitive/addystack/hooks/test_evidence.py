@@ -231,8 +231,9 @@ class DeletedOnly(Repo):
             "+page.ts drops the guard": False, "`page.ts`: drops the guard": True, "(evals/x/page.ts:3:9); drops it": True,
             "[page.ts] drops it": False, "(group)/page.ts drops it": False})  # a bracket can be part of a name
 
-    def test_any_kept_file_name_counts_and_code_notation_does_not(self):
-        """Review round 2: names no word split reads whole, and words that look like files."""
+    def test_any_kept_file_name_counts_and_so_does_any_path_like_text(self):
+        """Review rounds 2 and 3: names a word split doesn't read whole, and text that looks
+        like a path, which keeps the survivor even when it's code (`Stack.Screen`)."""
         self.base = self.change({"fixtures/money.ts": "a\n", "src/[id].ts": "b\n", "src/old money.ts": "c\n",
                                  ".npmrc": "d\n", "ui/_layout.tsx": "e\n", "src/check": "f\n"}, "Add files")
         head = self.change({"fixtures/money.ts": None, "ui/_layout.tsx": None})
@@ -242,12 +243,28 @@ class DeletedOnly(Repo):
             "money.ts and [id].ts drop a guard", "money.ts and .npmrc drop a guard", "`old money.ts` drops a guard",
             "money.ts drops the check", layout, "money.ts.bak drops a guard", "_layout.tsx, money.ts: 2 survive",
             "xmoney.ts drops a guard", "money.ts and (ghost.ts:3) drop it", "money.ts and ghost.sql drop it",
-            "money.ts, x.npmrc, and .npmrc drop it"]), {
+            "money.ts, x.npmrc, and .npmrc drop it", "_layout.tsx renames the route (LoginRoute never mounts)"]), {
             "money.ts and [id].ts drop a guard": False, "money.ts and .npmrc drop a guard": False,
-            "`old money.ts` drops a guard": False, "money.ts drops the check": False, layout: True,
+            "`old money.ts` drops a guard": False, "money.ts drops the check": False, layout: False,
             "money.ts.bak drops a guard": False, "_layout.tsx, money.ts: 2 survive": True,
             "xmoney.ts drops a guard": False, "money.ts and (ghost.ts:3) drop it": False,
-            "money.ts and ghost.sql drop it": False, "money.ts, x.npmrc, and .npmrc drop it": False})
+            "money.ts and ghost.sql drop it": False, "money.ts, x.npmrc, and .npmrc drop it": False,
+            "_layout.tsx renames the route (LoginRoute never mounts)": True})
+
+    def test_a_kept_path_anchor_or_joined_name_keeps_the_survivor(self):
+        """Review round 3."""
+        self.base = self.change({"fixtures/money.ts": "a\n", "src/settings/money.ts": "b\n", "src/login.ts": "c\n",
+                                 "src/account settings/money.ts": "d\n", "fixtures/page.ts": "e\n"}, "Add files")
+        head = self.change({"fixtures/money.ts": None, "src/settings/money.ts": None, "fixtures/page.ts": None})
+        self.assertEqual(self.placed(head, [
+            "src/account settings/money.ts drops it", "fixtures/page.ts and src/login.ts#L42 drop it",
+            "fixtures/page.ts,ghost.ts drop it", "fixtures/page.ts,[src/login.ts] drop it",
+            "fixtures/page.ts and ghost.sh drop it", "fixtures/page.ts and ghost.yml drop it",
+            "fixtures/page.ts#L3 drops it", "(fixtures/page.ts:3) drops it"]), {
+            "src/account settings/money.ts drops it": False, "fixtures/page.ts and src/login.ts#L42 drop it": False,
+            "fixtures/page.ts,ghost.ts drop it": False, "fixtures/page.ts,[src/login.ts] drop it": False,
+            "fixtures/page.ts and ghost.sh drop it": False, "fixtures/page.ts and ghost.yml drop it": False,
+            "fixtures/page.ts#L3 drops it": True, "(fixtures/page.ts:3) drops it": True})
 
     def test_paths_are_from_the_root_in_a_subfolder_or_with_diff_relative(self):
         self.base = self.change({"money.ts": "a\n", "src/money.ts": "b\n"}, "Add files")
@@ -279,7 +296,7 @@ class DeletedOnly(Repo):
         self.git("checkout", "-q", head)
         self.assertEqual(self.placed(head, ["money.ts drops toFixed(2)", "fixtures/money.ts drops toFixed(2)"],
                                      base=later), {"money.ts drops toFixed(2)": False,
-                                                   "fixtures/money.ts drops toFixed(2)": True})
+                                                   "fixtures/money.ts drops toFixed(2)": False})  # a kept name, anywhere
         self.assertEqual(self.placed(head, ["rates.ts flips a rate"], base=later), {"rates.ts flips a rate": False})
 
     def test_a_file_only_at_the_merge_base_counts_as_kept(self):
