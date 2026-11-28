@@ -126,7 +126,9 @@ def run(resolved: Resolved) -> List[Change]:
     # refuses leaves the guard recorded for the next install to retry. A guard whose plist
     # is replaced is unloaded first too, so an install cut off before the restart leaves no
     # guard loaded, which doctor and the next install see, not the old one still running.
-    for change in changes:
+    # The status page stops first and starts last, so a page launchctl can't stop or load
+    # leaves the memory guard running.
+    for change in sorted(changes, key=lambda change: change.kind != "status-page"):
         if change.kind == "guard" and not change.source:
             guard.stop(change.target)
         elif change.kind == "guard" and change.target in writes:
@@ -176,10 +178,8 @@ def plan(resolved: Resolved) -> Tuple[List[Change], Dict[Path, Union[str, bytes]
     if ledger_data != wanted:
         writes[LEDGER.expanduser()] = json.dumps(wanted, indent=2) + "\n"
     agent = _agent(resolved)
-    # The status page's changes run first, so a page launchctl can't stop leaves the memory
-    # guard as it was rather than unloaded.
     machine = [Change(kind, target, detail, source=target if start else None)
-               for kind, target, detail, start in page_changes + guard_changes]
+               for kind, target, detail, start in guard_changes + page_changes]
     return changes + ([agent] if agent else []) + _commands(resolved) + _renamed_skills(resolved) + _skill_links(resolved) + machine, writes
 
 

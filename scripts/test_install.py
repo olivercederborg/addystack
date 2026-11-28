@@ -1268,19 +1268,35 @@ class StatusPage(Home):
         self.assertIn("ok    status page: not needed", out)
         self.assertEqual(self.ok("status-page").stdout, "")
 
-    def test_a_page_launchctl_cant_stop_leaves_the_memory_guard_running(self):
-        self.write(self.config, json.dumps({"coordinator": {"statusPage": True}, "hooks": {"preset": "all"}}))
-        self.serve()
-        self.ok("install")
-        guard = self.home / "Library/LaunchAgents/addystack.agent-memory-guard.plist"
-        guard.write_text(guard.read_text().replace("agent_memory_guard.py", "old.py"))
-        self.plist.write_text(self.plist.read_text().replace("--port", "--old-port"))
-        self.stub("launchctl", f'echo "$*" >> {self.launchctl_log}\ncase "$*" in *coordinator-status*) '
-                  f'test "$1" = print || exit 5 ;; esac\ncase $1 in print) test -f {self.loaded} || exit 113 ;; esac')
-        before = len(self.calls())
-        self.assertNotEqual(self.cli("install").returncode, 0)
-        self.assertFalse([call for call in self.calls()[before:] if "agent-memory-guard" in call and call.startswith("bootout")])
-        self.assertIn("old.py", guard.read_text())
+    def flagged_launchctl(self, fails):
+        """A launchctl stub with a loaded flag per label, whose `fails` call (bootout or
+        bootstrap) exits 5 for the status page only; returns the flags folder."""
+        flags = self.home / "flags"
+        flags.mkdir()
+        for label in ("addystack.agent-memory-guard", "addystack.coordinator-status"):
+            (flags / label).touch()
+        self.stub("launchctl", f'''echo "$*" >> {self.launchctl_log}
+case "$1 $*" in "{fails} "*coordinator-status*) exit 5 ;; esac
+case $1 in
+  bootout) rm -f {flags}/"${{2##*/}}" ;;
+  bootstrap) base="${{3##*/}}"; touch {flags}/"${{base%.plist}}" ;;
+  print) test -f {flags}/"${{2##*/}}" || exit 113 ;;
+esac''')
+        return flags
+
+    def test_a_page_launchctl_cant_stop_or_load_leaves_the_memory_guard_running(self):
+        for fails in ("bootout", "bootstrap"):
+            with self.subTest(fails):
+                self.setUp()
+                self.write(self.config, json.dumps({"coordinator": {"statusPage": True}, "hooks": {"preset": "all"}}))
+                self.serve()
+                self.ok("install")
+                guard = self.home / "Library/LaunchAgents/addystack.agent-memory-guard.plist"
+                guard.write_text(guard.read_text().replace("agent_memory_guard.py", "old.py"))
+                self.plist.write_text(self.plist.read_text().replace("--port", "--old-port"))
+                flags = self.flagged_launchctl(fails)
+                self.assertNotEqual(self.cli("install").returncode, 0)
+                self.assertTrue((flags / "addystack.agent-memory-guard").exists(), "the memory guard was left unloaded")
 
     def test_off_leaves_an_agent_set_up_by_hand(self):
         self.write(self.plist, "<plist/>")
