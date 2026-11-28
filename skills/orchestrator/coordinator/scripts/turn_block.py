@@ -537,11 +537,11 @@ def certain(view):
 
 # Markup that can hold words the renderer never shows: a link reference definition, past
 # any list or quote markers, whose title may sit on the next line; a link or image whose
-# parentheses hold more than a bare destination (a title, a <destination>) or run past the
-# line; and a tag with an attribute value or `hidden`, not a bare one such as <details open>
+# parentheses hold more than a destination without spaces, bare or in <>, as a T3 thread
+# link's (a title, or spaces, which every go's text has) or run past the line; and a tag with an attribute value or `hidden`, not a bare one such as <details open>
 # or the generics in `Effect<A, E>`.
 DEFINITION = re.compile(r"[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t>]*)*\[[^\]\n]+\]:")
-LINK_TAIL = re.compile(r"\]\((?![^\s()<>\"']*\))")
+LINK_TAIL = re.compile(r"\]\((?!(?:<[^<>\s]*>|[^\s()<>\"']*)\))")
 
 
 def hides(text):
