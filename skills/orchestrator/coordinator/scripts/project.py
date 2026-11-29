@@ -872,7 +872,8 @@ def status_html(data: dict) -> str:
     """status.html with status_data's data in it, so the page draws it with no network, and
     small enough for a thread to pass whole to html_render as `html`: comments, indents,
     and blank lines go, only the PAGE_DECISIONS newest decisions stay, and past
-    PAGE_BUDGET the page sheds finished units' PRs, then finished units, then decisions.
+    PAGE_BUDGET the page sheds finished units' PRs, finished units, decisions, then
+    open units' PRs.
     The data is plain JSON in a hidden element, HTML-escaped with each backslash as
     `&#92;`: no project.md text can end the element, and no `\\uXXXX` is left for
     html_render's `html` input to turn back into a character. The page sets every text
@@ -893,8 +894,8 @@ def status_html(data: dict) -> str:
              "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
              "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
     # Past the budget, the page sheds what matters least, saying what it left out: finished
-    # units' PRs, then finished units, then decisions.
-    for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions):
+    # units' PRs, then finished units, then decisions, then open units' PRs.
+    for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions, _shed_open_prs):
         baked = _baked(page, shown)
         if len(baked) <= PAGE_BUDGET:
             return baked
@@ -902,7 +903,7 @@ def status_html(data: dict) -> str:
     baked = _baked(page, shown)
     if len(baked) > PAGE_BUDGET:
         print(f"status: the page is {len(baked):,} characters, over {PAGE_BUDGET:,} even with finished units "
-              "and decisions left out", file=sys.stderr)
+              "and decisions, and every card's PRs, left out", file=sys.stderr)
     return baked
 
 
@@ -917,6 +918,13 @@ def _shed_finished_units(shown: dict) -> None:
     for group in shown["groups"]:
         if group["units"] and all(FINAL.match(unit["state"]) for unit in group["units"]):
             group["units"], group["left_out"] = [], len(group["units"])
+
+
+def _shed_open_prs(shown: dict) -> None:
+    for group in shown["groups"]:
+        for unit in group["units"]:
+            if unit["prs"]:
+                unit["prs"], unit["prs_left_out"] = [], len(unit["prs"])
 
 
 def _shed_decisions(shown: dict) -> None:
@@ -951,23 +959,31 @@ def _body(lines: list[str], name: str) -> list[str]:
     return [text for text in lines[start_at + 1:end] if text.strip()]
 
 
-def _repos(lines: list[str], origin: str) -> dict[str, str]:
-    """Each repo project.md names in full, as an `owner/repo` link or ref, and the
-    checkout's origin, by its short name: `addystack` → `olivercederborg/addystack`."""
-    named = {url_repo or repo for url_repo, _, repo, _, _ in PR_REF.findall("\n".join(lines))}
-    return {full.split("/")[1]: full for full in named | {origin} if "/" in full}
+REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?=[/\s)>\]#?]|$)")  # a repo's GitHub link
 
 
-def _named(text: str, repos: dict[str, str]) -> str:
-    """text with each `<repo> #N` or `<repo>#N` whose repo project.md names in full written
-    as `owner/repo#N`."""
-    if not repos:
+def _repos(lines: list[str], origin: str) -> set[str]:
+    """Each repo project.md names in full, as an `owner/repo#N` ref or a GitHub link, and
+    the checkout's origin."""
+    text = "\n".join(lines)
+    named = {repo for _, _, repo, _, _ in PR_REF.findall(text) if "/" in repo} | set(REPO_URL.findall(text))
+    return {repo for repo in named | {origin} if "/" in repo}
+
+
+def _named(text: str, repos: set[str]) -> str:
+    """text with each `<repo> #N` or `<repo>#N` written as `owner/repo#N`, when exactly one
+    repo project.md names has that short name."""
+    owners: dict[str, list[str]] = {}
+    for repo in repos:
+        owners.setdefault(repo.split("/")[1], []).append(repo)
+    unique = {name: full[0] for name, full in owners.items() if len(full) == 1}
+    if not unique:
         return text
-    names = "|".join(re.escape(name) for name in sorted(repos, key=len, reverse=True))
-    return re.sub(rf"(?<![\w/.-])({names}) ?#(\d+)\b", lambda match: f"{repos[match[1]]}#{match[2]}", text)
+    names = "|".join(re.escape(name) for name in sorted(unique, key=len, reverse=True))
+    return re.sub(rf"(?<![\w/.-])({names}) ?#(\d+)\b", lambda match: f"{unique[match[1]]}#{match[2]}", text)
 
 
-def _unit(row: dict[str, str], origin: str, repos: dict[str, str]) -> dict:
+def _unit(row: dict[str, str], origin: str, repos: set[str]) -> dict:
     """One Workers row as status_data's unit, before any live read. A `<repo> #N` resolves
     by the repo's name; a bare `#N` resolves to the checkout's origin only when project.md
     names no other repo, and is otherwise `repo unknown`."""

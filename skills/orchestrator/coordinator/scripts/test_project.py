@@ -705,6 +705,7 @@ class Status(unittest.TestCase):
         self.assertEqual([(group["state"], len(group["units"]), group.get("left_out")) for group in last["groups"]],
                          [("waiting", 1, None), ("running", 1, None), ("done", 0, 1)])
         self.assertEqual((last["decisions"], last["decisions_earlier"]), ([], 1))
+        self.assertEqual(self.units(last)["build"]["prs_left_out"], 1)  # then open cards' PRs
         self.assertIn("over 100", stderr.getvalue())
 
     def test_a_decision_with_continuation_lines_stays_one_entry(self):
@@ -765,6 +766,11 @@ class Status(unittest.TestCase):
         self.write(**{"| other#5 |": "| app #5 · #6 |"})  # a project that names only its checkout's repo
         refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
         self.assertEqual(refs, ["acme/app#5", "acme/app#6"])
+        for cell, named in [("| other #6 · #7 |", "https://github.com/acme/other"),  # a repo named by its link
+                            ("| app #3 · #4 |", "other/app#2")]:  # two repos named app
+            self.write(**{"| other#5 |": cell, "CSV first.": named})
+            refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
+            self.assertEqual(refs, ["?#7", "acme/other#6"] if "other #6" in cell else ["?#3", "?#4"], cell)
 
     def test_a_checkout_path_with_parentheses_keeps_them_and_a_note_after_it_is_dropped(self):
         demo = self.root / "app (demo)"
