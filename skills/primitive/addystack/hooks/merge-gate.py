@@ -163,27 +163,38 @@ def user_go(numbers, owner, repo):
 def review_reasons(n, pull, app):
     """Why PR n can't merge yet in a checkout whose policy names the review App app: each
     reviewer's latest approval or request for changes counts when it's the App's (a Bot
-    GitHub names by its slug here, since a User can hold the same login) or that of a person who can push to the repo, since on a
-    public repo anyone can approve, and one of them must approve the head. So must each
-    person whose review was requested and not withdrawn, as the timeline records it."""
+    GitHub names by its slug here, since a User can hold the same login) or that of a
+    person who can push to the repo, since on a public repo anyone can approve, and one of
+    them must approve the head. Each person whose review was requested, and not withdrawn,
+    must also have approved since their latest request, as the timeline records it: as the
+    user decided for requested reviews, an approval a later push dismissed still counts
+    until that person is requested again."""
     head = pull["headRefOid"]
     counted = [review for review in pull["latestOpinionatedReviews"]["nodes"] if review["author"]
                and (review["author"]["__typename"] == "User" and review["authorCanPushToRepository"]
                     or review["author"]["__typename"] == "Bot" and review["author"]["login"] == app)]
-    requested = {}
-    for event in pull["timelineItems"]["nodes"]:
-        login = (event["requestedReviewer"] or {}).get("login")
-        if login:
-            requested[login] = event["__typename"] == "ReviewRequestedEvent"
-    # A requested person clears their own request even without push access; the check
-    # below still needs the App or a writer.
-    approved = {review["author"]["login"] for review in pull["latestOpinionatedReviews"]["nodes"]
-                if review["author"] and review["state"] == "APPROVED" and (review["commit"] or {}).get("oid") == head}
-    missing = sorted(login for login, still in requested.items() if still and login not in approved)
+    timeline = pull["timelineItems"]["nodes"]
+    was_approval = {event["review"]["id"] for event in timeline if event["__typename"] == "ReviewDismissedEvent"
+                    and event["review"] and event["previousReviewState"] == "APPROVED"}
+    # Whether each requested person still owes an approval. One clears their own request even
+    # without push access; the check below still needs the App or a writer.
+    waiting = {}
+    for event in timeline:
+        kind = event["__typename"]
+        if kind == "PullRequestReview":
+            login = (event["author"] or {}).get("login")
+            if login in waiting and (event["state"] == "APPROVED" or event["id"] in was_approval):
+                waiting[login] = False
+        elif kind in ("ReviewRequestedEvent", "ReviewRequestRemovedEvent"):
+            login = (event["requestedReviewer"] or {}).get("login")
+            if login:
+                waiting[login] = kind == "ReviewRequestedEvent"
+    missing = sorted(login for login, waits in waiting.items() if waits)
     reasons = []
     pending = pull["reviewRequests"]["totalCount"]
     if missing:
-        reasons.append(f"#{n} waits on an approval of its head from each requested reviewer: {', '.join(missing)}")
+        reasons.append(f"#{n} waits on an approval from each requested reviewer since their latest request: "
+                       f"{', '.join(missing)}")
     elif pending:  # a team's request names no person
         reasons.append(f"#{n} waits on {pending} requested review{'s' if pending > 1 else ''}: wait for each")
     if any(review["state"] == "CHANGES_REQUESTED" for review in counted):
@@ -315,9 +326,12 @@ try:
                    "reviewRequests { totalCount } "
                    "latestOpinionatedReviews(first: 100) { nodes { state authorCanPushToRepository "
                    "author { __typename login } commit { oid } } } "
-                   "timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT], last: 100) { "
-                   "nodes { __typename ... on ReviewRequestedEvent { requestedReviewer { ... on User { login } } } "
-                   "... on ReviewRequestRemovedEvent { requestedReviewer { ... on User { login } } } } } "
+                   "timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT, PULL_REQUEST_REVIEW, "
+                   "REVIEW_DISMISSED_EVENT], last: 100) { nodes { __typename "
+                   "... on ReviewRequestedEvent { requestedReviewer { ... on User { login } } } "
+                   "... on ReviewRequestRemovedEvent { requestedReviewer { ... on User { login } } } "
+                   "... on PullRequestReview { id state author { login } } "
+                   "... on ReviewDismissedEvent { review { id } previousReviewState } } } "
                    "commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }"
                    for n in numbers)
     query = (f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ "

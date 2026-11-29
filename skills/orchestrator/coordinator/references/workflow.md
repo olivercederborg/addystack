@@ -117,16 +117,20 @@ review at once, since it may have posted before the watch, and again on each wak
 `scripts/github.sh reviewed <N> '<slug>[bot]'`:
 
 - **Approved**: `active` is an approval whose `commit_id` is `scripts/github.sh head <N>`.
-  Go on to the merge line, as the repo's trust allows.
+  Go on to the merge line, as the repo's trust allows. Anyone an earlier handoff
+  requested must still have approved since their latest request, as **Needs a human**
+  says, but not again for the new head.
 - **Changes requested**: handle its threads as any reviewer's, then push.
 - **Needs a human**: its latest review is a comment, with no active request for changes,
   whose body in `scripts/github.sh feedback <N>` carries **Needs a human**. That's the
   App's handoff: a person approves in its place. Report the decisions it names to the
   user, and don't request a reviewer; that stays a stop. Then wait until each person it
   requested has reviewed (`gh pr view <N> --json reviewRequests` lists none) and each
-  one's `scripts/github.sh reviewed <N> <login>` has an `active` approval whose
-  `commit_id` is the head. That leads to the merge line as the App's approval would.
-  merge-gate denies a merge until each requested person has approved the head.
+  one has approved since their latest request (`scripts/github.sh reviewed <N> <login>`
+  has an `approved`). An approval a later push dismissed still counts until that person
+  is requested again, so the App's approval of a new head doesn't ask them to re-approve.
+  That leads to the merge line as the App's approval would, and merge-gate denies a
+  merge until it holds.
 - **Not approved**: the body names required checks that failed or didn't finish. Fix
   them as any failed check; the push starts the App's re-review. When they pass without
   a push, such as on a rerun, the App doesn't review again: tell the user it needs a new

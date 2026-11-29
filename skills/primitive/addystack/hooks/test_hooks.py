@@ -2856,12 +2856,17 @@ class MergeGate(unittest.TestCase):
         resolved_state(self.env["ADDYSTACK_STATE"], '{"policy": {"defaults": {"review": {"app": "acme-reviewer"}}}}')
         self.verify(12)
 
-        def reviews(*nodes, pending=0, requests=()):
+        def reviews(*nodes, pending=0, requests=(), after=()):
+            """The PR's latest reviews, and a timeline of requests, then each review in order,
+            then after's events."""
             self.scenario()
             data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
             data["repository"]["p12"]["reviewRequests"] = {"totalCount": pending}
             data["repository"]["p12"]["timelineItems"] = {"nodes": [
-                {"__typename": kind, "requestedReviewer": {"login": login} if login else {}} for kind, login in requests]}
+                *({"__typename": kind, "requestedReviewer": {"login": login} if login else None} for kind, login in requests),
+                *({"__typename": "PullRequestReview", "id": f"r{i}", "state": state, "author": {"login": login}}
+                  for i, (state, _, login, _) in enumerate(nodes)),
+                *after]}
             data["repository"]["p12"]["latestOpinionatedReviews"] = {"nodes": [
                 # Only these two can't push; the App's own review counts by its login, not this field.
                 {"state": state, "authorCanPushToRepository": login not in ("stranger", "acme-reviewer"),
@@ -2891,10 +2896,24 @@ class MergeGate(unittest.TestCase):
         # comment from bob cleared the request to bob, and only alice approved.
         asked = [("ReviewRequestedEvent", "alice"), ("ReviewRequestedEvent", "bob")]
         reviews(("APPROVED", "User", "alice", None), requests=asked)
-        self.assertIn("#12 waits on an approval of its head from each requested reviewer: bob",
+        self.assertIn("#12 waits on an approval from each requested reviewer since their latest request: bob",
                       self.reason("gh pr merge 12"))
+        # Review of #141, decided as the user's requested-reviews rule: an approval of an
+        # older head counts, even one a push dismissed, until that person is requested again.
         reviews(("APPROVED", "User", "alice", None), ("APPROVED", "User", "bob", self.main), requests=asked)
-        self.assertIn("requested reviewer: bob", self.reason("gh pr merge 12"))  # bob approved an older head
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        dismissed = {"__typename": "ReviewDismissedEvent", "review": {"id": "r0"}, "previousReviewState": "APPROVED"}
+        reviews(("DISMISSED", "User", "alice", self.main), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "alice")], after=[dismissed])
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        reviews(("DISMISSED", "User", "alice", self.main), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "alice")],
+                after=[dismissed, {"__typename": "ReviewRequestedEvent", "requestedReviewer": {"login": "alice"}}])
+        self.assertIn("since their latest request: alice", self.reason("gh pr merge 12"))
+        # A dismissed request for changes isn't an approval.
+        reviews(("DISMISSED", "User", "alice", self.main), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "alice")], after=[{**dismissed, "previousReviewState": "CHANGES_REQUESTED"}])
+        self.assertIn("since their latest request: alice", self.reason("gh pr merge 12"))
         reviews(("APPROVED", "User", "alice", None), ("APPROVED", "User", "bob", None), requests=asked)
         self.assertIsNone(self.reason("gh pr merge 12"))
         # Review of #141: a requested person who can't push clears their request by approving,
