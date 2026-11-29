@@ -275,6 +275,13 @@ class Tick(unittest.TestCase):
                          "a wait is judged on fresh reads only")
         self.prs["acme/app#22"] = saved
 
+    def test_a_wait_names_its_pr_in_any_case(self):
+        self.write_project(rows={"| `export` · #12 | running | #12 ← review |": "| `export` · #12 | running | acme/App#12 ← review |"})
+        self.tick("--send")
+        self.age(1900)
+        self.tick("--send")
+        self.assertEqual(self.sent(), [])
+
     def test_a_wait_two_rows_name_is_flagged_once(self):
         row = "| <t3-thread://v2/env/w1> · task t1 | #21 | waiting | #21 ← acme/tools#138 | pushed abc |"
         self.write_project(rows={"| build | <t3-thread://v2/env/w1> · task t1 | `export` · #12 | running | #12 ← review | pushed abc |":
@@ -573,6 +580,9 @@ class Waits(unittest.TestCase):
                  ("acme/tools#9 since 10:00", "acme/tools#9"), ("<https://github.com/acme/tools/pull/9>", "acme/tools#9"),
                  ("`acme/tools#9`", "acme/tools#9"), ("acme/tools#9 (and a security review)", None),
                  ("acme/tools#9 (2 security reviews)", None), ("acme/tools#9 (10:00 UTC)", "acme/tools#9"),
+                 ("acme/tools#9 since 2026-11-17 10:08", "acme/tools#9"), ("acme/tools#9 · 2026-11-29 10:00 UTC", "acme/tools#9"),
+                 ("acme/tools#9 since 10:00 and a security review", None),
+                 ("https://github.com/acme/tools/pull/9/files", "acme/tools#9"),
                  ("[#9, fix; ship ← it](https://github.com/acme/tools/pull/9)", "acme/tools#9")]
         for blocker, pull in cases:
             with self.subTest(blocker):
@@ -580,7 +590,7 @@ class Waits(unittest.TestCase):
 
     def test_the_pr_that_waits_reads_through_links_and_code_spans(self):
         for pull in ("<https://github.com/acme/box/pull/5>", "`#5`", "[#5, Ship it](https://github.com/acme/box/pull/5)",
-                     "[#5, fix; ship ← it](https://github.com/acme/box/pull/5)"):
+                     "[#5, fix; ship ← it](https://github.com/acme/box/pull/5)", "https://github.com/acme/box/pull/5/files"):
             with self.subTest(pull):
                 self.assertEqual(self.waits(f"{pull} ← review"), [self.project.Wait("acme/box#5", None)])
 

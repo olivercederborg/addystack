@@ -575,7 +575,9 @@ STALL = 3600  # seconds with no new thread item before a running worker counts a
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
-TIME_NOTE = re.compile(r"\((?:since\b|\d{4}-\d\d-\d\d|\d{1,2}:\d\d)[^()]*\)|\bsince\b.*")  # when a wait started
+TIME = r"(?:\d{4}-\d\d-\d\d(?:[ T]\d{1,2}:\d\d(?::\d\d)?)?|\d{1,2}:\d\d(?::\d\d)?)Z?(?:\s*UTC)?"
+TIME_NOTE = re.compile(rf"(?:[·—–,]\s*)?(?:\(\s*(?:since\s+)?{TIME}\s*\)|(?:since\s+)?{TIME})")  # when a wait started
+PR_PAGE = re.compile(r"(github\.com/[\w.-]+/[\w.-]+/pull/\d+)[/?#]\S*")  # a PR URL's subpage, such as /files
 
 
 def _run(args: list[str], cwd: Path | None = None, stdin: str | None = None) -> tuple[int, str]:
@@ -751,10 +753,10 @@ def _waits(cell: str, origin: str) -> list[Wait]:
         return refs if refs and not rest.strip(" ·,") else None
 
     found = []
-    for entry in _unlabel(cell).split(";"):  # a link's label may hold a `;` or a `←`
+    for entry in PR_PAGE.sub(r"\1", _unlabel(cell)).split(";"):  # a link's label may hold a `;` or a `←`
         # An autolink or a code span names the PR inside it, on either side.
         pull, arrow, blocker = (re.sub(r"[<>`]", "", part).strip() for part in entry.partition("←"))
-        blocker = TIME_NOTE.sub("", blocker).strip(" —–-")
+        blocker = TIME_NOTE.sub("", blocker).strip(" ·—–-")
         if arrow and blocker.lower() not in ("", "none"):
             named = alone(blocker)
             found += [Wait(ref, next(iter(named)) if named and len(named) == 1 else None)
@@ -819,7 +821,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             row_waits = _waits(row.get(COLUMNS["waits"], ""), origin)
             unresolved = {ref for wait in row_waits for ref in wait if ref and ref.startswith("?")}  # flagged as the row's are
             refs, waits = refs | mine | unresolved, waits + row_waits
-            unwaited |= mine - {wait.pull for wait in row_waits}
+            named = {wait.pull.lower() for wait in row_waits}  # GitHub reads owner/repo in any case
+            unwaited |= {ref for ref in mine if ref.lower() not in named}
         link = LINK.search(row.get(COLUMNS["thread"], ""))
         if not THREAD_ROW.match(row_state):
             continue
