@@ -275,6 +275,15 @@ class Tick(unittest.TestCase):
                          "a wait is judged on fresh reads only")
         self.prs["acme/app#22"] = saved
 
+    def test_a_wait_two_rows_name_is_flagged_once(self):
+        row = "| <t3-thread://v2/env/w1> · task t1 | #21 | waiting | #21 ← acme/tools#138 | pushed abc |"
+        self.write_project(rows={"| build | <t3-thread://v2/env/w1> · task t1 | `export` · #12 | running | #12 ← review | pushed abc |":
+                                 f"| build {row}\n| review {row}"})
+        self.prs["acme/app#21"] = {"state": "OPEN", "isDraft": False}
+        self.prs["acme/tools#138"] = {"state": "MERGED", "isDraft": False}
+        self.tick("--send")
+        self.assertEqual(self.sent()[0]["message"].count("waits on acme/tools#138"), 1)
+
     def test_an_unread_pr_keeps_its_idle_and_blocker_clocks(self):
         self.write_project(rows={"| `export` · #12 | running | #12 ← review |":
                                  "| #20 · #21 | waiting | #21 ← acme/tools#138 |"})
@@ -370,6 +379,16 @@ class Tick(unittest.TestCase):
         message = self.sent()[0]["message"]
         self.assertIn("- #12: the tick can't tell its repo from the checkout's origin, so write it as owner/repo#N\n", message)
         self.assertNotIn("acme/app#7:", message, "a full owner/repo#N needs no checkout")
+
+    def test_a_wait_ref_without_a_checkout_origin_is_flagged(self):
+        subprocess.run(["rm", "-rf", str(self.checkout)], check=True)
+        self.write_project(rows={"| `export` · #12 | running | #12 ← review |":
+                                 "| acme/app#21 | waiting | #21 ← tools#138 |"})
+        self.tick("--send")
+        message = self.sent()[0]["message"]
+        for ref in ("#21", "tools#138"):
+            self.assertIn(f"- {ref}: the tick can't tell its repo from the checkout's origin, so write it as "
+                          "owner/repo#N\n", message)
 
     def test_a_reopened_pr_says_so(self):
         self.tick("--send")

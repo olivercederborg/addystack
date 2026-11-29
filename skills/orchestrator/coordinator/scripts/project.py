@@ -814,9 +814,11 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
         if PR_ROW.match(row_state):
             mine: set[str] = set()
+            waited: set[str] = set()  # each ref a wait names, so one the origin can't resolve is flagged as the row's are
             _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
+            _pr_refs(row.get(COLUMNS["waits"], ""), origin, waited)
             row_waits = _waits(row.get(COLUMNS["waits"], ""), origin)
-            refs, waits = refs | mine, waits + row_waits
+            refs, waits = refs | mine | {ref for ref in waited if ref.startswith("?")}, waits + row_waits
             unwaited |= mine - {wait.pull for wait in row_waits}
         link = LINK.search(row.get(COLUMNS["thread"], ""))
         if not THREAD_ROW.match(row_state):
@@ -891,7 +893,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             fresh[ref] = pull.state if pull else None
         return fresh[ref]
 
-    for wait in waits:
+    for wait in dict.fromkeys(waits):  # two rows may name one wait
         if not wait.blocker_pull:
             continue
         key, waiting, blocker = f"blocker:{wait.pull}:{wait.blocker_pull}", state_of(wait.pull), state_of(wait.blocker_pull)
