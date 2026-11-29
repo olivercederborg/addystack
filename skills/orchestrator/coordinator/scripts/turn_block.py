@@ -26,7 +26,9 @@ interrupts a paragraph. A line reader can tell whether a top-level fence holds i
 when it can place every fence line, so `picked` returns None for a reply with a fence
 marker after a list marker or `>`, indented 4+ or by a tab, or in an indented fence a less
 indented line may end with its list item: merge-gate reads a pick as a merge go, and a
-refused one costs the user a typed go. Raw HTML can hide the block in three ways, and a
+refused one costs the user a typed go. A pick counts only when the text above the block
+shows the option's text (`shows`), so a card showing "a → merge #12" over a block whose
+option says "merge #12 and #13" merges neither (R206 H1). Raw HTML can hide the block in three ways, and a
 pick counts only when the lines outside fences before it, inline code included, since a
 code span doesn't hide a `<` once a link destination eats its backtick, hold none of them:
 - An element the renderer reads by HTML's rules, not CommonMark's, as text to its end tag:
@@ -533,13 +535,66 @@ def certain(view):
         return None
 
 
+def key_line(key, text):
+    """The line that offers option key with text and nothing after it, as every card's Next
+    list writes it on both of the user's machines since Nov 1, 2026: "- **`a` → text** ·
+    *recommended*" or "- `b` → text". So the line can't add a condition or a step the
+    text lacks, as "merge #12 once CI passes" over "merge #12". Its marker is one that
+    always interrupts a paragraph, so a definition's title above it can't swallow it: a
+    bullet or 1., not 2. (CommonMark §5.2), indented under 4 spaces, past which it's code."""
+    return re.compile(rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+(?:\*\*)?`{key}` → {re.escape(text)}"
+                      r"(?:\*\*)?(?: · \*recommended\*)?[ \t]*$", re.M)
+
+
+def shown_lines(lines):
+    """For each line, whether the user sees it: outside fenced code and any <details> fold
+    past its summary line, and after no line that leaves a link's parentheses, a
+    definition's title, or a label that starts a line open, since each may run on into text
+    the renderer never shows (CommonMark §4.7, §6.3). A fold counts as collapsed, open or
+    not: each <details on a line opens one, except that a line starting with <details and
+    ending with </details> closes its own, and a line starting with </details> closes one.
+    An attribute or a code span can hold either tag, and reading them would need HTML's
+    tokenizer."""
+    out, folds, title = [], [], False
+    for line, fenced in zip(lines, in_fence(lines)):
+        out.append(not fenced and not title and not any(folds))
+        if fenced:
+            continue
+        opens = len(OPENS_FOLD.findall(line))
+        if re.match(r" {0,3}</details(?=[\t\f />]|$)", line, re.I):
+            folds = folds[:-1]
+        elif re.match(r" {0,3}<details(?=[\t\f />]|$).*</details>\s*$", line, re.I):  # its own fold closes on it
+            opens -= 1
+        folds = folds + [True] * max(opens, 0)
+        title = title or bool(re.search(r"\]\([^)]*$", line) or re.match(r"[ \t>]*\[[^\]]*$", line)
+                              or re.match(r"[ \t>]*\[[^\]]+\]:", line) and (line.count('"') % 2 or line.count("'") % 2
+                                                                         or line.count("(") > line.count(")")))
+    return out
+
+
+def shows(reply: str, option: Option) -> bool:
+    """Whether the reply above its turn block offers option on its own key's line
+    (key_line), with ’ as ' and line endings as lines_ended writes them, and the user sees
+    that line (shown_lines). The line holds nothing but its key and the text, so no markup
+    beside them can hide words. The block is hidden, so a key picks only the text the user
+    read beside that key. Markup inside the text, as "merge **#13**", or another spelling of
+    the key isn't shown: a refused pick costs a re-ask, a wrong one a merge. Raises
+    Malformed."""
+    same = lambda text: lines_ended(text).replace("’", "'")
+    text = same(before_block(reply))
+    seen = shown_lines(text.split("\n"))
+    return any(all(seen[text.count("\n", 0, found.start()):text.count("\n", 0, found.end()) + 1])
+               for found in key_line(option.key, same(option.text)).finditer(text))
+
+
 def picked(reply: str | None, prompt: str) -> Option | None:
     """The option the prompt picks from the reply's block: None when the reply is None, its
     block isn't certain, with the same options, both as written and after JS trim(), the
-    prompt isn't exactly one key ("a", " A. "; not "a, skip 3" or "a?"), or the block has no
-    option with that key."""
+    prompt isn't exactly one key ("a", " A. "; not "a, skip 3" or "a?"), the block has no
+    option with that key, or the reply doesn't show that option's text (shows)."""
     match = PICK.fullmatch(prompt) if isinstance(prompt, str) and isinstance(reply, str) else None
     found = certain(reply) if match else None
     if found is None or found != certain(reply.strip(JS_SPACE)):
         return None
-    return next((option for option in found if option.key == match.group(1).lower()), None)
+    option = next((option for option in found if option.key == match.group(1).lower()), None)
+    return option if option is not None and shows(reply, option) else None

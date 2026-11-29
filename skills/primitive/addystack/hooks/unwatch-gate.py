@@ -17,7 +17,7 @@ flag, and author from `gh pr view`; the user is `gh api user`. A merged or close
 draft, or another author's PR passes, as does a T3 delegated child, whose watches are its
 own: the thread it reports to keeps the user's. A go is the user's own latest prompt
 (user_turn.py) that asks to stop watching or unwatch, typed or as the text of the option
-its key picks: at most 200 characters, and the whole text a request to stop watching
+its key picks, which the reply shows (turn_block.picked): at most 200 characters, and the whole text a request to stop watching
 (unwatch, stop watching, don't watch) with its PRs, naming this one or none, as
 push-gate.py reads a push go; a URL names it on its host, owner, repo, and number, and a
 PR chip, read as owner/repo#N, on its owner, repo, and number.

@@ -104,8 +104,12 @@ def letter_miss(reply, key):
         offered = turn_block.options(reply)
     except turn_block.Malformed as error:
         return f"your reply before it has no valid turn block ({error})"
-    if all(option.key != key for option in offered):
+    option = next((option for option in offered if option.key == key), None)
+    if option is None:
         return f"your reply before it offers no option {key}"
+    if not turn_block.shows(reply, option):
+        return (f'your reply before it doesn\'t show option {key}\'s text "{option.text}" on its own line, as '
+                f'"- `{key}` → {option.text}", where the user sees it: offer it again that way')
     return ("the gate can't be sure your reply's turn block was hidden: it has raw HTML that can hide it, "
             "such as an open <title>, a comment, or a line that starts an HTML block and has no blank line after it, "
             "or a fence line it can't place")
