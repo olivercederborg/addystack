@@ -13,6 +13,12 @@ import reviewers  # noqa: E402
 HEAD, BASE = 'a' * 40, 'b' * 40
 RULES = reviewers.parse('## billing\n/packages/billing/ @alice @bob\n\n## auth\n/packages/auth/ @dave\n')
 DISCLOSURE = '<sub>`AGENT`</sub><br>'
+SETTINGS = {'weights': {'P1': 3, 'P2': 2, 'P3': 1, 'open ask': 1, 'share': 10, 'reuse': 2}, 'share_since': None}
+
+
+def standing(away=(), **asks):
+    return {login: {'asks': asks.get(login, 0), 'share': 0.0, 'away': 'no activity since 17 Nov' if login in away else None}
+            for login in ('alice', 'bob', 'dave')}
 
 
 def decision(id_, code, gate='interface', text='Add a totals RPC'):
@@ -28,7 +34,7 @@ class Plan(unittest.TestCase):
     def facts(self, **changes):
         return {'viewer': 'reviewer-app[bot]', 'author': 'carol', 'body': '', 'base': BASE, 'head': HEAD,
                 'rules': RULES, 'changed': ['packages/billing/a.ts', 'packages/billing/rpc.ts', 'packages/auth/b.ts', 'docs/adr/1.md'],
-                'load': {}, 'engaged': [], 'handoffs': [], **changes}
+                'settings': SETTINGS, 'standing': standing(), 'engaged': [], 'handoffs': [], **changes}
 
     def plan(self, judged, facts=None, same_diff=True, **options):
         with patch.object(handoff, '_facts', lambda number: facts or self.facts()), \
@@ -65,6 +71,144 @@ class Plan(unittest.TestCase):
         # Meanwhile the P2 reviewed: the domain is covered, so nobody is asked.
         covered = self.plan(again, self.facts(handoffs=[first], engaged=['bob']))
         self.assertEqual((covered['post'], covered['request']), (False, []))
+
+    def test_a_re_review_leaves_a_domain_with_whom_it_picked_even_if_reviewers_does_not_list_them(self):
+        busy = standing(alice=4, bob=4)
+        first = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')), self.facts(standing=busy))
+        self.assertEqual(first['request'], [{'login': 'dave', 'role': 'fallback', 'domains': ['billing']}])
+        again = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                          self.facts(standing=busy, handoffs=[handoff.read(first['comment'])], engaged=['dave']))
+        self.assertEqual((again['post'], again['request']), (False, []))
+        self.assertIn('- `dave` · no priority here, least loaded · billing', first['comment'])
+        # A later handoff named alice, but the request to alice failed: dave, still asked, keeps billing.
+        later = {**handoff.read(first['comment']), 'reviewers': [{'login': 'alice', 'role': 'chosen', 'domains': ['billing']}]}
+        kept = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                         self.facts(standing=busy, handoffs=[handoff.read(first['comment']), later], engaged=['dave']))
+        self.assertEqual(kept['request'], [])
+
+    def test_someone_already_asked_who_wins_an_area_keeps_it_on_a_re_review(self):
+        rules = reviewers.parse('## ops\n/packages/ops/ @bob\n## pay\n/packages/pay/ @zoe\n## else\n/packages/else/ @amy\n')
+        known = {login: {'asks': asks, 'share': 0.0, 'away': None} for login, asks in (('amy', 0), ('bob', 0), ('zoe', 2))}
+        judged = verdict(decision('D1', 'packages/ops/a.ts:1'), decision('D2', 'packages/ops/b.ts:1'),
+                         decision('D3', 'packages/pay/c.ts:1'))
+        facts = self.facts(rules=rules, standing=known, engaged=['amy'], changed=['packages/ops/a.ts', 'packages/pay/c.ts'])
+        first = self.plan(judged, facts)
+        # amy, already asked, takes pay (0 + 2 reuse beats zoe's 3 - 2): only bob is requested.
+        self.assertEqual(first['request'], [{'login': 'bob', 'role': 'P1', 'domains': ['ops']}])
+        self.assertIn('- `amy` · already asked, keeps these areas · pay', first['comment'])
+        self.assertIn('asking: `bob`\n', first['comment'])
+        # zoe is free now, but amy, still asked, keeps pay: nobody new is requested.
+        again = self.plan(judged, {**facts, 'engaged': ['amy', 'bob'], 'handoffs': [handoff.read(first['comment'])],
+                                   'standing': {**known, 'zoe': {'asks': 0, 'share': 0.0, 'away': None}}})
+        self.assertEqual((again['post'], again['request']), (False, []))
+
+    def test_areas_the_authors_pick_wins_too_are_kept_on_their_record(self):
+        rules = reviewers.parse('## ops\n/packages/ops/ @amy\n## pay\n/packages/pay/ @zoe\n')
+        known = {'amy': {'asks': 0, 'share': 0.0, 'away': None}, 'zoe': {'asks': 2, 'share': 0.0, 'away': None}}
+        judged = verdict(decision('D1', 'packages/ops/a.ts:1'), decision('D2', 'packages/ops/b.ts:1'),
+                         decision('D3', 'packages/pay/c.ts:1'))
+        facts = self.facts(rules=rules, standing=known, changed=['packages/ops/a.ts', 'packages/pay/c.ts'], viewer='carol')
+        first = self.plan(judged, facts, chosen=('amy',), with_suggested=True)
+        self.assertEqual(handoff.read(first['comment'])['reviewers'], [{'login': 'amy', 'role': 'chosen', 'domains': ['ops', 'pay']}])
+        again = self.plan(judged, {**facts, 'engaged': ['amy'], 'handoffs': [handoff.read(first['comment'])],
+                                   'standing': {**known, 'zoe': {'asks': 0, 'share': 0.0, 'away': None}}})
+        self.assertEqual(again['request'], [])
+
+    def test_a_re_review_posts_when_someone_already_asked_newly_keeps_an_area(self):
+        rules = reviewers.parse('## ops\n/packages/ops/ @bob\n## pay\n/packages/pay/ @zoe\n## else\n/packages/else/ @amy\n')
+        known = {login: {'asks': asks, 'share': 0.0, 'away': None} for login, asks in (('amy', 0), ('bob', 0), ('zoe', 2))}
+        judged = verdict(decision('D1', 'packages/ops/a.ts:1'), decision('D2', 'packages/ops/b.ts:1'),
+                         decision('D3', 'packages/pay/c.ts:1'))
+        facts = self.facts(rules=rules, standing=known, changed=['packages/ops/a.ts', 'packages/pay/c.ts'],
+                           engaged=['amy', 'bob', 'zoe'])
+        initial = handoff.read(self.plan(judged, facts)['comment'])
+        # zoe's request ended; amy, still asked, now takes pay: that's posted, so it's remembered.
+        second = self.plan(judged, {**facts, 'engaged': ['amy', 'bob'], 'handoffs': [initial]})
+        self.assertEqual((second['post'], second['why'], second['request']), (True, 'areas changed', []))
+        third = self.plan(judged, {**facts, 'engaged': ['amy', 'bob'], 'handoffs': [initial, handoff.read(second['comment'])],
+                                   'standing': {**known, 'zoe': {'asks': 0, 'share': 0.0, 'away': None}}})
+        self.assertEqual((third['post'], third['request']), (False, []))
+
+    def test_someone_already_named_who_now_holds_more_areas_is_posted(self):
+        rules = reviewers.parse('## ops\n/packages/ops/ @bob\n## pay\n/packages/pay/ @zoe\n## else\n/packages/else/ @amy\n')
+        known = {login: {'asks': asks, 'share': 0.0, 'away': None} for login, asks in (('amy', 0), ('bob', 0), ('zoe', 2))}
+        judged = verdict(decision('D1', 'packages/ops/a.ts:1'), decision('D2', 'packages/ops/b.ts:1'),
+                         decision('D3', 'packages/pay/c.ts:1'))
+        facts = self.facts(rules=rules, standing=known, engaged=['amy'], changed=['packages/ops/a.ts', 'packages/pay/c.ts'])
+        block = handoff.read(self.plan(judged, facts)['comment'])
+        # Both requests ended and bob is busier: amy, named before for pay, now takes ops too.
+        busy = {**known, 'bob': {'asks': 4, 'share': 0.0, 'away': None}}
+        second = self.plan(judged, {**facts, 'engaged': [], 'handoffs': [block], 'standing': busy})
+        self.assertEqual((second['post'], second['why']), (True, 'new reviewer'))
+        third = self.plan(judged, {**facts, 'engaged': ['amy'], 'handoffs': [block, handoff.read(second['comment'])],
+                                   'standing': busy})
+        self.assertEqual(third['request'], [])
+
+    def test_requesting_someone_who_was_only_kept_before_is_posted(self):
+        rules = reviewers.parse('## ops\n/packages/ops/ @bob\n## pay\n/packages/pay/ @zoe\n## else\n/packages/else/ @amy\n')
+        known = {login: {'asks': asks, 'share': 0.0, 'away': None} for login, asks in (('amy', 0), ('bob', 0), ('zoe', 2))}
+        judged = verdict(decision('D1', 'packages/ops/a.ts:1'), decision('D2', 'packages/ops/b.ts:1'),
+                         decision('D3', 'packages/pay/c.ts:1'))
+        facts = self.facts(rules=rules, standing=known, engaged=['amy'], changed=['packages/ops/a.ts', 'packages/pay/c.ts'])
+        block = handoff.read(self.plan(judged, facts)['comment'])
+        # amy's request, made by the author, ended unreviewed; with bob and zoe busy amy now
+        # wins pay outright, and is newly requested.
+        busy = {**known, 'bob': {'asks': 4, 'share': 0.0, 'away': None}, 'zoe': {'asks': 4, 'share': 0.0, 'away': None}}
+        again = self.plan(judged, {**facts, 'engaged': ['bob'], 'handoffs': [block], 'standing': busy})
+        self.assertEqual((again['post'], again['why'], [r['login'] for r in again['request']]), (True, 'new reviewer', ['amy']))
+
+    def test_with_suggested_keeps_an_area_someone_already_asked_wins(self):
+        rules = reviewers.parse('## ops\n/packages/ops/ @bob\n## pay\n/packages/pay/ @zoe\n## else\n/packages/else/ @amy\n')
+        known = {login: {'asks': asks, 'share': 0.0, 'away': None} for login, asks in (('amy', 0), ('bob', 0), ('zoe', 2))}
+        judged = verdict(decision('D1', 'packages/ops/a.ts:1'), decision('D2', 'packages/ops/b.ts:1'),
+                         decision('D3', 'packages/pay/c.ts:1'))
+        facts = self.facts(rules=rules, standing=known, engaged=['amy'], viewer='carol',
+                           changed=['packages/ops/a.ts', 'packages/pay/c.ts'])
+        first = self.plan(judged, facts, chosen=('bob',), with_suggested=True)
+        self.assertIn('asking: `bob` · reviewer chosen by the author\n', first['comment'])
+        self.assertIn({'login': 'amy', 'role': 'kept', 'domains': ['pay']}, handoff.read(first['comment'])['reviewers'])
+        # zoe is free later, but amy, still asked, keeps pay.
+        later = self.plan(judged, {**facts, 'engaged': ['amy', 'bob'], 'handoffs': [handoff.read(first['comment'])],
+                                   'standing': {**known, 'zoe': {'asks': 0, 'share': 0.0, 'away': None}}}, chosen=('bob',), with_suggested=True)
+        self.assertEqual(later['request'], [])
+
+    def test_the_main_area_falls_to_someone_already_asked_when_nobody_else_is_free(self):
+        # auth is the main area (a tie on count, then by name); its owner dave and billing's alice
+        # are away, so bob, already asked, is the only one free: bob keeps auth, with no new request.
+        drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/auth/b.ts:3')),
+                            self.facts(engaged=['bob'], standing=standing(away={'alice', 'dave'})))
+        self.assertEqual(drafted['request'], [])
+        self.assertIn({'login': 'bob', 'role': 'kept', 'domains': ['auth', 'billing']}, handoff.read(drafted['comment'])['reviewers'])
+        self.assertIn('- Nobody new: the people already asked cover these decisions', drafted['comment'])
+        # With bob away too, nobody is free and auth goes untaken, so the comment says so.
+        untaken = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/auth/b.ts:3')),
+                            self.facts(engaged=['bob'], standing=standing(away={'alice', 'bob', 'dave'})))
+        self.assertEqual(untaken['request'], [])
+        self.assertIn("- Nobody available: everyone REVIEWERS names but the PR's author is away", untaken['comment'])
+        self.assertNotIn('Nobody new', untaken['comment'])
+
+    def test_people_who_are_away_are_skipped_and_named_with_why(self):
+        drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')), self.facts(standing=standing(away={'alice'})))
+        self.assertEqual(drafted['request'], [{'login': 'bob', 'role': 'P2', 'domains': ['billing']}])
+        self.assertIn('- Not asked: `alice` (no activity since 17 Nov)', drafted['comment'])
+        self.assertEqual(handoff.read(drafted['comment'])['away'], [{'login': 'alice', 'reason': 'no activity since 17 Nov'}])
+        nobody = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                           self.facts(standing=standing(away={'alice', 'bob', 'dave'})))
+        self.assertEqual((nobody['why'], nobody['request']), ('nobody to ask', []))
+        self.assertIn("- Nobody available: everyone REVIEWERS names but the PR's author is away or had their request", nobody['comment'])
+        # The author's own pick is requested, so it isn't listed as away and not asked.
+        chosen = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                           self.facts(viewer='carol', standing=standing(away={'alice'})), chosen=('alice',))
+        self.assertNotIn('Not asked', chosen['comment'])
+        # Someone already asked who is away still covers their area and isn't listed as not asked.
+        asked = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                          self.facts(engaged=['alice'], standing=standing(away={'alice'})))
+        self.assertEqual(asked['request'], [])
+        self.assertNotIn('Not asked', asked['comment'])
+        # The PR's author is never listed as away, even when they are.
+        own = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                        self.facts(author='dave', standing=standing(away={'dave'})))
+        self.assertEqual(handoff.read(own['comment'])['away'], [])
 
     def test_changed_decisions_post_a_new_handoff_and_ask_only_whom_they_need(self):
         first = handoff.read(self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')))['comment'])
@@ -113,6 +257,13 @@ class Plan(unittest.TestCase):
         self.assertEqual((lonely['post'], lonely['why'], lonely['request']), (True, 'nobody to ask', []))
         self.assertIn("- Nobody to ask: REVIEWERS names no one here but the PR's author", lonely['comment'])
         self.assertIn('· asking: nobody\n', lonely['comment'])
+        # Someone else is named, but they're already asked and away: nobody is available, which
+        # isn't the same as REVIEWERS naming nobody.
+        gone = self.plan(verdict(decision('D1', 'packages/auth/a.ts:1')), self.facts(
+            author='dave', engaged=['bob'], standing=standing(away={'bob'}),
+            rules=reviewers.parse('## auth\n/packages/auth/ @dave @bob\n')))
+        self.assertIn("- Nobody available: everyone REVIEWERS names but the PR's author is away", gone['comment'])
+        self.assertNotIn('Nobody to ask', gone['comment'])
 
     def test_a_base_without_reviewers_or_a_moved_head_or_base_hands_off_nothing(self):
         judged = verdict(decision('D1', 'packages/billing/rpc.ts:12'))
@@ -159,7 +310,6 @@ class Facts(unittest.TestCase):
                 {'type': 'User', 'login': 'dave', 'state': 'APPROVED', 'commit_id': BASE},
                 {'type': 'User', 'login': 'erin', 'state': 'DISMISSED', 'commit_id': HEAD},
                 {'type': 'Bot', 'login': 'reviewer-app[bot]', 'state': 'COMMENTED', 'commit_id': HEAD})),
-            'pulls?state=open': 'alice\nalice\nbob\n',
             'comments': '\n'.join(json.dumps({'login': login, 'body': body}) for login, body in
                                   (('carol', block), ('reviewer-app[bot]', block), ('reviewer-app[bot]', unreadable))),
             'files': 'packages/billing/a.ts\n',
@@ -170,10 +320,62 @@ class Facts(unittest.TestCase):
             return next(answer for name, answer in answers.items() if name in path.split('/', 3)[-1])
         with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', lambda command: 'reviewer-app[bot]\n'):
             facts = handoff._facts(7)
-        self.assertEqual((facts['author'], facts['rules'], facts['engaged'], facts['load']),
-                         ('carol', None, ['alice', 'bob'], {'alice': 2, 'bob': 1}))
+        self.assertEqual((facts['author'], facts['rules'], facts['standing'], facts['engaged']),
+                         ('carol', None, None, ['alice', 'bob']))
         self.assertEqual(len(facts['handoffs']), 1, "the author's handoff doesn't stand in for the App's own")
 
+    def test_the_load_read_leaves_out_this_prs_own_asks(self):
+        answers = {
+            'contents': 'priority: 3 2 1\nopen ask: 1\nshare: 10\nreuse: 1\nshare since: 2026-12-01\n\n'
+                        '## billing\n/packages/billing/ @alice @bob\n',
+            'requested_reviewers': '', 'reviews': '', 'comments': '', 'files': '', 'timeline': '',
+            'pulls/7': json.dumps({'user': {'login': 'carol'}, 'body': None, 'base': {'sha': BASE}, 'head': {'sha': HEAD}})}
+        def gh(*arguments, missing_ok=False):
+            path = next(argument for argument in arguments if argument.startswith('repos/'))
+            return next(answer for name, answer in answers.items() if name in path.split('/', 3)[-1])
+        reads = []
+        def read(logins, share_since, now, gh, pr):
+            reads.append(pr)
+            return {}
+        with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', lambda command: 'reviewer-app[bot]\n'), \
+             patch.object(handoff.standing, 'read', read):
+            handoff._facts(7)
+        self.assertEqual(reads, [7], 'the PR being handed off is the one whose asks are left out')
+
+
+    def test_someone_whose_request_was_removed_is_left_out_until_requested_again(self):
+        events = [{'event': 'review_requested', 'login': 'alice'}, {'event': 'review_requested', 'login': 'Bob'},
+                  {'event': 'review_request_removed', 'login': 'bob'},
+                  {'event': 'review_request_removed', 'login': 'dave'}, {'event': 'review_requested', 'login': 'dave'}]
+        self.assertEqual(handoff._removed(events), {'bob'})
+        self.assertEqual(handoff._removed([]), set())
+        reviewers_file = 'priority: 3 2 1\nopen ask: 1\nshare: 10\nreuse: 2\nshare since: 2026-12-01\n## billing\n/packages/billing/ @alice @bob\n## auth\n/packages/auth/ @dave\n'
+        answers = {
+            'contents': reviewers_file,
+            'requested_reviewers': 'dave\n',
+            'reviews': '',
+            'timeline': '\n'.join(json.dumps(event) for event in events),
+            'comments': '',
+            'files': 'packages/billing/a.ts\n',
+            'pulls/7': json.dumps({'user': {'login': 'carol'}, 'body': None, 'base': {'sha': BASE}, 'head': {'sha': HEAD}})}
+        def gh(*arguments, missing_ok=False):
+            path = next(argument for argument in arguments if argument.startswith('repos/'))
+            return next(answer for name, answer in answers.items() if name in path.split('/', 3)[-1])
+        fresh = lambda logins, *rest: {login.lower(): {'asks': 0, 'share': 0.0, 'away': None} for login in logins}
+        with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', lambda command: 'reviewer-app[bot]\n'), \
+                patch.object(handoff.standing, 'read', fresh):
+            facts = handoff._facts(7)
+        # bob's request was removed: left out, with why. dave was removed, then requested again: back in.
+        self.assertEqual({login: entry['away'] for login, entry in facts['standing'].items()},
+                         {'alice': None, 'bob': 'request removed from this PR', 'dave': None})
+        drafted = Plan().plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')), {**facts, 'engaged': []})
+        self.assertEqual([reviewer['login'] for reviewer in drafted['request']], ['alice'])
+        self.assertIn('- Not asked: `bob` (request removed from this PR)', drafted['comment'])
+        # A removed request for someone REVIEWERS doesn't name changes nothing.
+        answers['timeline'] += '\n' + json.dumps({'event': 'review_request_removed', 'login': 'zed'})
+        with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', lambda command: 'reviewer-app[bot]\n'), \
+                patch.object(handoff.standing, 'read', fresh):
+            self.assertNotIn('zed', handoff._facts(7)['standing'])
 
 if __name__ == '__main__':
     unittest.main()
