@@ -575,7 +575,6 @@ STALL = 3600  # seconds with no new thread item before a running worker counts a
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
-LINKED = re.compile(r"\[[^\]\n]*\]\(<?([^()\s<>]*)>?\)")  # a Markdown link names its destination
 
 
 def _run(args: list[str], cwd: Path | None = None, stdin: str | None = None) -> tuple[int, str]:
@@ -634,7 +633,7 @@ def view_pr(ref: str) -> Pull | None:
 
 def _pr(ref: str) -> dict | None:
     """{title, state, isDraft} of `owner/repo#N` for status; None when unread. view_pr
-    stays [state, isDraft], since tick compares that value whole."""
+    reads the head too, which status doesn't show."""
     repo, number = ref.split("#")
     code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "title,state,isDraft"])
     if code:
@@ -752,7 +751,7 @@ def _waits(cell: str, origin: str) -> list[Wait]:
     found = []
     for entry in cell.split(";"):
         # A link, an autolink, or a code span names the PR inside it, on either side.
-        pull, arrow, blocker = (re.sub(r"[<>`]", "", LINKED.sub(r" \1 ", part)).strip() for part in entry.partition("←"))
+        pull, arrow, blocker = (re.sub(r"[<>`]", "", _unlabel(part)).strip() for part in entry.partition("←"))
         blocker = re.sub(r"\((?:since\b|\d)[^()]*\)|\bsince\b.*", "", blocker).strip(" —–-")  # its start time is a note
         if arrow and blocker.lower() not in ("", "none"):
             named = alone(blocker)
