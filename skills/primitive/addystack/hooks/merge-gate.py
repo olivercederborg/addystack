@@ -15,10 +15,11 @@ command would merge, and deny it unless
 - in a checkout whose policy names a review App (resolved.py), the PR's head is approved
   by that App or by a person who can push to the repo, neither has an active request for
   changes, every person whose review was requested approved since their latest request
-  (an approval a later dismissal undid still counts, until they're requested again), and
-  no team's requested review is pending: a base that keeps stale approvals would otherwise
-  merge a head the App hasn't reviewed, and GitHub drops a request once its reviewer leaves
-  any review, so one approval would pass a handoff that named several people.
+  and didn't request changes after (an approval a later dismissal undid still counts,
+  until they're requested again), and no team's requested review is pending: a base that
+  keeps stale approvals would otherwise merge a head the App hasn't reviewed, and GitHub
+  drops a request once its reviewer leaves any review, so one approval would pass a
+  handoff that named several people.
 GitHub can't require checks on these private repos on a free plan (branch protection and
 rulesets return HTTP 403), so nothing on GitHub's side stops a red merge. On Oct 11, 2026
 a Strict stack merged 11 minutes after main went red, and a noyer PR merged with no CI,
@@ -166,9 +167,9 @@ def review_reasons(n, pull, app):
     GitHub names by its slug here, since a User can hold the same login) or that of a
     person who can push to the repo, since on a public repo anyone can approve, and one of
     them must approve the head. Each person whose review was requested, and not withdrawn,
-    must also have approved since their latest request, as the timeline records it: as the
-    user decided for requested reviews, an approval a later push dismissed still counts
-    until that person is requested again."""
+    must also have approved since their latest request, with no request for changes after,
+    as the timeline records it: as the user decided for requested reviews, an approval a
+    later push dismissed still counts until that person is requested again."""
     head = pull["headRefOid"]
     counted = [review for review in pull["latestOpinionatedReviews"]["nodes"] if review["author"]
                and (review["author"]["__typename"] == "User" and review["authorCanPushToRepository"]
@@ -185,6 +186,8 @@ def review_reasons(n, pull, app):
             login = (event["author"] or {}).get("login")
             if login in waiting and (event["state"] == "APPROVED" or event["id"] in was_approval):
                 waiting[login] = False
+            elif login in waiting and event["state"] == "CHANGES_REQUESTED":
+                waiting[login] = True  # a later request for changes takes their approval back
         elif kind in ("ReviewRequestedEvent", "ReviewRequestRemovedEvent"):
             login = (event["requestedReviewer"] or {}).get("login")
             if login:
