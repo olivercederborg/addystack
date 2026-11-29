@@ -40,12 +40,14 @@ of the file byte for byte and replaces the file atomically.
                                     project on this machine: items and queued units a TERM
                                     names go first, until WHEN (default a day); `priority
                                     clear` ends it, `priority show` prints it
-  project.py DIR status --json|--html [--no-live]
+  project.py DIR status --json|--html [--no-live] [--thread ID]
                                     the project's overview (references/status.md), reading thread,
                                     PR, and check state live: --json prints status_data's data;
                                     --html prints scripts/status.html with that data in it, ready
                                     to pass to html_render as `html`; --no-live skips t3 and gh.
-                                    Never writes DIR
+                                    With --thread, DIR is the orchestrate folder, and the project
+                                    is the one whose Coordinator line links thread ID, as the
+                                    /status command passes T3CODE_THREAD_ID. Never writes DIR
 
 TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
@@ -962,6 +964,16 @@ def _body(lines: list[str], name: str) -> list[str]:
 REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w-]+(?:\.[\w-]+)*)")  # a repo's GitHub link, minus a trailing `.` or `.git`
 
 
+def _coordinator(path: Path) -> str | None:
+    """The thread id the Coordinator line of the project.md at path links, or None."""
+    try:
+        line = next((text for text in path.read_text().split("\n") if text.startswith("Coordinator:")), "")
+    except OSError:
+        return None
+    link = LINK.search(line)
+    return link.group(2) if link else None
+
+
 def _repos(lines: list[str], origin: str) -> set[str]:
     """Each repo project.md names in full, as an `owner/repo#N` ref or a GitHub link, and
     the checkout's origin, lowercased, as GitHub matches them."""
@@ -1154,6 +1166,7 @@ def main(argv: list[str]) -> int:
     showing.add_argument("--json", action="store_true")
     showing.add_argument("--html", action="store_true")
     showing.add_argument("--no-live", action="store_true")
+    showing.add_argument("--thread", metavar="ID")
     queued = commands.add_parser("queue", allow_abbrev=False).add_subparsers(dest="action", required=True)
     adding = queued.add_parser("add", allow_abbrev=False)
     adding.add_argument("kind", choices=project_queue.KINDS)
@@ -1175,6 +1188,14 @@ def main(argv: list[str]) -> int:
         showing.error("status takes --json or --html")
     if args.command == "phase" and (args.goal is None) != (args.proof is None):
         ending.error("--goal needs --proof, and --park takes neither")
+    if args.command == "status" and args.thread:
+        coordinated = [found.parent for found in sorted(args.dir.glob("*/project.md"))
+                       if _coordinator(found) == args.thread]
+        if len(coordinated) != 1:
+            print(f"status: {len(coordinated) or 'no'} project in {args.dir} names thread {args.thread} as its "
+                  "coordinator; run status from a coordinator thread, or pass the project's folder", file=sys.stderr)
+            return 1
+        args.dir = coordinated[0]
     path = args.dir / "project.md"
     try:
         if args.command == "init":

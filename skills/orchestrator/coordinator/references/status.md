@@ -3,6 +3,9 @@
 When the user asks where the project stands, show the overview inline and change nothing
 else: no plan change, no message, no retry.
 
+In Claude Code, `/project-status` runs step 1 itself, with `--thread "$T3CODE_THREAD_ID"`,
+and hands you the page.
+
 1. Run `scripts/project.py <folder> status --html` once. It prints the whole page. Its
    hidden `status-data` element holds the data the page draws; the data's `queue` gives
    the top item the reply ends on.

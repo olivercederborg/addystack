@@ -717,6 +717,22 @@ class Status(unittest.TestCase):
         self.assertEqual(data["decisions"][-1],
                          "- 2026-11-11 · coordinator: call 11.\n  its first detail\n  its second detail")
 
+    def test_thread_finds_the_project_its_coordinator_line_links(self):
+        other = self.dir.parent / "other"
+        other.mkdir()
+        (other / "project.md").write_text("# ◆ other\n\nCoordinator: <t3-thread://v2/env/someone> · Checkout: .\n")
+        data = json.loads(self.run_project_in(self.dir.parent, "status", "--json", "--no-live", "--thread", "lead"))
+        self.assertEqual(data["project"], "export")
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir.parent), "status", "--json", "--thread",
+                                 "nobody"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no project in", result.stderr)
+
+    def run_project_in(self, folder, *args):
+        result = subprocess.run([sys.executable, str(SCRIPT), str(folder), *args], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
     def test_the_page_shows_only_the_newest_decisions(self):
         lines = "".join(f"- 2026-11-{day:02} · coordinator: call {day}.\n" for day in range(1, 15))
         self.write(**{"- 2026-11-20 · coordinator: CSV first.\n": lines})

@@ -339,9 +339,13 @@ class Command(Home):
     def enable(self, on=True, ids=("cleanest-ask",)):
         self.write(self.config, json.dumps({"hooks": {"preset": "all", "enable": list(ids) if on else []}}))
 
-    def test_off_by_default_links_nothing(self):
-        self.assertNotIn("(command)", self.ok("install").stdout)
+    def test_off_by_default_links_only_the_project_status_command(self):
+        status = self.home / ".claude/commands/project-status.md"
+        out = self.ok("install").stdout
+        self.assertNotIn(f"{self.link} (command)", out)
         self.assertFalse(os.path.lexists(self.link))
+        self.assertIn(f"changed {status} (command)\n  links it to", out)  # no hook sends it: on with Claude Code
+        self.assertEqual(os.readlink(status), str(KIT / "commands/project-status.md"))
 
     def test_links_it_while_enabled_and_removes_it_once_off(self):
         self.enable()
