@@ -959,20 +959,22 @@ def _body(lines: list[str], name: str) -> list[str]:
     return [text for text in lines[start_at + 1:end] if text.strip()]
 
 
-REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?=[/\s)>\]#?]|$)")  # a repo's GitHub link
+REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w-]+(?:\.[\w-]+)*)")  # a repo's GitHub link, minus a trailing `.` or `.git`
 
 
 def _repos(lines: list[str], origin: str) -> set[str]:
     """Each repo project.md names in full, as an `owner/repo#N` ref or a GitHub link, and
-    the checkout's origin."""
+    the checkout's origin, lowercased, as GitHub matches them."""
     text = "\n".join(lines)
-    named = {repo for _, _, repo, _, _ in PR_REF.findall(text) if "/" in repo} | set(REPO_URL.findall(text))
-    return {repo for repo in named | {origin} if "/" in repo}
+    named = {repo for _, _, repo, _, _ in PR_REF.findall(text) if "/" in repo}
+    named |= {repo.removesuffix(".git") for repo in REPO_URL.findall(text)}
+    return {repo.lower() for repo in named | {origin} if "/" in repo}
 
 
 def _named(text: str, repos: set[str]) -> str:
-    """text with each `<repo> #N` or `<repo>#N` written as `owner/repo#N`, when exactly one
-    repo project.md names has that short name."""
+    """text with each `<repo> #N`, `<repo>#N`, or `<repo> #N–#M` written as
+    `owner/repo#N`, each PR of a range included, when exactly one repo project.md names
+    has that short name."""
     owners: dict[str, list[str]] = {}
     for repo in repos:
         owners.setdefault(repo.split("/")[1], []).append(repo)
@@ -980,7 +982,9 @@ def _named(text: str, repos: set[str]) -> str:
     if not unique:
         return text
     names = "|".join(re.escape(name) for name in sorted(unique, key=len, reverse=True))
-    return re.sub(rf"(?<![\w/.-])({names}) ?#(\d+)\b", lambda match: f"{unique[match[1]]}#{match[2]}", text)
+    return re.sub(rf"(?<![\w/.-])({names}) ?((?:#\d+\b *)+)", lambda match: " ".join(
+        f"{unique[match[1].lower()]}{number}" for number in match[2].split()) + " ",
+        project_md.ranges(text), flags=re.I)
 
 
 def _unit(row: dict[str, str], origin: str, repos: set[str]) -> dict:

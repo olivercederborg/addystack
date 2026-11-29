@@ -766,11 +766,15 @@ class Status(unittest.TestCase):
         self.write(**{"| other#5 |": "| app #5 · #6 |"})  # a project that names only its checkout's repo
         refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
         self.assertEqual(refs, ["acme/app#5", "acme/app#6"])
-        for cell, named in [("| other #6 · #7 |", "https://github.com/acme/other"),  # a repo named by its link
-                            ("| app #3 · #4 |", "other/app#2")]:  # two repos named app
+        for cell, named, expected in [
+                ("| other #6 · #7 |", "https://github.com/acme/other, a link", ["?#7", "acme/other#6"]),
+                ("| other #6 · #7 |", "https://github.com/acme/other.", ["?#7", "acme/other#6"]),
+                ("| app #3 · #4 |", "other/app#2", ["?#3", "?#4"]),  # two repos named app
+                ("| app #3 · #4 |", "https://github.com/Acme/App", ["acme/app#3", "acme/app#4"]),  # one repo
+                ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"])]:
             self.write(**{"| other#5 |": cell, "CSV first.": named})
             refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
-            self.assertEqual(refs, ["?#7", "acme/other#6"] if "other #6" in cell else ["?#3", "?#4"], cell)
+            self.assertEqual(refs, expected, (cell, named))
 
     def test_a_checkout_path_with_parentheses_keeps_them_and_a_note_after_it_is_dropped(self):
         demo = self.root / "app (demo)"
