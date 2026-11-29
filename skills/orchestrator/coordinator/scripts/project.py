@@ -574,6 +574,8 @@ REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 STALL = 3600  # seconds with no new thread item before a running worker counts as stalled
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
+IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
+LINKED = re.compile(r"\[[^\]\n]*\]\(<?([^()\s<>]*)>?\)")  # a Markdown link names its destination
 
 
 def _run(args: list[str], cwd: Path | None = None, stdin: str | None = None) -> tuple[int, str]:
@@ -731,6 +733,33 @@ def _checkout(lines: list[str]) -> Path | None:
     return path if path.is_dir() else Path(re.sub(r" \([^()]*\)$", "", value)).expanduser()
 
 
+class Wait(NamedTuple):
+    pull: str  # the PR that waits, "owner/repo#N"
+    blocker_pull: str | None  # "owner/repo#N" when the blocker is one PR written alone
+
+
+def _waits(cell: str, origin: str) -> list[Wait]:
+    """The Waits on entries, split at `;`, that name their PR as `<PR> ← <blocker>`, such as
+    `#21 ← acme/tools#138` or `#20 ← sandbox tests`, each PR read as _pr_refs reads it. A
+    side that holds more than PRs, such as `web #20`, names no PR; any other entry, such as a
+    call, a slot, or a worker, is free text and isn't returned."""
+    def alone(text: str) -> set[str] | None:  # its PRs, when it holds nothing else
+        refs: set[str] = set()
+        _pr_refs(text, origin, refs)
+        rest = PR_REF.sub("", project_md.ranges(text)).replace("https://", "").replace("http://", "")
+        return {ref for ref in refs if not ref.startswith("?")} if refs and not rest.strip(" ·,") else None
+
+    found = []
+    for entry in cell.split(";"):
+        pull, arrow, blocker = (LINKED.sub(r" \1 ", part).strip() for part in entry.partition("←"))
+        blocker = re.sub(r"\([^()]*\)|<|>|\bsince\b.*", "", blocker).strip(" —–-")  # its start time is a note
+        if arrow and blocker.lower() not in ("", "none"):
+            named = alone(blocker)
+            found += [Wait(ref, next(iter(named)) if named and len(named) == 1 else None)
+                      for ref in sorted(alone(pull) or ())]
+    return found
+
+
 def _origin(checkout: Path | None) -> str:
     """`owner/repo` of the checkout's GitHub origin, or ""."""
     code, out = _run(["git", "-C", str(checkout), "remote", "get-url", "origin"]) if checkout else (1, "")
@@ -760,7 +789,9 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     these repeats every REPEAT until its row changes. A PR on an open row or under Watches
     is news once when it merges, closes, reopens, or turns ready or draft against what the
     tick last saw, and a merged or closed PR still under Watches repeats like a row: T3's watch sends
-    checks, comments, reviews, and conflicts, not those."""
+    checks, comments, reviews, and conflicts, not those. So does an open draft on an open row
+    at one head for IDLE_DRAFT that no `<PR> ← <blocker>` entry on its row names, and an open
+    PR whose named blocker PR merged or closed, judged on fresh reads only."""
     coordinator = LINK.search(_header(lines, "Coordinator"))
     lead = coordinator and show(coordinator.group(2))
     if not lead or lead.get("archived"):
@@ -771,7 +802,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     seen, threads, prs, found = state.get("threads", {}), {}, {}, []
     watched: set[str] = set()
     _pr_refs(_listened(lines, "Watches"), origin, watched)
-    refs = set(watched)
+    refs, unwaited, waits = set(watched), set(), []
     rows, odd = _workers(lines)
     for line in odd:
         if any(re.match(r"(running|overdue|unknown|waiting)\b", cell) for cell in _cells(line)):  # a cell that opens with a state
@@ -781,7 +812,11 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     for row in rows:
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
         if PR_ROW.match(row_state):
-            _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
+            mine: set[str] = set()
+            _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
+            row_waits = _waits(row.get(COLUMNS["waits"], ""), origin)
+            refs, waits = refs | mine, waits + row_waits
+            unwaited |= mine - {wait.pull for wait in row_waits}
         link = LINK.search(row.get(COLUMNS["thread"], ""))
         if not THREAD_ROW.match(row_state):
             continue
@@ -821,27 +856,54 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                                       "write it as owner/repo#N"))
     if busy:
         return [], {**state, "threads": threads}
-    events, read_at = [], dict(state.get("prsAt", {}))
+    events, read_at, drafts, clocks, fresh, unread = [], dict(state.get("prsAt", {})), {}, state.get("drafts", {}), {}, set()
     for ref in sorted(refs):
         known = state.get("prs", {}).get(ref)
         pull = view(ref)
         prs[ref] = [pull.state, pull.draft] if pull else known  # tick.json keeps [state, draft], so a push isn't news
         if pull:
             read_at[ref] = now
+        fresh[ref] = pull.state if pull else None
         if not pull:
             _warn(f"tick: can't read PR {ref}")
+            unread |= {key for key in state.get("sent", {}) if key.startswith(f"idle:{ref}:")}
+            if ref in clocks:
+                drafts[ref] = clocks[ref]  # keep its clock, but judge nothing on a stale look
+        elif pull.state == "OPEN" and pull.draft:
+            clock = clocks.get(ref)
+            drafts[ref] = clock if clock and clock["head"] == pull.head else {"head": pull.head, "since": now}
+            idle = now - drafts[ref]["since"]
+            if ref in unwaited and idle >= IDLE_DRAFT:
+                found.append((f"idle:{ref}:{pull.head}", f"{ref}: a draft at {pull.head[:7]} for {int(idle // 60)} min, "
+                              "and its row's Waits on names nothing it waits for: mark it ready, or write "
+                              f"`{ref} ← <what it waits on>`"))
         if ref in watched and prs[ref] and prs[ref][0] != "OPEN":  # a watch left on a finished PR
             found.append((f"watch:{ref}", f"{ref}: {prs[ref][0].lower()}, and still under Watches"))
         elif known and prs[ref] != known:
             change = ({"OPEN": "reopened"}.get(prs[ref][0], prs[ref][0].lower()) if prs[ref][0] != known[0]
                       else "turned draft" if prs[ref][1] else "marked ready")
             events.append((f"pr:{ref}", f"{ref}: {change}"))
-    sent = {key: at for key, at in state.get("sent", {}).items() if key in {k for k, _ in found}}
+
+    def state_of(ref: str) -> str | None:  # a PR only a wait names is read for it, not saved
+        if ref not in fresh:
+            pull = view(ref)
+            fresh[ref] = pull.state if pull else None
+        return fresh[ref]
+
+    for wait in waits:
+        if not wait.blocker_pull:
+            continue
+        key, waiting, blocker = f"blocker:{wait.pull}:{wait.blocker_pull}", state_of(wait.pull), state_of(wait.blocker_pull)
+        if waiting in (None, "OPEN") and None in (waiting, blocker):  # unknown, so it keeps its repeat clock
+            unread.add(key)
+        elif waiting == "OPEN" and blocker in ("MERGED", "CLOSED"):
+            found.append((key, f"{wait.pull} waits on {wait.blocker_pull}, which {blocker.lower()}"))
+    sent = {key: at for key, at in state.get("sent", {}).items() if key in {k for k, _ in found} | unread}
     due = [(key, line) for key, line in found if now - sent.get(key, 0) >= REPEAT] + events
     sent.update({key: now for key, _ in due if not key.startswith("pr:")})
     kept = {**state.get("prs", {}), **{k: v for k, v in prs.items() if v}}  # a PR that leaves and returns isn't new
     return due, {"threads": threads, "prs": kept, "prsAt": {ref: at for ref, at in read_at.items() if ref in kept},
-                 "sent": sent}
+                 "drafts": drafts, "sent": sent}
 
 
 STALE = 1200  # seconds: tick data older than this reads stale, as _tick's timer warning does

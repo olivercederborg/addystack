@@ -26,6 +26,11 @@ the rest:
   saw it. The first look at a PR only records it.
 - **Watch left on**: a PR under Watches that's merged or closed, even at the first look,
   since its watch should go.
+- **Idle draft**: an open draft on an open row at one head for 30 minutes that no Waits
+  on entry on its row names as `<PR> ← <blocker>`. Mark it ready, or name what it waits
+  on. A push, or leaving draft, restarts its clock.
+- **Blocker done**: an open PR whose `<PR> ← <blocker PR>` entry names a PR that merged
+  or closed. Clear the entry, then ready or rebase the PR.
 - **Owner**: a `#N` or `repo#N` the tick can't resolve, since the checkout is gone or has
   no GitHub origin. With an origin, `#N`, `repo#N`, a range `#20–#22`, and a URL all
   resolve to one `owner/repo#N`, which needs no checkout.
