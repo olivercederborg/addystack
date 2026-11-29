@@ -19,8 +19,11 @@ Both follow the `agent-memory-guard-notice` hook's selection (hookset.guard_want
   each agent variable alone set and the soft limit raised to the hard one, so an early `return`, an
   `alias`, `nounset`, or a `ZDOTDIR` elsewhere all count as they would in a real shell.
   Without a limit of LIMIT or less, install appends LIMIT_LINES to the .zshenv zsh reads
-  (`$ZDOTDIR`, else home), once, and doctor reports a limit that still doesn't apply. A
-  .zshenv that exists but can't be read stops the install before anything is written.
+  (`$ZDOTDIR`, else home), once, and doctor reports a limit that still doesn't apply. Once
+  it's deselected on the darwin profile, install removes LIMIT_LINES from that .zshenv
+  wherever they appear unchanged as whole lines, whoever added them or set up the guard,
+  and leaves the rest of the file, emptied or not; any other or edited limit stays. A .zshenv that exists but
+  can't be read stops the install before anything is written.
 
 `ADDYSTACK_LAUNCHCTL` overrides the launchctl it runs, so tests use a stub by absolute
 path and a broken stub can never fall through to the real one on PATH.
@@ -30,10 +33,11 @@ from __future__ import annotations
 import hashlib
 import os
 import plistlib
+import re
 import resource
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import hookset
 from config import Resolved
@@ -49,6 +53,9 @@ LIMIT_LINES = (
     "# addystack: agent shells stop forking past 3,000 user processes, the backstop for fork storms.\n"
     "[[ -n ${CLAUDECODE-} || -n ${T3CODE_CLI_PATH-} || -n ${T3CODE_THREAD_ID-} || -n ${CODEX_THREAD_ID-} ]] &&\n"
     "  [[ $(ulimit -Su) == unlimited || $(ulimit -Su) -gt 3000 ]] && ulimit -Su 3000\n")
+
+# LIMIT_LINES as whole lines, so an edited first line keeps the block and the line after it.
+_LIMIT_BLOCK = re.compile(rb"(?m)^" + re.escape(LIMIT_LINES.encode()))
 
 
 def plist() -> Path:
@@ -88,6 +95,16 @@ def _read(path: Path) -> Optional[str]:
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"can't read {path}: {error}") from error
+
+
+def _read_bytes(path: Path) -> Optional[bytes]:
+    """_read's bytes, undecoded and with their line endings, raising as _read does."""
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError as error:
         raise ValueError(f"can't read {path}: {error}") from error
 
 
@@ -146,20 +163,29 @@ def shell_limit() -> Optional[int]:
     return max(limits)
 
 
-def plan(resolved: Resolved, writes: Dict[Path, str], owned: bool) -> Tuple[List[Tuple[str, Path, str, bool]], bool]:
+def plan(resolved: Resolved, writes: Dict[Path, Union[str, bytes]], owned: bool) -> Tuple[List[Tuple[str, Path, str, bool]], bool]:
     """Each change as (kind, target, detail, start), and whether the ledger records the
     guard as install's once they're made; reconcile runs a stop before writing the ledger. Kind `guard` starts the agent from its plist when start
-    is True, and stops it and removes the plist when False; `shell-limit` is a write only.
+    is True, and stops it and removes the plist when False; `shell-limit` is a write only,
+    adding LIMIT_LINES or, once deselected, removing them.
     Adds each file to write to writes. Raises ValueError as _read does, and when launchctl
     can't say whether the guard is loaded, so a failed start never removes the plist of a
     guard that's still running."""
     path = plist()
+    changes: List[Tuple[str, Path, str, bool]] = []
     if not hookset.guard_wanted(resolved):
         if owned:
-            return [("guard", path, "stops the agent memory guard and removes its plist: its hook isn't selected",
-                     False)], False
-        return [], False
-    changes: List[Tuple[str, Path, str, bool]] = []
+            changes.append(("guard", path, "stops the agent memory guard and removes its plist: its hook isn't selected",
+                            False))
+        # Only the darwin profile ever gets the block; another host may share a synced .zshenv.
+        # Bytes in and out, so the rest keeps its line endings and encoding, whatever they are.
+        raw = _read_bytes(zshenv()) if hookset.host_profile() == "darwin" else None
+        kept, removed = _LIMIT_BLOCK.subn(b"", raw) if raw is not None else (raw, 0)
+        if removed:
+            writes[zshenv()] = kept
+            changes.append(("shell-limit", zshenv(), "removes the agent-shell process limit: its hook isn't selected",
+                            False))
+        return changes, False
     text = plist_text(resolved)
     current = _read(path)
     if current != text:

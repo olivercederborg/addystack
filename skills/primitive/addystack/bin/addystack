@@ -44,7 +44,7 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Union
 
 KIT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(KIT / "lib"), str(KIT / "hooks")]
@@ -66,7 +66,7 @@ def install(args: argparse.Namespace) -> int:
     value = _resolve()
     if value is None:
         return 1
-    writes: Dict[Path, str] = {}
+    writes: Dict[Path, Union[str, bytes]] = {}
     try:
         if args.dry_run:
             changes, writes = reconcile.plan(value)

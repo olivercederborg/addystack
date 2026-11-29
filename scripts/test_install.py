@@ -800,17 +800,128 @@ class Guard(Home):
         self.assertEqual(result.returncode, 1)
         self.assertIn("is missing", self.doctor_line(result.stdout))
 
-    def test_stops_and_removes_it_once_deselected_and_keeps_the_limit(self):
+    def test_stops_and_removes_it_once_deselected_with_the_limit(self):
         self.select()
+        self.write(self.zshenv, "export EDITOR=vim")
         self.ok("install")
         self.select(False)
         out = self.ok("install").stdout
         self.assertIn("stops the agent memory guard and removes its plist", out)
+        self.assertIn("(shell-limit)\n  removes the agent-shell process limit", out)
         self.assertFalse(self.plist.exists())
         self.assertFalse(self.loaded.exists())
-        self.assertIn("ulimit -Su 3000", self.zshenv.read_text())
+        self.assertEqual(self.zshenv.read_text(), "export EDITOR=vim\n")
         self.assertIn("ok    memory guard: not needed", out)
         self.assertNotIn('"guard"', (self.state / "installed.json").read_text())
+
+    def test_deselecting_keeps_a_users_own_limit_and_an_emptied_zshenv(self):
+        import guard
+        self.select()
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_text(), guard.LIMIT_LINES)
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_text(), "")
+        edited = guard.LIMIT_LINES.replace("3000", "2000")
+        self.write(self.zshenv, f"ulimit -Su 2500\n{edited}")
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_text(), f"ulimit -Su 2500\n{edited}")
+
+    def test_deselected_removes_the_limit_beside_a_guard_set_up_by_hand(self):
+        import guard
+        self.write(self.plist, "<plist/>")
+        self.loaded.touch()
+        self.write(self.zshenv, "echo hi\n" + guard.LIMIT_LINES)
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_text(), "echo hi\n")
+        self.assertTrue(self.plist.exists())
+        self.assertTrue(self.loaded.exists())
+
+    def test_removing_the_limit_keeps_the_rest_of_the_bytes(self):
+        import guard
+        self.zshenv.write_bytes(b"echo hi\r\nA=1\rB=2\n" + guard.LIMIT_LINES.encode())
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_bytes(), b"echo hi\r\nA=1\rB=2\n")
+
+    def test_only_a_whole_block_at_a_line_start_is_removed(self):
+        # A copy whose first line was edited stays, so the next line isn't joined into its
+        # comment; two unchanged copies both go.
+        import guard
+        edited = "# edited: " + guard.LIMIT_LINES + "export MY_SETTING=yes\n"
+        self.write(self.zshenv, edited + guard.LIMIT_LINES + "echo x\n" + guard.LIMIT_LINES)
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_text(), edited + "echo x\n")
+
+    def test_a_zshenv_that_isnt_utf8_doesnt_stop_an_install_without_the_guard(self):
+        self.zshenv.write_bytes(b"# caf\xe9\nexport A=1\n")
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_bytes(), b"# caf\xe9\nexport A=1\n")
+
+    def test_a_zshenv_that_isnt_utf8_still_loses_the_limit(self):
+        self.select()
+        self.ok("install")
+        with self.zshenv.open("ab") as file:
+            file.write(b"# caf\xe9\n")
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_bytes(), b"# caf\xe9\n")
+        self.assertFalse(self.loaded.exists())
+
+    def test_removal_keeps_utf8_bytes_under_a_latin1_locale(self):
+        import guard
+        self.env.update({"LC_ALL": "en_US.ISO8859-1", "PYTHONUTF8": "0"})
+        self.zshenv.write_bytes(b"# caf\xc3\xa9\n" + guard.LIMIT_LINES.encode())
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_bytes(), b"# caf\xc3\xa9\n")
+
+    def test_a_settings_file_with_an_escaped_surrogate_stays_as_it_was(self):
+        # Only the .zshenv removal writes raw bytes; other writes stay strict UTF-8.
+        before = '{"custom":"\\udc80"}\n'
+        self.write(self.settings, before)
+        self.select(False)
+        self.assertNotEqual(self.cli("install").returncode, 0)
+        self.assertEqual(self.settings.read_text(), before)
+
+    def test_the_readme_shows_the_block_install_writes(self):
+        # Removal matches the block's exact lines, so the README must show those lines.
+        import guard
+        self.assertIn(f"```sh\n{guard.LIMIT_LINES}```", (KIT / "hooks" / "README.md").read_text())
+
+    def test_another_host_profile_leaves_the_limit(self):
+        # The block is only ever written on the darwin profile; a .zshenv synced to another
+        # host keeps it, and that host never reads the file.
+        import guard
+        self.env["SBX_SANDBOX"] = "1"
+        self.write(self.zshenv, guard.LIMIT_LINES)
+        self.select(False)
+        self.ok("install")
+        self.assertEqual(self.zshenv.read_text(), guard.LIMIT_LINES)
+
+    def test_an_unreadable_zshenv_stops_a_deselect_before_the_guard_stops(self):
+        self.select()
+        self.ok("install")
+        self.select(False)
+        self.zshenv.chmod(0)
+        self.addCleanup(self.zshenv.chmod, 0o644)
+        result = self.cli("install")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("can't read", result.stderr)
+        self.assertTrue(self.plist.exists())
+        self.assertTrue(self.loaded.exists())
+
+    def test_dry_run_of_a_deselect_names_the_limit_and_writes_nothing(self):
+        self.select()
+        self.ok("install")
+        self.select(False)
+        before = self.snapshot()
+        self.assertIn("removes the agent-shell process limit", self.ok("install", "--dry-run").stdout)
+        self.assertEqual({k: v for k, v in self.snapshot().items() if k != self.launchctl_log},
+                         {k: v for k, v in before.items() if k != self.launchctl_log})
 
     def test_deselected_stops_its_guard_even_when_the_plist_is_gone(self):
         self.select()
