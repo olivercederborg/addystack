@@ -35,6 +35,7 @@ def reason(tool_input, thread):
     environments = {environment for environment, _ in project_md.coordinated(thread)}
     target = tool_input.get("target")
     elsewhere = target.get("environmentId") if isinstance(target, dict) else None
+    elsewhere = elsewhere.strip() if isinstance(elsewhere, str) else elsewhere  # T3 trims it too
     if not environments or (elsewhere and elsewhere not in environments):
         return None
     given = f'`isolation: "{isolation}"`' if isolation else 'no `isolation`, which T3 runs as "shared"'

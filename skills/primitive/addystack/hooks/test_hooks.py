@@ -443,7 +443,9 @@ class WorkerWorktreeGate(unittest.TestCase):
         missing = {k: v for k, v in self.SHARED.items() if k != "isolation"}
         for name, tool_input in (("shared", self.SHARED), ("missing", missing),
                                  ("test role", {**self.SHARED, "role": "test"}),
-                                 ("this machine named", {**self.SHARED, "target": {"environmentId": self.HERE}})):
+                                 ("this machine named", {**self.SHARED, "target": {"environmentId": self.HERE}}),
+                                 # T3 trims the id before it routes the child (review-loop r1).
+                                 ("this machine padded", {**self.SHARED, "target": {"environmentId": f" {self.HERE} "}})):
             with self.subTest(name):
                 out = self.run_on(tool_input)
                 self.assertEqual(out["permissionDecision"], "deny")
@@ -456,7 +458,8 @@ class WorkerWorktreeGate(unittest.TestCase):
                                  ("review", {**self.SHARED, "role": "review"}),
                                  ("research", {**self.SHARED, "role": "research"}),
                                  ("no role", {k: v for k, v in self.SHARED.items() if k != "role"}),
-                                 ("another machine", {**self.SHARED, "target": {"environmentId": self.THERE}})):
+                                 ("another machine", {**self.SHARED, "target": {"environmentId": self.THERE}}),
+                                 ("another machine padded", {**self.SHARED, "target": {"environmentId": f" {self.THERE} "}})):
             with self.subTest(name):
                 self.assertIsNone(self.run_on(tool_input))
 
