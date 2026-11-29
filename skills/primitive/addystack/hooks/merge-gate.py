@@ -162,14 +162,14 @@ def user_go(numbers, owner, repo):
 
 def review_reasons(n, pull, app):
     """Why PR n can't merge yet in a checkout whose policy names the review App app: each
-    reviewer's latest approval or request for changes counts when it's the App's (GitHub
-    names it by its slug here) or that of a person who can push to the repo, since on a
+    reviewer's latest approval or request for changes counts when it's the App's (a Bot
+    GitHub names by its slug here, since a User can hold the same login) or that of a person who can push to the repo, since on a
     public repo anyone can approve, and one of them must approve the head. So must each
     person whose review was requested and not withdrawn, as the timeline records it."""
     head = pull["headRefOid"]
     counted = [review for review in pull["latestOpinionatedReviews"]["nodes"] if review["author"]
                and (review["author"]["__typename"] == "User" and review["authorCanPushToRepository"]
-                    or review["author"]["login"] == app)]
+                    or review["author"]["__typename"] == "Bot" and review["author"]["login"] == app)]
     requested = {}
     for event in pull["timelineItems"]["nodes"]:
         login = (event["requestedReviewer"] or {}).get("login")

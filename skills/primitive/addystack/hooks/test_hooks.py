@@ -2863,7 +2863,8 @@ class MergeGate(unittest.TestCase):
             data["repository"]["p12"]["timelineItems"] = {"nodes": [
                 {"__typename": kind, "requestedReviewer": {"login": login} if login else {}} for kind, login in requests]}
             data["repository"]["p12"]["latestOpinionatedReviews"] = {"nodes": [
-                {"state": state, "authorCanPushToRepository": login != "stranger",
+                # Only these two can't push; the App's own review counts by its login, not this field.
+                {"state": state, "authorCanPushToRepository": login not in ("stranger", "acme-reviewer"),
                  "author": {"__typename": kind, "login": login}, "commit": {"oid": oid or self.pr(12)}}
                 for state, kind, login, oid in nodes]}
             pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
@@ -2875,7 +2876,9 @@ class MergeGate(unittest.TestCase):
         stale = "#12 has no approval of its head"
         # Review of #141: on a public repo anyone can approve, so only a person who can push counts.
         for nodes in [[], [("APPROVED", "Bot", "acme-reviewer", self.main)], [("APPROVED", "Bot", "other-bot", None)],
-                      [("APPROVED", "User", "stranger", None)]]:
+                      [("APPROVED", "User", "stranger", None)],
+                      # A User can hold the App's slug as a login; only the Bot is the App.
+                      [("APPROVED", "User", "acme-reviewer", None)]]:
             with self.subTest(nodes=nodes):
                 reviews(*nodes)
                 self.assertIn(stale, self.reason("gh pr merge 12"))
