@@ -751,8 +751,9 @@ def _waits(cell: str, origin: str) -> list[Wait]:
 
     found = []
     for entry in cell.split(";"):
-        pull, arrow, blocker = (LINKED.sub(r" \1 ", part).strip() for part in entry.partition("←"))
-        blocker = re.sub(r"\([^()]*\)|<|>|\bsince\b.*", "", blocker).strip(" —–-")  # its start time is a note
+        # A link, an autolink, or a code span names the PR inside it, on either side.
+        pull, arrow, blocker = (re.sub(r"[<>`]", "", LINKED.sub(r" \1 ", part)).strip() for part in entry.partition("←"))
+        blocker = re.sub(r"\((?:since\b|\d)[^()]*\)|\bsince\b.*", "", blocker).strip(" —–-")  # its start time is a note
         if arrow and blocker.lower() not in ("", "none"):
             named = alone(blocker)
             found += [Wait(ref, next(iter(named)) if named and len(named) == 1 else None)

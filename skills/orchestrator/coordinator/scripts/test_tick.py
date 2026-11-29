@@ -550,10 +550,16 @@ class Waits(unittest.TestCase):
                  ("tools#9", "acme/tools#9"), ("acme/tools#9 and a review", None), ("tools #9", None),
                  ("#9 #10", None), ("acme/tools#9 (since 2026-11-27 10:00 UTC)", "acme/tools#9"),
                  ("[#9, Fix it](https://github.com/acme/tools/pull/9)", "acme/tools#9"),
-                 ("acme/tools#9 since 10:00", "acme/tools#9"), ("<https://github.com/acme/tools/pull/9>", "acme/tools#9")]
+                 ("acme/tools#9 since 10:00", "acme/tools#9"), ("<https://github.com/acme/tools/pull/9>", "acme/tools#9"),
+                 ("`acme/tools#9`", "acme/tools#9"), ("acme/tools#9 (and a security review)", None)]
         for blocker, pull in cases:
             with self.subTest(blocker):
                 self.assertEqual(self.waits(f"#5 ← {blocker}"), [self.project.Wait("acme/box#5", pull)])
+
+    def test_the_pr_that_waits_reads_through_links_and_code_spans(self):
+        for pull in ("<https://github.com/acme/box/pull/5>", "`#5`", "[#5, Ship it](https://github.com/acme/box/pull/5)"):
+            with self.subTest(pull):
+                self.assertEqual(self.waits(f"{pull} ← review"), [self.project.Wait("acme/box#5", None)])
 
     def test_every_other_entry_is_free_text(self):
         for cell in ["—", "#12 open", "the user's call on retries", "slot 2; worker review", "web #20 ← review",
