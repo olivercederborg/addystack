@@ -177,10 +177,10 @@ set first with `t3_thread_configure`. After two retries, drop the unit and repla
 the standing rules, or running something settles it: a probe subthread runs it, and you
 answer from its report. Record it under Decisions and **send the answer**: a pending
 question gets `t3_pending_request` `respond`; a card gets `t3_thread_send` once step
-3 lets its task start, and until then the worker stays `waiting`, with Waits on naming
-the slot or resource. Once sent, set the worker `running`; clear each Waits on entry a
-send or decision ends. A real call is a stop in the user's instructions, or a product
-call no probe settles; only those reach the user.
+3 lets its task start, and until then the worker stays `waiting`, Waits on naming the
+slot or resource. Once sent, set it `running` and clear each Waits on entry the answer
+ends. A real call is a stop in the user's instructions or a product call no probe
+settles; only those reach the user.
 
 **The queue**: each real call, stuck run, and Do the user owes goes into project.md's
 Queue as it arises, with `scripts/project.py <folder> queue add <kind> "<name>" --from
