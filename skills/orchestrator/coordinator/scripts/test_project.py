@@ -769,6 +769,10 @@ class Status(unittest.TestCase):
         self.assertEqual(units["remote"]["prs"], [{"ref": "acme/other#5", "name": "acme/other#5",
                                                    "url": "https://github.com/acme/other/pull/5", "read": False}])
 
+    def test_t3s_link_replaces_a_same_number_ref_whose_owner_was_guessed(self):
+        self.write(**{"`export` · #12": "`export` · other2#12"})  # read as acme/other2#12, a guess
+        self.assertEqual([pr["ref"] for pr in self.units(self.status())["build"]["prs"]], ["acme/app#12"])
+
     def test_a_pr_whose_repo_is_unknown_is_unresolved_with_no_gh_call_unless_t3_links_it(self):
         subprocess.run(["git", "-C", str(self.checkout), "remote", "remove", "origin"], check=True)
         self.write(**{"| other#5 |": "| acme/other#5 |"})

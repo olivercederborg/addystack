@@ -863,7 +863,7 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
             group = (match.group(1) or "replaced/absorbed") if match else "other"
             groups.setdefault(group, []).append(_unit(row, origin, repos, bare))
         if live:
-            _read_live([unit for units in groups.values() for unit in units], origin)
+            _read_live([unit for units in groups.values() for unit in units], origin, repos)
         data["groups"] = [{"state": name, "units": groups[name]}
                           for name in sorted(groups, key=lambda name: STATUS_ORDER.index(name))]
         data["unread_rows"] = [(_cells(line) or ["?"])[0] for line in odd]
@@ -1032,12 +1032,12 @@ def _pr_data(ref: str, origin: str) -> dict:
             "url": f"https://github.com/{repo}/pull/{number}"}
 
 
-def _read_live(units: list[dict], origin: str) -> None:
+def _read_live(units: list[dict], origin: str, repos: set[str]) -> None:
     """Adds the live fields to each unit, reading each thread and PR once, in parallel.
     Every linked thread on this machine gets `thread_title`; a row not FINAL also gets
     `thread_status`, `unread` when its thread is elsewhere or unread. The PRs T3 links to a
-    unit's thread join its PRs, each taking the place of an unresolved ref with its number,
-    since T3 knows their repo. Every resolved PR gets `read`, and when it read, its title,
+    unit's thread join its PRs, each taking the place of a ref with its number whose repo
+    project.md doesn't name in full, since T3 knows their repo. Every resolved PR gets `read`, and when it read, its title,
     state, and draft; a PR on a row not FINAL also gets `checks`, None when they didn't
     read. A FINAL row's checks aren't read: its State says how it ended."""
     here = this_environment()
@@ -1055,7 +1055,8 @@ def _read_live(units: list[dict], origin: str) -> None:
             ref = f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
             if not PR_REF.fullmatch(ref) or any(pr["ref"] == ref for pr in unit["prs"]):
                 continue
-            unit["prs"] = [pr for pr in unit["prs"] if not (pr["url"] is None and pr["name"].endswith(f"#{linked['number']}"))]
+            unit["prs"] = [pr for pr in unit["prs"]
+                           if not (pr["ref"].split("#")[0] not in repos and pr["ref"].endswith(f"#{linked['number']}"))]
             unit["prs"].append(_pr_data(ref, origin))
         unit["prs"].sort(key=lambda pr: (pr["ref"].split("#")[0], int(pr["ref"].split("#")[1])))
     prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}
