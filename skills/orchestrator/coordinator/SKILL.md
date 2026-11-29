@@ -128,16 +128,17 @@ inputs or one of Parallel by default's three reasons.
 
 ## 4. On each wake
 
-- **The user's message**: an answer goes through step 5. A priority, for every
-  project here, goes to `project.py <folder> priority set '<their words>' --match
-  <term>`. Anything else updates the plan.
+- **The user's message**: an answer goes to step 5, a status request to
+  [status](references/status.md). A priority, for every project here, goes to
+  `project.py <folder> priority set '<their words>' --match <term>`. Anything else
+  updates the plan.
 - **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into
   `project.md`, keep only the fixes the goal needs, and log the rest under Follow-ups. Its
-  decision card goes to step 5.
+  card goes to step 5.
 - **A worker's pending question**: when a worker asks mid-run instead of returning a
-  card, T3 wakes you once your current turn ends. Read it with `t3_pending_request`
+  card, T3 wakes you after your turn. Read it with `t3_pending_request`
   (`list`, then `read`) on the worker's thread, set its State to `waiting`, so the stuck
   rule passes it over, and queue it (step 5). A worker on another machine
   wakes no one ([across machines](references/across-machines.md)).

@@ -267,6 +267,6 @@ def show(items: list[Item] | None) -> str:
     if not items:
         return "Nothing waits on the user."
     shows = card(items)
-    listed = [f"  {item.id} {item.kind} · {item.name} · {item.source} · since {item.since}"
+    listed = [f"  {item.id} {item.kind} · {shown(item.name)} · {shown(item.source)} · since {item.since}"
               + (f" · {item.batch}" if item.batch else "") for item in items]
     return "\n".join([strip(items), f"needs: [{','.join(as_json(item.need()) for item in shows)}]", "queue:", *listed])
