@@ -870,28 +870,57 @@ PAGE_BUDGET = 25000  # characters a page stays under when it can, below Claude C
 def status_html(data: dict) -> str:
     """status.html with status_data's data in it, so the page draws it with no network, and
     small enough for a thread to pass whole to html_render as `html`: comments, indents,
-    and blank lines go, only the PAGE_DECISIONS newest Decisions lines stay, and past
-    PAGE_BUDGET, finished units drop their PRs. The data is plain JSON in a hidden
-    element, HTML-escaped with each backslash as `&#92;`: no project.md text can end the
-    element, and no `\\uXXXX` is left for html_render's `html` input to turn back into a
-    character. The page sets every text through textContent."""
+    and blank lines go, only the PAGE_DECISIONS newest decisions stay, and past
+    PAGE_BUDGET the page sheds finished units' PRs, then finished units, then decisions.
+    The data is plain JSON in a hidden element, HTML-escaped with each backslash as
+    `&#92;`: no project.md text can end the element, and no `\\uXXXX` is left for
+    html_render's `html` input to turn back into a character. The page sets every text
+    through textContent."""
     page = STATUS_PAGE.read_text()
     if page.count(STATUS_DATA) != 1:
         raise ValueError(f"{STATUS_PAGE} must hold the status-data block exactly once")
     page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
     page = "\n".join(kept for kept in (line.strip() for line in page.split("\n"))
                      if kept and not kept.startswith("//")) + "\n"
-    shown = {**data, "decisions": data["decisions"][-PAGE_DECISIONS:],
-             "decisions_earlier": max(0, len(data["decisions"]) - PAGE_DECISIONS),
+    entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
+    for line in data["decisions"]:
+        if line.startswith("- ") or not entries:
+            entries.append(line)
+        else:
+            entries[-1] += "\n" + line
+    shown = {**data, "decisions": entries[-PAGE_DECISIONS:],
+             "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
              "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
-    baked = _baked(page, shown)
-    if len(baked) > PAGE_BUDGET:  # finished units keep their thread and drop their PRs, which the page says
-        for group in shown["groups"]:
-            for unit in group["units"]:
-                if FINAL.match(unit["state"]) and unit["prs"]:
-                    unit["prs"], unit["prs_left_out"] = [], len(unit["prs"])
+    # Past the budget, the page sheds what matters least, saying what it left out: finished
+    # units' PRs, then finished units, then decisions.
+    for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions):
         baked = _baked(page, shown)
+        if len(baked) <= PAGE_BUDGET:
+            return baked
+        shed(shown)
+    baked = _baked(page, shown)
+    if len(baked) > PAGE_BUDGET:
+        print(f"status: the page is {len(baked):,} characters, over {PAGE_BUDGET:,} even with finished units "
+              "and decisions left out", file=sys.stderr)
     return baked
+
+
+def _shed_finished_prs(shown: dict) -> None:
+    for group in shown["groups"]:
+        for unit in group["units"]:
+            if FINAL.match(unit["state"]) and unit["prs"]:
+                unit["prs"], unit["prs_left_out"] = [], len(unit["prs"])
+
+
+def _shed_finished_units(shown: dict) -> None:
+    for group in shown["groups"]:
+        if group["units"] and all(FINAL.match(unit["state"]) for unit in group["units"]):
+            group["units"], group["left_out"] = [], len(group["units"])
+
+
+def _shed_decisions(shown: dict) -> None:
+    shown["decisions_earlier"] += len(shown["decisions"])
+    shown["decisions"] = []
 
 
 def _lean(unit: dict) -> dict:

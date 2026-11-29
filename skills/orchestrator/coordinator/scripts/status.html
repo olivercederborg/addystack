@@ -50,6 +50,7 @@
   details.group > summary { list-style-position: inside; }
   details.group > summary h2 { display: inline-flex; margin: 0; }
   details.group > ul { margin-top: 8px; gap: 8px; }
+  details li { white-space: pre-line; }
 </style>
 </head>
 <body>
@@ -175,7 +176,8 @@ function draw(data) {
     const dot = el("span", { class: `dot tone-${TONE[group.state] || "muted"}` });
     const attrs = OPEN.has(group.state) ? { class: "group", open: "" } : { class: "group" };
     parts.push(el("details", attrs, el("summary", {}, el("h2", {}, dot, group.state,
-      el("span", { class: "count" }, group.units.length))),
+      el("span", { class: "count" }, group.units.length + (group.left_out || 0)))),
+      group.left_out ? el("p", { class: "muted" }, `${group.left_out} left out to keep the page small`) : null,
       el("ul", { class: "cards" }, group.units.map((worker) => unit(worker, group.state)))));
   }
   if (data.unread_rows.length)

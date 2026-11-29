@@ -2,7 +2,7 @@
 decisions, a Result section, notes under the Workers table, and a learning that runs
 into the Listening heading. Each edit changes only its own lines.
 Run: python3 -m unittest discover -s coordinator/scripts"""
-import html, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
+import contextlib, html, io, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
 from datetime import date, datetime, timedelta
 
 import project
@@ -691,12 +691,30 @@ class Status(unittest.TestCase):
         self.assertNotRegex(page, r"<!--|\n\s|\n//")  # no comments, indents, or comment lines
         self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
 
-    def test_a_page_over_budget_leaves_out_finished_units_prs_and_says_so(self):
-        with unittest.mock.patch.object(project, "PAGE_BUDGET", 100):
-            data = self.page_data(project.status_html(self.status()))
-        units = {unit["worker"]: unit for group in data["groups"] for unit in group["units"]}
-        self.assertEqual((units["probe"]["prs"], units["probe"]["prs_left_out"]), ([], 1))
-        self.assertEqual(len(units["build"]["prs"]), 1)
+    def test_a_page_over_budget_sheds_finished_prs_then_finished_units_then_decisions(self):
+        data = self.status()
+        full = len(project.status_html(data))
+        with unittest.mock.patch.object(project, "PAGE_BUDGET", full - 1):
+            first = self.page_data(project.status_html(data))
+        probe = self.units(first)["probe"]
+        self.assertEqual((probe["prs"], probe["prs_left_out"]), ([], 1))
+        self.assertEqual(len(self.units(first)["build"]["prs"]), 1)
+        stderr = io.StringIO()
+        with unittest.mock.patch.object(project, "PAGE_BUDGET", 100), contextlib.redirect_stderr(stderr):
+            last = self.page_data(project.status_html(data))
+        self.assertEqual([(group["state"], len(group["units"]), group.get("left_out")) for group in last["groups"]],
+                         [("waiting", 1, None), ("running", 1, None), ("done", 0, 1)])
+        self.assertEqual((last["decisions"], last["decisions_earlier"]), ([], 1))
+        self.assertIn("over 100", stderr.getvalue())
+
+    def test_a_decision_with_continuation_lines_stays_one_entry(self):
+        lines = "".join(f"- 2026-11-{day:02} · coordinator: call {day}.\n" for day in range(1, 12))
+        lines += "  its first detail\n  its second detail\n"
+        self.write(**{"- 2026-11-20 · coordinator: CSV first.\n": lines})
+        data = self.page_data(self.run_project("status", "--html", "--no-live"))
+        self.assertEqual((data["decisions_earlier"], len(data["decisions"])), (1, 10))
+        self.assertEqual(data["decisions"][-1],
+                         "- 2026-11-11 · coordinator: call 11.\n  its first detail\n  its second detail")
 
     def test_the_page_shows_only_the_newest_decisions(self):
         lines = "".join(f"- 2026-11-{day:02} · coordinator: call {day}.\n" for day in range(1, 15))
