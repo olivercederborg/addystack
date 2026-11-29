@@ -125,18 +125,21 @@ it in its ledger. The guard reads its script once, so the hash restarts it when 
 changes the script, and doctor flags a guard still running an older one. It then
 runs a login zsh as each kind of agent shell, and when one gets no process limit of 3,000 or
 less, appends the kernel backstop for fork storms to the `.zshenv` zsh reads
-(`$ZDOTDIR`, else home):
+(`$ZDOTDIR`, else home), exactly these lines:
 
 ```sh
-# fork fails past 3,000 user processes in agent shells (T3 names a Codex session's
-# thread but sets no CLI path; Codex sets CODEX_THREAD_ID); GUI apps keep 8,000;
-# ${X-} survives `setopt nounset`; it only ever lowers a limit
+# addystack: agent shells stop forking past 3,000 user processes, the backstop for fork storms.
 [[ -n ${CLAUDECODE-} || -n ${T3CODE_CLI_PATH-} || -n ${T3CODE_THREAD_ID-} || -n ${CODEX_THREAD_ID-} ]] &&
   [[ $(ulimit -Su) == unlimited || $(ulimit -Su) -gt 3000 ]] && ulimit -Su 3000
 ```
 
+T3 names a Codex session's thread but sets no CLI path, and Codex sets `CODEX_THREAD_ID`;
+GUI apps keep macOS's 8,000; `${X-}` survives `setopt nounset`; and it only ever lowers a
+limit.
+
 Once the hook is deselected, install stops a guard its ledger records, and removes the
-plist; one you set up by hand stays, and so does the `.zshenv` line. A stop `launchctl`
+plist; one you set up by hand stays. It also removes from that `.zshenv` every unchanged
+copy of the lines above, whoever added it; any other or edited limit stays. A stop `launchctl`
 refuses fails the install, which retries it next time. `addystack doctor` fails while the
 plist is missing, differs from the kit's, or isn't loaded, or an agent shell still gets no
 limit, such as after an early `return` in `.zshenv`. An older install may run the guard

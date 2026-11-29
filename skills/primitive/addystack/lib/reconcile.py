@@ -48,7 +48,8 @@ entry: a link is always install's to replace and anything else never is.
 Guard: on macOS, while the agent-memory-guard-notice hook is selected, install writes the
 agent memory guard's launchd plist and starts it, appends the agent-shell process limit to
 .zshenv when a new agent shell has none, and records the guard in the ledger as
-`"guard": true`; once deselected, it stops only a guard the ledger records (guard.py).
+`"guard": true`; once deselected, it stops only a guard the ledger records, and removes
+its unchanged process limit from .zshenv (guard.py).
 
 Commands: the hooks in COMMANDS send a Claude Code command, so while hookset selects any of
 them for Claude Code, install links that command in Claude's commands/ folder to the kit's
@@ -63,7 +64,7 @@ import secrets
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 import config
 import guard
@@ -140,11 +141,11 @@ def run(resolved: Resolved) -> List[Change]:
     return changes
 
 
-def plan(resolved: Resolved) -> Tuple[List[Change], Dict[Path, str]]:
+def plan(resolved: Resolved) -> Tuple[List[Change], Dict[Path, Union[str, bytes]]]:
     """Every change needed, and the text each file it writes would hold, the ledger's
     included, writing nothing; so install --dry-run can preview the build from that state
     (config.planned). Raises as run() does."""
-    writes: Dict[Path, str] = {}
+    writes: Dict[Path, Union[str, bytes]] = {}
     changes = _adopt(resolved, writes)
     ledger = _ledger()
     recorded: Dict[str, List[List[str]]] = {}
@@ -308,12 +309,12 @@ def _remove(partial: Path) -> None:
         pass
 
 
-def _write(path: Path, text: str) -> None:
+def _write(path: Path, text: Union[str, bytes]) -> None:
     """Writes text to path, through a link to the file it names; see _replace."""
     _replace(Path(os.path.realpath(path)), text)
 
 
-def _replace(path: Path, text: str) -> None:
+def _replace(path: Path, text: Union[str, bytes]) -> None:
     """Replaces path with text by renaming a file written beside it, so a reader never sees
     half a file. A link at path is replaced, not written through. The new file keeps the
     mode of the file it replaces, so a private settings file stays private, plus the
@@ -329,7 +330,8 @@ def _replace(path: Path, text: str) -> None:
     # the old file's was, then given that file's mode.
     descriptor = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600 if mode is not None else 0o666)
     try:
-        with os.fdopen(descriptor, "w") as file:
+        # Bytes go as they are: guard.plan's .zshenv, whose encoding it never decodes.
+        with os.fdopen(descriptor, "wb" if isinstance(text, bytes) else "w") as file:
             file.write(text)
             if mode is not None:
                 os.fchmod(file.fileno(), mode)
