@@ -3,8 +3,8 @@
 When the user asks where the project stands, show the overview inline and change nothing
 else: no plan change, no message, no retry.
 
-In Claude Code, `/project-status` runs step 1 itself, with `--thread "$T3CODE_THREAD_ID"`,
-and hands you the page.
+In Claude Code, `/project-status` runs step 1 itself, with `--this-thread`, and hands you
+the page.
 
 1. Run `scripts/project.py <folder> status --html` once. It prints the whole page. Its
    hidden `status-data` element holds the data the page draws; the data's `queue` gives
@@ -38,8 +38,8 @@ named on stderr, with the CLI's reason. `status --json` prints only the data.
     than the checkout's is named `owner/repo#N`. A `#N` or `repo#N` whose repo the
     checkout's origin can't tell shows `repo unknown`, with no `gh` call. A `<repo> #N` or
     `<repo>#N` resolves by the repo's name when project.md names that repo in full
-    somewhere. A bare `#N` resolves to the checkout's repo only when project.md names no
-    other repo, and otherwise shows `repo unknown`;
+    somewhere. A bare `#N` resolves to the checkout's repo only when no Workers PR cell
+    names another repo, and otherwise shows `repo unknown`;
   - the Issue cell, when the table has the column and the cell isn't empty;
   - what it waits on.
 - **Unread rows**: rows whose cells don't match the Workers header, by their first cell.

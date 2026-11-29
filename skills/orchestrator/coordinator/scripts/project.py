@@ -40,14 +40,15 @@ of the file byte for byte and replaces the file atomically.
                                     project on this machine: items and queued units a TERM
                                     names go first, until WHEN (default a day); `priority
                                     clear` ends it, `priority show` prints it
-  project.py DIR status --json|--html [--no-live] [--thread ID]
+  project.py DIR status --json|--html [--no-live] [--thread ID | --this-thread]
                                     the project's overview (references/status.md), reading thread,
                                     PR, and check state live: --json prints status_data's data;
                                     --html prints scripts/status.html with that data in it, ready
                                     to pass to html_render as `html`; --no-live skips t3 and gh.
                                     With --thread, DIR is the orchestrate folder, and the project
-                                    is the one whose Coordinator line links thread ID, as the
-                                    /status command passes T3CODE_THREAD_ID. Never writes DIR
+                                    is the one whose Coordinator line links thread ID;
+                                    --this-thread takes T3's T3CODE_THREAD_ID, as /project-status
+                                    does. Never writes DIR
 
 TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
@@ -698,16 +699,17 @@ def _unlabel(text: str) -> str:
     return "".join(out) + text[at:]
 
 
-def _pr_refs(text: str, origin: str, refs: set[str]) -> None:
+def _pr_refs(text: str, origin: str, refs: set[str], bare: bool = True) -> None:
     """Adds each PR the text names to refs as `owner/repo#N`: `#N` and `repo#N` resolve
     against the checkout's origin, `owner/repo`, and a range `#20–#22` names each PR in
-    it. Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. A `none` Watches value names none."""
+    it. Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports;
+    with bare False, `#N` becomes `?#N` either way. A `none` Watches value names none."""
     if text.startswith("none"):
         return
     text = project_md.ranges(_unlabel(text))  # a link's label `[#7, …]` names its URL's PR, not #7 here
     owner = origin.split("/")[0] if origin else "?"
     for url_repo, url_n, repo, n, local in PR_REF.findall(text):
-        repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or origin or "?"
+        repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or (origin if bare else "") or "?"
         refs.add(f"{repo}#{url_n or n or local}")
 
 
@@ -848,14 +850,16 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
     except project_queue.QueueError as error:
         data["queue_unread"] = str(error)
     if "## Workers" in lines:
-        origin = _origin(_checkout(lines))
+        origin = _origin(_checkout(lines)).lower()  # GitHub matches repos ignoring case, as _repos keeps them
         repos = _repos(lines, origin)
         rows, odd = _workers(lines)
+        cells = [_named(row.get(COLUMNS["pr"], ""), repos) for row in rows]
+        bare = len(_repos(cells, origin)) <= 1  # a bare #N is the checkout's when no PR cell names another repo
         groups: dict[str, list[dict]] = {}
         for row in rows:
             match = STATE.match(row.get(COLUMNS["state"], ""))
             group = (match.group(1) or "replaced/absorbed") if match else "other"
-            groups.setdefault(group, []).append(_unit(row, origin, repos))
+            groups.setdefault(group, []).append(_unit(row, origin, repos, bare))
         if live:
             _read_live([unit for units in groups.values() for unit in units])
         data["groups"] = [{"state": name, "units": groups[name]}
@@ -999,15 +1003,15 @@ def _named(text: str, repos: set[str]) -> str:
         project_md.ranges(text), flags=re.I)
 
 
-def _unit(row: dict[str, str], origin: str, repos: set[str]) -> dict:
+def _unit(row: dict[str, str], origin: str, repos: set[str], bare: bool) -> dict:
     """One Workers row as status_data's unit, before any live read. A `<repo> #N` resolves
-    by the repo's name; a bare `#N` resolves to the checkout's origin only when project.md
-    names no other repo, and is otherwise `repo unknown`."""
+    by the repo's name; a bare `#N` resolves to the checkout's origin only when bare, as
+    when the Workers PR cells name no other repo, and is otherwise `repo unknown`."""
     state = row.get(COLUMNS["state"], "")
     link = LINK.search(row.get(COLUMNS["thread"], ""))
     unit: dict = {"worker": row.get("Worker", "?"), "thread": link.group(0) if link else None, "state": state}
     refs: set[str] = set()
-    _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos), origin if len(repos) <= 1 else "", refs)
+    _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos), origin, refs, bare=bare)
     unit["prs"] = [_pr_data(ref, origin)
                    for ref in sorted(refs, key=lambda ref: (ref.split("#")[0], int(ref.split("#")[1])))]
     issue, waits = row.get(COLUMNS["issue"], ""), row.get(COLUMNS["waits"], "")
@@ -1167,6 +1171,7 @@ def main(argv: list[str]) -> int:
     showing.add_argument("--html", action="store_true")
     showing.add_argument("--no-live", action="store_true")
     showing.add_argument("--thread", metavar="ID")
+    showing.add_argument("--this-thread", action="store_true")
     queued = commands.add_parser("queue", allow_abbrev=False).add_subparsers(dest="action", required=True)
     adding = queued.add_parser("add", allow_abbrev=False)
     adding.add_argument("kind", choices=project_queue.KINDS)
@@ -1188,6 +1193,10 @@ def main(argv: list[str]) -> int:
         showing.error("status takes --json or --html")
     if args.command == "phase" and (args.goal is None) != (args.proof is None):
         ending.error("--goal needs --proof, and --park takes neither")
+    if args.command == "status" and args.this_thread:
+        args.thread = os.environ.get("T3CODE_THREAD_ID", "")
+        if not args.thread:
+            showing.error("--this-thread needs T3CODE_THREAD_ID, which T3 sets in its threads")
     if args.command == "status" and args.thread:
         coordinated = [found.parent for found in sorted(args.dir.glob("*/project.md"))
                        if _coordinator(found) == args.thread]

@@ -785,7 +785,9 @@ class Status(unittest.TestCase):
         for cell, named, expected in [
                 ("| other #6 · #7 |", "https://github.com/acme/other, a link", ["?#7", "acme/other#6"]),
                 ("| other #6 · #7 |", "https://github.com/acme/other.", ["?#7", "acme/other#6"]),
-                ("| app #3 · #4 |", "other/app#2", ["?#3", "?#4"]),  # two repos named app
+                ("| app #3 · #4 · other/app#2 |", "CSV first.", ["?#3", "?#4", "other/app#2"]),  # two repos named app
+                ("| #6 |", "upstream lovell/sharp#4644", ["acme/app#6"]),  # a repo named outside the PR cells
+                ("| other#6 · skills#9 |", "CSV first.", ["acme/other#6", "acme/skills#9"]),
                 ("| app #3 · #4 |", "https://github.com/Acme/App", ["acme/app#3", "acme/app#4"]),  # one repo
                 ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"])]:
             self.write(**{"| other#5 |": cell, "CSV first.": named})
