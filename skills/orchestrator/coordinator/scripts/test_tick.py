@@ -383,12 +383,13 @@ class Tick(unittest.TestCase):
     def test_a_wait_ref_without_a_checkout_origin_is_flagged(self):
         subprocess.run(["rm", "-rf", str(self.checkout)], check=True)
         self.write_project(rows={"| `export` · #12 | running | #12 ← review |":
-                                 "| acme/app#21 | waiting | #21 ← tools#138 |"})
+                                 "| acme/app#21 | waiting | #21 ← tools#138; discuss issue #42 |"})
         self.tick("--send")
         message = self.sent()[0]["message"]
         for ref in ("#21", "tools#138"):
             self.assertIn(f"- {ref}: the tick can't tell its repo from the checkout's origin, so write it as "
                           "owner/repo#N\n", message)
+        self.assertNotIn("#42", message, "free text in Waits on names no PR the tick reads")
 
     def test_a_reopened_pr_says_so(self):
         self.tick("--send")
@@ -570,13 +571,16 @@ class Waits(unittest.TestCase):
                  ("#9 #10", None), ("acme/tools#9 (since 2026-11-27 10:00 UTC)", "acme/tools#9"),
                  ("[#9, Fix it](https://github.com/acme/tools/pull/9)", "acme/tools#9"),
                  ("acme/tools#9 since 10:00", "acme/tools#9"), ("<https://github.com/acme/tools/pull/9>", "acme/tools#9"),
-                 ("`acme/tools#9`", "acme/tools#9"), ("acme/tools#9 (and a security review)", None)]
+                 ("`acme/tools#9`", "acme/tools#9"), ("acme/tools#9 (and a security review)", None),
+                 ("acme/tools#9 (2 security reviews)", None), ("acme/tools#9 (10:00 UTC)", "acme/tools#9"),
+                 ("[#9, fix; ship ← it](https://github.com/acme/tools/pull/9)", "acme/tools#9")]
         for blocker, pull in cases:
             with self.subTest(blocker):
                 self.assertEqual(self.waits(f"#5 ← {blocker}"), [self.project.Wait("acme/box#5", pull)])
 
     def test_the_pr_that_waits_reads_through_links_and_code_spans(self):
-        for pull in ("<https://github.com/acme/box/pull/5>", "`#5`", "[#5, Ship it](https://github.com/acme/box/pull/5)"):
+        for pull in ("<https://github.com/acme/box/pull/5>", "`#5`", "[#5, Ship it](https://github.com/acme/box/pull/5)",
+                     "[#5, fix; ship ← it](https://github.com/acme/box/pull/5)"):
             with self.subTest(pull):
                 self.assertEqual(self.waits(f"{pull} ← review"), [self.project.Wait("acme/box#5", None)])
 
@@ -585,4 +589,5 @@ class Waits(unittest.TestCase):
                      " ← review", "#12 ←", "#12 ← —", "#12 ← (since 10:00)", "#12 ← none"]:
             with self.subTest(cell):
                 self.assertEqual(self.waits(cell), [])
-        self.assertEqual(self.waits("#5 ← review", ""), [], "#N with no origin names no PR")
+        self.assertEqual(self.waits("#5 ← tools#9", ""), [self.project.Wait("?#5", "?/tools#9")],
+                         "with no origin, a PR keeps the `?` form the tick reports")

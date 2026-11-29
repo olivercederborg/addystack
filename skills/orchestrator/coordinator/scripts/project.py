@@ -575,6 +575,7 @@ STALL = 3600  # seconds with no new thread item before a running worker counts a
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
+TIME_NOTE = re.compile(r"\((?:since\b|\d{4}-\d\d-\d\d|\d{1,2}:\d\d)[^()]*\)|\bsince\b.*")  # when a wait started
 
 
 def _run(args: list[str], cwd: Path | None = None, stdin: str | None = None) -> tuple[int, str]:
@@ -741,18 +742,19 @@ def _waits(cell: str, origin: str) -> list[Wait]:
     """The Waits on entries, split at `;`, that name their PR as `<PR> ← <blocker>`, such as
     `#21 ← acme/tools#138` or `#20 ← sandbox tests`, each PR read as _pr_refs reads it. A
     side that holds more than PRs, such as `web #20`, names no PR; any other entry, such as a
-    call, a slot, or a worker, is free text and isn't returned."""
+    call, a slot, or a worker, is free text and isn't returned. A PR the origin can't
+    resolve keeps the `?` form _pr_refs gives it."""
     def alone(text: str) -> set[str] | None:  # its PRs, when it holds nothing else
         refs: set[str] = set()
         _pr_refs(text, origin, refs)
         rest = PR_REF.sub("", project_md.ranges(text)).replace("https://", "").replace("http://", "")
-        return {ref for ref in refs if not ref.startswith("?")} if refs and not rest.strip(" ·,") else None
+        return refs if refs and not rest.strip(" ·,") else None
 
     found = []
-    for entry in cell.split(";"):
-        # A link, an autolink, or a code span names the PR inside it, on either side.
-        pull, arrow, blocker = (re.sub(r"[<>`]", "", _unlabel(part)).strip() for part in entry.partition("←"))
-        blocker = re.sub(r"\((?:since\b|\d)[^()]*\)|\bsince\b.*", "", blocker).strip(" —–-")  # its start time is a note
+    for entry in _unlabel(cell).split(";"):  # a link's label may hold a `;` or a `←`
+        # An autolink or a code span names the PR inside it, on either side.
+        pull, arrow, blocker = (re.sub(r"[<>`]", "", part).strip() for part in entry.partition("←"))
+        blocker = TIME_NOTE.sub("", blocker).strip(" —–-")
         if arrow and blocker.lower() not in ("", "none"):
             named = alone(blocker)
             found += [Wait(ref, next(iter(named)) if named and len(named) == 1 else None)
@@ -813,11 +815,10 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
         if PR_ROW.match(row_state):
             mine: set[str] = set()
-            waited: set[str] = set()  # each ref a wait names, so one the origin can't resolve is flagged as the row's are
             _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
-            _pr_refs(row.get(COLUMNS["waits"], ""), origin, waited)
             row_waits = _waits(row.get(COLUMNS["waits"], ""), origin)
-            refs, waits = refs | mine | {ref for ref in waited if ref.startswith("?")}, waits + row_waits
+            unresolved = {ref for wait in row_waits for ref in wait if ref and ref.startswith("?")}  # flagged as the row's are
+            refs, waits = refs | mine | unresolved, waits + row_waits
             unwaited |= mine - {wait.pull for wait in row_waits}
         link = LINK.search(row.get(COLUMNS["thread"], ""))
         if not THREAD_ROW.match(row_state):
@@ -893,7 +894,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
         return fresh[ref]
 
     for wait in dict.fromkeys(waits):  # two rows may name one wait
-        if not wait.blocker_pull:
+        if not wait.blocker_pull or "?" in wait.pull + wait.blocker_pull:
             continue
         key, waiting, blocker = f"blocker:{wait.pull}:{wait.blocker_pull}", state_of(wait.pull), state_of(wait.blocker_pull)
         if waiting in (None, "OPEN") and None in (waiting, blocker):  # unknown, so it keeps its repeat clock
