@@ -44,7 +44,7 @@ when). Its sections:
   with the replan in Decisions). Add `retry <n>` while a unit is on a retry.
 - **Waits on**: the call, credential, slot, shared resource, or worker it waits for,
   with the time it started waiting. The queue of cards reads this column. Name the PR a
-  wait blocks as `<PR> ← <blocker>`, such as `#21 ← acme/tools#138` or
+  wait blocks as `<PR> ← <blocker>`, such as `#21 ← acme/tools#138 (since 10:00)` or
   `#20 ← sandbox tests`, with `;` between entries; any other entry stays free text. The
   tick flags an open draft no entry names once it sits at one head for 30 minutes, and
   an entry whose blocker is a PR that merged or closed.

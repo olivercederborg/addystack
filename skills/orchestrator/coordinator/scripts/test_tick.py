@@ -551,10 +551,6 @@ class Tick(unittest.TestCase):
         self.assertFalse((other / "tick.json").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Waits(unittest.TestCase):
     """project._waits on Waits on cells: only entries that name their PR count."""
     @classmethod
@@ -582,11 +578,16 @@ class Waits(unittest.TestCase):
                  ("acme/tools#9 (2 security reviews)", None), ("acme/tools#9 (10:00 UTC)", "acme/tools#9"),
                  ("acme/tools#9 since 2026-11-17 10:08", "acme/tools#9"), ("acme/tools#9 · 2026-11-29 10:00 UTC", "acme/tools#9"),
                  ("acme/tools#9 since 10:00 and a security review", None),
-                 ("https://github.com/acme/tools/pull/9/files", "acme/tools#9"),
+                 ("https://github.com/acme/tools/pull/9/files", "acme/tools#9"), ("acme/tools#9 (since Mon 30 Nov)", "acme/tools#9"),
                  ("[#9, fix; ship ← it](https://github.com/acme/tools/pull/9)", "acme/tools#9")]
         for blocker, pull in cases:
             with self.subTest(blocker):
                 self.assertEqual(self.waits(f"#5 ← {blocker}"), [self.project.Wait("acme/box#5", pull)])
+
+    def test_a_pr_url_subpage_keeps_the_next_entry(self):
+        Wait = self.project.Wait
+        self.assertEqual(self.waits("#5 ← https://github.com/acme/tools/pull/9/files; #20 ← acme/tools#7"),
+                         [Wait("acme/box#5", "acme/tools#9"), Wait("acme/box#20", "acme/tools#7")])
 
     def test_the_pr_that_waits_reads_through_links_and_code_spans(self):
         for pull in ("<https://github.com/acme/box/pull/5>", "`#5`", "[#5, Ship it](https://github.com/acme/box/pull/5)",
@@ -601,3 +602,7 @@ class Waits(unittest.TestCase):
                 self.assertEqual(self.waits(cell), [])
         self.assertEqual(self.waits("#5 ← tools#9", ""), [self.project.Wait("?#5", "?/tools#9")],
                          "with no origin, a PR keeps the `?` form the tick reports")
+
+
+if __name__ == "__main__":
+    unittest.main()
