@@ -128,14 +128,19 @@ request. It reads `.github/REVIEWERS` at the PR's base: each decision's domain i
 its code is in, or the PR's main change's when its file is in no domain, such as an ADR. For
 the PR's main area (the domain with the most decisions among those listing a P1 or P2 other
 than the author, else the one with the most decisions, ties going by name), it asks whoever
-scores highest among everyone the file names but the author and anyone already asked: the
+scores highest among everyone the file names but the author and anyone already asked, or,
+when everyone free is already asked, keeps one of them on it without a new request: the
 domain's P1, P2 or P3 points from the settings above REVIEWERS' first domain, less their
 open review asks and their share of recent reviews, as `scripts/standing.py` counts them
 (`scripts/reviewers.py` names the settings). Each other domain the people picked so far
 aren't P1 or P2 of is scored the same way, except that someone already asked may take it
 without a new request, and anyone already asked or picked gets the `reuse` points: one
 person reviewing several areas is slightly preferred to asking another, though an owner of
-the area wins a tie. A domain with nobody listed gives nobody points, and someone already
+the area wins a tie. Nobody away is asked: a public Busy status on GitHub (the App can't see
+one shown only to the organization), or no PR, review, comment or authored commit in the
+last 3 working days. Nor is someone whose review request was removed from the PR, until
+anyone requests them again. The comment names each person skipped and why, or says nobody
+could be asked. A domain with nobody listed gives nobody points, and someone already
 requested, who has reviewed this head, or who is picked for another domain covers it.
 Someone already requested, or whose review of this head stands, covers the domains they're
 P1 or P2 of, and whomever its own earlier handoff picked for a domain keeps it while they're

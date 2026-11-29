@@ -18,7 +18,7 @@ The lines above the first domain hold the pick's settings, one `name: value` eac
 
     rule     = {'pattern': '/packages/billing/', 'domain': 'billing', 'names': ['alice', 'bob'], 'match': fullmatch}
     placed   = {**decision, 'domain': 'billing' | None}            None: no domain
-    standing = {'asks': 1, 'share': 0.25}                          per login, lower-cased, from standing.py
+    standing = {'asks': 1, 'share': 0.25, 'away': 'Busy' | None}  per login, lower-cased, from standing.py
     reviewer = {'login': 'alice', 'role': 'P1' | 'P2' | 'P3' | 'fallback', 'domains': ['billing']}
 """
 from __future__ import annotations
@@ -152,22 +152,29 @@ def has(logins, login: str) -> bool:
     return login.lower() in {other.lower() for other in logins}
 
 
+def available(rules: list, author: str, standing: dict) -> list:
+    """Everyone REVIEWERS names but the author and anyone away: the people a pick may ask."""
+    return [login for login in unique(name for rule in rules for name in rule['names'])
+            if login.lower() != author.lower() and not standing[login.lower()]['away']]
+
+
 def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, weights: dict,
          held: dict) -> list:
     """Each area's winner, as reviewer records; one already engaged needs no new request, which
     the caller leaves out. The PR's main area comes first: the one with the most decisions
-    among those listing a P1 or P2 (or with the most decisions when none does); then the rest,
-    from most decisions to fewest. An area adds nobody when an engaged or already picked login is
-    its P1 or P2, or when `held`, from earlier handoffs, names an engaged login for it. Otherwise
-    the highest score takes it: `weights` points for the area's P1, P2 or P3, less `open ask` per
-    open ask and `share` times their share in standing (measuring it from the lowest share would
-    move everyone alike and change no pick); ties go to fewer open asks, then by name, except
-    that in a secondary area one of its owners wins a tie first. For the
-    main area that's among everyone the file names but the author and anyone engaged. For a
-    secondary area someone engaged may win too, without a new request, and anyone engaged or
-    picked gets `reuse` on top, so one person reviewing several areas is slightly preferred to
-    asking another. An area that is None or lists nobody but the author gives nobody points,
-    and anyone engaged or picked covers it."""
+    among those listing a P1 or P2 (or with the most decisions when none does); then the
+    rest, from most decisions to fewest. An area adds nobody when an engaged or already
+    picked login is its P1 or P2, or when `held`, from earlier handoffs, names an engaged
+    login for it, even one who is away now. Otherwise the highest score takes it: `weights`
+    points for the area's P1, P2 or P3, less `open ask` per open ask and `share` times their
+    share in standing (measuring it from the lowest share would move everyone alike and
+    change no pick); ties go to fewer open asks, then by name, except that in a secondary
+    area one of its owners wins a tie first. Nobody away is scored. For the main area that's
+    among everyone the file names but the author and anyone engaged, or among those engaged
+    when nobody else is free. For a secondary area someone engaged may win too, without a
+    new request, and anyone engaged or picked gets `reuse` on top, so one person reviewing
+    several areas is slightly preferred to asking another. An area that is None or lists
+    nobody but the author gives nobody points, and anyone engaged or picked covers it."""
     counts = {}
     for decision in placed:
         counts[decision['domain']] = counts.get(decision['domain'], 0) + 1
@@ -175,7 +182,7 @@ def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, 
     def listed(name):
         return bool(name) and any(login.lower() != author.lower() for login in names(rules, name)[:2])
     order = sorted(counts, key=lambda name: (not listed(name), -counts[name], name or ''))
-    free = [login for login in unique(n for rule in rules for n in rule['names']) if login.lower() != author.lower()]
+    free = available(rules, author, standing)
     picked = []
     for index, name in enumerate(order):
         asked = list(engaged) + [reviewer['login'] for reviewer in picked]
@@ -191,14 +198,16 @@ def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, 
         if not listed(name) and asked:
             continue
         main = index == 0
-        candidates = [login for login in free if not (main and has(engaged, login))]
+        # The main area goes to someone not yet asked, unless everyone free is already asked: then
+        # one of them keeps it, so an area goes untaken only when nobody but the author is free.
+        candidates = [login for login in free if not (main and has(engaged, login))] or free
         if not candidates:
             continue
         def rank(login):
             return next((f'P{index + 1}' for index, other in enumerate(priority) if other.lower() == login.lower()), None)
         def score(login):
             known = standing[login.lower()]
-            # In the main area nobody asked is a candidate, so only secondary areas see this.
+            # In the main area the candidates are all unasked or all asked, so this never decides it.
             reused = weights['reuse'] * has(asked, login)
             # Rounded, so two equal scores tie and the tie rule decides, not float noise in the shares.
             return round(weights.get(rank(login), 0) - weights['open ask'] * known['asks']
