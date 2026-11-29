@@ -125,10 +125,11 @@ review at once, since it may have posted before the watch, and again on each wak
   App's handoff: a person approves in its place. Report the decisions it names to the
   user, and don't request a reviewer; that stays a stop. Then wait until each person it
   requested has reviewed (`gh pr view <N> --json reviewRequests` lists none) and each
-  one has approved since their latest request: `scripts/github.sh reviewed <N> <login>`
-  shows their latest approval, and `merge-gate.py --dry-run` names anyone still owed one.
-  An approval a later push dismissed still counts until that person
-  is requested again, so the App's approval of a new head doesn't ask them to re-approve.
+  one has approved since their latest request, with no request for changes after:
+  `scripts/github.sh reviewed <N> <login>` shows their latest approval in `approved` and a
+  later request for changes in `active`, and `merge-gate.py --dry-run` names anyone still
+  owed one. An approval a later push dismissed still counts until that person is
+  requested again, so the App's approval of a new head doesn't ask them to re-approve.
   That leads to the merge line as the App's approval would, and merge-gate denies a
   merge until it holds.
 - **Not approved**: the body names required checks that failed or didn't finish. Fix
