@@ -97,7 +97,7 @@ class Snapshot(Folders, unittest.TestCase):
         self.assertNotIn("thread_status", build)
         self.assertEqual(build["prs"], [{"ref": "acme/app#12", "name": "#12", "url": "https://github.com/acme/app/pull/12"}])
 
-    def test_tick_json_fills_each_live_rows_thread_and_each_prs_state(self):
+    def test_tick_json_fills_each_live_rows_thread_and_each_open_rows_pr_state(self):
         folder = self.write()
         self.tick(folder)
         card = project.snapshot(folder)
@@ -105,7 +105,7 @@ class Snapshot(Folders, unittest.TestCase):
         self.assertEqual(units["build"]["thread_status"], "completed")
         self.assertEqual((units["build"]["prs"][0]["state"], units["build"]["prs"][0]["draft"]), ("OPEN", True))
         self.assertNotIn("thread_status", units["probe"])  # a done row's thread is never shown, as live status does
-        self.assertEqual((units["probe"]["prs"][0]["state"], units["probe"]["prs"][0]["draft"]), ("MERGED", False))
+        self.assertNotIn("state", units["probe"]["prs"][0])  # a done row's PR shows by name and link, as status does
         self.assertIsNone(card["asOf"]["tick"])  # TICK's looks hold no read times, so they're undated
 
     def test_a_state_the_tick_kept_from_an_older_look_dates_the_card(self):
@@ -116,14 +116,15 @@ class Snapshot(Folders, unittest.TestCase):
         self.tick(folder, {**TICK, "threads": threads, "prsAt": {"acme/app#12": now - 3600, "acme/app#13": now - 60}})
         self.assertEqual(project.snapshot(folder)["asOf"]["tick"], now - 3600)
 
-    def test_a_finished_rows_pr_shows_the_ticks_last_look_but_doesnt_date_the_card(self):
+    def test_a_finished_rows_pr_shows_by_name_and_link_and_doesnt_date_the_card(self):
         folder = self.write()
         now = time.time()
         threads = {key: {**value, "at": now - 60} for key, value in TICK["threads"].items()}
         # The tick read #13 while its row ran and stopped once the row went done, keeping that look.
         self.tick(folder, {**TICK, "threads": threads, "prsAt": {"acme/app#12": now - 60, "acme/app#13": now - 7200}})
         card = project.snapshot(folder)
-        self.assertEqual(self.units(card)["probe"]["prs"][0]["state"], "MERGED")
+        self.assertEqual(self.units(card)["probe"]["prs"][0],
+                         {"ref": "acme/app#13", "name": "#13", "url": "https://github.com/acme/app/pull/13"})
         self.assertEqual(card["asOf"]["tick"], now - 60)
 
     def test_a_live_row_the_tick_holds_no_look_for_leaves_the_card_with_no_tick_data(self):

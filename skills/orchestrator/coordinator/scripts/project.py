@@ -838,8 +838,8 @@ STALE = 1200  # seconds: tick data older than this reads stale, as _tick's timer
 def snapshot(folder: Path) -> dict:
     """One project's card for the live status page (status_server.py), from folder/project.md
     and folder/tick.json alone: status_data(live=False), with each unit's `thread_status`
-    and each PR's `state` and `draft` filled from what the tick last saw, where it holds
-    them, and asOf.tick when the oldest of those was read. Never raises: a project.md it
+    and each open row's PR's `state` and `draft` filled from what the tick last saw, where
+    it holds them, and asOf.tick when the oldest of those was read. Never raises: a project.md it
     can't read or parse gives an `unknown` card with the reason, and a tick.json it can't,
     a card with no tick data (asOf.tick None).
 
@@ -872,13 +872,14 @@ def snapshot(folder: Path) -> dict:
                 read.append(seen.get("at"))
             elif link and THREAD_ROW.match(unit["state"]) and link.group(1) == here:
                 read.append(None)
-            for pr in unit["prs"]:
+            # Only an open row's PRs, the ones every tick reads: another row's keep the look from
+            # while it ran, such as open for a PR merged since, so they show by name and link.
+            for pr in unit["prs"] if PR_ROW.match(unit["state"]) else []:
                 state = prs.get(pr["ref"])
                 if isinstance(state, list) and len(state) == 2:
                     pr["state"], pr["draft"] = state
-                    if PR_ROW.match(unit["state"]):  # the rows whose PRs every tick reads, Watches aside
-                        read.append(prs_at.get(pr["ref"]))
-                elif PR_ROW.match(unit["state"]) and pr["url"] is not None:
+                    read.append(prs_at.get(pr["ref"]))
+                elif pr["url"] is not None:
                     read.append(None)
         # A read time that isn't a number is undated too, so odd tick data can't hide the card.
         read = [at if isinstance(at, (int, float)) and not isinstance(at, bool) else None for at in read]
