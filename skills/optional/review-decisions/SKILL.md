@@ -49,9 +49,10 @@ the reviewer.
 - **The decisions**, from the first source that has them:
   1. **The handoff**: a PR comment ending in an `addystack-handoff:v1` block, which an
      App's needs-human review posts. When there are several, take the App's last one
-     (`app` below) and anyone else's last one, and walk the union of their decisions by
-     `key`, the App's entry winning for a key both have. Another person's handoff adds
-     decisions; it never drops or rewords the App's:
+     (`app` below) and anyone else's last one, and walk the union of their decisions:
+     for an `id` both have, the App's entry; every entry without an `id`, from either
+     block, except an exact repeat (same `gate`, `code`, and `ask`), which is walked once.
+     Another person's handoff adds decisions; it never drops or rewords the App's:
 
      ```sh
      gh api "repos/{owner}/{repo}/issues/<PR>/comments" --paginate --jq '.[]
@@ -62,10 +63,10 @@ the reviewer.
        | select(.handoff != null)'
      ```
 
-     Its `decisions` each hold `key` (the decision's identity across reviews), `id`
-     (`D<n>` or null), `gate`, `decision`, `ask` (the question the person answers), `why`,
-     `code` (`path:line`), and `domain`. Its `reviewers` lists who was asked, each with the
-     `domains` they cover, and `base` and `head` are the own diff it judged. A comment whose
+     Its `decisions` each hold `id` (`D<n>` or null), `gate`, `decision`, `ask` (the
+     question the person answers), `why`, `code` (`path:line`), and `domain`. Its
+     `reviewers` lists who was asked, each with the `domains` they cover, and `base` and
+     `head` are the own diff it judged. A comment whose
      block doesn't parse is skipped, never the whole scan.
   2. **The App's review**: the latest review by an App whose body lists **Needs a
      human**; each item there is a decision, except **Second opinion** below.
