@@ -69,6 +69,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 import project_md
 import project_queue
@@ -610,15 +611,21 @@ def this_environment() -> str:
         return ""
 
 
-def view_pr(ref: str) -> list | None:
-    """[state, isDraft] of `owner/repo#N`; None when unread."""
+class Pull(NamedTuple):
+    state: str  # "OPEN", "MERGED", or "CLOSED"
+    draft: bool
+    head: str  # the head commit's SHA
+
+
+def view_pr(ref: str) -> Pull | None:
+    """The state, draft flag, and head of `owner/repo#N`; None when unread."""
     repo, number = ref.split("#")
-    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "state,isDraft"])
+    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "state,isDraft,headRefOid"])
     if code:
         _warn(f"tick: `gh pr view {number} -R {repo}` exited {code}: {(out.strip().splitlines() or [''])[-1][:200]}")
     try:
         pr = json.loads(out) if code == 0 else None
-        return [pr["state"], pr["isDraft"]] if pr else None
+        return Pull(pr["state"], pr["isDraft"], pr["headRefOid"]) if pr else None
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -817,10 +824,11 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     events, read_at = [], dict(state.get("prsAt", {}))
     for ref in sorted(refs):
         known = state.get("prs", {}).get(ref)
-        prs[ref] = view(ref) or known
-        if prs[ref] is not known:
+        pull = view(ref)
+        prs[ref] = [pull.state, pull.draft] if pull else known  # tick.json keeps [state, draft], so a push isn't news
+        if pull:
             read_at[ref] = now
-        else:
+        if not pull:
             _warn(f"tick: can't read PR {ref}")
         if ref in watched and prs[ref] and prs[ref][0] != "OPEN":  # a watch left on a finished PR
             found.append((f"watch:{ref}", f"{ref}: {prs[ref][0].lower()}, and still under Watches"))

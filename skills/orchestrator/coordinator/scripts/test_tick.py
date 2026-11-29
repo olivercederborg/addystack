@@ -65,7 +65,8 @@ if args[1] == "checks":  # checks.json: {ref: [exit code, [{bucket}…]]}; with 
     sys.exit(checks[key][0])
 if key not in prs:
     sys.exit("no pull requests found")
-print(json.dumps(prs[key]))
+pr = {"headRefOid": "c0ffee1234", **prs[key]}  # a head that never moves, unless a test sets one
+print(json.dumps({field: pr[field] for field in args[args.index("--json") + 1].split(",")}))
 """
 
 
@@ -187,6 +188,13 @@ class Tick(unittest.TestCase):
         self.assertIn("- acme/app#7: turned draft\n", sent["message"])
         self.tick("--send")
         self.assertEqual(self.sent(), [])
+
+    def test_a_push_to_a_pr_is_no_pr_event(self):
+        self.tick("--send")
+        self.prs["acme/app#12"]["headRefOid"] = "d00d"
+        self.tick("--send")
+        self.assertEqual(self.sent(), [])
+        self.assertEqual(self.state()["prs"]["acme/app#12"], ["OPEN", True], "tick.json keeps [state, draft]")
 
     def test_a_finished_pr_left_under_watches_repeats_until_unwatched(self):
         self.prs["acme/app#7"] = {"state": "MERGED", "isDraft": False}
