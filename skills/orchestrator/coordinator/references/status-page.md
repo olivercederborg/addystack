@@ -27,8 +27,8 @@ config is the user's: change it only when they ask. It runs on macOS only.
 
 Every folder under `~/.local/state/orchestrate/` that holds a `project.md`, as
 `project.snapshot` reads it: the Queue, each Workers row grouped by state, each live
-row's thread status and each PR's state and draft from the tick's last look
-(`tick.json`), and when each file last changed. Active projects come first, with the
+row's thread status and each open row's PR's state and draft from the tick's last look
+(`tick.json`), a finished row's PRs by name and link only, and when each file last changed. Active projects come first, with the
 most queue items first; parked and closed projects collapse to one line that still
 shows their queue. Closed needs a written `## Result` and every Workers row ended; a
 Result beside a live row, or a Workers table it can't read or doesn't have, is unknown. A project.md it
