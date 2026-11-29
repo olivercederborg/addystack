@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """request-human-review's gate verdict: which of a PR's decisions need a human, and what an
-unattended reviewer does with the PR. The rule lives here once; an App's unattended review acts on it.
+unattended reviewer that decides on its own review alone does with the PR, as the author sees it.
 
 GATES.json, written by the agent from the whole PR (base...head), never a re-review's delta:
 
