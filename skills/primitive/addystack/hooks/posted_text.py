@@ -180,7 +180,9 @@ def _bash(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]
         if words[lead:lead + 2] != ["gh", "pr"] or len(words) < lead + 3 or words[lead + 2] not in _SUBCOMMANDS:
             continue
         flags, positional = gh_options(words[lead + 3:])
-        if words[lead + 2] in ("create", "new") and gh_switch(words[lead + 3:], "--dry-run"):
+        # A word the shell expands that it can't fill in stays as written and counts as on.
+        given_words = [value(word, at[1]) or word for word in words[lead + 3:]]
+        if words[lead + 2] in ("create", "new") and gh_switch(given_words, "--dry-run"):
             continue  # prints the PR and posts nothing, so a denial would pass the real create
         body_flags = [(name, given) for name, given in flags if name in ("-b", "--body", "-F", "--body-file")]
         if not body_flags:

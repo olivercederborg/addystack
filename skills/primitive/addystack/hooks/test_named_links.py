@@ -127,8 +127,12 @@ class PostedText(unittest.TestCase):
         for command in ("gh pr create --dry-run -b 'see DEV-4'", "gh pr new --dry-run=true -b 'see DEV-4'"):
             with self.subTest(command=command):
                 self.assertEqual(self.posts("Bash", bash(command)), [])
-        self.assertEqual(self.posts("Bash", bash("gh pr create --dry-run=false -b 'see DEV-4'")),
-                         [posted_text.Post("gh pr create", "see DEV-4")])
+        for command in ("gh pr create --dry-run=false -b 'see DEV-4'", "gh pr create --dry-run='false' -b 'see DEV-4'",
+                        "F=false; gh pr create --dry-run=$F -b 'see DEV-4'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.posts("Bash", bash(command)), [posted_text.Post("gh pr create", "see DEV-4")])
+        # One it can't read counts as a dry run, so doubt passes.
+        self.assertEqual(self.posts("Bash", bash("gh pr create --dry-run=$U -b 'see DEV-4'")), [])
 
     def test_a_heredoc_body_in_a_substitution_or_on_stdin(self):
         command = 'gh pr create --title t --body "$(cat <<\'EOF\'\n## Summary\nCloses #12 "quoted"\nEOF\n)"'
