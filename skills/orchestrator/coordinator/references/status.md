@@ -39,7 +39,9 @@ named on stderr, with the CLI's reason. `status --json` prints only the data.
     checkout's origin can't tell shows `repo unknown`, with no `gh` call. A `<repo> #N` or
     `<repo>#N` resolves by the repo's name when project.md names that repo in full
     somewhere. A bare `#N` resolves to the checkout's repo only when no Workers PR cell
-    names another repo, and otherwise shows `repo unknown`;
+    names another repo, and otherwise shows `repo unknown`. Live, the PRs T3 links to the
+    worker's thread join the card, each in place of an unknown ref with its number, since
+    T3 knows their repo;
   - the Issue cell, when the table has the column and the cell isn't empty;
   - what it waits on.
 - **Unread rows**: rows whose cells don't match the Workers header, by their first cell.

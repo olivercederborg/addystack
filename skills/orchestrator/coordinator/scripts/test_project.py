@@ -588,8 +588,9 @@ class Status(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.checkout)], check=True)
         subprocess.run(["git", "-C", str(self.checkout), "remote", "add", "origin", "git@github.com:acme/app.git"],
                        check=True)
-        self.threads = {"lead": thread("completed", 40), "w1": thread(title="◇ export · build"),
-                        "w2": thread("completed", title="◇ export · probe"), "w3": thread()}
+        self.threads = {"lead": thread("completed", 40),  # T3 links build's #12, which its cell can't place
+                        "w1": thread(title="◇ export · build", pullRequests=[{"repository": "acme/app", "number": 12}]),
+                        "w2": thread("completed", title="◇ export · probe", pullRequests=[{"repository": "acme/app", "number": 13}]), "w3": thread()}
         self.prs = {"acme/app#12": {"title": "Add the export", "state": "OPEN", "isDraft": True},
                     "acme/app#13": {"title": "Spike the format", "state": "MERGED", "isDraft": False},
                     "acme/other#5": {"title": "Fix the parser", "state": "OPEN", "isDraft": False}}
@@ -768,12 +769,12 @@ class Status(unittest.TestCase):
         self.assertEqual(units["remote"]["prs"], [{"ref": "acme/other#5", "name": "acme/other#5",
                                                    "url": "https://github.com/acme/other/pull/5", "read": False}])
 
-    def test_a_pr_whose_repo_is_unknown_is_unresolved_with_no_gh_call(self):
+    def test_a_pr_whose_repo_is_unknown_is_unresolved_with_no_gh_call_unless_t3_links_it(self):
         subprocess.run(["git", "-C", str(self.checkout), "remote", "remove", "origin"], check=True)
         self.write(**{"| other#5 |": "| acme/other#5 |"})
-        units = self.units(self.status())
-        self.assertEqual(units["build"]["prs"], [{"ref": "?#12", "name": "#12", "url": None}])
-        self.assertEqual({call["key"] for call in self.calls("gh")}, {"acme/other#5"})
+        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"], [{"ref": "?#12", "name": "#12", "url": None}])
+        self.assertEqual([pr["ref"] for pr in self.units(self.status())["build"]["prs"]], ["acme/app#12"])  # T3's link
+        self.assertNotIn("?#12", {call["key"] for call in self.calls("gh")})
 
     def test_a_repo_named_ref_resolves_by_its_name_and_a_bare_ref_in_a_many_repo_project_is_unknown(self):
         self.write(**{"| other#5 |": "| acme/other#5 · other #6 · #7 |"})
@@ -788,6 +789,8 @@ class Status(unittest.TestCase):
                 ("| app #3 · #4 · other/app#2 |", "CSV first.", ["?#3", "?#4", "other/app#2"]),  # two repos named app
                 ("| #6 |", "upstream lovell/sharp#4644", ["acme/app#6"]),  # a repo named outside the PR cells
                 ("| other#6 · skills#9 |", "CSV first.", ["acme/other#6", "acme/skills#9"]),
+                ("| other#6 · #7 |", "CSV first.", ["?#7", "acme/other#6"]),  # a repo#N cell makes it many-repo
+                ("| #4 · https://github.com/ACME/app/pull/4 |", "CSV first.", ["acme/app#4"]),  # one PR, any case
                 ("| app #3 · #4 |", "https://github.com/Acme/App", ["acme/app#3", "acme/app#4"]),  # one repo
                 ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"])]:
             self.write(**{"| other#5 |": cell, "CSV first.": named})
@@ -799,9 +802,9 @@ class Status(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(demo)], check=True)
         subprocess.run(["git", "-C", str(demo), "remote", "add", "origin", "git@github.com:other/real.git"], check=True)
         self.write(**{f"Checkout: {self.checkout} (on `main`)": f"Checkout: {demo}"})
-        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"][0]["ref"], "other/real#12")
+        self.assertEqual(self.units(self.status("--no-live"))["remote"]["prs"][0]["ref"], "other/other#5")
         self.write()  # the fixture's `<checkout> (on `main`)`: the note goes, the sibling app's origin stays
-        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"][0]["ref"], "acme/app#12")
+        self.assertEqual(self.units(self.status("--no-live"))["remote"]["prs"][0]["ref"], "acme/other#5")
 
     def test_a_markdown_link_to_a_pr_names_only_its_urls_pr(self):
         self.write(**{"| other#5 |": "| [#5, Their change](https://github.com/acme/other/pull/5) |"})
@@ -842,7 +845,7 @@ class Status(unittest.TestCase):
         self.assertEqual(self.units(data)["build"], {
             "worker": "build", "thread": "t3-thread://v2/env/w1", "state": "running", "issue":
             "[DEV-1](https://linear.app/a/issue/DEV-1)", "waits_on": None,
-            "prs": [{"ref": "acme/app#12", "name": "#12", "url": "https://github.com/acme/app/pull/12"}]})
+            "prs": [{"ref": "?#12", "name": "#12", "url": None}]})  # a bare #N beside other#5: T3's link places it live
 
     def test_a_project_with_no_workers_decisions_or_phases_reads_empty(self):
         self.write("# ◆ bare\n\nCoordinator: <t3-thread://v2/env/lead> · Checkout: {checkout}\n\n## Goal\n\nShip.\n")

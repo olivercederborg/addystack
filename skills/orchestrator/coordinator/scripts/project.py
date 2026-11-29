@@ -853,15 +853,17 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
         origin = _origin(_checkout(lines)).lower()  # GitHub matches repos ignoring case, as _repos keeps them
         repos = _repos(lines, origin)
         rows, odd = _workers(lines)
-        cells = [_named(row.get(COLUMNS["pr"], ""), repos) for row in rows]
-        bare = len(_repos(cells, origin)) <= 1  # a bare #N is the checkout's when no PR cell names another repo
+        named: set[str] = set()  # every PR the cells name other than by a bare #N
+        for row in rows:
+            _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos), origin, named, bare=False)
+        bare = all(ref.split("#")[0].lower() == origin for ref in named if not ref.startswith("?"))
         groups: dict[str, list[dict]] = {}
         for row in rows:
             match = STATE.match(row.get(COLUMNS["state"], ""))
             group = (match.group(1) or "replaced/absorbed") if match else "other"
             groups.setdefault(group, []).append(_unit(row, origin, repos, bare))
         if live:
-            _read_live([unit for units in groups.values() for unit in units])
+            _read_live([unit for units in groups.values() for unit in units], origin)
         data["groups"] = [{"state": name, "units": groups[name]}
                           for name in sorted(groups, key=lambda name: STATUS_ORDER.index(name))]
         data["unread_rows"] = [(_cells(line) or ["?"])[0] for line in odd]
@@ -1012,6 +1014,7 @@ def _unit(row: dict[str, str], origin: str, repos: set[str], bare: bool) -> dict
     unit: dict = {"worker": row.get("Worker", "?"), "thread": link.group(0) if link else None, "state": state}
     refs: set[str] = set()
     _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos), origin, refs, bare=bare)
+    refs = {ref.lower() for ref in refs}  # GitHub matches repos ignoring case
     unit["prs"] = [_pr_data(ref, origin)
                    for ref in sorted(refs, key=lambda ref: (ref.split("#")[0], int(ref.split("#")[1])))]
     issue, waits = row.get(COLUMNS["issue"], ""), row.get(COLUMNS["waits"], "")
@@ -1029,29 +1032,38 @@ def _pr_data(ref: str, origin: str) -> dict:
             "url": f"https://github.com/{repo}/pull/{number}"}
 
 
-def _read_live(units: list[dict]) -> None:
+def _read_live(units: list[dict], origin: str) -> None:
     """Adds the live fields to each unit, reading each thread and PR once, in parallel.
     Every linked thread on this machine gets `thread_title`; a row not FINAL also gets
-    `thread_status`, `unread` when its thread is elsewhere or unread. Every resolved PR
-    gets `read`, and when it read, its title, state, and draft; a PR on a row not FINAL
-    also gets `checks`, None when they didn't read. A FINAL row's checks aren't read: its
-    State says how it ended."""
+    `thread_status`, `unread` when its thread is elsewhere or unread. The PRs T3 links to a
+    unit's thread join its PRs, each taking the place of an unresolved ref with its number,
+    since T3 knows their repo. Every resolved PR gets `read`, and when it read, its title,
+    state, and draft; a PR on a row not FINAL also gets `checks`, None when they didn't
+    read. A FINAL row's checks aren't read: its State says how it ended."""
     here = this_environment()
     threads = {unit["thread"] for unit in units
                if unit["thread"] and here and LINK.match(unit["thread"]).group(1) == here}
-    prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}
-    checks = {pr["ref"] for unit in units if not FINAL.match(unit["state"]) for pr in unit["prs"] if pr["url"]}
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         shown = {link: pool.submit(show_thread, LINK.match(link).group(2)) for link in threads}
-        viewed = {ref: pool.submit(_pr, ref) for ref in prs}
-        counted = {ref: pool.submit(_checks, ref) for ref in checks}
     for unit in units:
-        final = FINAL.match(unit["state"])
         seen = shown[unit["thread"]].result() if unit["thread"] in shown else None
         if seen and seen.get("title"):
             unit["thread_title"] = seen["title"]
-        if unit["thread"] and not final:
+        if unit["thread"] and not FINAL.match(unit["state"]):
             unit["thread_status"] = (seen.get("status") or "unread") if seen else "unread"
+        for linked in (seen or {}).get("pullRequests") or []:
+            ref = f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
+            if not PR_REF.fullmatch(ref) or any(pr["ref"] == ref for pr in unit["prs"]):
+                continue
+            unit["prs"] = [pr for pr in unit["prs"] if not (pr["url"] is None and pr["name"].endswith(f"#{linked['number']}"))]
+            unit["prs"].append(_pr_data(ref, origin))
+        unit["prs"].sort(key=lambda pr: (pr["ref"].split("#")[0], int(pr["ref"].split("#")[1])))
+    prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}
+    checks = {pr["ref"] for unit in units if not FINAL.match(unit["state"]) for pr in unit["prs"] if pr["url"]}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        viewed = {ref: pool.submit(_pr, ref) for ref in prs}
+        counted = {ref: pool.submit(_checks, ref) for ref in checks}
+    for unit in units:
         for pr in unit["prs"]:
             if pr["ref"] not in viewed:
                 continue
@@ -1059,7 +1071,7 @@ def _read_live(units: list[dict]) -> None:
             pr["read"] = seen_pr is not None
             if seen_pr is not None:
                 pr.update(title=seen_pr["title"], state=seen_pr["state"], draft=seen_pr["isDraft"])
-                if not final:
+                if not FINAL.match(unit["state"]):
                     pr["checks"] = counted[pr["ref"]].result()
 
 
