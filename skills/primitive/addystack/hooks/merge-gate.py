@@ -175,8 +175,10 @@ def review_reasons(n, pull, app):
         login = (event["requestedReviewer"] or {}).get("login")
         if login:
             requested[login] = event["__typename"] == "ReviewRequestedEvent"
-    approved = {review["author"]["login"] for review in counted
-                if review["state"] == "APPROVED" and (review["commit"] or {}).get("oid") == head}
+    # A requested person clears their own request even without push access; the check
+    # below still needs the App or a writer.
+    approved = {review["author"]["login"] for review in pull["latestOpinionatedReviews"]["nodes"]
+                if review["author"] and review["state"] == "APPROVED" and (review["commit"] or {}).get("oid") == head}
     missing = sorted(login for login, still in requested.items() if still and login not in approved)
     reasons = []
     pending = pull["reviewRequests"]["totalCount"]
