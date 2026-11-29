@@ -33,7 +33,10 @@ named on stderr, with the CLI's reason. `status --json` prints only the data.
     checks`, `checks unread`, or `unread`. A row in a final state shows no checks, and
     `gh` reads none for it, since its State says how it ended. A PR from another repo
     than the checkout's is named `owner/repo#N`. A `#N` or `repo#N` whose repo the
-    checkout's origin can't tell shows `repo unknown`, with no `gh` call;
+    checkout's origin can't tell shows `repo unknown`, with no `gh` call. A `<repo> #N` or
+    `<repo>#N` resolves by the repo's name when project.md names that repo in full
+    somewhere. A bare `#N` resolves to the checkout's repo only when project.md names no
+    other repo, and otherwise shows `repo unknown`;
   - the Issue cell, when the table has the column and the cell isn't empty;
   - what it waits on.
 - **Unread rows**: rows whose cells don't match the Workers header, by their first cell.

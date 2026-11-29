@@ -758,6 +758,14 @@ class Status(unittest.TestCase):
         self.assertEqual(units["build"]["prs"], [{"ref": "?#12", "name": "#12", "url": None}])
         self.assertEqual({call["key"] for call in self.calls("gh")}, {"acme/other#5"})
 
+    def test_a_repo_named_ref_resolves_by_its_name_and_a_bare_ref_in_a_many_repo_project_is_unknown(self):
+        self.write(**{"| other#5 |": "| acme/other#5 · other #6 · #7 |"})
+        refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
+        self.assertEqual(refs, ["?#7", "acme/other#5", "acme/other#6"])  # #7 could be acme/app or acme/other
+        self.write(**{"| other#5 |": "| app #5 · #6 |"})  # a project that names only its checkout's repo
+        refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
+        self.assertEqual(refs, ["acme/app#5", "acme/app#6"])
+
     def test_a_checkout_path_with_parentheses_keeps_them_and_a_note_after_it_is_dropped(self):
         demo = self.root / "app (demo)"
         subprocess.run(["git", "init", "-q", str(demo)], check=True)

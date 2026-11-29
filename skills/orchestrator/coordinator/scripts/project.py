@@ -847,12 +847,13 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
         data["queue_unread"] = str(error)
     if "## Workers" in lines:
         origin = _origin(_checkout(lines))
+        repos = _repos(lines, origin)
         rows, odd = _workers(lines)
         groups: dict[str, list[dict]] = {}
         for row in rows:
             match = STATE.match(row.get(COLUMNS["state"], ""))
             group = (match.group(1) or "replaced/absorbed") if match else "other"
-            groups.setdefault(group, []).append(_unit(row, origin))
+            groups.setdefault(group, []).append(_unit(row, origin, repos))
         if live:
             _read_live([unit for units in groups.values() for unit in units])
         data["groups"] = [{"state": name, "units": groups[name]}
@@ -950,13 +951,31 @@ def _body(lines: list[str], name: str) -> list[str]:
     return [text for text in lines[start_at + 1:end] if text.strip()]
 
 
-def _unit(row: dict[str, str], origin: str) -> dict:
-    """One Workers row as status_data's unit, before any live read."""
+def _repos(lines: list[str], origin: str) -> dict[str, str]:
+    """Each repo project.md names in full, as an `owner/repo` link or ref, and the
+    checkout's origin, by its short name: `addystack` → `olivercederborg/addystack`."""
+    named = {url_repo or repo for url_repo, _, repo, _, _ in PR_REF.findall("\n".join(lines))}
+    return {full.split("/")[1]: full for full in named | {origin} if "/" in full}
+
+
+def _named(text: str, repos: dict[str, str]) -> str:
+    """text with each `<repo> #N` or `<repo>#N` whose repo project.md names in full written
+    as `owner/repo#N`."""
+    if not repos:
+        return text
+    names = "|".join(re.escape(name) for name in sorted(repos, key=len, reverse=True))
+    return re.sub(rf"(?<![\w/.-])({names}) ?#(\d+)\b", lambda match: f"{repos[match[1]]}#{match[2]}", text)
+
+
+def _unit(row: dict[str, str], origin: str, repos: dict[str, str]) -> dict:
+    """One Workers row as status_data's unit, before any live read. A `<repo> #N` resolves
+    by the repo's name; a bare `#N` resolves to the checkout's origin only when project.md
+    names no other repo, and is otherwise `repo unknown`."""
     state = row.get(COLUMNS["state"], "")
     link = LINK.search(row.get(COLUMNS["thread"], ""))
     unit: dict = {"worker": row.get("Worker", "?"), "thread": link.group(0) if link else None, "state": state}
     refs: set[str] = set()
-    _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
+    _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos), origin if len(repos) <= 1 else "", refs)
     unit["prs"] = [_pr_data(ref, origin)
                    for ref in sorted(refs, key=lambda ref: (ref.split("#")[0], int(ref.split("#")[1])))]
     issue, waits = row.get(COLUMNS["issue"], ""), row.get(COLUMNS["waits"], "")
