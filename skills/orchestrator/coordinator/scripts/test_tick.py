@@ -578,7 +578,7 @@ class Waits(unittest.TestCase):
                  ("acme/tools#9 (2 security reviews)", None), ("acme/tools#9 (10:00 UTC)", "acme/tools#9"),
                  ("acme/tools#9 since 2026-11-17 10:08", "acme/tools#9"), ("acme/tools#9 · 2026-11-29 10:00 UTC", "acme/tools#9"),
                  ("acme/tools#9 since 10:00 and a security review", None),
-                 ("https://github.com/acme/tools/pull/9/files", "acme/tools#9"), ("acme/tools#9 (since Mon 30 Nov)", "acme/tools#9"),
+                 ("https://github.com/acme/tools/pull/9/files", "acme/tools#9"), ("acme/tools#9 (since Mon 30 Nov)", "acme/tools#9"), ("acme/tools#9 (Since 10:00)", "acme/tools#9"),
                  ("[#9, fix; ship ← it](https://github.com/acme/tools/pull/9)", "acme/tools#9")]
         for blocker, pull in cases:
             with self.subTest(blocker):

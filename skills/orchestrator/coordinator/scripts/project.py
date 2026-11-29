@@ -576,7 +576,7 @@ REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
 TIME = r"(?:\d{4}-\d\d-\d\d(?:[ T]\d{1,2}:\d\d(?::\d\d)?)?|\d{1,2}:\d\d(?::\d\d)?)Z?(?:\s*UTC)?"
-TIME_NOTE = re.compile(rf"(?:[·—–,]\s*)?(?:\(\s*since\b[^()]*\)|\(\s*{TIME}\s*\)|(?:since\s+)?{TIME})")  # when a wait started
+TIME_NOTE = re.compile(rf"(?:[·—–,]\s*)?(?:\(\s*since\b[^()]*\)|\(\s*{TIME}\s*\)|(?:since\s+)?{TIME})", re.I)  # when a wait started
 PR_PAGE = re.compile(r"(github\.com/[\w.-]+/[\w.-]+/pull/\d+)[/?#][^\s;]*")  # a PR URL's subpage, such as /files
 
 
