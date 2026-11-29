@@ -470,8 +470,9 @@ class UnwatchGate(unittest.TestCase):
         return decision["permissionDecisionReason"]
 
     def offer(self, text):
-        return claude_wrote("🟡 **Stop watching #6226?**\n\n" + block({"state": "stop", "needs": [], "options": [
-            {"key": "a", "class": "routine", "text": text}]}))
+        option = {"key": "a", "class": "routine", "text": text}
+        return claude_wrote("🟡 **Stop watching #6226?**\n\n" + next_lines([option]) + block({"state": "stop", "needs": [],
+                                                                                     "options": [option]}))
 
     def test_the_hand_back_unwatch_of_an_open_ready_pr_is_denied(self):
         reason = self.reason()
@@ -543,6 +544,10 @@ class UnwatchGate(unittest.TestCase):
         self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"), "a")))
         self.assertIsNotNone(self.reason(said=("fix it", self.offer("hand the thread back"), "a")))
         self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), "b")))
+        # R209: the card must show the option's text, as for a merge (R206 H1).
+        hidden = claude_wrote("🟡 **Keep #6226 watched?**\n\n- `a` → keep watching\n\n" + block({
+            "state": "stop", "needs": [], "options": [{"key": "a", "class": "routine", "text": "stop watching #6226"}]}))
+        self.assertIsNotNone(self.reason(said=("fix it", hidden, "a")))
 
     def test_number_and_repository_name_the_pr(self):
         self.assertIsNotNone(self.reason({"number": 6226, "repository": "acme/app"}))
@@ -572,8 +577,9 @@ class UnwatchGate(unittest.TestCase):
 
 
     def test_a_key_reads_a_card_whose_standing_name_runs_long(self):
-        card = claude_wrote("🟡 **Stop watching #6226?**\n\n" + block({"state": "stop", "options": [
-            {"key": "a", "class": "routine", "text": "stop watching #6226"}], "standing": [{"id": 4, "kind": "do", "name": LONG_NAME}]}))
+        option = {"key": "a", "class": "routine", "text": "stop watching #6226"}
+        card = claude_wrote("🟡 **Stop watching #6226?**\n\n" + next_lines([option]) + block({
+            "state": "stop", "options": [option], "standing": [{"id": 4, "kind": "do", "name": LONG_NAME}]}))
         self.assertIsNone(self.reason(said=("fix it", card, "a")))
 
 class WatchReminder(unittest.TestCase):
@@ -2304,11 +2310,11 @@ class MergeGate(unittest.TestCase):
         self.scenario(prs={12: None})
         self.verify(12)
         for go in ["just merge it for me", "merge it and start next", "Can you merge #12?", "merge it",
-                   "a, and merge it", "a + merge it", "go ahead and merge 14 and 15", "Merge them.",
+                   "a, and merge it", "a + merge it", "go ahead and merge 12 and 15", "Merge them.",
                    "great, lets merge the pr", "Can you please merge it.", "can you merge all the PRs that are ready",
-                   "a, and merge it when it’s passing ci", "merge both, then `a`", "merge #17 and #18 -> c",
-                   "sounds good mark them ready for review and merge in that order", "  merge the stack of #53-#55 ",
-                   # A go that names a repo is held to its PRs, so these name #12 here.
+                   "a, and merge it when it’s passing ci", "merge both, then `a`", "merge #12 and #18 -> c",
+                   "sounds good mark them ready for review and merge in that order", "  merge the stack of #11-#13 ",
+                   # A go is held to the PRs it names, so these name #12 here.
                    "merge r#12", "merge o/r#12", "go ahead and merge r#12 and skills#118",
                    # Oct 25, 2026: denied as a go until "the ones" counted as a target.
                    "can you just merge the ones that are ready to be merged now?", "merge those",
@@ -2398,8 +2404,8 @@ class MergeGate(unittest.TestCase):
         self.verify(12)
         merge = {"key": "a", "class": "stop:merge", "text": "merge #12"}
         verify = {"key": "b", "class": "routine", "text": "run verify-work on #12 again"}
-        offer = lambda *options: claude_wrote("✅ Verified.\n\n" + block({"state": "stop", "needs": [], "options": [
-            {**option, "key": key} for key, option in zip("abc", options)]}))
+        offer = lambda *options: claude_wrote("✅ Verified.\n\n" + next_lines(options) + block({"state": "stop", "needs": [],
+                                              "options": [{**option, "key": key} for key, option in zip("abc", options)]}))
         for said in [("fix it", offer(merge, verify), "a"), ("fix it", offer(verify, merge), " B. "),
                      ("fix it", offer(merge), "a, and merge it")] + [
                      ("fix it", offer({**merge, "text": text}), "a") for text in (
@@ -2458,7 +2464,9 @@ class MergeGate(unittest.TestCase):
             "(suite-audit R39: Dagger CI + Dagger Cloud) [completed]:\n1. **Status: done.** verify-work ✅ Done at "
             "72837cd1; draft PR #13.\n\n")
 
-    def card(self, options, text=CARD):
+    def card(self, options, text=None):
+        """A merge card whose Next lines show its options' text, as a real one does, or text."""
+        text = self.CARD[:self.CARD.index("**Next**")] + next_lines(options) if text is None else text
         return claude_wrote(text + block({"state": "stop", "needs": [{"id": 1, "kind": "review", "name": "merge #12"}],
                                           "options": options, "project": "suite-audit"}))
 
@@ -2469,7 +2477,7 @@ class MergeGate(unittest.TestCase):
         self.verify(12)
         for shape in UNREAD:
             with self.subTest(shape=shape):
-                card = claude_wrote("✅ Verified.\n\n" + block(unread({"state": "stop", "needs": [
+                card = claude_wrote("✅ Verified.\n\n- `a` → merge #12\n\n" + block(unread({"state": "stop", "needs": [
                     {"id": 1, "kind": "review", "name": "merge #12"}], "options": [
                     {"key": "a", "class": "stop:merge", "text": "merge #12"}]}, shape)))
                 self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", card, "a")))
@@ -2593,7 +2601,7 @@ class MergeGate(unittest.TestCase):
         self.assertIn('picks nothing: your reply before it offers no option c',
                       reason("gh pr merge 12", (self.card(merge), "c")))
         self.assertIn("picks nothing: the gate can't be sure your reply's turn block was hidden",
-                      reason("gh pr merge 12", (self.card(merge, "<title>\n\n"), "a")))
+                      reason("gh pr merge 12", (self.card(merge, "<title>\n\n" + next_lines(merge)), "a")))
 
     def test_a_pick_after_quiet_wakes_answers_the_card_on_screen(self):
         # R204: a wake that changes nothing for the user is its turn block alone, so their key
@@ -2622,6 +2630,10 @@ class MergeGate(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertIsNone(reason(said))
         other = [{"key": "a", "class": "stop:merge", "text": "merge #12 and #13"}]
+        # R209: past a quiet wake, the card on screen must show the option's text too (R206 H1).
+        self.assertIsNone(reason((self.card(other), self.WAKE, quiet(other), "a")))
+        self.assertIn('doesn\'t show option a\'s text "merge #12 and #13"',
+                      reason((self.card(other, text=self.CARD), self.WAKE, quiet(other), "a")))
         # Codex review of r204/quiet, round 3: text shaped like a definition or a comment that T3 shows
         # isn't quiet, so a key reads it as the card it is, not as the card above it.
         for shown in ("<!-- note -->\n[a]: keep #12 open\n\n", "<!-->a: keep #12 open -->\n\n"):
@@ -2711,7 +2723,38 @@ class MergeGate(unittest.TestCase):
                 reason = self.reason("gh pr merge 12", said=(
                     "fix it", self.card([{"key": "a", "class": "stop:merge", "text": text}]), "a"))
                 self.assertIsNone(reason) if go else self.assertIn("not a merge of #12", reason)
-        self.assertIsNone(self.reason("gh pr merge 12", said=("merge #13",)))  # a typed go isn't held to its PRs
+        self.assertIn("isn't a merge of #12", self.reason("gh pr merge 12", said=("merge #13",)))  # nor a typed go
+
+    def test_a_pick_merges_only_what_its_card_shows(self):
+        # R206 H1 and H2: the card showed "a → merge #12" while its hidden block said more, and
+        # the key merged #13. The block is hidden, so a pick is a go only for text the user read.
+        for text in ["merge #12 and #13", "merge #12, #13, and #14"]:
+            options = [{"key": "a", "class": "stop:merge", "text": text}]
+            for n in (12, 13):
+                with self.subTest(text=text, pr=n):
+                    self.scenario(prs={n: None})
+                    self.verify(n)
+                    reason = self.reason(f"gh pr merge {n}", said=("fix it", self.card(options, text=self.CARD), "a"))
+                    self.assertIn(f'the user\'s "a" picks nothing: your reply before it doesn\'t show option a\'s '
+                                  f'text "{text}" on its own line', reason)
+                    self.assertIsNone(self.reason(f"gh pr merge {n}", said=("fix it", self.card(options), "a")))
+                    # review-loop r1: a link reference's title renders nothing, so it shows nothing.
+                    hidden = self.CARD + f'[ref]: /url "{text}"\n\n'
+                    self.assertIn("on its own line", self.reason(
+                        f"gh pr merge {n}", said=("fix it", self.card(options, text=hidden), "a")))
+
+    def test_a_pick_merges_only_the_text_on_its_keys_line(self):
+        # D-r209b (review-loop r3): a card shows "a → merge #12" and "b → merge #12 and #13"
+        # while its hidden block swaps the two texts; neither key merges #13.
+        self.scenario(prs={13: None})
+        self.verify(13)
+        options = [{"key": "a", "class": "stop:merge", "text": "merge #12 and #13"},
+                   {"key": "b", "class": "stop:merge", "text": "merge #12"}]
+        card = self.card(options, text=self.CARD[:self.CARD.index("**Next**")] + "**Next**\n\n- `a` → merge #12\n"
+                                       "- `b` → merge #12 and #13\n\n")
+        self.assertIn('doesn\'t show option a\'s text "merge #12 and #13" on its own line',
+                      self.reason("gh pr merge 13", said=("fix it", card, "a")))
+        self.assertIsNone(self.reason("gh pr merge 13", said=("fix it", self.card(options), "a")))
 
     def test_a_pick_of_a_batch_cards_merge_is_the_go_for_each_pr_it_names(self):
         # R204: a coordinator's batch card offers one plain request for every merge of a
@@ -2789,7 +2832,7 @@ class MergeGate(unittest.TestCase):
         self.scenario(prs={12: None})
         self.verify(12)
         for text in ["merge #12 and dotfiles #36", "merge r #12", "merge o/r #12 and dotfiles #36",
-                     "merge r #10 through #12", "merge #13"]:  # no repo word, so as unheld as before
+                     "merge r #10 through #12"]:
             with self.subTest(text=text):
                 self.assertIsNone(self.reason("gh pr merge 12", said=(text,)))
         # verify-work's re-check, Nov 10, 2026: a word NOT_REPO misses, on a PR the go also
@@ -2802,7 +2845,7 @@ class MergeGate(unittest.TestCase):
                      "merge dotfiles#12", "merge dotfiles#1", "merge #55 and dotfiles#12",
                      "merge #10-dotfiles#14",  # round 2: a joined repo at a range's end
                      "merge dotfiles #36 and #12",  # round 3: a bare PR after a repo-named one
-                     "merge sam/12306#12"]:
+                     "merge sam/12306#12", "merge #13"]:
             with self.subTest(text=text):
                 self.assertIn(f"the user's \"{text}\" isn't a merge of #12", self.reason("gh pr merge 12", said=(text,)))
         # gh stack merge takes every PR below the top one, so a go can't place any of them elsewhere.
@@ -2815,6 +2858,26 @@ class MergeGate(unittest.TestCase):
                 reason = self.reason("gh stack merge 12", said=(
                     "fix it", self.card([{"key": "a", "class": "stop:merge", "text": text}]), "a"))
                 self.assertIn("not a merge of #12", reason)
+
+    def test_a_typed_go_is_held_to_the_bare_prs_it_names(self):
+        # R206 M11 and M11b: "merge #12, #13, and #14" was a go for #15, since only a go that
+        # named a repo was held to its PRs. A go that names no PR still covers any.
+        for text in ["merge #12, #13, and #14", "merge #12, #13 and #14", "merge 12, 13 and 14"]:
+            for n, go in [(12, True), (14, True), (15, False), (11, False)]:
+                with self.subTest(text=text, pr=n):
+                    self.scenario(prs={n: None})
+                    self.verify(n)
+                    reason = self.reason(f"gh pr merge {n}", said=(text,))
+                    self.assertIsNone(reason) if go else self.assertIn(f'"{text}" isn\'t a merge of #{n}', reason)
+        # gh stack merge takes every open PR up to its target, so a go must name that top PR.
+        self.scenario(prs={12: None, 13: None, 14: None})
+        for n in (12, 13, 14):
+            self.verify(n)
+        for text, go in [("merge #12", False), ("merge #12 and #13", False), ("merge #12, #13 and #14", True),
+                         ("merge #12 through #14", True), ("merge them", True), ("merge the stack", True)]:
+            with self.subTest(text=text):
+                reason = self.reason("gh stack merge 14", said=(text,))
+                self.assertIsNone(reason) if go else self.assertIn(f'"{text}" isn\'t a merge of #14', reason)
 
     def workflow(self, text, name="ci.yml"):
         """Commit a workflow to main; PRs made after it branch from it."""
@@ -4712,7 +4775,9 @@ class PushGate(unittest.TestCase):
                              capture_output=True, text=True, check=True).stdout
         return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else None
 
-    def offer(self, *options, text=CARD):
+    def offer(self, *options, text=None):
+        """A push card whose Next lines show its options' text, as a real one does, or text."""
+        text = self.CARD[:self.CARD.index("**Next**")] + next_lines(options) if text is None else text
         return claude_wrote(text + block({"state": "stop", "needs": [{"id": 15, "kind": "review", "name": "push #6119"}],
                                           "options": [{**option, "key": key} for key, option in zip("abc", options)]}))
 
@@ -4759,8 +4824,8 @@ class PushGate(unittest.TestCase):
         self.git("config", "branch.effect-native/action-messages.merge", "refs/heads/effect-native/action-messages")
         self.scenario(n=6091, branch="effect-native/action-messages")
         restack = {"class": "stop:push", "text": "restack #6091 onto develop, push (dismisses the teammate's approval)"}
-        for said in [("fix it", self.offer(restack, text="Restack?\n\n"), "a"),
-                     ("fix it", self.offer({"class": "routine", "text": "verify"}, restack, text="Restack?\n\n"), " B. "),
+        for said in [("fix it", self.offer(restack), "a"),
+                     ("fix it", self.offer({"class": "routine", "text": "verify"}, restack), " B. "),
                      ("push #6091 (dismisses teammate's approval)",),
                      ("ok, restack and push #6091, dismissing the teammate's approval",),
                      ("go ahead and push #6091, it dismisses the teammate's approval",),
@@ -4769,21 +4834,21 @@ class PushGate(unittest.TestCase):
                 self.assertIsNone(self.reason("gh stack push", said=said))
                 self.assertIsNone(self.reason("git push --force-with-lease", said=said))
         for said, why in [
-            (("fix it", self.offer({**restack, "class": "decision"}, text="Restack?\n\n"), "a"), "a decision option"),
-            (("fix it", self.offer({**restack, "text": "restack #6091 onto develop and push"}, text="Restack?\n\n"), "a"),
+            (("fix it", self.offer({**restack, "class": "decision"}), "a"), "a decision option"),
+            (("fix it", self.offer({**restack, "text": "restack #6091 onto develop and push"}), "a"),
              "isn't a plain request to push"),
             # verify-work, Nov 24, 2026: a stop:push option that refuses or puts off the push.
-            *((("fix it", self.offer({**restack, "text": text}, text="Restack?\n\n"), "a"), "isn't a plain request to push")
+            *((("fix it", self.offer({**restack, "text": text}), "a"), "isn't a plain request to push")
               for text in ("don't push #6091 yet, it would dismiss the teammate's approval",
                            "hold #6091: pushing would dismiss the teammate's approval",
                            "push #6091 only if it doesn't dismiss the teammate's approval",
                            "wait for the teammate; a push to #6091 would dismiss the approval")),
-            (("fix it", self.offer({**restack, "text": "push #6092 (dismisses the teammate's approval)"}, text="Restack?\n\n"), "a"),
+            (("fix it", self.offer({**restack, "text": "push #6092 (dismisses the teammate's approval)"}), "a"),
              "doesn't name #6091"),
-            (("fix it", self.offer(restack, text="Restack?\n\n"), "hold on", claude_wrote("Holding."), "a"), "picks nothing"),
-            (("fix it", self.offer(restack, text="Restack?\n\n"), "a restack it"),
+            (("fix it", self.offer(restack), "hold on", claude_wrote("Holding."), "a"), "picks nothing"),
+            (("fix it", self.offer(restack), "a restack it"),
              "is neither a key nor a plain request to push"),
-            (("fix it", self.offer(restack, text="Restack?\n\n"), "Investigate this log: " + "x" * 5000), "x…\""),
+            (("fix it", self.offer(restack), "Investigate this log: " + "x" * 5000), "x…\""),
             (("push #6091",), None), (("push #6091, dismissing the teammate's approval?",), None),
             (("don't push #6091, it would dismiss the teammate's approval",), None),
             (("push #6091 if it dismisses nothing",), None),
@@ -4810,8 +4875,7 @@ class PushGate(unittest.TestCase):
                 # verify-work on 39ac7a0: a bare remark, with no "(", comma, or "and" before the dismissal.
                 "push #6091 dismisses the teammate's approval", "push #6091 dismisses the teammate's approval.",
                 "push #6091 and it dismisses the teammate's approval")),
-            (("fix it", self.offer({**restack, "text": "push #6091 once the teammate dismisses their approval"},
-                                   text="Restack?\n\n"), "a"), "isn't a plain request to push"),
+            (("fix it", self.offer({**restack, "text": "push #6091 once the teammate dismisses their approval"}), "a"), "isn't a plain request to push"),
         ]:
             with self.subTest(said=said[-1]):
                 reason = self.reason("gh stack push", said=said)
@@ -4832,7 +4896,7 @@ class PushGate(unittest.TestCase):
             with self.subTest(text=text):
                 self.scenario(n=n)
                 self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}, text="Push?\n\n"), "a")))
+                    {"class": "stop:push", "text": text}), "a")))
         self.scenario(n=6203)
         for text, why in [("yes: push both fixes, post the 3 replies, resolve both threads", "isn't a plain request"),
                           # A step after the dismissal that refuses, waits, asks, or opens on no step verb.
@@ -4847,7 +4911,7 @@ class PushGate(unittest.TestCase):
                           ("push #6204 (dismisses the reviewer's approval), then post the reply on #6203", "isn't a plain request")]:
             with self.subTest(text=text):
                 reason = self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}, text="Push?\n\n"), "a"))
+                    {"class": "stop:push", "text": text}), "a"))
                 self.assertIn("which dismisses teammate's approval", reason)
                 self.assertIn(why, reason)
 
@@ -4855,7 +4919,7 @@ class PushGate(unittest.TestCase):
         # Nov 25, 2026: the stop:push option the user picked on #6215 at 11:58:09 (transcript
         # acdfd830) opens on "yes:" and names no PR, as merge-gate takes a go that names none.
         self.scenario(n=6215)
-        picks = [("fix it", self.offer({"class": "stop:push", "text": text}, text="Push?\n\n"), "a") for text in (
+        picks = [("fix it", self.offer({"class": "stop:push", "text": text}), "a") for text in (
             "yes: push (dismisses the reviewer's approval), post the reply, resolve the thread",
             "push it (dismisses the teammate's approval)", "yes: push #6215 (dismisses the reviewer's approval)")]
         for said in picks + [("push it, dismissing the teammate's approval",), ("yes: push (dismisses the reviewer's approval)",)]:
@@ -4871,7 +4935,7 @@ class PushGate(unittest.TestCase):
                           ("yes: push (dismisses the reviewer's approval), post the reply on #6216", "isn't a plain request")]:
             with self.subTest(text=text):
                 self.assertIn(why, self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}, text="Push?\n\n"), "a")))
+                    {"class": "stop:push", "text": text}), "a")))
         self.assertIsNone(self.reason("gh stack push", said=("push #6215 and #6216 (dismisses the teammate's approvals)",)))
         # verify-work on b512f73: with one live approval, a go naming no PR in its push names
         # none after it either, and a step after the dismissal opens on a routine step verb.
@@ -4898,7 +4962,7 @@ class PushGate(unittest.TestCase):
                               "push (dismisses the reviewer's approval), post the PR6215 reply"))]:
             with self.subTest(text=text):
                 self.assertIn(why, self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}, text="Push?\n\n"), "a")))
+                    {"class": "stop:push", "text": text}), "a")))
         for text in ("push #6216 (dismisses the reviewer's approval), run CI, update both PR descriptions",
                      "push (dismisses the reviewer's approval), then re-verify and watch CI",
                      "yes: push #6216 (dismisses the reviewer's approval), post the 3 replies, resolve both threads",
@@ -4909,7 +4973,7 @@ class PushGate(unittest.TestCase):
                      "re-request the reviewer's review"):
             with self.subTest(text=text):
                 self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}, text="Push?\n\n"), "a")))
+                    {"class": "stop:push", "text": text}), "a")))
         # review-loop r2: PRs count only in the push steps, so a count in the dismissal names none.
         self.assertIsNone(self.reason("gh stack push", said=("push (dismisses 2 approvals), post 3 replies",)))
         scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
@@ -4989,10 +5053,17 @@ class PushGate(unittest.TestCase):
         hidden = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
                                        text="Next: a → push #6119\n\n"))
         self.assertIn("shows no stop:push option", self.reason("gh stack push", said=hidden + ("push #6119",)))
+        referenced = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
+                                           text="- `a` → push #6119\n\n[r]: /u \"push #6119 (dismisses the teammate's approval)\"\n\n"))
+        self.assertIn("shows no stop:push option", self.reason("gh stack push", said=referenced + ("push #6119",)))
+        self.assertIn("on its own line", self.reason("gh stack push", said=referenced + ("a",)))
+        self.assertIn("doesn't show option a's text \"push #6119 (dismisses the teammate's approval)\"",
+                      self.reason("gh stack push", said=hidden + ("a",)))  # R209: nor a key's pick
+        self.assertIsNone(self.reason("gh stack push", said=card + ("a",)))
         self.assertIsNotNone(self.reason("gh stack push", said=card + ("rebase #6119 onto push-fixes",)))
         self.five()
         text = "push both PRs, dismissing the teammate's approvals on #6179 and #6213"
-        for said in [(text,), ("fix it", self.offer({"class": "stop:push", "text": text}, text="Push?\n\n"), "a"),
+        for said in [(text,), ("fix it", self.offer({"class": "stop:push", "text": text}), "a"),
                      # verify-work and review-loop r2 on 5aa419e: "both" alone, and a second count.
                      ("push both (dismisses the teammate's approvals on #6179 and #6213)",),
                      ("restack all five PRs and push both PRs (dismisses the teammate's approvals on #6179 and #6213)",)]:
@@ -5004,7 +5075,7 @@ class PushGate(unittest.TestCase):
         self.scenario(n=6091)
         text = "push #6091 restacked on develop (dismisses the teammate's approval), re-request teammate"
         self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-            {"class": "stop:push", "text": text}, text="Push?\n\n"), "a")))
+            {"class": "stop:push", "text": text}), "a")))
         scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
         scenario["prs"]["6092"] = self.pull(6092, self.BRANCH, self.remote_head, [self.APPROVED])
         pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
@@ -5310,7 +5381,7 @@ class PushGate(unittest.TestCase):
         plain = {"key": "a", "class": "stop:push", "text": "push the cleanup"}
         for shape in UNREAD:
             with self.subTest(shape=shape):
-                card = lambda option: claude_wrote(self.CARD + block(unread({"state": "stop", "needs": [
+                card = lambda option: claude_wrote(self.CARD + next_lines([option]) + block(unread({"state": "stop", "needs": [
                     {"id": 15, "kind": "review", "name": "push #6119"}], "options": [option]}, shape)))
                 self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", card(go), "a"), cwd=self.dir))
                 reason = self.reason(self.COORDINATOR, said=("fix it", card(plain), "a"), cwd=self.dir)
@@ -5325,7 +5396,7 @@ class PushGate(unittest.TestCase):
                 self.assertIsNotNone(self.reason(self.COORDINATOR, said=("fix it", hidden, "push #6119"), cwd=self.dir))
         # review-loop r3 (Codex): a shown option that wraps with CRLF still counts as shown.
         crlf = {**go, "text": "push #6119\r\n(dismisses teammate's approval)"}
-        shown = claude_wrote("Next: a → " + crlf["text"] + "\r\n\r\n" + block({"state": "stop", "needs": [
+        shown = claude_wrote("- `a` → " + crlf["text"] + "\r\n\r\n" + block({"state": "stop", "needs": [
             {"id": 1, "kind": "decide", "name": "push #6119"}], "options": [crlf]}))
         self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", shown, "push #6119"), cwd=self.dir))
         bad = claude_wrote(self.CARD + block({"state": "stop", "options": [{**go, "class": "push"}]}))
@@ -5756,6 +5827,12 @@ class VerdictStamp(unittest.TestCase):
         self.assertIsNone(self.output("ls", agent_id="a1", agent_type="work-verifier"))
 
 
+def next_lines(options):
+    """The Next lines a reply shows for options, keyed in order: a pick counts only when the
+    reply shows its option's text (turn_block.shows)."""
+    return "**Next**\n\n" + "".join(f"- `{key}` → {option['text']}\n" for key, option in zip("abc", options)) + "\n"
+
+
 def block(value, raw=False):
     """A turn block with value as its JSON, or as its body when raw."""
     return f"<!-- turn {value if raw else json.dumps(value)} -->"
@@ -5783,7 +5860,9 @@ class TurnBlock(unittest.TestCase):
     STOP = {"state": "stop", "needs": [{"id": 3, "kind": "decide", "name": "currency column"}],
             "options": [{"key": "a", "class": "stop:merge", "text": "merge #12 and #13"},
                         {"key": "b", "class": "routine", "text": "run verify-work on #13 again"}]}
-    REPLY = "✅ **Verified.**\n\n**Next**\n\n- **`a` → merge #12 and #13** · *recommended*\n\n"
+    # A pick counts only when the reply shows its option's text (turn_block.shows).
+    NEXT = "**Next**\n\n- **`a` → merge #12 and #13** · *recommended*\n- `b` → run verify-work on #13 again\n\n"
+    REPLY = "✅ **Verified.**\n\n" + NEXT
 
     def reason(self, reply):
         with self.assertRaises(turn_block.Malformed) as caught:
@@ -5978,7 +6057,7 @@ class TurnBlock(unittest.TestCase):
         self.assertEqual(self.reason(f"Done. `{valid}`"), "no turn block at the end of the reply")
 
     def test_picked_refuses_a_fence_line_it_cant_place(self):
-        valid = block(self.STOP)
+        valid = self.NEXT + block(self.STOP)
         for example, parsed in [
             # A closer or opener indented 4+ isn't one, and a lone CR ends a line, so the
             # example is in a code block.
@@ -6046,7 +6125,7 @@ class TurnBlock(unittest.TestCase):
         self.assertEqual(json.loads(found), turn_block.JS_SPACE)
 
     def test_picked_refuses_replies_whose_raw_html_may_hide_the_block(self):
-        valid = block(self.STOP)
+        valid = self.NEXT + block(self.STOP)
         # The renderer reads raw HTML by HTML's rules, not CommonMark's: an open <title> or
         # <textarea> holds the rest as text, and only </textarea> ends a textarea.
         for example in [
@@ -6147,8 +6226,8 @@ class TurnBlock(unittest.TestCase):
         self.assertEqual(turn_block.in_fence(["</details>"]), [False])
         # Raw HTML in the block itself doesn't count.
         option = {"key": "a", "class": "stop:merge", "text": "merge <T> #12"}
-        self.assertEqual(turn_block.picked(f"Done.\n\n<!--turn\n{json.dumps({**self.STOP, 'options': [option]})}\n-->",
-                                           "a").text, "merge <T> #12")
+        self.assertEqual(turn_block.certain(f"Done.\n\n<!--turn\n{json.dumps({**self.STOP, 'options': [option]})}\n-->")[0].text,
+                         "merge <T> #12")
 
     def test_rejects_bad_json(self):
         for body, reason in [
@@ -6244,6 +6323,84 @@ class TurnBlock(unittest.TestCase):
         self.assertIsNone(turn_block.picked(self.REPLY, "a"))
         self.assertIsNone(turn_block.picked(reply + "\nmore", "a"))
         self.assertIsNone(turn_block.picked(self.REPLY + block({**self.STOP, "options": self.STOP["options"][:1]}), "b"))
+
+    def test_picked_needs_the_reply_to_show_its_options_text(self):
+        # R206 H1: a card showed "a → merge #12" over a block whose option merged #13 too.
+        for shown, go in [("- **`a` → merge #12** · *recommended*\n\n", False),
+                          ("- **`a` → merge #12 and #134**\n\n", False),  # #13 isn't #134
+                          ("- **`a` → premerge #12 and #13**\n\n", False),  # whole words at the start too
+                          # review-loop r1-r3: text the renderer never shows can't show an option; the
+                          # key line is the only text that counts.
+                          ('- `a` → merge #12\n\n[ref]: /url "merge #12 and #13"\n\n', False),
+                          ('- `a` → merge #12\n\n[ref]: /url\n"merge #12 and #13"\n\n', False),
+                          ('- `a` → merge #12\n\n> [r]: /url "merge #12 and #13"\n\n', False),
+                          ('- `a` → merge #12 <span title="merge #12 and #13">x</span>\n\n', False),
+                          ('- `a` → [merge #12](/u "merge #12 and #13")\n\n', False),
+                          ('- `a` → [merge #12](/pr\n  "merge #12 and #13")\n\n', False),
+                          ("- `a` → merge #12 and #13, ![x](<a b>)\n\n", False),
+                          ("[worker](<t3-thread://v2/a/b%3Ac>) is done.\n\n- `a` → merge #12 and #13\n\n", True),
+                          ("- `a` → merge #12 <span hidden>merge #12 and #13</span>\n\n", False),
+                          ("<details open><summary>x</summary>\n\nmore\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
+                          ('- `a` → merge #12\n\n![- `a` → merge #12 and #13](x.png)\n\n', False),  # r3: alt text
+                          ("- `a` → merge #12 and #13 ![x](y.png)\n\n", False),
+                          ("- `a` → merge #12 and #13 <merge it>\n\n", False),  # r3: a bare tag
+                          ('- `a` → merge #12\n\n[foo\\]bar]: /u "- `a` → merge #12 and #13"\n\n', False),  # r3
+                          ('- `a` → merge #12\n\n[foo\n- `a` → merge #12 and #13]: /u\n\n', False),  # r3
+                          ("[x](/u\n- `a` → merge #12 and #13\n)\n\n", False),  # in a title that runs on
+                          ('[r]: /u "x\n- `a` → merge #12 and #13\n"\n\n', False),  # in a definition's title
+                          ("[x\n- `a` → merge #12 and #13\n]: /u\n\n", False),  # in a definition's label
+                          ("<details><summary>Next</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          # verify-work at 66003b84: a fold a code span seems to close, an attribute that
+                          # only holds "open", and a 2. line a definition's next-line title swallows.
+                          ("<details><summary>x</summary>\n\nSee `</details>`.\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("<details data-open><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ('<details title="open"><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ("[x]: /u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
+                          # verify-work at d32bf268: a fold an attribute seems to close or open, and code.
+                          ('<details title="</details>"><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ('<details><summary title="</details>">x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ('<details class="a open b"><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n', False),
+                          ("<details open><summary>x</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("Intro.\n\n    - `a` → merge #12 and #13\n\n", False),
+                          # verify-work at 9761053f: lines that open or close more than one fold.
+                          ("<details><details><summary>x</summary></details>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("<details><summary>x</summary>q</details><details><summary>y</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("<details><summary>x</summary><details><summary>i</summary>q</details>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("</details> <details><summary>y</summary>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("<details><details><summary>x</summary>\n\n</details>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),
+                          ("Intro <details>\\</details>\n\n- `a` → merge #12 and #13\n\n</details>\n\n", False),  # an escaped close
+                          ("[x]:\n/u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
+                          ("```text\n- `a` → merge #12 and #13\n```\n\n", False),
+                          ("Next: a → merge #12 and #13\n\n", False), ("- a -> merge #12 and #13\n\n", False),
+                          ("1. `a` → merge #12 and #13\n\n", True), ("> - **`a` → merge #12 and #13** · *recommended*\n\n", True),
+                          ("```text\n[build]: all tests passed\n```\n\n- `a` → merge #12 and #13\n\n", True),
+                          ("See [#12](https://x/pull/12), [#13](/u \"t\") and <https://x/pull/13>.\n\n- `a` → merge #12 and #13\n\n", True),
+                          ("<details><summary>Checks</summary>\n\n- ok\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
+                          # Markup inside the text, rendered or not, isn't its text as written: a re-ask, not a wrong merge.
+                          ("- `a` → merge **#12** and #13\n\n", False), ("- `a` → merge #12 <b>and</b> #13\n\n", False),
+                          ("- **`a` → merge #12 and #1**\n\n", False), ("✅ Done.\n\n", False),
+                          ("- `b` → merge #12 and #13\n\n", False),  # D-r209b: only on its own key's line
+                          ("- **`a` → merge #12 and #13**, then watch\n\n", False),  # more than the text
+                          ("- `a` → merge #12 and #13 once CI passes\n\n", False),
+                          ("- `a` → merge #12 and #13\r\n\r\n", True)]:
+            with self.subTest(shown=shown):
+                reply = shown + block({**self.STOP, "options": self.STOP["options"][:1]})
+                self.assertEqual(turn_block.picked(reply, "a") is not None, go)
+                self.assertEqual(turn_block.shows(reply, turn_block.options(reply)[0]), go)
+        # D-r209b, the a/b swap: each text shows, but on the other key's line.
+        swapped = "- `a` → merge #12\n- `b` → merge #12 and #13\n\n" + block({**self.STOP, "options": [
+            {"key": "a", "class": "stop:merge", "text": "merge #12 and #13"}, {"key": "b", "class": "stop:merge", "text": "merge #12"}]})
+        self.assertIsNone(turn_block.picked(swapped, "a"))
+        self.assertIsNone(turn_block.picked(swapped, "b"))
+        # Only the option picked must show: b's text hidden doesn't stop a pick of a.
+        reply = "- `a` → merge #12 and #13\n\n" + block(self.STOP)
+        self.assertEqual(turn_block.picked(reply, "a").key, "a")
+        self.assertIsNone(turn_block.picked(reply, "b"))
+        underscore = {"key": "a", "class": "stop:merge", "text": "merge acme/prod_api#12"}  # review-loop r2
+        self.assertIsNone(turn_block.picked("- `a` → merge acme/prodapi#12\n\n" + block({**self.STOP, "options": [underscore]}), "a"))
+        option = {"key": "a", "class": "stop:merge", "text": "merge Ana’s #12"}  # ’ reads as '
+        self.assertEqual(turn_block.picked("- `a` → merge Ana's #12\n\n" + block({**self.STOP, "options": [option]}),
+                                           "a").text, "merge Ana’s #12")
 
     def test_refuses_every_question_mark_unicode_names(self):
         # Codex, review of #144: "a？" and then "a؟" read as a pick, one script at a time.
@@ -6345,7 +6502,9 @@ class TurnBlockAgainstCommonMark(unittest.TestCase):
             return rng.choice(["", "", "", trimmed()]) + text + rng.choice(["", "", "", trimmed()])
         for case in range(60000):
             ending = rng.choice(["\n", "\r\n", "\r"])
-            reply = "\n".join([line() for _ in range(rng.randrange(1, 8))] + [valid] + rng.choice([[], [""]]))
+            # The line that shows the option's text, as a real card's Next line does (turn_block.shows).
+            reply = "\n".join([line() for _ in range(rng.randrange(1, 8))] + ["- `a` → merge #12", "", valid]
+                              + rng.choice([[], [""]]))
             reply = (rng.choice(["", "", trimmed()]) + reply).replace("\n", ending)
             if turn_block.picked(reply, "a") is None:
                 # A pick only the imported view refuses, and the oracle shows there as text.
@@ -6499,7 +6658,7 @@ def codex_wrote(text, phase="final_answer"):
 
 
 class Exchanges(unittest.TestCase):
-    FINAL = "Fixed.\n\n" + block({"state": "stop", "needs": [], "options": [
+    FINAL = "Fixed.\n\n- `a` → run verify-work on #87\n\n" + block({"state": "stop", "needs": [], "options": [
         {"key": "a", "class": "routine", "text": "run verify-work on #87"}]})
     TOOL = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
 
