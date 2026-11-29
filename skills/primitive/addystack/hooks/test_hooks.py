@@ -6836,6 +6836,15 @@ def claude_said(text):
     return {"type": "user", "message": {"content": text}}
 
 
+def pr_chip(number, title="Add a status overview"):
+    """A prompt's PR chip as T3 writes it: a label in the text and a record appended after."""
+    ref = f"review-comment_pr-reference-{number}"
+    return (f"[Review comment: #{number}; ref={ref}]", f'<t3_context version="1">\n<context kind="review-comment" id="{ref}">\n'
+            f"file: PR #{number}\nrange: {title} (0-0)\nsection: PR #{number}\ncomment:\n"
+            f"  The pull request is #{number}, titled `{title}`, at `https://github.com/o/r/pull/{number}`.\n"
+            "  Its branch is `b` targeting `main`.\n</context>\n</t3_context>")
+
+
 def claude_wrote(*parts, **flags):
     return {"type": "assistant", "isSidechain": False, **flags, "message": {"content": [
         {"type": "text", "text": part} if isinstance(part, str) else part for part in parts]}}
@@ -6952,6 +6961,15 @@ class Exchanges(unittest.TestCase):
         for other in [*ENTRIES[:5], None, codex_said("a"), claude_wrote(self.FINAL, isSidechain=True),
                       claude_wrote(self.FINAL, isMeta="false")]:
             self.assertIsNone(transcripts.reply_text(other))
+
+    def test_a_pr_chip_reads_as_nothing(self):
+        # Nov 28, 2026: reading a chip as its PR refused "<chip> merge it", so a chip is dropped
+        # wherever it sits, as before #164.
+        label, record = pr_chip(130)
+        for prompt, read in [(f"merge {label}", "merge"), (f"{label} merge it", "merge it"),
+                             (f"merge #12 {label}", "merge #12")]:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(transcripts.typed(f"{prompt}\n\n{record}"), read)
 
     def test_an_agent_message_with_t3s_sender_note_reads_as_untyped(self):
         # T3 stores the text without the note, so the note alone tells it from a typed one.
