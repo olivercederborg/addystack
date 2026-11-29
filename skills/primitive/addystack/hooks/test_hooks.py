@@ -4477,6 +4477,18 @@ class ReadyGate(unittest.TestCase):
     def denial(self, command, cwd=None):
         return self.output(command, cwd).get("hookSpecificOutput", {}).get("permissionDecisionReason")
 
+    def test_reads_the_pr_after_a_continued_redirection(self):
+        # Review of #167: a redirection target on the next line hid the PR number from the gate.
+        self.git("checkout", "-q", "-b", "second", self.main)
+        second = self.commit({"k": "2\n"}, "second")
+        twelve = json.loads(pathlib.Path(self.scenario_path).read_text())["prs"]["12"]
+        self.publish(13, self.main, second)
+        scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
+        scenario["prs"]["12"] = twelve
+        pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
+        self.review(self.main, second, "--rounds", "1")
+        self.assertIn("#12 has no review-loop result", self.denial("gh pr ready 2> \\\n err.txt 12") or "")
+
     def test_a_literal_loop_marks_each_of_its_prs_ready(self):
         # 10 denials Nov 10-23, 2026: `for n in 6118 6080 6081; do gh pr ready $n; done` was
         # read as `gh pr view $n` and denied as "couldn't check".
