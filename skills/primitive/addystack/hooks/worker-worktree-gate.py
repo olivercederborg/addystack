@@ -39,7 +39,7 @@ def reason(tool_input, thread):
     if not environments or (elsewhere and elsewhere not in environments):
         return None
     given = f'`isolation: "{isolation}"`' if isolation else 'no `isolation`, which T3 runs as "shared"'
-    return (f"Worker worktree gate: this coordinator thread starts a `{role}` child with {given}, so it "
+    return (f"Worker worktree gate: this coordinator thread starts a child with `role: \"{role}\"` and {given}, so it "
             "would edit and switch branches in the coordinator's own checkout, beside the other workers. "
             'Add `isolation: "worktree"` and call again. If a worktree call fails, fix what its error '
             "names, such as dropping `target.projectId` or a repository's wrongly set `core.bare`, and keep "
