@@ -128,16 +128,17 @@ inputs or one of Parallel by default's three reasons.
 
 ## 4. On each wake
 
-- **The user's message**: an answer goes through step 5. A priority, for every
-  project here, goes to `project.py <folder> priority set '<their words>' --match
-  <term>`. Anything else updates the plan.
+- **The user's message**: an answer goes to step 5, a status request to
+  [status](references/status.md). A priority, for every project here, goes to
+  `project.py <folder> priority set '<their words>' --match <term>`. Anything else
+  updates the plan.
 - **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into
   `project.md`, keep only the fixes the goal needs, and log the rest under Follow-ups. Its
-  decision card goes to step 5.
+  card goes to step 5.
 - **A worker's pending question**: when a worker asks mid-run instead of returning a
-  card, T3 wakes you once your current turn ends. Read it with `t3_pending_request`
+  card, T3 wakes you after your turn. Read it with `t3_pending_request`
   (`list`, then `read`) on the worker's thread, set its State to `waiting`, so the stuck
   rule passes it over, and queue it (step 5). A worker on another machine
   wakes no one ([across machines](references/across-machines.md)).
@@ -206,9 +207,8 @@ The PR's worker gets each PR merge-ready: restacked, verify-work Done, and check
 or not run on a draft whose CI starts on ready. It fixes what
 `<kit>/hooks/merge-gate.py --dry-run '<line>'` (`<kit>`: addystack's folder) names on
 the line `scripts/stack.sh where #N` prints until only a go or that CI is left. You run
-the line: merge-gate takes a go only from the user's latest prompt in the merging
-transcript, never a worker's. Run it once the repo's trust
-([workflow](references/workflow.md)) allows: in a `gate` repo when the worker reports
+the line: merge-gate takes a go only from the user's latest prompt, never a worker's.
+Run it once the repo's trust ([workflow](references/workflow.md)) allows: in a `gate` repo when the worker reports
 merge-ready, else in the turn the user gives the go, the `stop:merge` option's text, or
 one they already gave. First run `gh pr ready <N>` on each draft it merges, from
 the checkout it `cd`s into. When readying starts CI the line waits on or a
