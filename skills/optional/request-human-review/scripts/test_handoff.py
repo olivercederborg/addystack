@@ -180,6 +180,12 @@ class Plan(unittest.TestCase):
         self.assertEqual(drafted['request'], [])
         self.assertIn({'login': 'bob', 'role': 'kept', 'domains': ['auth', 'billing']}, handoff.read(drafted['comment'])['reviewers'])
         self.assertIn('- Nobody new: the people already asked cover these decisions', drafted['comment'])
+        # With bob away too, nobody is free and auth goes untaken, so the comment says so.
+        untaken = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/auth/b.ts:3')),
+                            self.facts(engaged=['bob'], standing=standing(away={'alice', 'bob', 'dave'})))
+        self.assertEqual(untaken['request'], [])
+        self.assertIn("- Nobody available: everyone REVIEWERS names but the PR's author is away", untaken['comment'])
+        self.assertNotIn('Nobody new', untaken['comment'])
 
     def test_people_who_are_away_are_skipped_and_named_with_why(self):
         drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')), self.facts(standing=standing(away={'alice'})))

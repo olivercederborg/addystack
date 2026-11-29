@@ -152,6 +152,12 @@ def has(logins, login: str) -> bool:
     return login.lower() in {other.lower() for other in logins}
 
 
+def available(rules: list, author: str, standing: dict) -> list:
+    """Everyone REVIEWERS names but the author and anyone away: the people a pick may ask."""
+    return [login for login in unique(name for rule in rules for name in rule['names'])
+            if login.lower() != author.lower() and not standing[login.lower()]['away']]
+
+
 def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, weights: dict,
          held: dict) -> list:
     """Each area's winner, as reviewer records; one already engaged needs no new request, which
@@ -176,8 +182,7 @@ def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, 
     def listed(name):
         return bool(name) and any(login.lower() != author.lower() for login in names(rules, name)[:2])
     order = sorted(counts, key=lambda name: (not listed(name), -counts[name], name or ''))
-    free = [login for login in unique(n for rule in rules for n in rule['names'])
-            if login.lower() != author.lower() and not standing[login.lower()]['away']]
+    free = available(rules, author, standing)
     picked = []
     for index, name in enumerate(order):
         asked = list(engaged) + [reviewer['login'] for reviewer in picked]

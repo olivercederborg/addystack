@@ -143,10 +143,10 @@ def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | N
         return {(reviewer['login'].lower(), name) for reviewer in records for name in reviewer['domains'] if name}
     moved = holds(request + kept) - (holds(last['reviewers']) if same else set())
     asked = [*engaged, *(reviewer['login'] for reviewer in request)]
-    away = [{'login': login, 'reason': facts['standing'][login.lower()]['away']}
-            for login in reviewers.unique(name for rule in facts['rules'] for name in rule['names'])
-            if login.lower() != author.lower() and facts['standing'][login.lower()]['away']
-            and not reviewers.has(asked, login)]
+    others = [login for login in reviewers.unique(name for rule in facts['rules'] for name in rule['names'])
+              if login.lower() != author.lower()]
+    away = [{'login': login, 'reason': facts['standing'][login.lower()]['away']} for login in others
+            if facts['standing'][login.lower()]['away'] and not reviewers.has(asked, login)]
     if not request and not engaged:
         why = 'nobody to ask'
     elif not same:
@@ -160,7 +160,8 @@ def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | N
              'decisions': [{field: decision.get(field) for field in
                             ('key', 'id', 'gate', 'decision', 'ask', 'why', 'code', 'domain')} for decision in placed],
              'reviewers': request + kept, 'engaged': engaged, 'away': away}
-    return {**result, 'comment': _render(disclosure, block, facts['rules'])}
+    free = bool(reviewers.available(facts['rules'], author, facts['standing']))
+    return {**result, 'comment': _render(disclosure, block, facts['rules'], free, bool(others))}
 
 
 def _held(handoffs: list, engaged: list) -> dict:
@@ -201,8 +202,9 @@ def read(body: str) -> dict | None:
         return None
 
 
-def _render(disclosure: str, block: dict, rules: list) -> str:
-    """The comment: a header line for people, each decision in full for the reviewing agent, the block."""
+def _render(disclosure: str, block: dict, rules: list, free: bool, named: bool) -> str:
+    """The comment: a header line for people, each decision in full for the reviewing agent, the block.
+    `free` is whether anyone but the PR's author is free, and `named` whether REVIEWERS names anyone else."""
     requested = [reviewer for reviewer in block['reviewers'] if reviewer['role'] != 'kept']
     asked = ', '.join(f'`{reviewer["login"]}`' for reviewer in requested) or \
         ('nobody new' if block['engaged'] else 'nobody')
@@ -233,12 +235,13 @@ def _render(disclosure: str, block: dict, rules: list) -> str:
     lines += [f'- Already asked: {", ".join(f"`{login}`" for login in block["engaged"])}'] if block['engaged'] else []
     lines += ['- Not asked: ' + ', '.join(f'`{person["login"]}` ({person["reason"]})'
                                                   for person in block['away'])] if block.get('away') else []
-    # Anyone free can take any area, so nobody is asked only when nobody but the author is free.
+    # Anyone free can take any area, so while someone is free the people already asked hold every
+    # area nobody new was asked for; once nobody is, an area can go untaken.
     if not requested:
-        lines.append('- Nobody new: the people already asked cover these decisions' if block['engaged'] else
+        lines.append('- Nobody new: the people already asked cover these decisions' if free else
                      "- Nobody available: everyone REVIEWERS names but the PR's author is away or had their request"
                      " removed. Ask someone by hand."
-                     if block.get('away') else
+                     if named else
                      "- Nobody to ask: REVIEWERS names no one here but the PR's author. Ask someone by hand.")
     # Escaped, so no text in the JSON can close the HTML comment.
     payload = json.dumps(block, ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e')
