@@ -2,7 +2,7 @@
 decisions, a Result section, notes under the Workers table, and a learning that runs
 into the Listening heading. Each edit changes only its own lines.
 Run: python3 -m unittest discover -s coordinator/scripts"""
-import base64, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
+import html, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
 from datetime import date, datetime, timedelta
 
 import project
@@ -588,8 +588,8 @@ class Status(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.checkout)], check=True)
         subprocess.run(["git", "-C", str(self.checkout), "remote", "add", "origin", "git@github.com:acme/app.git"],
                        check=True)
-        self.threads = {"lead": thread("completed", 40), "w1": thread(), "w2": thread("completed"),
-                        "w3": thread()}
+        self.threads = {"lead": thread("completed", 40), "w1": thread(title="◇ export · build"),
+                        "w2": thread("completed", title="◇ export · probe"), "w3": thread()}
         self.prs = {"acme/app#12": {"title": "Add the export", "state": "OPEN", "isDraft": True},
                     "acme/app#13": {"title": "Spike the format", "state": "MERGED", "isDraft": False},
                     "acme/other#5": {"title": "Fix the parser", "state": "OPEN", "isDraft": False}}
@@ -641,39 +641,69 @@ class Status(unittest.TestCase):
                        "prs": [{"ref": "acme/other#5", "name": "acme/other#5", "url": "https://github.com/acme/other/pull/5",
                                 "read": True, "title": "Fix the parser", "state": "OPEN", "draft": False, "checks": {}}]},
             "build": {"worker": "build", "thread": "t3-thread://v2/env/w1", "state": "running", "thread_status": "running",
+                      "thread_title": "◇ export · build",
                       "issue": "[DEV-1](https://linear.app/a/issue/DEV-1)", "waits_on": None,
                       "prs": [{"ref": "acme/app#12", "name": "#12", "url": "https://github.com/acme/app/pull/12",
                                "read": True, "title": "Add the export", "state": "OPEN", "draft": True,
                                "checks": {"pass": 1, "pending": 2}}]},
             "probe": {"worker": "probe", "thread": "t3-thread://v2/env/w2", "state": "done", "issue": None,
-                      "waits_on": None,
-                      "prs": [{"ref": "acme/app#13", "name": "#13",  # a done row's PR: named, not read
-                               "url": "https://github.com/acme/app/pull/13"}]}})
+                      "waits_on": None, "thread_title": "◇ export · probe",  # a done row's thread: its title, no status
+                      "prs": [{"ref": "acme/app#13", "name": "#13", "url": "https://github.com/acme/app/pull/13",
+                               "read": True, "title": "Spike the format", "state": "MERGED",
+                               "draft": False}]}})  # a done row's PR: read, but not its checks
         self.assertEqual((self.dir / "project.md").read_text(), before)
         self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
 
-    def test_status_takes_json_html_or_both(self):
+    def test_status_takes_json_or_html(self):
         env = {**os.environ, "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}"}
-        result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir), "status"], capture_output=True, text=True,
-                                env=env)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("status takes --json, --html, or both", result.stderr)
+        for flags in ([], ["--json", "--html"]):
+            result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir), "status", *flags], capture_output=True,
+                                    text=True, env=env)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("status takes --json or --html", result.stderr)
 
-    def test_json_and_html_together_read_live_state_once_and_print_the_pages_path(self):
+    @staticmethod
+    def lean(data):
+        """data as the page holds it: no PR ref, no empty Issue or Waits on."""
+        groups = [{**group, "units": [{**{key: value for key, value in unit.items() if value is not None},
+                                       "prs": [{key: value for key, value in pr.items() if key != "ref"}
+                                               for pr in unit["prs"]]} for unit in group["units"]]}
+                  for group in data["groups"]]
+        return {**data, "groups": groups, "decisions_earlier": 0}
+
+    def page_data(self, page):
+        """The data a printed page draws, as the browser reads its hidden element's text."""
+        opener = '<div id="status-data" hidden>'
+        self.assertEqual(page.count(opener), 1)
+        return json.loads(html.unescape(page.split(opener)[1].split("</div>")[0]))
+
+    def test_html_prints_the_page_with_the_data_json_prints_reading_live_state_once(self):
         alone = self.status()
-        t3_alone, gh_alone = len(self.calls("t3")), len(self.calls("gh"))
-        self.assertEqual((t3_alone, gh_alone), (1, 4))  # w1's thread; view and checks for the 2 PRs on rows not done
+        calls = (len(self.calls("t3")), len(self.calls("gh")))
+        self.assertEqual(calls, (2, 5))  # w1 and w2's threads; 3 PR views, and checks for the 2 on rows not done
         for tool in ("t3", "gh"):
             (self.fake / f"{tool}-calls.jsonl").unlink()
-        data = self.status("--html")
-        self.assertEqual((len(self.calls("t3")), len(self.calls("gh"))), (t3_alone, gh_alone))
-        path = pathlib.Path(data.pop("html_path"))
-        self.addCleanup(path.unlink)
-        self.assertEqual(data, alone)
-        self.assertTrue(path.is_absolute())
-        block = path.read_text().split('<script type="application/json" id="status-data">')[1].split("</script>")[0]
-        self.assertEqual(json.loads(base64.b64decode(json.loads(block)).decode()), data)
-        self.assertNotIn("html_path", self.status())
+        page = self.run_project("status", "--html")
+        self.assertEqual((len(self.calls("t3")), len(self.calls("gh"))), calls)
+        self.assertTrue(page.startswith("<!doctype html>"))
+        self.assertEqual(self.page_data(page), self.lean(alone))
+        self.assertIn("function draw(data)", page)
+        self.assertNotRegex(page, r"<!--|\n\s|\n//")  # no comments, indents, or comment lines
+        self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
+
+    def test_a_page_over_budget_leaves_out_finished_units_prs_and_says_so(self):
+        with unittest.mock.patch.object(project, "PAGE_BUDGET", 100):
+            data = self.page_data(project.status_html(self.status()))
+        units = {unit["worker"]: unit for group in data["groups"] for unit in group["units"]}
+        self.assertEqual((units["probe"]["prs"], units["probe"]["prs_left_out"]), ([], 1))
+        self.assertEqual(len(units["build"]["prs"]), 1)
+
+    def test_the_page_shows_only_the_newest_decisions(self):
+        lines = "".join(f"- 2026-11-{day:02} · coordinator: call {day}.\n" for day in range(1, 15))
+        self.write(**{"- 2026-11-20 · coordinator: CSV first.\n": lines})
+        data = self.page_data(self.run_project("status", "--html", "--no-live"))
+        self.assertEqual((data["decisions_earlier"], len(data["decisions"])), (4, 10))
+        self.assertEqual(data["decisions"][-1], "- 2026-11-14 · coordinator: call 14.")
 
     def test_the_queue_comes_in_queue_shows_order_under_a_priority_line(self):
         self.run_project("queue", "add", "decide", "approve the urgent export PR")
@@ -687,12 +717,13 @@ class Status(unittest.TestCase):
         self.write(**{"| other#5 |": "| #12 |"})
         units = self.units(self.status())
         self.assertEqual(units["remote"]["prs"], units["build"]["prs"])
-        self.assertEqual(sorted(call["key"] for call in self.calls("gh")),
-                         ["acme/app#12", "acme/app#12"])  # a view and checks; the done row's #13 isn't read
+        self.assertEqual(sorted((call["key"], call["command"]) for call in self.calls("gh")),
+                         [("acme/app#12", "checks"), ("acme/app#12", "view"),
+                          ("acme/app#13", "view")])  # the done row's #13: its view only
 
-    def test_a_thread_on_another_machine_or_in_a_final_row_is_never_read(self):
+    def test_a_thread_on_another_machine_is_never_read(self):
         self.status()
-        self.assertEqual([call[2] for call in self.calls("t3")], ["w1"])
+        self.assertEqual(sorted(call[2] for call in self.calls("t3")), ["w1", "w2"])
 
     def test_a_failed_pr_or_checks_read_is_marked_unread(self):
         self.checks["acme/app#12"] = [1, "HTTP 502"]
@@ -764,37 +795,19 @@ class Status(unittest.TestCase):
         self.assertEqual(self.status(), {"project": "bare", "goal": "Ship.", "queue": None, "queue_unread": None,
                                          "groups": [], "unread_rows": [], "decisions": [], "phases": []})
 
-    def test_the_page_goes_to_a_private_folder_and_never_through_a_planted_link(self):
-        tmp, project_md = self.root / "tmp", self.dir / "project.md"
-        folder = tmp / f"addystack-status-{os.getuid()}"
-        folder.mkdir(parents=True, mode=0o700)
-        (folder / "export.html").symlink_to(project_md)
-        before = project_md.read_text()
-        with unittest.mock.patch.object(project.tempfile, "gettempdir", return_value=str(tmp)):
-            page = project._write_page("export", "<p>page</p>")
-            self.assertEqual((page, page.is_symlink(), page.read_text()), (folder / "export.html", False, "<p>page</p>"))
-            self.assertEqual((project_md.read_text(), page.stat().st_mode & 0o777), (before, 0o600))
-            folder.chmod(0o755)
-            with self.assertRaisesRegex(project.ProjectError, "only this user can open"):
-                project._write_page("export", "<p>page</p>")
-
-    def test_html_bakes_the_data_into_one_block_that_round_trips_and_no_text_escapes_it(self):
-        hostile = "</script><script>alert(1)</script> <!-- <script> x"
+    def test_html_bakes_the_data_into_one_element_that_round_trips_and_no_text_escapes_it(self):
+        hostile = "</div></script><script>alert(1)</script> <!-- <script> x \\u003c/div> \\ \x01"
         self.write(**{"the user's go": hostile, "CSV first.": "<img src=x onerror=alert(1)>"})
         self.prs["acme/app#12"]["title"] = "</script><b>x</b>"
         data = self.status()
-        path = pathlib.Path(self.run_project("status", "--html").strip())
-        self.addCleanup(path.unlink)
-        self.assertTrue(path.is_absolute())
-        page = path.read_text()
+        page = self.run_project("status", "--html")
         pasted = re.sub(r"\\u([0-9a-fA-F]{4})", lambda match: chr(int(match.group(1), 16)), page)  # html_render's `html`
-        for text in (page, pasted):
-            opener = '<script type="application/json" id="status-data">'
-            self.assertEqual(text.count(opener), 1)
-            block = text.split(opener)[1].split("</script>")[0]
-            self.assertEqual(json.loads(base64.b64decode(json.loads(block)).decode()), data)
-            self.assertNotRegex(text, r"(?i)alert\(1\)|<b>|<img|<(script|link)[^>]+src=|https?://|innerHTML")
-        self.assertIn("function draw(data)", page)
+        self.assertEqual(pasted, page)  # no \uXXXX left for the copy to turn back
+        self.assertEqual(self.page_data(page), self.lean(data))
+        before, rest = page.split('<div id="status-data" hidden>')
+        text, after = rest.split("</div>", 1)
+        self.assertNotRegex(text, r"[<>\\]")  # the data can't open or close a tag, nor hold an escape
+        self.assertNotRegex(before + after, r"(?i)alert\(1\)|<b>|<img|<(script|link)[^>]+src=|innerHTML")
 
 if __name__ == "__main__":
     unittest.main()

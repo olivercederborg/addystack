@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project status</title>
 <!-- The coordinator's status overview: `project.py DIR status --html` replaces the
-     status-data block's `null` with status_data's JSON in base64, as a JSON string, and
+     status-data block with a hidden element holding status_data's JSON, HTML-escaped, and
      draw(data) renders it. With null left in, nothing draws, so another feeder can call
      draw(data) itself. Every project.md text reaches the page through textContent. -->
 <style>
@@ -46,6 +46,10 @@
   details { border-top: 1px solid var(--border, GrayText); padding-top: 10px; }
   summary { cursor: pointer; font-weight: 600; }
   details ul { margin-top: 8px; gap: 4px; }
+  details.group { border-top: 0; padding-top: 0; }
+  details.group > summary { list-style-position: inside; }
+  details.group > summary h2 { display: inline-flex; margin: 0; }
+  details.group > ul { margin-top: 8px; gap: 8px; }
 </style>
 </head>
 <body>
@@ -60,6 +64,15 @@ const TONE = { stuck: "destructive", waiting: "warning", overdue: "warning", unk
 const CHECKS = [["fail", "✗", "destructive"], ["pending", "◷", "warning"], ["pass", "✓", "success"],
                 ["skipping", "⏭", "muted"], ["cancel", "⊘", "muted"]];
 const SAFE = /^(https?:|t3-thread:)/i;  // the only link schemes a page shows as links
+const OPEN = new Set(["stuck", "waiting", "overdue", "unknown", "running", "other"]);  // groups shown unfolded
+// T3 opens only http(s) links from a page, so a thread link becomes the hosted link T3's
+// Copy thread gives, which opens the thread in the app.
+const THREAD = /^t3-thread:\/\/v2\/([^/]+)\/(.+)$/i;
+const segment = (id) => encodeURIComponent(id).replace(/[.!~*'()]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+function href(url) {
+  const thread = THREAD.exec(url);
+  return thread ? `https://app.t3.codes/threads/${segment(thread[1])}/${segment(thread[2])}` : url;
+}
 
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -72,7 +85,7 @@ function el(tag, attrs, ...children) {
 }
 
 function link(label, url) {
-  return SAFE.test(url) ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, label) : label;
+  return SAFE.test(url) ? el("a", { href: href(url), target: "_blank", rel: "noopener noreferrer" }, label) : label;
 }
 
 // project.md text as nodes: a Markdown link `[label](url)`, an autolink `<url>`, or a bare
@@ -120,10 +133,10 @@ function pr(pull) {
   if (!pull.read) return el("div", { class: "pr" }, link(pull.name, pull.url), el("span", { class: "muted" }, "unread"));
   const state = String(pull.state).toLowerCase();
   const tone = { open: "info", merged: "success", closed: "muted" }[state] || "muted";
-  let checks;
-  if (pull.checks === null) checks = el("span", { class: "muted" }, "checks unread");
-  else if (!Object.keys(pull.checks).length) checks = el("span", { class: "muted" }, "no checks");
-  else checks = el("span", { class: "checks" }, [...CHECKS, ...Object.keys(pull.checks)
+  let checks = null;  // stays null for a finished row's PR, whose checks aren't read
+  if ("checks" in pull && pull.checks === null) checks = el("span", { class: "muted" }, "checks unread");
+  else if ("checks" in pull && !Object.keys(pull.checks).length) checks = el("span", { class: "muted" }, "no checks");
+  else if ("checks" in pull) checks = el("span", { class: "checks" }, [...CHECKS, ...Object.keys(pull.checks)
       .filter((bucket) => !CHECKS.some(([known]) => known === bucket)).map((bucket) => [bucket, "", "muted"])]
     .filter(([bucket]) => pull.checks[bucket])
     .map(([bucket, mark, color]) => el("span", { class: `tone-${color}`, title: bucket },
@@ -136,17 +149,19 @@ function pr(pull) {
 // `done: #12 MERGED` or `replaced by build-2`.
 function unit(worker, group) {
   const head = el("div", { class: "row" },
-    el("span", { class: "name" }, worker.thread ? link(worker.worker, worker.thread) : worker.worker),
+    el("span", { class: "name" }, worker.thread ? link(worker.thread_title || worker.worker, worker.thread) : worker.worker),
     "thread_status" in worker ? el("span", { class: "pill tone-muted" }, `thread ${worker.thread_status}`) : null,
     worker.state.trim() === group ? null : el("span", { class: "muted" }, rich(worker.state)));
   const meta = el("div", { class: "meta" }, worker.prs.map(pr),
-    worker.issue === null ? null : el("div", {}, el("span", { class: "muted" }, "issue "), rich(worker.issue)),
-    worker.waits_on === null ? null : el("div", {}, el("span", { class: "muted" }, "waits on "), rich(worker.waits_on)));
+    worker.issue == null ? null : el("div", {}, el("span", { class: "muted" }, "issue "), rich(worker.issue)),
+    worker.waits_on == null ? null : el("div", {}, el("span", { class: "muted" }, "waits on "), rich(worker.waits_on)),
+    worker.prs_left_out ? el("div", { class: "muted" }, `${worker.prs_left_out} PRs left out to keep the page small`) : null);
   return el("li", { class: "box" }, head, meta.childNodes.length ? meta : null);
 }
 
-function folded(title, lines) {
-  return el("details", {}, el("summary", {}, title, " ", el("span", { class: "count" }, lines.length)),
+function folded(title, lines, earlier = 0) {
+  return el("details", {}, el("summary", {}, title, " ", el("span", { class: "count" }, lines.length + earlier)),
+    earlier ? el("p", { class: "muted" }, `${earlier} earlier in project.md`) : null,
     lines.length ? el("ul", {}, lines.map((line) => el("li", {}, rich(line.replace(/^- /, ""))))) :
       el("p", { class: "muted" }, "none"));
 }
@@ -158,20 +173,22 @@ function draw(data) {
                  needsYou(data)];
   for (const group of data.groups) {
     const dot = el("span", { class: `dot tone-${TONE[group.state] || "muted"}` });
-    parts.push(section([dot, group.state], group.units.length, el("ul", { class: "cards" }, group.units.map((worker) => unit(worker, group.state)))));
+    const attrs = OPEN.has(group.state) ? { class: "group", open: "" } : { class: "group" };
+    parts.push(el("details", attrs, el("summary", {}, el("h2", {}, dot, group.state,
+      el("span", { class: "count" }, group.units.length))),
+      el("ul", { class: "cards" }, group.units.map((worker) => unit(worker, group.state)))));
   }
   if (data.unread_rows.length)
     parts.push(section("Unread rows", data.unread_rows.length, el("div", { class: "note warning" },
       "These Workers rows don't match the table's header: ", data.unread_rows.join(", "))));
   if (!data.groups.length && !data.unread_rows.length)
     parts.push(section("Workers", 0, el("p", { class: "muted" }, "No workers yet.")));
-  parts.push(el("div", {}, folded("Decisions", data.decisions), folded("Phases", data.phases)));
+  parts.push(el("div", {}, folded("Decisions", data.decisions, data.decisions_earlier || 0), folded("Phases", data.phases)));
   root.replaceChildren(...parts);
 }
 
 const baked = JSON.parse(document.getElementById("status-data").textContent);
-if (baked !== null)
-  draw(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(baked), (char) => char.charCodeAt(0)))));
+if (baked !== null) draw(baked);
 </script>
 </body>
 </html>
