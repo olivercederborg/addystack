@@ -257,6 +257,13 @@ class Plan(unittest.TestCase):
         self.assertEqual((lonely['post'], lonely['why'], lonely['request']), (True, 'nobody to ask', []))
         self.assertIn("- Nobody to ask: REVIEWERS names no one here but the PR's author", lonely['comment'])
         self.assertIn('· asking: nobody\n', lonely['comment'])
+        # Someone else is named, but they're already asked and away: nobody is available, which
+        # isn't the same as REVIEWERS naming nobody.
+        gone = self.plan(verdict(decision('D1', 'packages/auth/a.ts:1')), self.facts(
+            author='dave', engaged=['bob'], standing=standing(away={'bob'}),
+            rules=reviewers.parse('## auth\n/packages/auth/ @dave @bob\n')))
+        self.assertIn("- Nobody available: everyone REVIEWERS names but the PR's author is away", gone['comment'])
+        self.assertNotIn('Nobody to ask', gone['comment'])
 
     def test_a_base_without_reviewers_or_a_moved_head_or_base_hands_off_nothing(self):
         judged = verdict(decision('D1', 'packages/billing/rpc.ts:12'))
