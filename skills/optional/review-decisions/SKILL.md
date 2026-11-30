@@ -155,7 +155,7 @@ person to read the code for a missing second opinion, that ask with its link; th
 
 ## 3. Walk the decisions
 
-One decision per turn, in overview order:
+One of the reviewer's decisions per turn, in overview order; others' only if asked:
 
 - The decision and its ask, as the one question the reviewer answers.
 - Why a person decides it: its gate and `why`.
