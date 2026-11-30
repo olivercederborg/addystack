@@ -26,8 +26,9 @@ HOOK_INPUTS = [f"{TOOL}/hooks", "skills/optional/reply-shape/SKILL.md", "replies
                f"{TOOL}/commands",
                # ReadyGate records through review-loop's copy.
                "skills/primitive/review-loop/scripts/verdicts.py",
-               # pre-push also runs scripts/' macOS-only tests on the Mac when these change.
-               "scripts/test_install.py", "scripts/addystack_home.py"]
+               # pre-push also runs scripts/' macOS-only tests on the Mac when these change;
+               # StatusPage runs the coordinator's status_server.py.
+               "scripts/test_install.py", "scripts/addystack_home.py", "skills/orchestrator/coordinator/scripts"]
 # The kit's Python modules other suites import, without the hook tests.
 HOOK_MODULES = [f"{TOOL}/hooks/*.py", f"-{TOOL}/hooks/test_*.py"]
 # Each kit folder whose scripts/ holds tests, a skill's as skills/<layer>/<skill>, with the files

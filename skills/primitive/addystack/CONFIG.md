@@ -17,8 +17,8 @@ Your settings live in `~/.config/addystack/`, which you can keep in your dotfile
 
 ## Applying an edit
 
-Run `addystack build`. If you changed `hosts`, `hooks`, or `replies`, run
-`addystack install` instead, since those decide which hooks are installed.
+Run `addystack build`. If you changed `hosts`, `hooks`, `replies`, or `coordinator`, run
+`addystack install` instead, since those decide what install sets up.
 
 The build overwrites `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, so keep your own
 instructions in the file `instructions` names. `addystack print-config` prints the merged config.
@@ -50,6 +50,14 @@ one that still waits after 15 minutes is killed, and the agent is told why. Test
 (vitest, jest) count but are never held, since a stop fails their timeouts, so they can
 pass the cap, and type checks and lints wait behind them. `"checkQueue": { "enabled": false }` turns it off. A change
 applies after `addystack build`, without restarting the guard.
+
+## Status page
+
+On macOS, `"coordinator": { "statusPage": true }` keeps a page of every coordinator
+project on this machine at `http://localhost:47130/`, and the coordinator opens it as a tab
+in T3 Code. `addystack install` starts it as a launchd agent, and stops it once the
+setting is off. `addystack doctor` checks that it answers. The coordinator skill's
+`references/status-page.md` describes the page.
 
 ## Notes
 

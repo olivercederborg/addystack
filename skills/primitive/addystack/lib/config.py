@@ -155,6 +155,7 @@ class Resolved(TypedDict):
     instructions: List[str]
     hooks: Dict[str, Any]
     checkQueue: CheckQueue
+    coordinator: Dict[str, Any]
 
 
 _KIT = Path(__file__).resolve().parent.parent
@@ -483,6 +484,7 @@ def merge(layers: List[Layer], kit: Path) -> Resolved:
             "judgment": judgment,
             "hooks": {key: value for key, value in data.get("hooks", {}).items() if key == "preset"},
             "checkQueue": data.get("checkQueue", {}),
+            "coordinator": data.get("coordinator", {}),
         })
         policy = data.get("policy", {})
         defaults = _deep_merge(defaults, _fields(policy.get("defaults", {}), layer.dir))
@@ -508,6 +510,7 @@ def merge(layers: List[Layer], kit: Path) -> Resolved:
         "instructions": instructions,
         "hooks": {**plain["hooks"], **hooks},
         "checkQueue": plain["checkQueue"],
+        "coordinator": plain["coordinator"],
     }
 
 

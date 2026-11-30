@@ -37,6 +37,8 @@ change to `project.md` before the turn ends.
   repo's `Mode:` line from the user's instructions, and write `standing-rules.md` from
   this chat's rules.
 
+Open the [status page](references/status-page.md).
+
 **Done when:** `project.md` names the goal, its proof, and this thread's link, and the
 thread is pinned under its `◆` title.
 
@@ -89,19 +91,17 @@ List each lesson a sibling worker should know under `## Learnings` in your repor
 
 - **Slots**: at most two workers or subthreads on this machine (one on a smaller one) build
   or run heavy checks at once, whatever their unit. A worker holds a slot while its task
-  runs, including while it waits on a pending question; one whose task ended holds none,
-  though it waits on a review, CI, or a call. Every later task you send a worker goes
-  into a free slot ahead of queued
-  units, since it finishes an open PR. A task that only reads, reviews code, or drives
+  runs, even while a question waits; one whose task ended holds none, even waiting on
+  a review, CI, or a call. Every later task you send a worker goes into a free slot
+  ahead of queued units, since it finishes an open PR. A task that only reads, reviews code, or drives
   an app without building takes none, and starts once Parallel by default lets it.
   Queue the rest; a freed slot starts `queue show`'s units, then the oldest.
 - **Parallel by default**: start every step whose inputs exist now, so verifies, in-app
-  checks, the next PR, and probes overlap; a pilot's siblings need its proven brief
-  (step 2). A test-only fix leaves running checks standing: follow it with a delta
-  check. Serialize only for a shared resource (the one screen for in-app or UI checks,
-  one worktree, a stack layer being rewritten), for machine load (heavy builds and
-  suites stay within Slots, since timing and CPU tests flake under load), or for a check
-  on a head that a pending non-test fix will change.
+  checks, the next PR, and probes overlap. A test-only fix leaves running checks
+  standing: follow it with a delta check. Serialize only for a shared resource (the one
+  screen for in-app or UI checks, one worktree, a stack layer being rewritten), for
+  machine load (heavy builds and suites stay within Slots, since timing and CPU tests
+  flake under load), or for a check on a head that a pending non-test fix will change.
 - **Startup**: within about two minutes of each `delegate_task`, confirm the worker
   started with a status read of its thread (`t3_thread_read`, with its `environmentId`
   on another machine): `running`, `waiting`, or `completed` is started; `failed`,
@@ -142,10 +142,11 @@ inputs or one of Parallel by default's three reasons.
   (`list`, then `read`) on the worker's thread, set its State to `waiting`, so the stuck
   rule passes it over, and queue it (step 5). A worker on another machine
   wakes no one ([across machines](references/across-machines.md)).
-- **A PR watch**: once a worker opens a PR, `watch_pull_request` it and list it under
-  Listening. On a wake, send the event to the PR's owner once step 3 lets its task
-  start, telling it to run babysit's pass and that you keep the watch. When the owner
-  reports maintenance done, `unwatch_pull_request` that PR unless it's open, ready, and the user's.
+- **A PR watch**: once a worker opens a PR, `watch_pull_request` and `link_pull_requests`
+  it, and list it under Listening. On a wake, send the event to the PR's owner once step
+  3 lets its task start, telling it to run babysit's pass and that you keep the watch.
+  When the owner reports maintenance done, `unwatch_pull_request` that PR unless it's
+  open, ready, and the user's.
 - **The tick**: while any worker is running, waiting, `overdue`, or `unknown`, or a PR
   is under Watches, Listening's Heartbeat is `tick` (`scripts/project.py <folder> listen
   Heartbeat tick`), and `none` once neither holds. A Heartbeat line that holds an older
