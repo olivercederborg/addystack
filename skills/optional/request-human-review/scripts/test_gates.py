@@ -47,12 +47,13 @@ class Load(unittest.TestCase):
 
     def test_every_shape_problem_is_named(self):
         bad = verdict({'id': 'D1', 'decision': '', 'code': 'a.ts:1', 'gate': 'risky', 'why': 'x'},
-                      sensitive=[{'area': 'payments', 'code': 'p.ts:1'}])
+                      sensitive=[{'area': 'payments', 'code': 'p.ts:1'},
+                                 {'area': 'auth', 'code': 'a.ts:2', 'keeps_behavior': 'yes'}])
         bad['head'] = 'abc'
         with self.assertRaises(ValueError) as raised:
             gates.load(self.write(bad))
         for named in ('head is not a full commit SHA', "D1: gate 'risky'", 'D1: decision is empty', 'D1: ask is empty',
-                      "'payments'"):
+                      "'payments'", 'keeps_behavior is true or false'):
             self.assertIn(named, str(raised.exception))
 
 
@@ -94,15 +95,19 @@ class Decide(unittest.TestCase):
         clear = verdict(decision('D2'), sensitive=[{'area': 'auth', 'code': 'auth.ts:1'}])
         self.assertEqual(gates.decide(clear, False, 'ran'), 'approve')
 
-    def test_a_missing_second_opinion_never_approves_and_a_diff_without_behavior_is_unaffected(self):
+    def test_a_missing_second_opinion_needs_a_human_only_where_the_pr_is_sensitive_or_gated(self):
         clear = verdict(decision('D2'))
         self.assertEqual(gates.decide(clear, False, 'ran'), 'approve')
         self.assertEqual(gates.decide(clear, False, 'not-needed'), 'approve')
-        self.assertEqual(gates.decide(clear, False, 'missing'), 'needs-human')
+        self.assertEqual(gates.decide(clear, False, 'missing'), 'approve')
         self.assertEqual(gates.decide(clear, True, 'missing'), 'request-changes')
+        sensitive = verdict(decision('D2'), sensitive=[{'area': 'dependencies', 'code': 'package.json:4'}])
+        self.assertEqual(gates.decide(sensitive, False, 'ran'), 'approve')
+        self.assertEqual(gates.decide(sensitive, False, 'missing'), 'needs-human')
+        self.assertEqual(gates.decide(verdict(decision('D1', 'pattern')), False, 'missing'), 'needs-human')
         with self.assertRaises(ValueError):
             gates.decide(clear, False, 'skipped')
-        text = gates.section(clear, 'Codex is not signed in')
+        text = gates.section(sensitive, 'Codex is not signed in')
         self.assertIn('**Needs a human.** A person approves this PR:', text)
         self.assertIn("- **Second opinion** · the other provider's review didn't run (Codex is not signed in)", text)
 
@@ -149,6 +154,14 @@ class OneWayDoors(unittest.TestCase):
         gated = verdict(decision(None, 'one-way-door', 'pay.ts:3'), sensitive=paying['sensitive'])
         self.assertEqual(self.problems(gated, {}), [])
         self.assertEqual(gates.decide(gated, False, 'ran'), 'needs-human')
+
+    def test_a_listed_area_whose_change_keeps_its_behavior_needs_no_one_way_door(self):
+        moved = verdict(decision(None, code='pay.ts:3'), sensitive=[
+            {'area': 'money-movement', 'code': 'pay.ts:3', 'keeps_behavior': True},
+            {'area': 'money-movement', 'code': 'refund.ts:8', 'keeps_behavior': False}])
+        self.assertEqual(self.problems(moved, {'.github/PULL_REQUEST_TEMPLATE.md': self.TEMPLATE}),
+                         ['money-movement at refund.ts:8 is a one-way door by .github/PULL_REQUEST_TEMPLATE.md:3: it needs '
+                          'a one-way-door decision at that code'])
 
     def test_a_repo_without_such_a_list_keeps_sensitive_areas_for_blast_radius_only(self):
         paying = verdict(decision(None), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'},

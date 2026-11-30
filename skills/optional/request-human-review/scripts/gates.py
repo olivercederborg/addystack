@@ -10,12 +10,14 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
                     "why": "what makes it a gate, or the precedent it follows as path:line",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
-                    "code": "path:line"}]}
+                    "code": "path:line", "keeps_behavior": true | false}]}
 
 Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
 established pattern, so it needs no human, unless the repository's own one-way doors name its
-kind. A sensitive area gets a deeper review, and a gate only when those one-way doors name it.
+kind. A sensitive area gets a deeper review, and a gate only when those one-way doors name it and
+the change there alters what that code does: `keeps_behavior` (default false) marks a move or
+refactor that doesn't.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head,
                                   and the one-way doors its PR template lists at the base
@@ -70,6 +72,8 @@ def load(path) -> dict:
     for entry in verdict.get('sensitive', []):
         if entry.get('area') not in AREAS or not str(entry.get('code') or '').strip():
             problems.append(f'sensitive entry {entry} needs an area from {", ".join(AREAS)} and its code')
+        if type(entry.get('keeps_behavior', False)) is not bool:
+            problems.append(f'sensitive entry {entry}: keeps_behavior is true or false')
     if problems:
         raise ValueError('GATES.json: ' + '; '.join(problems))
     return verdict
@@ -109,8 +113,9 @@ def one_way_doors(base: str, cwd: str = '.') -> tuple | None:
 def doors(verdict: dict, base: str, cwd: str = '.') -> list:
     """Problems with a verdict against the repository's own one-way doors at base, the PR's base
     now: a sensitive area that is an item of their list by its own name is a one-way door even
-    when it follows a pattern, so it needs a one-way-door decision at its code. A narrower item,
-    such as authorization changes, is the agent's to gate."""
+    when it follows a pattern, so it needs a one-way-door decision at its code, unless its change
+    keeps what that code does. A narrower item, such as authorization changes, is the agent's to
+    gate."""
     definition = one_way_doors(base, cwd)
     if definition is None:
         return []
@@ -119,7 +124,8 @@ def doors(verdict: dict, base: str, cwd: str = '.') -> list:
     covered = {decision['code'] for decision in verdict['decisions'] if decision['gate'] == 'one-way-door'}
     return [f'{entry["area"]} at {entry["code"]} is a one-way door by {source}: it needs a one-way-door '
             'decision at that code' for entry in verdict['sensitive']
-            if items & {entry['area'], entry['area'].replace('-', ' ')} and entry['code'] not in covered]
+            if items & {entry['area'], entry['area'].replace('-', ' ')} and entry['code'] not in covered
+            and not entry.get('keeps_behavior')]
 
 
 def current(verdict: dict, pr_body: str, base: str, head: str, number: int | None = None) -> list:
@@ -164,13 +170,14 @@ def gated(verdict: dict) -> list:
 
 def decide(verdict: dict, holds: bool, second_opinion: str) -> str:
     """The unattended reviewer's action. A finding that holds the approval requests changes; a
-    gate, or a review whose second opinion didn't run, needs a human; otherwise it approves.
-    Required checks play no part: the repository's rules hold the merge until they pass."""
+    gate, or a review whose second opinion didn't run on a PR that touches a sensitive area, needs
+    a human; otherwise it approves. Required checks play no part: the repository's rules hold the
+    merge until they pass."""
     if second_opinion not in SECOND_OPINION:
         raise ValueError(f'second_opinion is one of {", ".join(SECOND_OPINION)}')
     if holds:
         return 'request-changes'
-    if gated(verdict) or second_opinion == 'missing':
+    if gated(verdict) or (second_opinion == 'missing' and verdict.get('sensitive')):
         return 'needs-human'
     return 'approve'
 
@@ -209,7 +216,7 @@ def main(arguments):
         action = decide(verdict, holds=False, second_opinion='ran')
         print('needs a human: ' + ', '.join(decision['id'] or decision['decision'] for decision in gated(verdict))
               if action == 'needs-human' else 'no gate: an unattended reviewer approves once nothing holds it, '
-              'and its second opinion ran or the PR changes no behavior')
+              'and its second opinion ran, or didn\'t on a PR that touches no sensitive area')
         return 0
     print(__doc__, file=sys.stderr)
     return 2
