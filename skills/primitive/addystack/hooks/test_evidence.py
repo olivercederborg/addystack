@@ -222,7 +222,7 @@ class ComponentMarkup(Repo):
 
     def test_markup_lines(self):
         # One rule each, so a mutant that drops a rule fails its line.
-        markup = ["<Card", "fn(<A", "x = <Card", "fn({<A", "cond ? <A", "x: <A", "items.map((i) => <Row", "[A, <B",
+        markup = ["<Card", "fn(<A", "x = <Card", "fn({<A", "cond ? <A", "x: <A", "items.map((i) => <Row", "[A, <B", "  <em>(Only png",
                   "return<A", "ok && <A", "ok || <Fallback", "return <>", "  Due</p>", "  />",
                   '  disabled className="card"', '  hidden class="card"', "  hidden style={{ gap: 4 }}",
                   "{AsyncResult.builder(result)", "{#if open}", "{{ name }}", "{...props}", "disabled={busy}",
@@ -232,7 +232,7 @@ class ComponentMarkup(Repo):
                  "foo(1, bar)", "let x = 1", "import { A } from 'a'", "x == 'y'", "class Foo {}",
                  "el.style.gap = '4px'", "path = 'a/b'", "x = a <= b", "n(<= 2)", "count=0", "a===b",
                  "type Transform = <T extends Foo>(value: T) => T", "const id = <T,>(x: T) => x",
-                 "type F = <T>(v: T) => T", '{id: 2, label: "one"},', '{"id": 2},']
+                 "type Identity = <T = number>(x: T) => T", '{id: 2, label: "one"},', '{"id": 2},']
         self.assertEqual([line for line in markup if not evidence.MARKUP.search(line)], [])
         self.assertEqual([line for line in logic if evidence.MARKUP.search(line)], [])
 

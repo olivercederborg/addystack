@@ -46,11 +46,12 @@ PLACEHOLDER = {"ui": "<capture>", "parity": "<log>", "contract": "<diff>", "muta
 UI_FILE = re.compile(r"\.(css|scss|sass|less|html|storyboard|xib)$")
 COMPONENT_FILE = re.compile(r"\.(tsx|jsx|vue|svelte)$")
 # A markup line: a tag or fragment opened where an expression or a child starts, so a
-# generic such as `Array<string>`, `useState<T>(`, or `= <T extends U>(` isn't one; a
-# closing tag; a styling attribute; or a line of a wrapped tag or template that is a
-# child expression or an attribute (`{items.map(`, `{#if open}`, `disabled={busy}`,
+# generic such as `Array<string>`, `useState<T>(`, `<T,>(`, `<T = U>(`, or
+# `<T extends U>(` isn't one, though a bare `= <T>(` reads as a tag, as `<em>(Only png`
+# must; a closing tag; a styling attribute; or a line of a wrapped tag or template that
+# is a child expression or an attribute (`{items.map(`, `{#if open}`, `disabled={busy}`,
 # `:class="x"`). An object such as `{ a }` or `{id: 2}` isn't.
-MARKUP = re.compile(r"(^|[(={?:>,]|\breturn|&&|\|\|)\s*<(?![A-Za-z][\w.]*(\s+extends\b|\s*,|>\s*\())[A-Za-z>]"
+MARKUP = re.compile(r"(^|[(={?:>,]|\breturn|&&|\|\|)\s*<(?![A-Za-z][\w.]*(\s+extends\b|\s*[,=]))[A-Za-z>]"
                     r"|</|/>|(className|class|style)=|^\s*\{(?![\s}]|[\w$\"']+\s*:)|^\s*[A-Za-z_@:#][\w:.-]*=[{\"'`]")
 UI_SWIFT = re.compile(r"^\s*import\s+(SwiftUI|UIKit)\b", re.M)
 SCHEMA_FILE = re.compile(r"(^|/)(openapi|swagger)[^/]*$|\.schema\.json$|\.(proto|graphql|gql)$|\.d\.ts$")
