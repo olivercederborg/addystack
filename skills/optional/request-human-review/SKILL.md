@@ -46,9 +46,10 @@ the code, or both):
   review of this PR, or a spec, ADR, or design already merged; an issue or plan doesn't.
   For a borderline case, read [its examples](references/gate-examples.md#product).
 
-A sensitive area is not a gate. Money movement, authentication or authorization, tenancy,
-concurrency (retries, idempotency, races), and dependencies get a deeper review with
-`blast-radius`, and its verified findings join the review's. They need a human only through
+A sensitive area is not a gate. Money movement (code that sends, receives, or schedules
+money), authentication or authorization, tenancy, concurrency (retries, idempotency,
+races), and dependencies get a deeper review with `blast-radius`, and its verified
+findings join the review's. They need a human only through
 a decision above, such as a kind the repo's own one-way doors name. `gates.py check` reads
 the PR template's "One-way doors include …" list at the base and fails on a sensitive area
 that is an item of it with no one-way-door decision at that area's code, unless the area's
