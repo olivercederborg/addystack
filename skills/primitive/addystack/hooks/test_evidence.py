@@ -277,6 +277,11 @@ class ComponentMarkup(Repo):
     def test_a_style_file_needs_ui_whatever_changed(self):
         self.assertEqual(self.edit("300px", "320px", "src/app.css"), {"ui": ["src/app.css: UI file"]})
 
+    def test_a_subfolder_reads_paths_from_the_root(self):
+        head = self.change({"src/page.tsx": (self.repo / "src/page.tsx").read_text().replace("Due", "Overdue")})
+        self.assertEqual(evidence.classify(self.repo / "src", self.base, head)["ui"],
+                         ['src/page.tsx: changes markup `<Card title={data.title} subtitle="Overdue" />`'])
+
     def test_deleting_a_component_or_testing_one_counts_as_before(self):
         self.assertEqual(self.classify({"src/page.tsx": None, "src/Page.test.tsx": "<Page />\n"}),
                          {"ui": ["src/page.tsx: changes markup `return <Shell>`"],

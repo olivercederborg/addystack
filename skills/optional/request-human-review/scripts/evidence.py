@@ -203,6 +203,7 @@ def _markup_line(cwd: Path, base: str, head: str, path: str) -> str | None:
 def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
     """Each kind of evidence `base...head` needs, with the reasons, in KINDS order; a kind
     with no reason is left out."""
+    cwd = Path(_git(cwd, "rev-parse", "--show-toplevel").strip())  # paths below are the root's, in pathspecs too
     files = [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
     # A file the change only deletes introduces no pattern and has no code left to mutate.
     kept = set(_git(cwd, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...{head}").split("\0"))
