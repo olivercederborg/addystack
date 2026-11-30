@@ -1754,7 +1754,8 @@ class StackGate(unittest.TestCase):
         bin_dir = self.dir / "bin"
         bin_dir.mkdir()
         gh = bin_dir / "gh"
-        gh.write_text("#!/bin/sh\n[ \"$1 $2\" = \"repo view\" ] && echo \"$FAKE_TRUNK\"\n")
+        gh.write_text("#!/bin/sh\n[ \"$1 $2\" = \"repo view\" ] && echo \"$FAKE_TRUNK\"\n"
+                      "[ \"$1 $2\" = \"pr list\" ] && echo \"${FAKE_HEADS-1}\"\nexit 0\n")  # open PRs on the base
         gh.chmod(0o755)
         (self.dir / "state").mkdir()
         self.env = {**resolved_state(self.dir / "state", json.dumps({"policy": {"defaults": {"pushVia": "gh-stack"}}})),
@@ -1783,9 +1784,18 @@ class StackGate(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertTrue(self.denies(command))
 
+    def test_passes_a_base_that_heads_no_open_pr(self):
+        # Review of #167: a release PR to main in a repo whose default branch is develop, as
+        # a work repo's selective release on Nov 26, 2026, stacks on nothing.
+        self.assertFalse(self.denies("gh pr create --draft --base main --head release/2026-11-26-6247",
+                                     FAKE_TRUNK="develop", FAKE_HEADS="0"))
+        self.assertFalse(self.denies("gh pr create --base main", FAKE_TRUNK="develop", FAKE_HEADS=""))
+        self.assertTrue(self.denies("gh pr create --base main", FAKE_TRUNK="develop"))
+
     def test_reads_the_repo_a_command_line_gh_repo_names(self):
         gh = self.dir / "bin" / "gh"  # org/core's default branch is develop, every other repo's main
-        gh.write_text("#!/bin/sh\n[ \"${3:-$GH_REPO}\" = org/core ] && echo develop || echo main\n")
+        gh.write_text("#!/bin/sh\n[ \"$1 $2\" = \"pr list\" ] && echo 1 && exit\n"
+                      "[ \"${3:-$GH_REPO}\" = org/core ] && echo develop || echo main\n")
         self.assertFalse(self.denies("GH_REPO=org/core gh pr create --base develop"))
         self.assertTrue(self.denies("GH_REPO=org/core gh pr create --base main"))
         self.assertFalse(self.denies("export GH_REPO=org/core; gh pr create --base develop"))  # can't tell: passes
