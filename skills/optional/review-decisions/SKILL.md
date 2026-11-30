@@ -31,7 +31,8 @@ the reviewer.
     and the summary's marker; the block keeps both, and the host's Post shows every body as
     it will post.
   - Only the reviewer decides. Weigh what others say and bring it to the reviewer when it
-    bears on a call; it never counts as the reviewer's call.
+    bears on a call; it never counts as the reviewer's call. A message `in Slack, not to
+    you` is context only: use it, and leave it unanswered.
   - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. When
     the reviewer presses **Post** under the block, the host posts the drafts as the
     reviewer, through the GitHub account they connected to it. That press is their go,
