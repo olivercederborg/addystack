@@ -96,4 +96,4 @@ for base, repo, where in creates:
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}))
     sys.exit(0)
-passes("every base is its repo's default branch, or the repo doesn't stack with gh stack")
+passes("every base is its repo's default branch or heads no open PR, or the repo doesn't stack with gh stack")
