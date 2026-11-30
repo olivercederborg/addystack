@@ -1,6 +1,6 @@
 """Tests for evidence.py: which change types a diff needs evidence for, and which refs
 back them, on real git repos."""
-import json, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, unittest, zlib
+import dataclasses, json, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, unittest, unittest.mock, zlib
 
 import evidence, verdicts
 
@@ -511,6 +511,34 @@ class Recording(Repo):
     def cli(self, *args):
         return subprocess.run([sys.executable, str(HOOKS / "verdicts.py"), *args], cwd=self.repo, capture_output=True,
                               text=True, env={**os.environ, verdicts.HOOK_CONTEXT: VERIFIER})
+
+    def test_a_done_with_no_capture_names_components_changed_with_no_markup_line(self):
+        page = "const rows = () => fetchRows()\nexport const Page = () => <Rows />\n"
+        self.base = self.change({f"src/p{n}.tsx": page for n in range(7)} | {"src/app.css": "a {}\n"}, "Add pages")
+        idiom = ["--evidence", f"idiom={self.media('idiom.txt', 'none: a fixture\n')}"]
+        head = self.change({f"src/p{n}.tsx": page.replace("fetchRows()", "fetchRows(1)") for n in range(7)})
+        done = self.cli("record", self.base, head, *idiom)
+        self.assertEqual((done.returncode, json.loads(done.stdout)["verdict"], done.stderr),
+                         (0, "done", "components changed with no markup line: src/p0.tsx, src/p1.tsx, src/p2.tsx,"
+                                     " src/p3.tsx, src/p4.tsx and 2 more. If users see the change, record again with"
+                                     " `--require ui` and captures.\n"))
+        receipt = verdicts.Receipt("p", verdicts.ReviewTarget(self.base, head), "t", None, "done")
+        with unittest.mock.patch.object(verdicts, "NOTE_FILES", 7):
+            self.assertTrue(verdicts.ui_note(self.repo, receipt).startswith(
+                "components changed with no markup line: src/p0.tsx, src/p1.tsx, src/p2.tsx, src/p3.tsx, src/p4.tsx,"
+                " src/p5.tsx, src/p6.tsx. If"))
+        quiet = [("a not-done verdict", dataclasses.replace(receipt, verdict="not-done")),
+                 ("a capture", dataclasses.replace(receipt, evidence={"ui": [self.media("shot.png", PNG)]}))]
+        for files in ({"src/p0.tsx": page.replace("<Rows />", "<Rows dense />")}, {"src/app.css": "a { b: c }\n"},
+                      {"src/api.ts": "export function list(page) {}\n"}):
+            self.git("reset", "-q", "--hard", self.base)
+            target = verdicts.ReviewTarget(self.base, self.change(files))
+            quiet.append((list(files)[0], dataclasses.replace(receipt, reviewed=target)))
+        for name, quiet_receipt in quiet:
+            with self.subTest(name):
+                self.assertIsNone(verdicts.ui_note(self.repo, quiet_receipt))
+        with unittest.mock.patch.object(evidence, "unmarked", side_effect=evidence.EvidenceError("unreadable")):
+            self.assertIsNone(verdicts.ui_note(self.repo, receipt))  # it never blocks a Done
 
     def test_done_needs_each_kind_its_change_needs(self):
         kills = "killed: flip a\nkilled: drop b\nkilled: drop c\n"

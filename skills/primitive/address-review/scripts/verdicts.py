@@ -42,6 +42,7 @@ VERIFIER = "work-verifier"
 REVIEWER = "review-loop"
 HOOK_CONTEXT = "VERIFY_WORK_HOOK_CONTEXT"  # verdict-stamp.py puts the identity here, as JSON
 VERDICTS = ("done", "not-done", "not-verified")
+NOTE_FILES = 5  # a Done's no-markup note names at most this many components, then "and N more"
 # Files a review's size and review-loop's packet leave out, matched against "/<path>".
 LEFT_OUT = (
     ("lockfile", [f"*/{name}" for name in (
@@ -257,6 +258,23 @@ def record(cwd: Path, target: ReviewTarget, hook_context: str | None, verdict: s
         f.write("\t".join([patch_id, head, base, receipt.recorded_at, "v3",
                            verifier.session_id, verifier.agent_id, VERIFIER, body]) + "\n")
     return receipt
+
+
+def ui_note(cwd: Path, receipt: Receipt) -> str | None:
+    """For a Done with no ui evidence, the line naming the component files it changed with
+    no markup line, which classify asks no capture for though users may see them, at most
+    NOTE_FILES of them; None otherwise. It never blocks: files that won't read give None."""
+    import evidence as kinds
+
+    if receipt.verdict != "done" or receipt.evidence.get("ui"):
+        return None
+    try:
+        files = kinds.unmarked(cwd, receipt.reviewed.base, receipt.reviewed.head)
+    except (kinds.EvidenceError, OSError):
+        return None
+    more = f" and {len(files) - NOTE_FILES} more" if len(files) > NOTE_FILES else ""
+    return (f"components changed with no markup line: {', '.join(files[:NOTE_FILES])}{more}. If users see the change, "
+            "record again with `--require ui` and captures.") if files else None
 
 
 def record_review(cwd: Path, target: ReviewTarget, rounds: int = 0, skipped: str = "", rating: int = 0,
@@ -520,7 +538,7 @@ def _evidence(text: str) -> tuple[str, str]:
 
 def main(argv: list[str]) -> int:
     """`record <base-sha> <reviewed-head> [--verdict V] [--evidence KIND=REF]... [--require
-    KIND]... [--finding TEXT]... [--branch B]` prints the receipt as JSON; `status <base> <head>` prints
+    KIND]... [--finding TEXT]... [--branch B]` prints the receipt as JSON, and ui_note's line on stderr; `status <base> <head>` prints
     the patch-id, whether it's done, the size, review-loop's result, and a Done's idiom sources; `numstat
     [--source REV]...` reads `git diff --numstat -z --no-renames` and writes each row as
     `why<TAB>added<TAB>deleted<TAB>path` and a NUL, with `kept` for why when `left_out` keeps it; `classify <base> <head>` prints each kind of
@@ -590,6 +608,8 @@ def main(argv: list[str]) -> int:
         print(error, file=sys.stderr)
         return 1
     print(json.dumps(asdict(receipt)))
+    if note := ui_note(Path.cwd(), receipt):
+        print(note, file=sys.stderr)
     return 0
 
 
