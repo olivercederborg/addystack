@@ -99,9 +99,8 @@ the reviewer.
   pass didn't run. It is never a decision to walk. By hand, such a review leaves the code
   without a whole review: treat it as no review.
 
-  By hand, with none, offer these before step 2, and go on only on `C`:
-  - `A` stop here and run `review-code` on the PR first (recommended).
-  - `C` skip it and review the decisions anyway.
+  By hand, with none, ask before step 2: stop and run `review-code` on the PR first
+  (recommended), or review the decisions without a code review. Go on only on the second.
 
   With `--slack`, the host may hold your start until the App's review at the head is in.
   Its first message then names the code review: the App's review at the head with its link
@@ -133,8 +132,8 @@ One turn shows:
 - **Time**: an estimate as a range, from the decision count and how much code and
   artifact each needs read.
 - The code review at the head and its outcome, and with `--slack` whether it lists a
-  **Second opinion** item (the other provider's pass was missing); with none, the `A`/`C`
-  offer by hand, or with `--slack` that none came.
+  **Second opinion** item (the other provider's pass was missing); with none, the code-review
+  question by hand, or with `--slack` that none came.
 
 **Done when:** the reviewer has seen every decision and the estimate.
 
