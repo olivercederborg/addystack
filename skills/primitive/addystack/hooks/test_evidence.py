@@ -288,8 +288,23 @@ class ComponentMarkup(Repo):
                          {"ui": ["src/home.ts: changes markup `return <Shell>`"]})
 
     def test_a_rename_pairs_whatever_diff_renames_says(self):
+        """Contract still reads the old path then, as on the base branch; ui doesn't."""
         self.git("config", "diff.renames", "false")
-        self.test_a_rename_reads_the_old_file()
+        page = (self.repo / "src/page.tsx").read_text()
+        self.assertNotIn("ui", self.classify({"src/page.tsx": None, "src/home.tsx": page}))
+        self.base = self.git("rev-parse", "HEAD").strip()
+        moved = page.replace("  return <Shell>\n", "  return null\n")
+        self.assertEqual(self.classify({"src/home.tsx": None, "src/home.ts": moved})["ui"],
+                         ["src/home.ts: changes markup `return <Shell>`"])
+
+    def test_a_move_across_tests_or_kinds_keeps_the_old_side(self):
+        """With diff.renames off, the old path is listed too, as on the base branch."""
+        self.git("config", "diff.renames", "false")
+        page, css = (self.repo / "src/page.tsx").read_text(), (self.repo / "src/app.css").read_text()
+        self.assertEqual(self.classify({"src/page.tsx": None, "src/__tests__/page.tsx": page,
+                                        "src/app.css": None, "src/app.css.ts": css}),
+                         {"ui": ["src/app.css: UI file", "src/page.tsx: changes markup `return <Shell>`"],
+                          "contract": ["src/page.tsx: changes or removes `export default async function Page() {`"]})
 
     def test_a_subfolder_reads_paths_from_the_root(self):
         head = self.change({"src/page.tsx": (self.repo / "src/page.tsx").read_text().replace("Due", "Overdue")})

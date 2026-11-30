@@ -206,15 +206,16 @@ def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
     """Each kind of evidence `base...head` needs, with the reasons, in KINDS order; a kind
     with no reason is left out."""
     cwd = Path(_git(cwd, "rev-parse", "--show-toplevel").strip())  # paths below are the root's, in pathspecs too
-    files = [path for path in _git(cwd, "diff", "--name-only", "-M", "-z", f"{base}...{head}").split("\0") if path]
+    files = [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
     # A file the change only deletes introduces no pattern and has no code left to mutate.
     kept = set(_git(cwd, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...{head}").split("\0"))
     fields = iter(_git(cwd, "diff", "--name-status", "-M", "-z", f"{base}...{head}").split("\0"))
-    renamed_from = {}
+    renamed_from = {}  # a component's new path to its old one; across tests a move is a deletion and an addition
     for status in fields:
         if status.startswith("R"):  # -M turns copy detection off, so only a rename names two paths
-            old = next(fields)
-            renamed_from[next(fields)] = old
+            old, new = next(fields), next(fields)
+            if not TEST_FILE.search(old) and not TEST_FILE.search(new):
+                renamed_from[new] = old
         elif status:
             next(fields)
     reasons: dict[str, list[str]] = {kind: [] for kind in KINDS}
@@ -223,7 +224,8 @@ def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
         mutable, old = not is_test and path in kept, renamed_from.get(path, path)
         if not is_test and UI_FILE.search(path):
             reasons["ui"].append(f"{path}: UI file")
-        elif (not is_test and any(COMPONENT_FILE.search(each) for each in (old, path))
+        elif (not is_test and path not in renamed_from.values()  # its new path reads the pair
+              and any(COMPONENT_FILE.search(each) for each in (old, path))
               and (markup := _markup_line(cwd, base, head, old, path))):
             reasons["ui"].append(f"{path}: changes markup `{markup[:60]}`")
         elif not is_test and path.endswith(".swift") and (ui := UI_SWIFT.search(_content(cwd, base, head, path))):
