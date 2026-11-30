@@ -230,7 +230,7 @@ class ComponentMarkup(Repo):
         logic = ["const ids = useState<string[]>([])", "Array<Record<string, number>>", "if (a < b) return",
                  "const x = { a: 1 }", "{ a, b } = props", "{}", "x = {", "  reportFailures(),", "a<b", "a >b",
                  "foo(1, bar)", "let x = 1", "import { A } from 'a'", "x == 'y'", "class Foo {}",
-                 "el.style.gap = '4px'", "path = 'a/b'", "x = a <= b", "n(<= 2)"]
+                 "el.style.gap = '4px'", "path = 'a/b'", "x = a <= b", "n(<= 2)", "count=0", "a===b"]
         self.assertEqual([line for line in markup if not evidence.MARKUP.search(line)], [])
         self.assertEqual([line for line in logic if evidence.MARKUP.search(line)], [])
 
@@ -241,8 +241,8 @@ class ComponentMarkup(Repo):
         self.assertEqual(self.edit("    Effect.tapError(captureSentryException),\n", "    reportFailures(),\n"), {})
 
     def test_a_real_markup_change_needs_ui(self):
-        self.assertEqual(self.edit('subtitle="Due"', 'subtitle="Overdue"'),
-                         {"ui": ['src/page.tsx: changes markup `<Card title={data.title} subtitle="Overdue" />`']})
+        self.assertEqual(self.edit('subtitle="Due"', 'subtitle="Overdue since the first reminder"'),
+                         {"ui": ['src/page.tsx: changes markup `<Card title={data.title} subtitle="Overdue since the first r`']})
 
     def test_the_reason_quotes_the_first_hunk(self):
         self.assertEqual(self.edit("  return <Shell>\n    <Card title={data.title} subtitle=\"Due\" />\n  </Shell>",
