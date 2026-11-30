@@ -62,7 +62,8 @@ the reviewer.
   files, its review threads (`scripts/github.sh threads <PR>`), and the diff (`git fetch
   origin <base> pull/<PR>/head`, since a fork's head isn't in a plain fetch, then `git diff
   <base>...<head>`).
-- **The decisions**, from the first source that has them:
+- **The decisions**, from the first source that has them, unless an App reviewed at the
+  head (**Gated only** below):
   1. **The handoff**: a PR comment ending in an `addystack-handoff:v1` block, which an
      App's needs-human review posts. When there are several, take the App's last one
      (`app` below) and anyone else's last one, and walk the union of their decisions:
@@ -91,6 +92,12 @@ the reviewer.
      Decisions table first, then the diff and the issue.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
+- **Gated only**: once an App reviewed at the head, its latest review's **Needs a human**
+  list is the list, even when empty; a handoff only adds each item's detail, as it can
+  lag the review. Take no Decisions-table rows and run no gates yourself. Drop a decision
+  a person agreed to in an earlier review by this skill only on a sure match: its summary
+  names the ID as agreed, the ask is the same, and its code is untouched since. Any doubt
+  keeps it.
 - **A current code review**: a submitted review at the head, never one this skill posted
   (its summary ends with `<!-- review-decisions -->`), that is the reviewer's own APPROVED
   one (a clean `review-code` pass approves with no body), or one whose body or first new
@@ -117,13 +124,10 @@ the reviewer.
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
 
-  With `--slack`, the host may hold your start until the App's review at the head is in.
-  Its first message then names the code review: the App's review at the head with its link
-  and outcome, an approval of the App's that a push kept (its review sits on an earlier
-  commit: read the App's latest APPROVED review), or that none came within its wait.
-  Without such a line, look the App's review up as above. Whatever it decided, that review
-  is the code review, and its **Second opinion** item, if any, is walked as above; with
-  none, review the decisions without one. Go straight on to step 2 either way.
+  With `--slack`, the host starts you once the App's review at the head is in, or its wait
+  ran out, and says which, with the review's link and outcome. That review is the code
+  review, a **Second opinion** item included; with none, go on without one, straight to
+  step 2.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
