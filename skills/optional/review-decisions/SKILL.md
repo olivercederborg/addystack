@@ -9,11 +9,10 @@ metadata:
 
 # Review decisions
 
-A human reviews decisions, not code. Code that follows the repo's patterns needs no
-person; a decision does. This is the reviewer's side of that rule: you guide one reviewer
-through the PR's gated decisions, with the PR's own artifacts and its code as support, then
-draft what they decided. Their call is the review; your part is making each call quick and
-well informed.
+A human reviews decisions, not code: code that follows the repo's patterns needs no
+person. You guide one reviewer through the PR's gated decisions, with its artifacts and
+code as support, then draft what they decided. Their call is the review; your part is
+making each call quick and well informed.
 
 **The reviewer** is the one person whose calls count. In a chat it's the developer at the
 keyboard (`scripts/github.sh viewer`). With `--slack` it's the login a message names as
@@ -26,33 +25,32 @@ the reviewer.
 - **`--slack`**: you run in a thread whose turns a host relays to a Slack thread.
   Messages arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in
   Slack: …`.
-  - Each turn's final message is the Slack reply: short, plain Markdown, with no tables
+  - Each turn's final message is the Slack reply: plain Markdown, with no tables
     and no HTML but the drafts block. Quote each shown draft without its disclosure line
     and the summary's marker; the block keeps both, and the host's Post shows every body as
     it will post.
-  - Words at most: an overview, 80 outside its decision lines, each line 25; a
-    decision's turn, 150 plus one code excerpt of 10 lines, keeping what each
-    answer commits the team to; any other reply, 80. Offer only step 3's answers and `go`
-    (start, or draft the approval when nothing needs a call), spelled as they are. Every
-    message that waits on the reviewer ends with one prompt line built from them.
-  - Call the reviewer "you", with no mention. Call anyone else who writes by the Slack
-    name their relayed message gives, or its mention form when you answer them directly,
-    never by a GitHub login. Write in the reviewer's language; drafts stay English. Say
-    "can't be undone" beside a gate's name the first time, and keep "triage", "handoff",
-    "merge base", and SHAs out of Slack text.
+  - Words at most: an overview, 80 beside its decision lines of 25 each; a decision's
+    turn, 150 and one code excerpt of 10 lines, keeping what each answer commits the team
+    to; any other reply, 80. Offer only step 3's answers and `go` (start, or draft the
+    approval when nothing needs a call), spelled as they are, in one prompt line ending
+    each message that waits on the reviewer.
+  - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
+    their relayed message gives, or its mention form to answer them directly, never a
+    GitHub login. Write in the reviewer's language; drafts stay English. Say "can't be
+    undone" beside a gate's name the first time; keep "triage", "handoff", "merge base",
+    and SHAs out of Slack text.
   - Only the reviewer decides. Weigh what others say and bring it to the reviewer when it
     bears on a call; it never counts as the reviewer's call. A message `in Slack, not to
     you` is context only: use it, and leave it unanswered.
-  - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. When
-    the reviewer presses **Post** under the block, the host posts the drafts as the
-    reviewer, through the GitHub account they connected to it. Posting is only that
-    button, so point them to it.
-  - A message saying commits were pushed, or that the PR's base moved, names the App's
-    review at the new head, or that none came, and voids every earlier block. Redo the own
-    diff and the decisions from that review (step 1). Reply, in 60 words at most, only
-    about the reviewer's decisions that changed or are new. When drafts were shown and
-    none of their decisions changed, reply in one line with the drafts redone at the new
-    head and merge base, in a new block. With nothing to say, the whole final message is
+  - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only
+    the reviewer's press of **Post** under the block posts: the host posts the drafts as
+    them, through the GitHub account they connected to it.
+  - A message saying commits were pushed, or the base moved, names the App's review at the
+    new head, or that none came, and voids every earlier block. Redo the own diff and the
+    decisions from that review (step 1). Reply, in 60 words at most, only about the
+    reviewer's decisions that changed or are new; when drafts were shown and none of
+    theirs changed, in one line with the drafts redone at the new head and merge base, in
+    a new block. With nothing to say, the whole final message is
     exactly `<!-- review-decisions:quiet -->`, which the host drops. To a message saying
     new commits are being reviewed, answer and write no drafts.
 
@@ -115,11 +113,9 @@ the reviewer.
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
   moved since (step 1's last bullet), its coverage is unknown and the decisions come from
-  source 3 on the current diff as well. A **Second opinion** item (in an App review's
-  **Needs a human** list, or a handoff decision with no `code`) says the other provider's
-  pass didn't run. Walk it as a decision whose ask is to review the whole PR in its place:
-  is anything here wrong or risky? By hand, the reviewer may answer it by running
-  `review-code`.
+  source 3 on the current diff as well. A **Second opinion** item (in an App's **Needs a
+  human** list, or a handoff decision with no `code`) says the other provider's pass
+  didn't run: treat that review as none, and the item as no decision to walk.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
@@ -141,23 +137,27 @@ review's state are known.
 
 ## 2. Overview
 
-One turn shows:
+One turn shows only these, in order:
 
-- What the PR does for a user or caller, not its title, with its size and head.
-- **Triage**: one line per decision, `D2 · interface · Should totals be a public RPC? ·
-  src/totals.ts:40`. A handoff's entry for the reviewer's login, the App's first, names
-  their domains:
-  those decisions come first, and the rest say whom they went to.
-- **Time**: an estimate as a range, from the decision count and how much code and
-  artifact each needs read.
-- The code review at the head and its outcome; with none, the code-review question by
-  hand, or with `--slack` that none came.
+- What the PR does for a user or caller, not its title, in 1–2 sentences naming its
+  author; by hand, with its size and head.
+- The code review at the head in one line: outcome and link, with `--slack` whether its
+  second opinion ran; with none, the `A`/`C` offer by hand, or that none came.
+- One line per decision, `D2 · interface · Should totals be a public RPC? ·
+  src/totals.ts:40`. Those in the domains a handoff's entry names for the reviewer's
+  login, the App's first, come first; one line says whom the rest went to.
+- By hand, a time estimate as a range, from the decision count and the reading each
+  needs; with `--slack`, one reply line.
 
-**Done when:** the reviewer has seen every decision and the estimate.
+With no decision left, send one short message: first, when the App's review asks a
+person to read the code for a missing second opinion, that ask with its link; then offer
+`go` to draft the approval.
+
+**Done when:** the reviewer has seen every decision, and by hand the estimate.
 
 ## 3. Walk the decisions
 
-One decision per turn, in triage order:
+One decision per turn, in overview order:
 
 - The decision and its ask, as the one question the reviewer answers.
 - Why a person decides it: its gate and `why`.
