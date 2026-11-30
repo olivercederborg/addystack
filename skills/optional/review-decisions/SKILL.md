@@ -46,8 +46,8 @@ the reviewer.
     new head, or that none came, and voids every earlier block. Redo the own diff and the
     decisions from that review (step 1). Reply, in 60 words at most, only about the
     reviewer's decisions that changed or are new; when drafts were shown and none of
-    theirs changed, in one line with the drafts redone at the new head and merge base, in
-    a new block. With nothing to say, the whole final message is exactly
+    theirs changed, in one line and a new block of the same drafts at the new head and merge
+    base, not quoted again. With nothing to say, the whole final message is exactly
     `<!-- review-decisions:quiet -->`, which the host drops. To a message saying new
     commits are being reviewed, answer and write no drafts.
 
