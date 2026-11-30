@@ -61,12 +61,11 @@ the reviewer.
   head (**Gated only** below):
   1. **The handoff**: a PR comment ending in an `addystack-handoff:v1` block, which an
      App's needs-human review posts. When there are several, take the App's last one
-     (`app` below) and anyone else's last one, and walk the union of their decisions:
+     (its `app` field) and anyone else's last one, and walk the union of their decisions:
      for an `id` both have, the App's entry; every entry without an `id`, from either
      block, except an exact repeat (same `gate`, `code`, and `ask`), which is walked once.
      Another person's handoff adds decisions; it never drops or rewords the App's. Read
      them, and their fields, with the [handoff query](references/handoff.md).
-
   2. **The App's review**: the latest review by an App whose body lists **Needs a
      human**; each item there is a decision, **Second opinion** below included.
   3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
