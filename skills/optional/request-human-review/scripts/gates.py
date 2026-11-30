@@ -223,7 +223,7 @@ def main(arguments):
         action = decide(verdict, holds=False, second_opinion='ran')
         print('needs a human: ' + ', '.join(decision['id'] or decision['decision'] for decision in gated(verdict))
               if action == 'needs-human' else 'no gate: an unattended reviewer approves once nothing holds it, '
-              'and its second opinion ran, or didn\'t on a PR that touches no sensitive area')
+              'and its second opinion ran or wasn\'t needed, or the PR touches no sensitive area')
         return 0
     print(__doc__, file=sys.stderr)
     return 2
