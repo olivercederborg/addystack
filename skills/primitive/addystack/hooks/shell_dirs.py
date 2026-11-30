@@ -1,7 +1,8 @@
 """Where a shell command's working directory stands as bash runs it, piece by piece, for the
 gates that check what a command reaches from where it runs (ready-gate.py, merge-gate.py,
 push-gate.py), and the parts of a command that are data, which those gates and
-watch-reminder.py take out the same way.
+watch-reminder.py take out the same way, and gh's flags as ready-gate.py and posted_text.py
+read them.
 `Walk` follows cd, pushd, and popd, and records in `unknown` why it can't tell once a change
 it can't read may have run: inside a subshell, pipeline, or block, after `||`, in an `&&`
 chain past its end, to where only the shell knows (a variable, ~+, a dir-stack entry, CDPATH,
@@ -136,3 +137,54 @@ class Walk:
                 self.unknown.setdefault("dir", f"runs `{' '.join(words[lead:])}`, whose directory it can't read")
             else:
                 self.previous, self.cwd = self.cwd, target
+
+
+# The gh options that take a value, which is never a flag, in the commands the gates read: gh
+# pr create, new, edit, comment, and ready, and gh stack submit, from gh 2.105's --help. Their
+# short forms don't clash: each is valued in all of them or in none.
+GH_VALUED = {"-R", "--repo", "-t", "--title", "-b", "--body", "-F", "--body-file", "-B", "--base", "-H", "--head",
+             "-a", "--assignee", "-l", "--label", "-m", "--milestone", "-p", "--project", "-r", "--reviewer",
+             "-T", "--template", "--recover", "--remote", "--attach",
+             *(f"--{change}-{what}" for change in ("add", "remove")
+               for what in ("assignee", "label", "project", "reviewer"))}
+
+
+def gh_options(args):
+    """gh's flags in args as (name, value) pairs, value None for a bare switch, and its
+    positional arguments, read as gh's pflag does: `-df` is `-d -f`, `-Bmain` and `-dB main`
+    give -B its value, a valued flag takes the next word even when it starts with -, and `--`
+    ends the flags."""
+    pairs, positional, at = [], [], 0
+    while at < len(args):
+        arg, at = args[at], at + 1
+        if arg == "--":
+            return pairs, positional + args[at:]
+        if arg.startswith("--"):
+            name, equals, value = arg.partition("=")
+            if not equals and name in GH_VALUED and at < len(args):
+                value, at, equals = args[at], at + 1, True
+            pairs.append((name, value if equals else None))
+        elif arg.startswith("-") and len(arg) > 1:
+            letters = arg[1:]
+            while letters:
+                name, letters = "-" + letters[0], letters[1:]
+                if letters.startswith("="):
+                    pairs.append((name, letters[1:]))
+                    break
+                if name in GH_VALUED:
+                    if not letters and at < len(args):
+                        letters, at = args[at], at + 1
+                    pairs.append((name, letters))
+                    break
+                pairs.append((name, None))
+        else:
+            positional.append(arg)
+    return pairs, positional
+
+
+def gh_switch(args, *names):
+    """Whether a boolean gh flag, under any of its names, is on: `--open`, `--open=true`, `-d`,
+    or `-df`. gh reads a value with Go's strconv.ParseBool, so f, F, false, False, FALSE,
+    and 0 are off."""
+    value = next((value or "true" for name, value in reversed(gh_options(args)[0]) if name in names), "false")
+    return value.lower() not in ("false", "f", "0")

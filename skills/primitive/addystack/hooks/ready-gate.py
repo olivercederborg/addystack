@@ -26,7 +26,7 @@ through `workdir`, and a hook timeout, which Codex lets through. `gh stack submi
 without a terminal, which opens drafts."""
 import json, os, re, signal, subprocess, sys
 
-from shell_dirs import ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, unreadable
+from shell_dirs import ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_options, gh_switch, unreadable
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~", 1)
@@ -55,60 +55,10 @@ TEXT = {"echo", "printf", "print", ":", "true", "false", "test", "[", "[[", "gre
         "man", "which", "type", "whatis", "apropos"}
 
 
-# The options that take a value, which is never a flag, in the commands the gate reads: gh pr
-# create, ready, and edit, and gh stack submit, from gh 2.103's --help. Their short forms
-# don't clash: each is valued in all four or in none.
-VALUED = {"-R", "--repo", "-t", "--title", "-b", "--body", "-F", "--body-file", "-B", "--base", "-H", "--head",
-          "-a", "--assignee", "-l", "--label", "-m", "--milestone", "-p", "--project", "-r", "--reviewer",
-          "-T", "--template", "--recover", "--remote", "--attach",
-          *(f"--{change}-{what}" for change in ("add", "remove")
-            for what in ("assignee", "label", "project", "reviewer"))}
-
-
-def options(args):
-    """gh's flags in args as (name, value) pairs, value None for a bare switch, and its
-    positional arguments, read as gh's pflag does: `-df` is `-d -f`, `-Bmain` and `-dB main`
-    give -B its value, a valued flag takes the next word even when it starts with -, and `--`
-    ends the flags."""
-    pairs, positional, at = [], [], 0
-    while at < len(args):
-        arg, at = args[at], at + 1
-        if arg == "--":
-            return pairs, positional + args[at:]
-        if arg.startswith("--"):
-            name, equals, value = arg.partition("=")
-            if not equals and name in VALUED and at < len(args):
-                value, at, equals = args[at], at + 1, True
-            pairs.append((name, value if equals else None))
-        elif arg.startswith("-") and len(arg) > 1:
-            letters = arg[1:]
-            while letters:
-                name, letters = "-" + letters[0], letters[1:]
-                if letters.startswith("="):
-                    pairs.append((name, letters[1:]))
-                    break
-                if name in VALUED:
-                    if not letters and at < len(args):
-                        letters, at = args[at], at + 1
-                    pairs.append((name, letters))
-                    break
-                pairs.append((name, None))
-        else:
-            positional.append(arg)
-    return pairs, positional
-
-
 def flag(args, *names):
     """The value of the last of names in args (`-R x`, `--repo x`, `--repo=x`, `-Rx`), or None."""
-    return next((value for name, value in reversed(options(args)[0]) if name in names), None)
+    return next((value for name, value in reversed(gh_options(args)[0]) if name in names), None)
 
-
-def switch(args, *names):
-    """Whether a boolean flag, under any of its names, is on: `--open`, `--open=true`, `-d`,
-    or `-df`. gh reads a value with Go's strconv.ParseBool, so f, F, false, False, FALSE,
-    and 0 are off."""
-    value = next((value or "true" for name, value in reversed(options(args)[0]) if name in names), "false")
-    return value.lower() not in ("false", "f", "0")
 
 
 # Where the shell is (shell_dirs.Walk, as merge-gate.py reads it too) and which repo GH_REPO
@@ -194,10 +144,10 @@ for at, words, lead in walk:
             at_word += taken
         kind, args = WORDS.get(tuple(names)), globals_ + rest[at_word:]
         moved = moved or tuple(names) in SHIFTS or bool(names == ["pr", "edit"] and flag(args, "-B", "--base"))
-        if kind and not (switch(args, "-h", "--help") or (kind == "ready" and switch(args, "--undo"))
-                         or (kind == "create" and (switch(args, "-d", "--draft") or switch(args, "--dry-run")
-                                                   or switch(args, "-w", "--web")))
-                         or (kind == "submit" and not switch(args, "--open"))):
+        if kind and not (gh_switch(args, "-h", "--help") or (kind == "ready" and gh_switch(args, "--undo"))
+                         or (kind == "create" and (gh_switch(args, "-d", "--draft") or gh_switch(args, "--dry-run")
+                                                   or gh_switch(args, "-w", "--web")))
+                         or (kind == "submit" and not gh_switch(args, "--open"))):
             reasons = [f"this command {unknown['dir']}, so the gate can't tell which checkout the ready runs in: "
                        "`cd <checkout> && gh pr ready <N>` on its own"] if "dir" in unknown else []
             # gh takes -R over GH_REPO, and GH_REPO before the command over the shell's.
@@ -220,8 +170,8 @@ for at, words, lead in walk:
                 here = re.compile(rf"\${name}\b|\${{{name}}}")
                 if listed and any(here.search(arg) for arg in args):
                     runs = [[here.sub(lambda _, word=word: word, arg) for arg in one] for one in runs for word in listed]
-            if kind == "ready" and any("$" in arg or arg == "''" for one in runs for arg in options(one)[1]):
-                reasons.append(f"its `gh pr ready {' '.join(options(args)[1])}` reads a shell variable or quoted "
+            if kind == "ready" and any("$" in arg or arg == "''" for one in runs for arg in gh_options(one)[1]):
+                reasons.append(f"its `gh pr ready {' '.join(gh_options(args)[1])}` reads a shell variable or quoted "
                                "text the gate can't expand: write each PR out, as `gh pr ready 12 && gh pr ready 13`")
             readies += [(kind, one, cwd, value, moved, reasons) for one in runs]
     # A create, even a draft or a dry run, may push its branch first, so it moves a later ready's head.
@@ -284,7 +234,7 @@ def targets(kind, args, cwd):
     as refs or SHAs."""
     repo = flag(args, "-R", "--repo")
     if kind == "ready":
-        positional = options(args)[1]
+        positional = gh_options(args)[1]
         pr = json.loads(run(cwd, "gh", "pr", "view", *positional[:1], *(["-R", repo] if repo else []),
                             "--json", "number,url,baseRefName,baseRefOid,headRefOid"))
         # A PR another repo holds (-R, GH_REPO, its URL, or gh's pick in a fork's clone) is fetched from it.
