@@ -915,7 +915,8 @@ def _seen(path: Path) -> tuple[dict, dict, dict]:
     found = [state.get(key, {}) if isinstance(state, dict) else None for key in ("threads", "prs", "prsAt")]
     if not all(isinstance(part, dict) for part in found):
         raise ValueError(f"{path} doesn't hold the tick's threads and prs")
-    return found[0], found[1], found[2]
+    lower = lambda refs: {ref.lower(): value for ref, value in refs.items()}  # as status_data's refs are
+    return found[0], lower(found[1]), lower(found[2])
 
 
 def _phase(lines: list[str], data: dict) -> str:
