@@ -30,7 +30,7 @@ def passes(why):
 if not re.search(r"\bgh\b.*\bpr\b.*\b(?:create|new)\b", command, re.S):  # most commands: no parse, no gh
     passes("no `gh pr create`")
 
-from shell_dirs import ASSIGNMENT, Walk, code_of, gh_flag, gh_options, unreadable
+from shell_dirs import ASSIGNMENT, Walk, code_of, gh_flag, gh_switch, unreadable
 
 code = code_of(command)
 
@@ -49,9 +49,7 @@ for _, words, lead in walk:
         (globals_ if rest[0].startswith(("-R", "--repo")) else names).extend(rest[:taken])
         rest = rest[taken:]
     args = globals_ + rest
-    helps = [value for name, value in gh_options(args)[0] if name in ("-h", "--help")]  # not a flag's value
-    if names not in (["pr", "create"], ["pr", "new"]) or helps and (helps[-1] or "true").lower() not in (
-            "false", "f", "0"):  # the last one wins, as in gh
+    if names not in (["pr", "create"], ["pr", "new"]) or gh_switch(args, "-h", "--help"):
         continue
     # -R wins over GH_REPO, as in gh; a GH_REPO the command sets any other way, or a GH_HOST,
     # which the hook's own `gh repo view` wouldn't see, it passes.
