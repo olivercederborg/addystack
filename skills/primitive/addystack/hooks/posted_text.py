@@ -1,11 +1,10 @@
 """Which text a tool call is about to post, and where, for named-links-check.py. Owns every
 rule about it: the routes (gh pr create but not its --dry-run, edit, and comment in Bash;
-T3's pull_request_create, pull_request_update, and pull_request_respond; Linear's
-save_issue, save_comment, and save_project, directly or through Executor's `call`), gh's
-body flags, a heredoc the same command writes to its body file, a body file's bounds, and
-Linear's fields and patch operations. Titles and relation fields are never posted text
-here, and T3's pull_request_review and comment_on_issue aren't read yet: their inputs
-aren't known here.
+T3's pull_request_create, pull_request_update, pull_request_respond, pull_request_review,
+and comment_on_issue; Linear's save_issue, save_comment, and save_project, directly or
+through Executor's `call`), gh's body flags, a heredoc the same command writes to its body
+file, a body file's bounds, and Linear's fields and patch operations. Titles and relation
+fields are never posted text here.
 
 A body it can't place, such as stdin, a FIFO, a device, an oversized or unreadable file, or
 a file the command writes some other way than a heredoc, yields no Post, so the check
@@ -32,7 +31,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 # The tool names whose calls may post text, as one regex both runtimes' manifest entries
 # carry; test_named_links checks the manifest against it.
-MATCHER = ("Bash|mcp__t3-code__pull_request_(create|update|respond)"
+MATCHER = ("Bash|mcp__t3-code__(pull_request_(create|update|respond|review)|comment_on_issue)"
            "|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call")
 
 
@@ -266,12 +265,16 @@ def _file(path: str) -> Optional[str]:
 
 
 def _t3(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
-    """The body of a T3 pull_request_create, pull_request_update, or pull_request_respond."""
-    body = tool_input.get("body")
-    if not isinstance(body, str):
+    """The text a T3 pull_request_create, pull_request_update, pull_request_respond,
+    pull_request_review, or comment_on_issue posts, as one Post: its body, and each of a
+    review's line comments. Where: the PR's number, or the issue's url or key."""
+    comments = tool_input.get("comments")
+    lines = [comment.get("body") for comment in comments if isinstance(comment, dict)] if isinstance(comments, list) else []
+    parts = [part for part in [tool_input.get("body"), *lines] if isinstance(part, str)]
+    if not parts:
         return []
-    number = tool_input.get("number")
-    return [Post(" ".join(["pull_request_" + found.group(1), *([str(number)] if number is not None else [])]), body)]
+    where = [str(tool_input[key]) for key in ("number", "url", "key") if isinstance(tool_input.get(key), (str, int))]
+    return [Post(" ".join([found.group(1), *where]), "\n\n".join(parts))]
 
 
 def _linear(kind: str, fields: object) -> List[Post]:
@@ -327,7 +330,7 @@ def _executor(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[P
 
 _ROUTES: List[Tuple[str, Callable[["re.Match", dict, Optional[str]], List[Post]]]] = [
     ("Bash", _bash),
-    (r"mcp__t3-code__pull_request_(create|update|respond)", _t3),
+    (r"mcp__t3-code__(pull_request_(create|update|respond|review)|comment_on_issue)", _t3),
     (r"mcp__.*[Ll]inear.*__save_(issue|comment|project)", _direct),
     (r"mcp__executor(-.+)?__call", _executor),
 ]
