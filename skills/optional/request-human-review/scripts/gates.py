@@ -51,6 +51,10 @@ ITEM = re.compile(r'[,;]|\s(?:and|or)\s')
 PLAIN = re.compile(r'[*`]|\([^)]*\)')
 TEMPLATE = re.compile(r'(\.github/|docs/)?pull_request_template\.md', re.I)
 TEMPLATE_FOLDERS = ('.github/', '', 'docs/')
+# The one sensitive area a script can see in a diff: a changed lockfile is a dependency change.
+LOCKFILES = frozenset(('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock',
+                       'bun.lockb', 'poetry.lock', 'uv.lock', 'Pipfile.lock', 'Cargo.lock', 'Gemfile.lock',
+                       'composer.lock', 'go.sum', 'Podfile.lock', 'mix.lock'))
 
 
 def load(path) -> dict:
@@ -133,14 +137,32 @@ def doors(verdict: dict, base: str, cwd: str = '.') -> list:
 def current(verdict: dict, pr_body: str, base: str, head: str, number: int | None = None) -> list:
     """Every problem with acting on a loaded verdict now: check's, then, once those pass, a PR
     whose diff against its current base isn't the one judged from the verdict's base, as after
-    a move to another base, then the repository's one-way doors at that base. Each caller that
-    acts on a verdict asks this, so they stay in step."""
+    a move to another base, then the repository's one-way doors at that base and a lockfile the
+    verdict lists no dependencies for. Each caller that acts on a verdict asks this, so they stay
+    in step."""
     problems = check(verdict, pr_body, head, number)
     if not problems and not same_diff(verdict['base'], base, head):
         problems.append(f"the PR's diff against its base is not the one the gates judged from {verdict['base']}; "
                         'review it again')
-    return problems or doors(verdict, base)
+    return problems or doors(verdict, base) + dependencies(verdict, base, head)
 
+
+def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
+    """Problems with a verdict whose PR changes a lockfile but lists no dependencies area: an
+    empty sensitive list there would let a missing second opinion approve a dependency change."""
+    if any(entry['area'] == 'dependencies' for entry in verdict['sensitive']):
+        return []
+    return [f'{path} changes dependencies: sensitive needs a dependencies entry' for path in lockfiles(base, head, cwd)]
+
+
+def lockfiles(base: str, head: str, cwd: str = '.') -> list:
+    """The lockfiles the PR's own diff, from the merge base of base and head, changes."""
+    def git(*arguments):
+        return subprocess.run(['git', '-C', cwd, *arguments], capture_output=True, text=True, check=True,
+                              timeout=120).stdout
+    fork = git('merge-base', base, head).strip()
+    return [path for path in git('diff', '--name-only', '--no-renames', '-z', fork, head).split('\0')
+            if path.rsplit('/', 1)[-1] in LOCKFILES]
 
 def same_diff(judged_base: str, base: str, head: str, cwd: str = '.') -> bool:
     """Whether head's own diff against base is the one judged against judged_base: a PR moved to

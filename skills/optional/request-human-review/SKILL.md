@@ -54,7 +54,8 @@ findings join the review's. They need a human only through
 a decision above, such as a kind the repo's own one-way doors name. `gates.py check` reads
 the PR template's "One-way doors include …" list at the base and fails on a sensitive area
 that is an item of it with no one-way-door decision at that area's code, unless the area's
-entry says its change keeps its behavior.
+entry says its change keeps its behavior. It also fails when the PR changes a lockfile and
+lists no `dependencies` area, the one sensitive area a script can see in the diff.
 
 ## 1. Read the decisions
 

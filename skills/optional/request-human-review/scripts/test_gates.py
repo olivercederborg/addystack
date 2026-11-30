@@ -76,11 +76,22 @@ class Check(unittest.TestCase):
                              [f"the PR's diff against its base is not the one the gates judged from {BASE}; review it again"])
             self.assertEqual(gates.current(judged, BODY, BASE, BASE), [f'the verdict judged {HEAD}, but the head is {BASE}'])
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
-                patch.object(gates, 'one_way_doors', lambda base, cwd='.': None):
+                patch.object(gates, 'one_way_doors', lambda base, cwd='.': None), \
+                patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
             self.assertEqual(gates.current(judged, BODY, BASE, HEAD), [])
+        # A lockfile the PR changes needs a dependencies area, so an empty list can't skip it.
+        with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
+                patch.object(gates, 'one_way_doors', lambda base, cwd='.': None), \
+                patch.object(gates, 'lockfiles', lambda base, head, cwd='.': ['apps/web/bun.lock']):
+            self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
+                             ['apps/web/bun.lock changes dependencies: sensitive needs a dependencies entry'])
+            listed = verdict(decision('D1', 'interface'), decision('D2'),
+                             sensitive=[{'area': 'dependencies', 'code': 'package.json:12'}])
+            self.assertEqual(gates.current(listed, BODY, BASE, HEAD), [])
         # Once the verdict matches the PR, the repository's one-way doors at the base apply too.
         sensitive = verdict(decision('D1', 'interface'), decision('D2'), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
+                patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []), \
                 patch.object(gates, 'one_way_doors', lambda base, cwd='.': ('.github/pull_request_template.md:4', 'money movement')):
             self.assertEqual(len(gates.current(sensitive, BODY, BASE, HEAD)), 1)
             self.assertIn('money-movement at pay.ts:3 is a one-way door', gates.current(sensitive, BODY, BASE, HEAD)[0])
@@ -217,6 +228,12 @@ class OneWayDoors(unittest.TestCase):
         self.assertEqual(named('One-way doors include:\n- money movement\n- migrations\n'), [])
         self.assertIn('by PULL_REQUEST_TEMPLATE.md:2:', self.problems(sensitive, {'PULL_REQUEST_TEMPLATE.md':
                                                                                    '# PR\nOne-way doors include auth.\n'})[0])
+
+    def test_lockfiles_are_the_lockfiles_the_pr_s_own_diff_changes(self):
+        base = self.base({'package.json': '{}\n', 'apps/web/bun.lock': 'a\n', 'README.md': 'x\n'})
+        head = self.base({'apps/web/bun.lock': 'b\n', 'README.md': 'y\n', 'go.sum': 'z\n', 'notes/yarn.lock.md': 'n\n'})
+        self.assertEqual(gates.lockfiles(base, head, str(self.repo)), ['apps/web/bun.lock', 'go.sum'])
+        self.assertEqual(gates.lockfiles(head, head, str(self.repo)), [])
 
     def test_a_review_in_a_subfolder_reads_the_repository_s_template(self):
         base = self.base({'.github/PULL_REQUEST_TEMPLATE.md': self.TEMPLATE, 'src/pay.ts': ''})
