@@ -25,10 +25,9 @@ the reviewer.
 - **`--slack`**: you run in a thread whose turns a host relays to a Slack thread.
   Messages arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in
   Slack: …`.
-  - Each turn's final message is the Slack reply: plain Markdown, with no tables
-    and no HTML but the drafts block. Quote each shown draft without its disclosure line
-    and the summary's marker; the block keeps both, and the host's Post shows every body as
-    it will post.
+  - Each turn's final message is the Slack reply: plain Markdown, with no tables and no
+    HTML but the drafts block. Quote each shown draft without its disclosure line and
+    summary marker; the block keeps both.
   - Words at most: an overview, 80 outside its decision lines, each 25; a decision's
     turn, 150 and one code excerpt of 10 lines, keeping what each answer commits the team
     to; any other reply, 80. Offer only step 3's answers and `go` (start, or draft the
@@ -38,9 +37,8 @@ the reviewer.
     their relayed message gives, or its mention form to answer them directly, never a
     GitHub login. Write in the reviewer's language; drafts stay English. Say "can't be
     undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
-  - Only the reviewer decides. Weigh what others say and bring it to the reviewer when it
-    bears on a call; it never counts as the reviewer's call. A message `in Slack, not to
-    you` is context only: use it, and leave it unanswered.
+  - Only the reviewer decides; bring what others say to them when it bears on a call. A
+    message `in Slack, not to you` is context only: use it, and leave it unanswered.
   - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only
     the reviewer's press of **Post** under the block posts: the host posts the drafts as
     them, through the GitHub account they connected to it.
@@ -106,7 +104,7 @@ the reviewer.
   gh api "repos/{owner}/{repo}/pulls/<PR>/reviews" --paginate \
     --jq '.[] | select(.commit_id == "<head>") | {id, user: .user.login, app: (.user.type == "Bot"), state, body}'
   gh api "repos/{owner}/{repo}/pulls/<PR>/reviews/<id>/comments" \
-    --jq '[.[] | select(.in_reply_to_id == null)][0].body'   # a review with an empty body
+    --jq '[.[] | select(.in_reply_to_id == null)][0].body'   # for an empty body
   ```
 
   A review at the head covers the PR's own diff only when it was judged at the same merge
