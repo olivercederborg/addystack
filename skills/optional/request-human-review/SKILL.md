@@ -27,10 +27,11 @@ the code, or both):
   instead. For a borderline case, read [its examples](references/gate-examples.md#one-way-door).
 - **pattern**: a new rule or convention that other code, agents, or people must follow, or
   a change to how everyone works, such as CI, merging, reviewing, or the typechecker. Docs
-  and agent instructions count the same way. A choice inside one feature or file, a wording
-  fix, one more item in an existing list, or a tool setting that's easy to change back and
-  changes nobody's work follows the repo's patterns. For a borderline case, read
-  [its examples](references/gate-examples.md#pattern).
+  and agent instructions count the same way. A choice inside one feature or file, a
+  wording fix, one more item in an existing list that adds no rule anyone must follow, or
+  a tool setting that's easy to change back and changes nobody's work follows the repo's
+  patterns. For a borderline case, read [its
+  examples](references/gate-examples.md#pattern).
 - **interface**: a contract that outlives one deploy or reaches beyond the repo: a public
   API or webhook, a published spec, a database column or table, a stored event, or a
   queued job's payload. Code that ships together with all its callers, such as a new
