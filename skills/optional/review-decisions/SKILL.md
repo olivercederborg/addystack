@@ -71,10 +71,8 @@ the reviewer.
   2. **The App's review**: the latest review by an App whose body lists **Needs a
      human**; each item there is a decision, except **Second opinion** below.
   3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
-     gates** section): **one-way-door** (hard to reverse once shipped), **pattern** (a
-     new or changed one), **interface** (a new module or service, or a public API,
-     event, or schema shape), and **product** (behavior, copy, or a rule users meet that
-     no spec settled). Read the Decisions table first, then the diff and the issue.
+     gates** section, whose definitions and examples are the only source). Read the
+     Decisions table first, then the diff and the issue.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
 - **A current code review**: a submitted review at the head, never one this skill posted

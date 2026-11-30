@@ -10,7 +10,8 @@ metadata:
 # Request human review
 
 A human reviews decisions, not code. Code that follows the repo's established patterns
-needs a person only when it is a one-way door; a decision does. This skill holds that rule once, for both sides of
+needs a person only when it is a one-way door; a decision that benefits from other people's
+input does. This skill holds that rule once, for both sides of
 a PR: the unattended reviewer that approves what needs no human, and the author who wants
 to know whether a person must look.
 
@@ -19,23 +20,39 @@ to know whether a person must look.
 A decision needs a human when it is one of these, wherever it was made (the linked issue,
 the code, or both):
 
-- **one-way-door**: hard to reverse once shipped, such as deleting data, a published
-  contract, or a migration on shared data. Every kind of change the repo itself calls a
-  one-way door is one too, even when it follows an established pattern: a template that
-  lists money movement gates every money-movement change.
-- **pattern**: a new pattern, or a change to an established one. Following one is not a
-  decision.
-- **interface**: an architectural or interface decision: a new module or service, or the
-  shape of a public API, RPC, event, or schema.
-- **product**: an important product decision: behavior, copy, or a business rule users
-  meet that the spec or an earlier human review did not already settle.
+- **one-way-door**: can't be undone once shipped: data deleted or overwritten for good,
+  emails or money sent to customers or partners, or what a partner's system receives. A
+  kind of change the repo itself calls a one-way door is one when the change alters what
+  that code does; a move or refactor that keeps its behavior gets the deeper review below
+  instead. For a borderline case, read [its examples](references/gate-examples.md#one-way-door).
+- **pattern**: a new rule or convention that other code, agents, or people must follow, or
+  a change to how everyone works, such as CI, merging, reviewing, or the typechecker. Docs
+  and agent instructions count the same way. A choice inside one feature or file, a wording
+  fix, one more item in an existing list, or a tool setting that's easy to change back and
+  changes nobody's work follows the repo's patterns. For a borderline case, read
+  [its examples](references/gate-examples.md#pattern).
+- **interface**: a contract that outlives one deploy or reaches beyond the repo: a public
+  API or webhook, a published spec, a database column or table, a stored event, or a
+  queued job's payload. Code that ships together with all its callers, such as a new
+  package, export, or internal RPC, is the author's call. For a borderline case, read
+  [its examples](references/gate-examples.md#interface).
+- **product**: a decision users meet that is important enough to need other people's
+  input: critical for customers (their money or data, who can see or do what, or a known
+  regression in a main flow), wide (a main flow for many customers), hard to take back
+  once customers have seen or relied on it, or setting direction that later product work
+  builds on or that reaches another team's area. A choice inside one screen that's easy to
+  change next week, or the wording of an error or loading message, is the author's to
+  take. Only someone other than the PR's author settles a product decision: their earlier
+  review of this PR, or a spec, ADR, or design already merged; an issue or plan doesn't.
+  For a borderline case, read [its examples](references/gate-examples.md#product).
 
 A sensitive area is not a gate. Money movement, authentication or authorization, tenancy,
 concurrency (retries, idempotency, races), and dependencies get a deeper review with
 `blast-radius`, and its verified findings join the review's. They need a human only through
 a decision above, such as a kind the repo's own one-way doors name. `gates.py check` reads
 the PR template's "One-way doors include …" list at the base and fails on a sensitive area
-that is an item of it with no one-way-door decision at that area's code.
+that is an item of it with no one-way-door decision at that area's code, unless the area's
+entry says its change keeps its behavior.
 
 ## 1. Read the decisions
 
@@ -49,9 +66,10 @@ that is an item of it with no one-way-door decision at that area's code.
   with `"id": null`.
 - For each entry, name its gate, or `null` with the precedent it follows as `path:line`
   at the base. A gate's `why` says what makes it one, and its `ask` is the question the
-  person answers, such as "Should totals be a public RPC?". When unsure whether something
-  is a pattern, look for a sibling at the base; none found is a gate.
-- List each sensitive area the diff touches with its `path:line`.
+  person answers, such as "Should totals be a public RPC?". When unsure, look for a sibling
+  at the base, then the gate's examples; still unsure is a gate.
+- List each sensitive area the diff touches with its `path:line`, and `"keeps_behavior":
+  true` when the change there is a move or refactor that keeps what that code does.
 
 Write `GATES.json` in a folder of its own (`mktemp -d`), so reviews that run side by side
 in one checkout keep their files apart, in the shape `scripts/gates.py` documents, then run
