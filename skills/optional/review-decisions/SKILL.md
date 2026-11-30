@@ -1,7 +1,7 @@
 ---
 name: review-decisions
 description: Walks one requested reviewer through a PR's decisions that need a human, drafts their review, and posts it as them after their go. With --slack it runs in a thread relayed to Slack, never writes to GitHub, and ends each agreed reply with the drafts for a Post button.
-compatibility: Requires git, gh (authenticated), jq, and python3.
+compatibility: Requires AddyStack's request-human-review, whose gates it reads, git, gh (authenticated), jq, and python3.
 disable-model-invocation: true
 metadata:
   layer: optional
