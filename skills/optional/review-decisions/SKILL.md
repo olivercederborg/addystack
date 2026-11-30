@@ -77,8 +77,9 @@ the reviewer.
 - **The reviewer's decisions**: those in the domains a handoff's entry names for their
   login, the App's first; with no such entry, every decision.
 - **Gated only**: once an App reviewed at the head, its latest review's **Needs a human**
-  list is the list, even when empty; the App's handoff only adds detail (it can lag the
-  review); another person's still adds theirs. Take no Decisions-table
+  list is the list, even when empty; the App's handoff only adds detail where its entry has the
+  item's ID and code, as it can lag; else word the ask from the review. Another person's
+  still adds theirs. Take no Decisions-table
   rows and run no gates yourself. Drop a decision
   a person agreed to in an earlier review by this skill only on a sure match: its summary
   names the ID as agreed, the ask is the same, and its code is untouched since. Any doubt
