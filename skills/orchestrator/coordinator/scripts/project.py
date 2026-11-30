@@ -1051,12 +1051,13 @@ def _read_live(units: list[dict], origin: str, repos: set[str]) -> None:
             unit["thread_title"] = seen["title"]
         if unit["thread"] and not FINAL.match(unit["state"]):
             unit["thread_status"] = (seen.get("status") or "unread") if seen else "unread"
-        for linked in (seen or {}).get("pullRequests") or []:
-            ref = f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
+        links = [f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
+                 for linked in (seen or {}).get("pullRequests") or []]
+        for ref in links:
             if not PR_REF.fullmatch(ref) or any(pr["ref"] == ref for pr in unit["prs"]):
                 continue
-            unit["prs"] = [pr for pr in unit["prs"]
-                           if not (pr["ref"].split("#")[0] not in repos and pr["ref"].endswith(f"#{linked['number']}"))]
+            unit["prs"] = [pr for pr in unit["prs"] if pr["ref"] in links  # never drop a PR T3 links
+                           or not (pr["ref"].split("#")[0] not in repos and pr["ref"].endswith(f"#{ref.split('#')[1]}"))]
             unit["prs"].append(_pr_data(ref, origin))
         unit["prs"].sort(key=lambda pr: (pr["ref"].split("#")[0], int(pr["ref"].split("#")[1])))
     prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}
