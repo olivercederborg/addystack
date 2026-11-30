@@ -2994,6 +2994,11 @@ class MergeGate(unittest.TestCase):
         self.assertIn("since their latest request: stranger", self.reason("gh pr merge 12"))
         reviews(("APPROVED", "User", "alice", None), requests=[*asked, ("ReviewRequestRemovedEvent", "bob")])
         self.assertIsNone(self.reason("gh pr merge 12"))  # bob's request was withdrawn
+        # Review of #141: a request for changes after the withdrawal holds nothing, as nobody
+        # requests that person; a writer's would still count as a request for changes.
+        reviews(("CHANGES_REQUESTED", "User", "stranger", None), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "stranger"), ("ReviewRequestRemovedEvent", "stranger")])
+        self.assertIsNone(self.reason("gh pr merge 12"))
         # Without a review App the gate reads no reviews, as before.
         resolved_state(self.env["ADDYSTACK_STATE"], "{}")
         reviews()

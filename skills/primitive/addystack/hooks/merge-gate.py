@@ -190,8 +190,10 @@ def review_reasons(n, pull, app):
                 waiting[login] = True  # a later request for changes takes their approval back
         elif kind in ("ReviewRequestedEvent", "ReviewRequestRemovedEvent"):
             login = (event["requestedReviewer"] or {}).get("login")
-            if login:
-                waiting[login] = kind == "ReviewRequestedEvent"
+            if login and kind == "ReviewRequestedEvent":
+                waiting[login] = True
+            elif login:
+                waiting.pop(login, None)  # a withdrawn request owes nothing
     missing = sorted(login for login, waits in waiting.items() if waits)
     reasons = []
     pending = pull["reviewRequests"]["totalCount"]
