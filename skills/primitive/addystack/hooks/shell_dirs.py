@@ -188,3 +188,8 @@ def gh_switch(args, *names):
     and 0 are off."""
     value = next((value or "true" for name, value in reversed(gh_options(args)[0]) if name in names), "false")
     return value.lower() not in ("false", "f", "0")
+
+
+def gh_flag(args, *names):
+    """The value of the last of names in args (`-R x`, `--repo x`, `--repo=x`, `-Rx`), or None."""
+    return next((value for name, value in reversed(gh_options(args)[0]) if name in names), None)
