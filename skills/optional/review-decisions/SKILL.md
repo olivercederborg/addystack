@@ -164,7 +164,9 @@ One decision per turn, in overview order:
 - What the artifacts say: its Decisions-table row and the review artifact's part on it.
 - The code anchors: a few lines at its `code`, plus one call site for an interface.
   They support the call; a code finding you notice goes in a line for the reviewer, never
-  in place of the decision.
+  in place of the decision. Say what code does only with a cited line. For whether it's
+  safe or correct, or a claim holds, link the code review or say none covers it; argue
+  for no answer from your own reading.
 - What each answer commits the team to, and the risk the evidence shows. The call is the
   reviewer's.
 
