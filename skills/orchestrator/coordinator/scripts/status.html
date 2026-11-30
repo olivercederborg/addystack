@@ -189,7 +189,7 @@ function draw(data, root = document.getElementById("status")) {
                  needsYou(data)];
   for (const group of data.groups) {
     const dot = el("span", { class: `dot tone-${TONE[group.state] || "muted"}` });
-    const attrs = OPEN.has(group.state) ? { class: "group", open: "" } : { class: "group" };
+    const attrs = { class: "group", "data-group": group.state, ...(OPEN.has(group.state) ? { open: "" } : {}) };
     parts.push(el("details", attrs, el("summary", {}, el("h2", {}, dot, group.state,
       el("span", { class: "count" }, group.units.length + (group.left_out || 0)))),
       group.left_out ? el("p", { class: "muted" }, `${group.left_out} left out to keep the page small`) : null,
@@ -303,18 +303,18 @@ function pageHeader(page) {
 function detailsKey(node) {
   const project = node.closest("[data-folder]");
   return `${project ? project.dataset.folder : ""}/${node.classList.contains("project") ? "" :
-    node.querySelector(":scope > summary").firstChild.textContent}`;
+    node.dataset.group ?? node.querySelector(":scope > summary").firstChild.textContent}`;
 }
 
 function render() {
   const root = document.getElementById("status"), page = live.page;
-  const open = new Set([...root.querySelectorAll("details[open]")].map(detailsKey));
+  const was = new Map([...root.querySelectorAll("details")].map((node) => [detailsKey(node), node.open]));  // as the user left each
   const parts = [pageHeader(page)];
   if (page !== null && !page.projects.length) parts.push(el("p", { class: "muted" }, "No coordinator projects here."));
   if (page !== null) parts.push(...page.projects.map((project) => card(project, page.staleAfter)));
   const [x, y] = [window.scrollX, window.scrollY];
   root.replaceChildren(...parts);
-  for (const node of root.querySelectorAll("details")) if (open.has(detailsKey(node))) node.open = true;
+  for (const node of root.querySelectorAll("details")) if (was.has(detailsKey(node))) node.open = was.get(detailsKey(node));
   window.scrollTo(x, y);
 }
 
