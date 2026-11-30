@@ -806,7 +806,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     seen, threads, prs, found = state.get("threads", {}), {}, {}, []
     watched: set[str] = set()
     _pr_refs(_listened(lines, "Watches"), origin, watched)
-    refs, unwaited, waits = set(watched), set(), []
+    refs, unwaited, waits, named = set(watched), set(), [], set()
     rows, odd = _workers(lines)
     for line in odd:
         if any(re.match(r"(running|overdue|unknown|waiting)\b", cell) for cell in _cells(line)):  # a cell that opens with a state
@@ -820,9 +820,10 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
             row_waits = _waits(row.get(COLUMNS["waits"], ""), origin)
             unresolved = {ref for wait in row_waits for ref in wait if ref and ref.startswith("?")}  # flagged as the row's are
-            refs, waits = refs | mine | unresolved, waits + row_waits
-            named = {wait.pull.lower() for wait in row_waits}  # GitHub reads owner/repo in any case
-            unwaited |= {ref for ref in mine if ref.lower() not in named}
+            refs, waits, unwaited = refs | mine | unresolved, waits + row_waits, unwaited | mine
+            named |= {wait.pull.lower() for wait in row_waits}  # GitHub reads owner/repo in any case
+            if len(mine) == 1 and row.get(COLUMNS["waits"], "").strip(" —–-").lower() not in ("", "none"):
+                named |= {ref.lower() for ref in mine}  # a one-PR row's free-text wait is that PR's
         link = LINK.search(row.get(COLUMNS["thread"], ""))
         if not THREAD_ROW.match(row_state):
             continue
@@ -856,6 +857,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((f"asked:{thread}:{asked}", f"{slug}: its thread waits on {asked} question(s) its row doesn't show"))
         elif status == "running" and now - since >= STALL:
             found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"))
+    unwaited = {ref for ref in unwaited if ref.lower() not in named}  # a wait on any row names its PR
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)
         found.append((f"owner:{ref}", f"{ref.lstrip('?/')}: the tick can't tell its repo from the checkout's origin, so "

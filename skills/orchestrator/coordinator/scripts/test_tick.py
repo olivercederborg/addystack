@@ -51,6 +51,9 @@ elif sys.argv[1:3] == ["thread", "send"]:
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
+if args[:2] == ["api", "user"]:  # the login gh runs as
+    print(os.environ.get("GH_USER", "me"))
+    sys.exit(0)
 repo = args[args.index("-R") + 1]
 prs = json.load(open(os.environ["FAKE"] + "/prs.json"))
 key = f"{repo}#{args[2]}"
@@ -65,7 +68,7 @@ if args[1] == "checks":  # checks.json: {ref: [exit code, [{bucket}…]]}; with 
     sys.exit(checks[key][0])
 if key not in prs:
     sys.exit("no pull requests found")
-pr = {"headRefOid": "c0ffee1234", **prs[key]}  # a head that never moves, unless a test sets one
+pr = {"headRefOid": "c0ffee1234", "author": {"login": "me"}, **prs[key]}  # a head that never moves, unless a test sets one
 print(json.dumps({field: pr[field] for field in args[args.index("--json") + 1].split(",")}))
 """
 
@@ -221,6 +224,33 @@ class Tick(unittest.TestCase):
         self.age(3600)
         self.tick("--send")
         self.assertEqual(self.sent(), [], "a named wait silences it")
+
+    def test_a_one_pr_rows_free_text_wait_names_its_pr(self):
+        # Nov 30, 2026: three one-PR rows, such as one waiting on "the user's go on queue 12", got hourly idle lines.
+        self.write_project(rows={"| running | #12 ← review |": "| waiting | the user's go on queue 12 |"})
+        self.tick("--send")
+        self.age(1900)
+        self.tick("--send")
+        self.assertEqual(self.sent(), [])
+        self.write_project(rows={"| `export` · #12 | running | #12 ← review |": "| #12 · #13 | waiting | the user's go |"})
+        self.prs["acme/app#13"] = {"state": "OPEN", "isDraft": True, "headRefOid": "13aaaaaaa"}
+        self.tick("--send")
+        self.age(1900)
+        self.tick("--send")
+        message = "".join(m["message"] for m in self.sent())
+        for n in (12, 13):
+            self.assertIn(f"- acme/app#{n}: a draft at", message, "a two-PR row's free text names neither")
+
+    def test_another_row_listing_the_pr_keeps_its_named_wait(self):
+        row = "| <t3-thread://v2/env/w1> · task t1 | #21 | {} | {} | pushed abc |"
+        self.write_project(rows={"| build | <t3-thread://v2/env/w1> · task t1 | `export` · #12 | running | #12 ← review | pushed abc |":
+                                 "| build " + row.format("waiting", "#21 ← acme/tools#138") + "\n| review " + row.format("waiting", "—")})
+        self.prs["acme/app#21"] = {"state": "OPEN", "isDraft": True, "headRefOid": "21aaaaaaa"}
+        self.prs["acme/tools#138"] = {"state": "OPEN", "isDraft": False}
+        self.tick("--send")
+        self.age(1900)
+        self.tick("--send")
+        self.assertEqual(self.sent(), [], "the build row's wait names #21 for every row")
 
     def test_a_push_or_leaving_draft_restarts_the_draft_clock_and_a_failed_read_keeps_it(self):
         self.write_project(rows={"| running | #12 ← review |": "| waiting | — |"})
