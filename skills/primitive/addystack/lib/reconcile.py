@@ -59,8 +59,7 @@ stops, restarts, and starts run in the guard's order.
 Commands: the hooks in COMMANDS send a Claude Code command, so while hookset selects any of
 them for Claude Code, install links that command in Claude's commands/ folder to the kit's
 copy, as it links the agent, and once none is selected, removes a link to the kit's copy, or
-to the copy in the kit path the last build recorded, when the checkout has moved. A command
-with no hooks, such as /project-status, is linked while Claude Code is enabled.
+to the copy in the kit path the last build recorded, when the checkout has moved.
 """
 from __future__ import annotations
 
@@ -84,8 +83,7 @@ from config import Resolved
 
 LEDGER = _resolved.STATE.parent / "installed.json"
 # Each command file in the kit's commands/ folder, and the hooks that send it.
-COMMANDS = {"cleanest.md": ("cleanest-ask", "cleanest-ask-impl"),
-            "project-status.md": ()}  # no hooks: linked while Claude Code is enabled
+COMMANDS = {"cleanest.md": ("cleanest-ask", "cleanest-ask-impl")}
 
 
 def agent() -> Path:
@@ -232,14 +230,13 @@ def _commands(resolved: Resolved) -> List[Change]:
     selected = {entry.id for entry in hookset.select(resolved, "claude")} if resolved["hosts"].get("claude") else set()
     changes = []
     for name, hooks in COMMANDS.items():
-        on = [hook for hook in hooks if hook in selected] if hooks else (["Claude Code"] if resolved["hosts"].get("claude") else [])
+        on = [hook for hook in hooks if hook in selected]
         link, source = config.claude_home() / "commands" / name, Path(resolved["kit"]) / "commands" / name
         earlier = os.readlink(link) if link.is_symlink() else None
         ours = {str(source), *(os.path.join(os.path.expanduser(kit), "commands", name) for kit in _moved_kits(resolved))}
         if not on:
             if earlier in ours:
-                changes.append(Change("command", link, f"removes it: {' and '.join(hooks) or 'Claude Code'} "
-                                      f"{'are' if len(hooks) > 1 else 'is'} off"))
+                changes.append(Change("command", link, f"removes it: {' and '.join(hooks)} are off"))
         elif earlier is None and os.path.lexists(link):
             changes.append(Change("command", link, f"a file addystack didn't link, left as is; {' and '.join(on)} needs it to "
                                   f"link {render._home(source)}", left=True))

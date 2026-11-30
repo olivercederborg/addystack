@@ -47,8 +47,9 @@ of the file byte for byte and replaces the file atomically.
                                     to pass to html_render as `html`; --no-live skips t3 and gh.
                                     With --thread, DIR is the orchestrate folder, and the project
                                     is the one whose Coordinator line links thread ID;
-                                    --this-thread takes T3's T3CODE_THREAD_ID, as /project-status
-                                    does. Never writes DIR
+                                    --this-thread takes T3's T3CODE_THREAD_ID, as the
+                                    project-status skill does, and lists the projects when none
+                                    names that thread. Never writes DIR
 
 TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
@@ -1087,14 +1088,20 @@ def _body(lines: list[str], name: str) -> list[str]:
 REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w-]+(?:\.[\w-]+)*)")  # a repo's GitHub link, minus a trailing `.` or `.git`
 
 
-def _coordinator(path: Path) -> str | None:
-    """The thread id the Coordinator line of the project.md at path links, or None."""
+def _coordinator_link(path: Path) -> str | None:
+    """The thread link the Coordinator line of the project.md at path holds, or None."""
     try:
         line = next((text for text in path.read_text().split("\n") if text.startswith("Coordinator:")), "")
     except OSError:
         return None
     link = LINK.search(line)
-    return link.group(2) if link else None
+    return link.group(0) if link else None
+
+
+def _coordinator(path: Path) -> str | None:
+    """The thread id the Coordinator line of the project.md at path links, or None."""
+    link = _coordinator_link(path)
+    return LINK.match(link).group(2) if link else None
 
 
 def _repos(lines: list[str], origin: str) -> set[str]:
@@ -1343,6 +1350,11 @@ def main(argv: list[str]) -> int:
         if len(coordinated) > 1:  # a thread that closed one project and started the next: the open one
             coordinated = [folder for folder in coordinated
                            if "## Result" not in (folder / "project.md").read_text().split("\n")]
+        if not coordinated and args.this_thread:  # /project-status outside a coordinator thread: the projects
+            print("No coordinator project names this thread. The projects on this machine:")
+            for found in sorted(args.dir.glob("*/project.md")):
+                print(f"- {found.parent.name}: coordinator {_coordinator_link(found) or 'unknown'}")
+            return 0
         if len(coordinated) != 1:
             print(f"status: {len(coordinated) or 'no'} project in {args.dir} names thread {args.thread} as its "
                   "coordinator; run status from a coordinator thread, or pass the project's folder", file=sys.stderr)

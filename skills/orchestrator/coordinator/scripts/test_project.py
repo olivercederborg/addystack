@@ -727,6 +727,13 @@ class Status(unittest.TestCase):
         self.assertEqual(data["decisions"][-1],
                          "- 2026-11-11 · coordinator: call 11.\n  its first detail\n  its second detail")
 
+    def test_this_thread_outside_a_coordinator_lists_the_projects(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir.parent), "status", "--html", "--this-thread"],
+                                capture_output=True, text=True, env={**os.environ, "T3CODE_THREAD_ID": "nobody"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("No coordinator project names this thread", result.stdout)
+        self.assertIn("- export: coordinator t3-thread://v2/env/lead", result.stdout)
+
     def test_thread_skips_a_finished_project_that_names_the_same_thread(self):
         done = self.dir.parent / "done"
         done.mkdir()
