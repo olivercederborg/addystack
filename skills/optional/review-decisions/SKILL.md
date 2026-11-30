@@ -100,10 +100,15 @@ the reviewer.
   provider's pass didn't run, so the code still lacks a review. Treat it as no review, and
   never as a decision to walk.
 
-  With none, offer these before step 2, and go on only on `C`:
-  - `A` stop here and run `review-code` on the PR first (recommended). With `--slack`,
-    `A` ends the run with a reply saying to run `review-code` by hand, since it posts.
+  By hand, with none, offer these before step 2, and go on only on `C`:
+  - `A` stop here and run `review-code` on the PR first (recommended).
   - `C` skip it and review the decisions anyway.
+
+  With `--slack`, the host starts you only once the App's review at the head is in, or
+  once its wait for it ran out, and its first message says which, with the review's link
+  and outcome. That review is the code review whatever it decided, a **Second opinion**
+  item included; when none came, review the decisions without one. Go straight on to
+  step 2 either way.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
@@ -126,7 +131,8 @@ One turn shows:
   those decisions come first, and the rest say whom they went to.
 - **Time**: an estimate as a range, from the decision count and how much code and
   artifact each needs read.
-- The code review at the head, or the `A`/`C` offer.
+- The code review at the head and its outcome, and with `--slack` whether its second
+  opinion ran; with none, the `A`/`C` offer by hand, or with `--slack` that none came.
 
 **Done when:** the reviewer has seen every decision and the estimate.
 
