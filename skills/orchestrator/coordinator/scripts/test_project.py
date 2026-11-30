@@ -701,12 +701,15 @@ class Status(unittest.TestCase):
         self.assertEqual((probe["prs"], probe["prs_left_out"]), ([], 1))
         self.assertEqual(len(self.units(first)["build"]["prs"]), 1)
         stderr = io.StringIO()
+        self.units(data)["remote"]["waits_on"] = "a long wait " * 20
         with unittest.mock.patch.object(project, "PAGE_BUDGET", 100), contextlib.redirect_stderr(stderr):
             last = self.page_data(project.status_html(data))
         self.assertEqual([(group["state"], len(group["units"]), group.get("left_out")) for group in last["groups"]],
                          [("waiting", 1, None), ("running", 1, None), ("done", 0, 1)])
         self.assertEqual((last["decisions"], last["decisions_earlier"]), ([], 1))
         self.assertEqual(self.units(last)["build"]["prs_left_out"], 1)  # then open cards' PRs
+        waits = self.units(last)["remote"]["waits_on"]
+        self.assertEqual((len(waits) <= project.PAGE_CELL, waits[-1]), (True, "…"))  # then long cells
         self.assertIn("over 100", stderr.getvalue())
 
     def test_a_decision_with_continuation_lines_stays_one_entry(self):
@@ -717,6 +720,13 @@ class Status(unittest.TestCase):
         self.assertEqual((data["decisions_earlier"], len(data["decisions"])), (1, 10))
         self.assertEqual(data["decisions"][-1],
                          "- 2026-11-11 · coordinator: call 11.\n  its first detail\n  its second detail")
+
+    def test_thread_skips_a_finished_project_that_names_the_same_thread(self):
+        done = self.dir.parent / "done"
+        done.mkdir()
+        (done / "project.md").write_text("# ◆ done\n\nCoordinator: <t3-thread://v2/env/lead> · Checkout: .\n\n## Result\n\nShipped.\n")
+        data = json.loads(self.run_project_in(self.dir.parent, "status", "--json", "--no-live", "--thread", "lead"))
+        self.assertEqual(data["project"], "export")
 
     def test_thread_finds_the_project_its_coordinator_line_links(self):
         other = self.dir.parent / "other"
@@ -795,7 +805,8 @@ class Status(unittest.TestCase):
         for cell, named, expected in [
                 ("| other #6 · #7 |", "https://github.com/acme/other, a link", ["?#7", "acme/other#6"]),
                 ("| other #6 · #7 |", "https://github.com/acme/other.", ["?#7", "acme/other#6"]),
-                ("| app #3 · #4 · other/app#2 |", "CSV first.", ["?#3", "?#4", "other/app#2"]),  # two repos named app
+                ("| app #3 · #4 · other/app#2 |", "CSV first.", ["?#4", "?/app#3", "other/app#2"]),  # two repos named app
+                ("| skills#5 |", "other-org/skills#1", ["?/skills#5"]),  # named only under another owner
                 ("| #6 |", "upstream lovell/sharp#4644", ["acme/app#6"]),  # a repo named outside the PR cells
                 ("| other#6 · skills#9 |", "CSV first.", ["acme/other#6", "acme/skills#9"]),
                 ("| other#6 · #7 |", "CSV first.", ["?#7", "acme/other#6"]),  # a repo#N cell makes it many-repo

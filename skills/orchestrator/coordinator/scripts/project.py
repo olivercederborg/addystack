@@ -855,7 +855,7 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
         rows, odd = _workers(lines)
         named: set[str] = set()  # every PR the cells name other than by a bare #N
         for row in rows:
-            _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos), origin, named, bare=False)
+            _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos, origin)[0], origin, named, bare=False)
         bare = all(ref.split("#")[0].lower() == origin for ref in named if not ref.startswith("?"))
         groups: dict[str, list[dict]] = {}
         for row in rows:
@@ -873,6 +873,7 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
 STATUS_PAGE = Path(__file__).with_name("status.html")
 STATUS_DATA = '<script type="application/json" id="status-data">null</script>'  # draw(data)'s feed
 PAGE_DECISIONS = 10  # the newest Decisions lines the page shows; the rest stay in project.md
+PAGE_CELL = 80  # characters of a card's State or Waits on the page keeps once it sheds long text
 PAGE_BUDGET = 25000  # characters a page stays under when it can, below Claude Code's 30,000-character Bash output
 
 
@@ -880,8 +881,8 @@ def status_html(data: dict) -> str:
     """status.html with status_data's data in it, so the page draws it with no network, and
     small enough for a thread to pass whole to html_render as `html`: comments, indents,
     and blank lines go, only the PAGE_DECISIONS newest decisions stay, and past
-    PAGE_BUDGET the page sheds finished units' PRs, finished units, decisions, then
-    open units' PRs.
+    PAGE_BUDGET the page sheds finished units' PRs, finished units, decisions, open
+    units' PRs, then each card's long State and Waits on.
     The data is plain JSON in a hidden element, HTML-escaped with each backslash as
     `&#92;`: no project.md text can end the element, and no `\\uXXXX` is left for
     html_render's `html` input to turn back into a character. The page sets every text
@@ -902,8 +903,8 @@ def status_html(data: dict) -> str:
              "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
              "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
     # Past the budget, the page sheds what matters least, saying what it left out: finished
-    # units' PRs, then finished units, then decisions, then open units' PRs.
-    for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions, _shed_open_prs):
+    # units' PRs, then finished units, then decisions, then open units' PRs, then long cells.
+    for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions, _shed_open_prs, _shed_long_text):
         baked = _baked(page, shown)
         if len(baked) <= PAGE_BUDGET:
             return baked
@@ -933,6 +934,16 @@ def _shed_open_prs(shown: dict) -> None:
         for unit in group["units"]:
             if unit["prs"]:
                 unit["prs"], unit["prs_left_out"] = [], len(unit["prs"])
+
+
+def _shed_long_text(shown: dict) -> None:
+    """Shortens each card's State and Waits on to PAGE_CELL characters, the full text
+    staying in project.md."""
+    for group in shown["groups"]:
+        for unit in group["units"]:
+            for key in ("state", "waits_on"):
+                if unit.get(key) and len(unit[key]) > PAGE_CELL:
+                    unit[key] = unit[key][:PAGE_CELL - 1].rstrip() + "…"
 
 
 def _shed_decisions(shown: dict) -> None:
@@ -989,31 +1000,40 @@ def _repos(lines: list[str], origin: str) -> set[str]:
     return {repo.lower() for repo in named | {origin} if "/" in repo}
 
 
-def _named(text: str, repos: set[str]) -> str:
-    """text with each `<repo> #N`, `<repo>#N`, or `<repo> #N–#M` written as
-    `owner/repo#N`, each PR of a range included, when exactly one repo project.md names
-    has that short name."""
+def _named(text: str, repos: set[str], origin: str) -> tuple[str, set[str]]:
+    """text with each `<repo> #N`, `<repo>#N`, or `<repo> #N–#M` whose short name a repo
+    project.md names in full, each PR of a range included, taken out: written as
+    `owner/repo#N` when that repo is the one the checkout's owner would own, and returned
+    as `?/repo#N`, repo unknown, when another owner's repo or two repos have that name."""
     owners: dict[str, list[str]] = {}
     for repo in repos:
         owners.setdefault(repo.split("/")[1], []).append(repo)
-    unique = {name: full[0] for name, full in owners.items() if len(full) == 1}
-    if not unique:
-        return text
-    names = "|".join(re.escape(name) for name in sorted(unique, key=len, reverse=True))
-    return re.sub(rf"(?<![\w/.-])({names}) ?((?:#\d+\b *)+)", lambda match: " ".join(
-        f"{unique[match[1].lower()]}{number}" for number in match[2].split()) + " ",
-        project_md.ranges(text), flags=re.I)
+    if not owners:
+        return text, set()
+    owner = origin.split("/")[0] if origin else ""
+    unknown: set[str] = set()
+
+    def place(match: re.Match) -> str:
+        name, numbers = match[1].lower(), match[2].split()
+        if owners[name] == [f"{owner}/{name}"]:
+            return " ".join(f"{owner}/{name}{number}" for number in numbers) + " "
+        unknown.update(f"?/{name}{number}" for number in numbers)
+        return " "
+
+    names = "|".join(re.escape(name) for name in sorted(owners, key=len, reverse=True))
+    text = re.sub(rf"(?<![\w/.-])({names}) ?((?:#\d+\b *)+)", place, project_md.ranges(text), flags=re.I)
+    return text, unknown
 
 
 def _unit(row: dict[str, str], origin: str, repos: set[str], bare: bool) -> dict:
     """One Workers row as status_data's unit, before any live read. A `<repo> #N` resolves
-    by the repo's name; a bare `#N` resolves to the checkout's origin only when bare, as
+    as _named says; a bare `#N` resolves to the checkout's origin only when bare, as
     when the Workers PR cells name no other repo, and is otherwise `repo unknown`."""
     state = row.get(COLUMNS["state"], "")
     link = LINK.search(row.get(COLUMNS["thread"], ""))
     unit: dict = {"worker": row.get("Worker", "?"), "thread": link.group(0) if link else None, "state": state}
-    refs: set[str] = set()
-    _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos), origin, refs, bare=bare)
+    cell, refs = _named(row.get(COLUMNS["pr"], ""), repos, origin)
+    _pr_refs(cell, origin, refs, bare=bare)
     refs = {ref.lower() for ref in refs}  # GitHub matches repos ignoring case
     unit["prs"] = [_pr_data(ref, origin)
                    for ref in sorted(refs, key=lambda ref: (ref.split("#")[0], int(ref.split("#")[1])))]
@@ -1214,6 +1234,9 @@ def main(argv: list[str]) -> int:
     if args.command == "status" and args.thread:
         coordinated = [found.parent for found in sorted(args.dir.glob("*/project.md"))
                        if _coordinator(found) == args.thread]
+        if len(coordinated) > 1:  # a thread that closed one project and started the next: the open one
+            coordinated = [folder for folder in coordinated
+                           if "## Result" not in (folder / "project.md").read_text().split("\n")]
         if len(coordinated) != 1:
             print(f"status: {len(coordinated) or 'no'} project in {args.dir} names thread {args.thread} as its "
                   "coordinator; run status from a coordinator thread, or pass the project's folder", file=sys.stderr)
