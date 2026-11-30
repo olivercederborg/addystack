@@ -55,8 +55,8 @@ class Repo(unittest.TestCase):
 class Classify(Repo):
     def test_each_kind_has_a_diff_that_triggers_it(self):
         cases = {
-            "ui": ({"src/App.tsx": "x\n", "Sources/Home.swift": "import SwiftUI\n"}, "Change",
-                   ["Sources/Home.swift: imports SwiftUI", "src/App.tsx: UI file"]),
+            "ui": ({"src/App.tsx": "<App />\n", "Sources/Home.swift": "import SwiftUI\n"}, "Change",
+                   ["Sources/Home.swift: imports SwiftUI", "src/App.tsx: changes markup `<App />`"]),
             "contract": ({"api/openapi.yaml": "x\n", "src/api.ts": "export function list(page: number) {}\n"},
                          "Change", ["api/openapi.yaml: API schema",
                                     "src/api.ts: changes or removes `export function list() {}`"]),
@@ -139,9 +139,9 @@ class Classify(Repo):
         self.base = self.git("rev-parse", "HEAD").strip()
         self.assertEqual(self.classify(dict.fromkeys(risky)), {})
         rest = ["src/App.tsx", "api/openapi.yaml", "vite.config.ts", "fly.toml"]
-        self.base = self.change(dict.fromkeys(rest, "x\n"), "Add the rest")
+        self.base = self.change({**dict.fromkeys(rest, "x\n"), "src/App.tsx": "<App />\n"}, "Add the rest")
         self.assertEqual(self.classify(dict.fromkeys(rest)), {
-            "ui": ["src/App.tsx: UI file"], "contract": ["api/openapi.yaml: API schema"],
+            "ui": ["src/App.tsx: changes markup `<App />`"], "contract": ["api/openapi.yaml: API schema"],
             "deploy": ["fly.toml: deploy config"], "toolchain": ["vite.config.ts: dev toolchain config"]})
 
     def test_a_member_inside_a_multi_line_exported_type_is_contract(self):
@@ -201,6 +201,86 @@ class Classify(Repo):
         with self.assertRaisesRegex(evidence.EvidenceError, "git diff"):
             evidence.classify(self.repo, self.base, "nope")
 
+
+class ComponentMarkup(Repo):
+    """A component file needs ui only when its `-w` diff adds or removes a markup line: a
+    real PR that changed only the server code of 15 Next pages needed no capture."""
+
+    PAGE = ("export default async function Page() {\n  const data = await load().pipe(\n"
+            "    Effect.tapError(captureSentryException),\n    ServerRuntime.runPromise,\n  )\n"
+            "  return <Shell>\n    <Card title={data.title} subtitle=\"Due\" />\n  </Shell>\n}\n")
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.change({"src/page.tsx": self.PAGE, "src/ui.vue": "<template>\n  <p>{{ name }}</p>\n</template>\n",
+                                 "src/app.css": ".card { width: 300px; }\n"}, "Add the page")
+
+    def edit(self, old, new, path="src/page.tsx"):
+        text = (self.repo / path).read_text()
+        self.assertIn(old, text)
+        return self.classify({path: text.replace(old, new)})
+
+    def test_markup_lines(self):
+        # One rule each, so a mutant that drops a rule fails its line.
+        markup = ["<Card", "fn(<A", "x = <Card", "fn({<A", "cond ? <A", "x: <A", "items.map((i) => <Row", "[A, <B",
+                  "return<A", "ok && <A", "ok || <Fallback", "return <>", "  Due</p>", "  />",
+                  '  disabled className="card"', '  hidden class="card"', "  hidden style={{ gap: 4 }}",
+                  "{AsyncResult.builder(result)", "{#if open}", "{{ name }}", "{...props}", "disabled={busy}",
+                  'title="Due"', ":class='x'", '@click="go"', "#default='{ item }'", "aria-label=`x`"]
+        logic = ["const ids = useState<string[]>([])", "Array<Record<string, number>>", "if (a < b) return",
+                 "const x = { a: 1 }", "{ a, b } = props", "{}", "x = {", "  reportFailures(),", "a<b", "a >b",
+                 "foo(1, bar)", "let x = 1", "import { A } from 'a'", "x == 'y'", "class Foo {}",
+                 "el.style.gap = '4px'", "path = 'a/b'", "x = a <= b", "n(<= 2)"]
+        self.assertEqual([line for line in markup if not evidence.MARKUP.search(line)], [])
+        self.assertEqual([line for line in logic if evidence.MARKUP.search(line)], [])
+
+    def test_a_generic_only_change_needs_none(self):
+        self.assertEqual(self.edit("  const data = await load()", "  const data = await load<Array<Due>>()"), {})
+
+    def test_a_server_only_edit_needs_none(self):
+        self.assertEqual(self.edit("    Effect.tapError(captureSentryException),\n", "    reportFailures(),\n"), {})
+
+    def test_a_real_markup_change_needs_ui(self):
+        self.assertEqual(self.edit('subtitle="Due"', 'subtitle="Overdue"'),
+                         {"ui": ['src/page.tsx: changes markup `<Card title={data.title} subtitle="Overdue" />`']})
+
+    def test_the_reason_quotes_the_first_hunk(self):
+        self.assertEqual(self.edit("  return <Shell>\n    <Card title={data.title} subtitle=\"Due\" />\n  </Shell>",
+                                   "  return <Main>\n    <Card title={data.title} subtitle=\"Due\" />\n  </Main>"),
+                         {"ui": ["src/page.tsx: changes markup `return <Main>`"]})
+
+    def test_a_removed_markup_line_needs_ui(self):
+        self.assertEqual(self.edit("    <Card title={data.title} subtitle=\"Due\" />\n", ""),
+                         {"ui": ['src/page.tsx: changes markup `<Card title={data.title} subtitle="Due" />`']})
+
+    def test_a_child_expression_or_attribute_line_needs_ui(self):
+        self.assertEqual(self.edit("    <Card title={data.title} subtitle=\"Due\" />",
+                                   "    {data.due && (\n      <Card title={data.title} subtitle=\"Due\" />\n    )}"),
+                         {"ui": ["src/page.tsx: changes markup `{data.due && (`"]})
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.assertEqual(self.edit("{data.due && (", "{data.overdue && ("),
+                         {"ui": ["src/page.tsx: changes markup `{data.overdue && (`"]})
+
+    def test_a_logic_edit_beside_re_indented_markup_needs_none(self):
+        self.assertEqual(self.edit("  )\n  return <Shell>", "  ).catch(fail)\n    return <Shell>"), {})
+
+    def test_a_format_only_rewrap_needs_none(self):
+        self.assertEqual(self.edit('    <Card title={data.title} subtitle="Due" />',
+                                   '    <Card\n      title={data.title}\n      subtitle="Due"\n    />'), {})
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.assertEqual(self.edit("  </Shell>", "      </Shell>"), {})  # re-indented only
+
+    def test_a_template_change_needs_ui(self):
+        self.assertEqual(self.edit("{{ name }}", "{{ fullName }}", "src/ui.vue"),
+                         {"ui": ["src/ui.vue: changes markup `<p>{{ fullName }}</p>`"]})
+
+    def test_a_style_file_needs_ui_whatever_changed(self):
+        self.assertEqual(self.edit("300px", "320px", "src/app.css"), {"ui": ["src/app.css: UI file"]})
+
+    def test_deleting_a_component_or_testing_one_counts_as_before(self):
+        self.assertEqual(self.classify({"src/page.tsx": None, "src/Page.test.tsx": "<Page />\n"}),
+                         {"ui": ["src/page.tsx: changes markup `return <Shell>`"],
+                          "contract": ["src/page.tsx: changes or removes `export default async function Page() {`"]})
 
 class DeletedOnly(Repo):
     """deleted_only says a survivor hides nothing only when every file it names is one the
@@ -384,7 +464,7 @@ class Recording(Repo):
 
     def test_done_needs_each_kind_its_change_needs(self):
         kills = "killed: flip a\nkilled: drop b\nkilled: drop c\n"
-        cases = {"ui": ({"src/App.tsx": "x\n"}, "Change", "shot.png", PNG),
+        cases = {"ui": ({"src/App.tsx": "<App />\n"}, "Change", "shot.png", PNG),
                  "parity": ({"src/util.ts": "x\n"}, "Migrate errors to v4", "parity.log", "same outcomes\n"),
                  "contract": ({"src/api.ts": None}, "Change", "exports.diff", "-list\n"),
                  "mutants": ({"src/auth/login.ts": "x\n"}, "Change", "mutants.log", kills),
@@ -405,8 +485,9 @@ class Recording(Repo):
                 self.assertEqual(found, receipt)
 
     def test_a_check_not_run_here_backs_not_verified_only(self):
-        head = self.change({"src/App.tsx": "x\n"})
-        with self.assertRaisesRegex(verdicts.VerdictError, r"ui \(src/App.tsx: UI file\): not run here \(no simulator\)"):
+        head = self.change({"src/App.tsx": "<App />\n"})
+        with self.assertRaisesRegex(verdicts.VerdictError,
+                                    r"ui \(src/App.tsx: changes markup `<App />`\): not run here \(no simulator\)"):
             self.record(head, evidence={"ui": ["not-run:no simulator"]})
         receipt = self.record(head, "not-verified", evidence={"ui": ["not-run:no simulator"]}, findings=["no simulator"])
         self.assertEqual(receipt.evidence, {"ui": ["not-run:no simulator"]})
@@ -664,16 +745,18 @@ class Recording(Repo):
         self.assertNotEqual(run("record", self.base, head).returncode, 0)
 
     def test_the_cli_refuses_and_classifies(self):
-        head = self.change({"src/App.tsx": "x\n", "src/api.ts": None}, "Change")
+        head = self.change({"src/App.tsx": "<App />\n", "src/api.ts": None}, "Change")
         refused = self.cli("record", self.base, head)
         self.assertEqual((refused.returncode, refused.stdout), (1, ""))
-        self.assertEqual(refused.stderr, "Done needs evidence: ui (src/App.tsx: UI file) → --evidence ui=<capture>; "
+        self.assertEqual(refused.stderr, "Done needs evidence: ui (src/App.tsx: changes markup `<App />`)"
+                                         " → --evidence ui=<capture>; "
                                          "contract (src/api.ts: changes or removes `export function list() {}`)"
                                          " → --evidence contract=<diff>; idiom (src/App.tsx: code)"
                                          " → --evidence idiom=<sources>\n")
         classified = self.cli("classify", self.base, head)
         self.assertEqual((classified.returncode, classified.stdout),
-                         (0, "ui: src/App.tsx: UI file\ncontract: src/api.ts: changes or removes `export function list() {}`"
+                         (0, "ui: src/App.tsx: changes markup `<App />`"
+                             "\ncontract: src/api.ts: changes or removes `export function list() {}`"
                              "\nidiom: src/App.tsx: code\n"))
         none = self.cli("classify", self.base, self.base)
         self.assertEqual((none.returncode, none.stdout), (0, "none\n"))
