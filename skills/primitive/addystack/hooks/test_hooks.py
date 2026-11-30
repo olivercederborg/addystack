@@ -2269,7 +2269,8 @@ class MergeGate(unittest.TestCase):
         prs = prs or {12: "SUCCESS"}
         rollup = lambda state: {"state": state} if state else None
         default = self.git("rev-parse", "main").strip()
-        repository = {"defaultBranchRef": {"name": "main", "target": {"oid": default, "statusCheckRollup": rollup(main)}}}
+        repository = {"defaultBranchRef": {"name": "main", "target": {"oid": default, "statusCheckRollup": rollup(main)}},
+                      "stackOf": {"stack": None}}  # GitHub's stack of the bottom local PR: none
         for n, state in prs.items():
             repository[f"p{n}"] = {"number": n, "state": "OPEN", "baseRefName": self.base, "baseRefOid": self.main,
                                    "headRefOid": self.pr(n), "potentialMergeCommit": {"oid": self.merge(n)}, "commits": {"nodes": [
@@ -3502,6 +3503,20 @@ class MergeGate(unittest.TestCase):
                         "gh stack merge >/tmp/merge.log", "gh pr merge 12 --merge 2> /dev/null"]:
             with self.subTest(command=command):
                 self.assertIsNone(self.reason(command))
+
+    def test_checks_a_layer_only_githubs_stack_holds(self):
+        # Review of #167: a layer `gh stack link` added from another worktree is in GitHub's
+        # stack, which `gh stack merge` merges, but in no checkout's local stack.
+        self.scenario(prs={12: "SUCCESS", 13: "SUCCESS"})
+        self.verify(12)
+        data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+        data["stack"]["branches"] = data["stack"]["branches"][:1]
+        data["repository"]["stackOf"] = {"stack": {"entries": {"nodes": [
+            {"position": at, "pullRequest": {"number": n, "state": "OPEN"}} for at, n in ((1, 13), (0, 12))]}}}
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+        self.assertIn("#13", self.reason("gh stack merge --yes") or "")
+        self.verify(13)
+        self.assertIsNone(self.reason("gh stack merge --yes"))
 
     def test_denies_a_stack_merge_of_a_pr_in_no_github_stack(self):
         # gh stack's own "✗ #176 is not a stack number or a stacked pull request", 17 failed

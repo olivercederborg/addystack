@@ -272,9 +272,9 @@ borrowed = bool(repo) and cwd != session and not checkout(cwd) and checkout(sess
 if borrowed:
     cwd = session
 
-def github_stack(n):
+def github_stack(n, whole=False):
     """The open PRs `gh stack merge n` merges, read from GitHub's stack of PR n, bottom
-    first up to n, or [n] when n is in no stack, for a checkout gh stack places in none."""
+    first up to n, or the whole stack when whole, or [n] when n is in no stack."""
     owner, name = run("gh", "repo", "view", *([repo] if repo else []), "--json", "owner,name",
                       "--jq", '"\\(.owner.login) \\(.name)"').split()
     query = (f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ "
@@ -284,7 +284,7 @@ def github_stack(n):
     if not stack:
         return [n]
     entries = [entry["pullRequest"] for entry in sorted(stack["entries"]["nodes"], key=lambda entry: entry["position"])]
-    below = entries[:[entry["number"] for entry in entries].index(n) + 1]  # a ValueError fails closed
+    below = entries if whole else entries[:[entry["number"] for entry in entries].index(n) + 1]  # a ValueError fails closed
     return [entry["number"] for entry in below if entry["state"] == "OPEN"]
 
 numbers = None
@@ -304,8 +304,12 @@ try:
         if stack is None:
             numbers = github_stack(int(target))
         else:
-            numbers = [b["pr"]["number"] for b in stack["branches"]
-                       if b.get("pr") and not b.get("isMerged") and b["pr"].get("state") == "OPEN"]
+            local = [b["pr"]["number"] for b in stack["branches"]
+                     if b.get("pr") and not b.get("isMerged") and b["pr"].get("state") == "OPEN"]
+            # gh stack merges GitHub's stack, which also holds layers `gh stack link` added from
+            # another checkout, so the local stack alone would miss them.
+            numbers = github_stack(local[0], whole=True) if local else []
+            numbers += [n for n in local if n not in numbers]
         if target and stack is not None:
             if not target.isdigit() or int(target) not in numbers:
                 deny(f"can't tell which PRs `gh stack merge {target}` merges from this checkout's "
