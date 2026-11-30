@@ -105,6 +105,9 @@ class Decide(unittest.TestCase):
         self.assertEqual(gates.decide(sensitive, False, 'ran'), 'approve')
         self.assertEqual(gates.decide(sensitive, False, 'missing'), 'needs-human')
         self.assertEqual(gates.decide(verdict(decision('D1', 'pattern')), False, 'missing'), 'needs-human')
+        self.assertEqual([gates.second_opinion_needs_human(sensitive, status) for status in gates.SECOND_OPINION],
+                         [False, False, True])
+        self.assertFalse(gates.second_opinion_needs_human(clear, 'missing'))
         with self.assertRaises(ValueError):
             gates.decide(clear, False, 'skipped')
         text = gates.section(sensitive, 'Codex is not signed in')

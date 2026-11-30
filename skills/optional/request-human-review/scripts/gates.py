@@ -168,6 +168,12 @@ def gated(verdict: dict) -> list:
     return [decision for decision in verdict['decisions'] if decision['gate']]
 
 
+def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
+    """Whether a second opinion that didn't run needs a person in its place: only on a PR that
+    touches a sensitive area. Elsewhere the review names it and stands without it."""
+    return second_opinion == 'missing' and bool(verdict.get('sensitive'))
+
+
 def decide(verdict: dict, holds: bool, second_opinion: str) -> str:
     """The unattended reviewer's action. A finding that holds the approval requests changes; a
     gate, or a review whose second opinion didn't run on a PR that touches a sensitive area, needs
@@ -177,7 +183,7 @@ def decide(verdict: dict, holds: bool, second_opinion: str) -> str:
         raise ValueError(f'second_opinion is one of {", ".join(SECOND_OPINION)}')
     if holds:
         return 'request-changes'
-    if gated(verdict) or (second_opinion == 'missing' and verdict.get('sensitive')):
+    if gated(verdict) or second_opinion_needs_human(verdict, second_opinion):
         return 'needs-human'
     return 'approve'
 
