@@ -230,6 +230,9 @@ class PostedText(unittest.TestCase):
         self.assertEqual(self.posts("mcp__t3-code__pull_request_update", {"number": 5, "body": "DEV-4"}),
                          [posted_text.Post("pull_request_update 5", "DEV-4")])
         self.assertEqual(self.posts("mcp__t3-code__pull_request_update", {"number": 5, "ready": True}), [])
+        # A PR reply, with the input a reviewer's 14 days of transcripts record for it.
+        self.assertEqual(self.posts("mcp__t3-code__pull_request_respond", {"number": 12, "body": "see DEV-4"}),
+                         [posted_text.Post("pull_request_respond 12", "see DEV-4")])
 
     def test_linear_text_fields_and_patch_inserts(self):
         issue = {"team": "Core", "title": "DEV-1", "relatedTo": ["DEV-2"], "description": "After DEV-3."}
@@ -285,10 +288,12 @@ class PostedText(unittest.TestCase):
 
     def test_the_matcher_names_exactly_the_routes(self):
         for tool in ("Bash", "mcp__t3-code__pull_request_create", "mcp__t3-code__pull_request_update",
+                     "mcp__t3-code__pull_request_respond",
                      "mcp__claude_ai_Linear__save_project", "mcp__linear__save_comment", "mcp__executor-work__call",
                      "mcp__executor__call"):
             self.assertTrue(re.fullmatch(posted_text.MATCHER, tool), tool)
-        for tool in ("Read", "mcp__t3-code__pull_request_merge", "mcp__linear__get_issue", "mcp__executor-x__execute"):
+        for tool in ("Read", "mcp__t3-code__pull_request_merge", "mcp__t3-code__pull_request_review",
+                     "mcp__linear__get_issue", "mcp__executor-x__execute"):
             self.assertFalse(re.fullmatch(posted_text.MATCHER, tool), tool)
 
 

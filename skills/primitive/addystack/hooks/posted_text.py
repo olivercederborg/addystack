@@ -1,9 +1,11 @@
 """Which text a tool call is about to post, and where, for named-links-check.py. Owns every
 rule about it: the routes (gh pr create but not its --dry-run, edit, and comment in Bash;
-T3's pull_request_create and pull_request_update; Linear's save_issue, save_comment, and
-save_project, directly or through Executor's `call`), gh's body flags, a heredoc the same
-command writes to its body file, a body file's bounds, and Linear's fields and patch
-operations. Titles and relation fields are never posted text here.
+T3's pull_request_create, pull_request_update, and pull_request_respond; Linear's
+save_issue, save_comment, and save_project, directly or through Executor's `call`), gh's
+body flags, a heredoc the same command writes to its body file, a body file's bounds, and
+Linear's fields and patch operations. Titles and relation fields are never posted text
+here, and T3's pull_request_review and comment_on_issue aren't read yet: their inputs
+aren't known here.
 
 A body it can't place, such as stdin, a FIFO, a device, an oversized or unreadable file, or
 a file the command writes some other way than a heredoc, yields no Post, so the check
@@ -30,7 +32,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 # The tool names whose calls may post text, as one regex both runtimes' manifest entries
 # carry; test_named_links checks the manifest against it.
-MATCHER = ("Bash|mcp__t3-code__pull_request_(create|update)"
+MATCHER = ("Bash|mcp__t3-code__pull_request_(create|update|respond)"
            "|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call")
 
 
@@ -264,7 +266,7 @@ def _file(path: str) -> Optional[str]:
 
 
 def _t3(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
-    """The body of a T3 pull_request_create or pull_request_update."""
+    """The body of a T3 pull_request_create, pull_request_update, or pull_request_respond."""
     body = tool_input.get("body")
     if not isinstance(body, str):
         return []
@@ -325,7 +327,7 @@ def _executor(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[P
 
 _ROUTES: List[Tuple[str, Callable[["re.Match", dict, Optional[str]], List[Post]]]] = [
     ("Bash", _bash),
-    (r"mcp__t3-code__pull_request_(create|update)", _t3),
+    (r"mcp__t3-code__pull_request_(create|update|respond)", _t3),
     (r"mcp__.*[Ll]inear.*__save_(issue|comment|project)", _direct),
     (r"mcp__executor(-.+)?__call", _executor),
 ]
