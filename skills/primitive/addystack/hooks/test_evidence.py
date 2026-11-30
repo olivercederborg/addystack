@@ -306,6 +306,18 @@ class ComponentMarkup(Repo):
                          {"ui": ["src/app.css: UI file", "src/page.tsx: changes markup `return <Shell>`"],
                           "contract": ["src/page.tsx: changes or removes `export default async function Page() {`"]})
 
+    def test_unmarked_lists_components_changed_with_no_markup_line(self):
+        page = (self.repo / "src/page.tsx").read_text()
+        server = page.replace("    Effect.tapError(captureSentryException),\n", "    reportFailures(),\n")
+        cases = [({"src/page.tsx": server, "src/Page.test.tsx": "x\n"}, ["src/page.tsx"]),
+                 ({"src/page.tsx": page.replace("Due", "Overdue")}, []),
+                 ({"src/app.css": ".card { width: 320px; }\n"}, []), ({"src/api.ts": "export function list(a) {}\n"}, [])]
+        for files, listed in cases:
+            with self.subTest(files=list(files)):
+                head = self.change(files)
+                self.assertEqual(evidence.unmarked(self.repo / "src", self.base, head), listed)
+                self.git("reset", "-q", "--hard", self.base)
+
     def test_a_subfolder_reads_paths_from_the_root(self):
         """Pathspecs are read from the folder git runs in; the base branch dropped ui and contract there."""
         head = self.change({"src/page.tsx": (self.repo / "src/page.tsx").read_text().replace("Due", "Overdue"),

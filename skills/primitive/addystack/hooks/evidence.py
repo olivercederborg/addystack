@@ -202,15 +202,21 @@ def _markup_line(cwd: Path, base: str, head: str, *paths: str) -> str | None:
     return None
 
 
-def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
-    """Each kind of evidence `base...head` needs, with the reasons, in KINDS order; a kind
-    with no reason is left out."""
-    cwd = Path(_git(cwd, "rev-parse", "--show-toplevel").strip())  # paths below are the root's, in pathspecs too
-    files = [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
-    # A file the change only deletes introduces no pattern and has no code left to mutate.
-    kept = set(_git(cwd, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...{head}").split("\0"))
+def _root(cwd: Path) -> Path:
+    """The checkout's root: paths below are the root's, in pathspecs too."""
+    return Path(_git(cwd, "rev-parse", "--show-toplevel").strip())
+
+
+def _files(cwd: Path, base: str, head: str) -> list[str]:
+    return [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
+
+
+def _components(cwd: Path, base: str, head: str, files: list[str]) -> dict[str, str | None]:
+    """Each component file of files outside tests, with its first markup line or None. A
+    rename is read as one pair under its new path, except into or out of tests, where it's a
+    deletion and an addition."""
     fields = iter(_git(cwd, "diff", "--name-status", "-M", "-z", f"{base}...{head}").split("\0"))
-    renamed_from = {}  # a component's new path to its old one; across tests a move is a deletion and an addition
+    renamed_from = {}
     for status in fields:
         if status.startswith("R"):  # -M turns copy detection off, so only a rename names two paths
             old, new = next(fields), next(fields)
@@ -218,15 +224,37 @@ def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
                 renamed_from[new] = old
         elif status:
             next(fields)
+    components = {}
+    for path in files:
+        old = renamed_from.get(path, path)
+        if (not TEST_FILE.search(path) and path not in renamed_from.values()  # its new path reads the pair
+                and (COMPONENT_FILE.search(old) or COMPONENT_FILE.search(path))):
+            components[path] = _markup_line(cwd, base, head, old, path)
+    return components
+
+
+def unmarked(cwd: Path, base: str, head: str) -> list[str]:
+    """The component files `base...head` changes outside tests with no markup line, which
+    classify asks no capture for, though users may still see the change."""
+    cwd = _root(cwd)
+    return [path for path, markup in _components(cwd, base, head, _files(cwd, base, head)).items() if markup is None]
+
+
+def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
+    """Each kind of evidence `base...head` needs, with the reasons, in KINDS order; a kind
+    with no reason is left out."""
+    cwd = _root(cwd)
+    files = _files(cwd, base, head)
+    # A file the change only deletes introduces no pattern and has no code left to mutate.
+    kept = set(_git(cwd, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...{head}").split("\0"))
+    components = _components(cwd, base, head, files)
     reasons: dict[str, list[str]] = {kind: [] for kind in KINDS}
     for path in files:
         name, is_test = PurePosixPath(path).name, bool(TEST_FILE.search(path))
-        mutable, old = not is_test and path in kept, renamed_from.get(path, path)
+        mutable = not is_test and path in kept
         if not is_test and UI_FILE.search(path):
             reasons["ui"].append(f"{path}: UI file")
-        elif (not is_test and path not in renamed_from.values()  # its new path reads the pair
-              and any(COMPONENT_FILE.search(each) for each in (old, path))
-              and (markup := _markup_line(cwd, base, head, old, path))):
+        elif markup := components.get(path):
             reasons["ui"].append(f"{path}: changes markup `{markup[:60]}`")
         elif not is_test and path.endswith(".swift") and (ui := UI_SWIFT.search(_content(cwd, base, head, path))):
             reasons["ui"].append(f"{path}: imports {ui.group(1)}")
