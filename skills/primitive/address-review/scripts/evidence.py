@@ -213,7 +213,7 @@ def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
     fields = iter(_git(cwd, "diff", "--name-status", "-M", "-z", f"{base}...{head}").split("\0"))
     renamed_from = {}
     for status in fields:
-        if status.startswith(("R", "C")):  # a rename or a copy names two paths
+        if status.startswith("R"):  # -M turns copy detection off, so only a rename names two paths
             old = next(fields)
             renamed_from[next(fields)] = old
         elif status:
