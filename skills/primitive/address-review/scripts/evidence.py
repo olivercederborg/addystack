@@ -181,13 +181,14 @@ def _removed_exports(patch: str) -> dict[str, list[str]]:
             if (kept := [shown for shown, key in lines if key not in added.get(path, set())])}
 
 
-def _markup_line(cwd: Path, base: str, head: str, path: str) -> str | None:
-    """The path's first markup line: in the first hunk of `base...head`'s `-w` diff with a
-    line MARKUP matches, an added one before a removed one, or None. `-w` hides
+def _markup_line(cwd: Path, base: str, head: str, *paths: str) -> str | None:
+    """The first markup line of paths, a file and the one it was renamed from: in the first
+    hunk of `base...head`'s `-w` diff with a line MARKUP matches, an added one before a
+    removed one, or None. `-M` pairs a rename, so moving a file changes nothing, `-w` hides
     re-indenting, and a hunk whose removed and added lines hold the same text once
-    whitespace goes is a rewrap, so neither counts."""
-    patch = _git(cwd, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "-w", f"{base}...{head}", "--",
-                 path)
+    whitespace goes is a rewrap, so none of these counts."""
+    patch = _git(cwd, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "-w", "-M", f"{base}...{head}",
+                 "--", *paths)
     hunks: list[tuple[list[str], list[str]]] = []  # (removed, added)
     for line in patch.splitlines():
         if line.startswith("@@"):
@@ -208,13 +209,22 @@ def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
     files = [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
     # A file the change only deletes introduces no pattern and has no code left to mutate.
     kept = set(_git(cwd, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...{head}").split("\0"))
+    fields = iter(_git(cwd, "diff", "--name-status", "-M", "-z", f"{base}...{head}").split("\0"))
+    renamed_from = {}
+    for status in fields:
+        if status.startswith("R"):
+            old = next(fields)
+            renamed_from[next(fields)] = old
+        elif status:
+            next(fields)
     reasons: dict[str, list[str]] = {kind: [] for kind in KINDS}
     for path in files:
         name, is_test = PurePosixPath(path).name, bool(TEST_FILE.search(path))
-        mutable = not is_test and path in kept
+        mutable, old = not is_test and path in kept, renamed_from.get(path, path)
         if not is_test and UI_FILE.search(path):
             reasons["ui"].append(f"{path}: UI file")
-        elif not is_test and COMPONENT_FILE.search(path) and (markup := _markup_line(cwd, base, head, path)):
+        elif (not is_test and any(COMPONENT_FILE.search(each) for each in (old, path))
+              and (markup := _markup_line(cwd, base, head, old, path))):
             reasons["ui"].append(f"{path}: changes markup `{markup[:60]}`")
         elif not is_test and path.endswith(".swift") and (ui := UI_SWIFT.search(_content(cwd, base, head, path))):
             reasons["ui"].append(f"{path}: imports {ui.group(1)}")

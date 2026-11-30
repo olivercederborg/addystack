@@ -279,6 +279,14 @@ class ComponentMarkup(Repo):
     def test_a_style_file_needs_ui_whatever_changed(self):
         self.assertEqual(self.edit("300px", "320px", "src/app.css"), {"ui": ["src/app.css: UI file"]})
 
+    def test_a_rename_reads_the_old_file(self):
+        page = (self.repo / "src/page.tsx").read_text()
+        self.assertEqual(self.classify({"src/page.tsx": None, "src/home.tsx": page}), {})
+        self.base = self.git("rev-parse", "HEAD").strip()
+        moved = page.replace("  return <Shell>\n", "  return null\n")
+        self.assertEqual(self.classify({"src/home.tsx": None, "src/home.ts": moved}),
+                         {"ui": ["src/home.ts: changes markup `return <Shell>`"]})
+
     def test_a_subfolder_reads_paths_from_the_root(self):
         head = self.change({"src/page.tsx": (self.repo / "src/page.tsx").read_text().replace("Due", "Overdue")})
         self.assertEqual(evidence.classify(self.repo / "src", self.base, head)["ui"],
