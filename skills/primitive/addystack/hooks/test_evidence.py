@@ -287,6 +287,10 @@ class ComponentMarkup(Repo):
         self.assertEqual(self.classify({"src/home.tsx": None, "src/home.ts": moved}),
                          {"ui": ["src/home.ts: changes markup `return <Shell>`"]})
 
+    def test_a_rename_pairs_whatever_diff_renames_says(self):
+        self.git("config", "diff.renames", "false")
+        self.test_a_rename_reads_the_old_file()
+
     def test_a_subfolder_reads_paths_from_the_root(self):
         head = self.change({"src/page.tsx": (self.repo / "src/page.tsx").read_text().replace("Due", "Overdue")})
         self.assertEqual(evidence.classify(self.repo / "src", self.base, head)["ui"],
