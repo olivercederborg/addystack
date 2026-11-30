@@ -57,7 +57,7 @@ class Load(unittest.TestCase):
             self.assertIn(named, str(raised.exception))
         absent = verdict()
         del absent['sensitive']
-        for unlisted in (absent, {**verdict(), 'sensitive': {}}):
+        for unlisted in (absent, {**verdict(), 'sensitive': {}}, {**verdict(), 'sensitive': {'area': 'auth', 'code': 'a.ts:1'}}):
             with self.subTest(unlisted.get('sensitive')), self.assertRaises(ValueError) as raised:
                 gates.load(self.write(unlisted))
             self.assertIn('sensitive is not a list; use [] for none', str(raised.exception))

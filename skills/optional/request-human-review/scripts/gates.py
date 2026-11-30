@@ -63,14 +63,15 @@ def load(path) -> dict:
     for field in ('base', 'head'):
         if not SHA.fullmatch(str(verdict.get(field))):
             problems.append(f'{field} is not a full commit SHA')
-    for index, decision in enumerate(verdict.get('decisions') or []):
+    listed = lambda field: verdict[field] if type(verdict.get(field)) is list else []
+    for index, decision in enumerate(listed('decisions')):
         name = decision.get('id') or f'decision {index + 1}'
         if decision.get('gate') not in (*GATES, None):
             problems.append(f'{name}: gate {decision.get("gate")!r} is not one of {", ".join(GATES)}, or null')
         for field in ('decision', 'code', 'why') + (('ask',) if decision.get('gate') else ()):
             if not str(decision.get(field) or '').strip():
                 problems.append(f'{name}: {field} is empty')
-    for entry in verdict.get('sensitive') or []:
+    for entry in listed('sensitive'):
         if entry.get('area') not in AREAS or not str(entry.get('code') or '').strip():
             problems.append(f'sensitive entry {entry} needs an area from {", ".join(AREAS)} and its code')
         if type(entry.get('keeps_behavior', False)) is not bool:
