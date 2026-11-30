@@ -1,6 +1,6 @@
 ---
 name: project-status
-description: "Shows the coordinator project's status page inline in this thread, built before the agent reads the request. Use for /project-status, or when the user asks where a coordinator project stands."
+description: "Shows the coordinator project's status page inline in this thread, built before the agent reads the request. Use for /project-status."
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/../coordinator/scripts/project.py:*)
 disable-model-invocation: true
 metadata:
