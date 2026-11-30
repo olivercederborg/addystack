@@ -37,12 +37,13 @@ named on stderr, with the CLI's reason. `status --json` prints only the data.
     `gh` reads none for it, since its State says how it ended. A PR from another repo
     than the checkout's is named `owner/repo#N`. A `#N` or `repo#N` whose repo the
     checkout's origin can't tell shows `repo unknown`, with no `gh` call. A `<repo> #N` or
-    `<repo>#N` resolves by the repo's name when project.md names that repo in full
-    somewhere and it is the checkout owner's; another owner's repo of that name, or two
-    repos with it, show `repo unknown`. A bare `#N` resolves to the checkout's repo only when no Workers PR cell
-    names another repo, and otherwise shows `repo unknown`. Live, the PRs T3 links to the
-    worker's thread join the card, each in place of a ref with its number whose repo
-    project.md doesn't name in full, since T3 knows their repo;
+    `<repo>#N` resolves to the checkout owner's repo when project.md names it in full,
+    and shows `repo unknown` when project.md names that short name only under another
+    owner, or under two. A bare `#N` resolves to the checkout's repo only when no Workers
+    PR cell names another repo, by a short name included, and otherwise shows `repo
+    unknown`. Live, the PRs T3 links to the worker's thread join the card, each in place
+    of a ref with its number whose repo project.md doesn't name in full, since T3 knows
+    their repo;
   - the Issue cell, when the table has the column and the cell isn't empty;
   - what it waits on.
 - **Unread rows**: rows whose cells don't match the Workers header, by their first cell.
