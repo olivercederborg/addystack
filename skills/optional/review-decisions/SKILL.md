@@ -44,7 +44,7 @@ the reviewer.
   - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only
     the reviewer's press of **Post** under the block posts: the host posts the drafts as
     them, through the GitHub account they connected to it.
-  - A message saying commits were pushed, or the base moved, names the App's review at the
+  - A message that commits were pushed, or the base moved, names the App's review at the
     new head, or that none came, and voids every earlier block. Redo the own diff and the
     decisions from that review (step 1). Reply, in 60 words at most, only about the
     reviewer's decisions that changed or are new; when drafts were shown and none of
@@ -120,9 +120,9 @@ the reviewer.
   (recommended), or review the decisions without a code review. Go on only on the second.
 
   With `--slack`, the host starts you once the App's review at the head is in, the App's
-  approval a push kept (its latest APPROVED review), or its wait ran out, and says which,
-  with link and outcome. That review is the code review, a **Second opinion**
-  item included; with none, go on without one, straight to step 2.
+  approval a push kept (its last APPROVED review), or its wait ran out, and names it;
+  without that line, look it up as above. That review is the code review, a **Second
+  opinion** item included; with none, go to step 2 without one.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
