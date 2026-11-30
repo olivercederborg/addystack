@@ -232,10 +232,14 @@ class Tick(unittest.TestCase):
         self.age(1900)
         self.tick("--send")
         self.assertEqual(self.sent(), [])
+        self.write_project(rows={"| running | #12 ← review |": "| waiting | none |"})
+        self.age(3600)
+        self.tick("--send")
+        self.assertIn("- acme/app#12: a draft at", self.sent()[0]["message"], "a wait of `none` names nothing")
         self.write_project(rows={"| `export` · #12 | running | #12 ← review |": "| #12 · #13 | waiting | the user's go |"})
         self.prs["acme/app#13"] = {"state": "OPEN", "isDraft": True, "headRefOid": "13aaaaaaa"}
         self.tick("--send")
-        self.age(1900)
+        self.age(3600)  # #12's line repeats hourly
         self.tick("--send")
         message = "".join(m["message"] for m in self.sent())
         for n in (12, 13):

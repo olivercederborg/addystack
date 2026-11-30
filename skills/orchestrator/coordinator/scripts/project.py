@@ -635,13 +635,13 @@ def view_pr(ref: str) -> Pull | None:
         return None
 
 
-
 def gh_user() -> str:
     """The login gh runs as, or "" when unread."""
     code, out = _run(["gh", "api", "user", "-q", ".login"])
     if code:
         _warn(f"tick: `gh api user` exited {code}: {(out.strip().splitlines() or [''])[-1][:200]}")
     return out.strip() if code == 0 else ""
+
 
 def _pr(ref: str) -> dict | None:
     """{title, state, isDraft} of `owner/repo#N` for status; None when unread. view_pr
@@ -803,8 +803,9 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     is news once when it merges, closes, reopens, or turns ready or draft against what the
     tick last saw, and a merged or closed PR still under Watches repeats like a row: T3's watch sends
     checks, comments, reviews, and conflicts, not those. So does an open draft the gh user
-    opened, on an open row, at one head for IDLE_DRAFT that no `<PR> ← <blocker>` entry on its row names, and an open
-    PR whose named blocker PR merged or closed, judged on fresh reads only."""
+    opened, on an open row, at one head for IDLE_DRAFT that no `<PR> ← <blocker>` entry on
+    any row names, nor a one-PR row's free-text Waits on, and an open PR whose named blocker
+    PR merged or closed, judged on fresh reads only."""
     coordinator = LINK.search(_header(lines, "Coordinator"))
     lead = coordinator and show(coordinator.group(2))
     if not lead or lead.get("archived"):
