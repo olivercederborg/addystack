@@ -11,8 +11,8 @@ metadata:
 
 A human reviews decisions, not code: code that follows the repo's patterns needs no
 person. You guide one reviewer through the PR's gated decisions, with its artifacts and
-code as support, then draft what they decided. Their call is the review; your part is
-making each call quick and well informed.
+code as support, then draft what they decided. Their call is the review; you make each
+call quick and well informed.
 
 **The reviewer** is the one person whose calls count. In a chat it's the developer at the
 keyboard (`scripts/github.sh viewer`). With `--slack` it's the login a message names as
@@ -37,8 +37,7 @@ the reviewer.
   - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
     their relayed message gives, or its mention form to answer them directly, never a
     GitHub login. Write in the reviewer's language; drafts stay English. Say "can't be
-    undone" beside a gate's name the first time; keep "triage", "handoff", "merge base",
-    and SHAs out of Slack text.
+    undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
   - Only the reviewer decides. Weigh what others say and bring it to the reviewer when it
     bears on a call; it never counts as the reviewer's call. A message `in Slack, not to
     you` is context only: use it, and leave it unanswered.
@@ -81,8 +80,7 @@ the reviewer.
      Its `decisions` each hold `id` (`D<n>` or null), `gate`, `decision`, `ask` (the
      question the person answers), `why`, `code` (`path:line`), and `domain`. Its
      `reviewers` lists who was asked, each with the `domains` they cover, and `base` and
-     `head` are the own diff it judged. A comment whose
-     block doesn't parse is skipped, never the whole scan.
+     `head` are the own diff it judged. A block that doesn't parse is skipped, not the scan.
   2. **The App's review**: the latest review by an App whose body lists **Needs a
      human**; each item there is a decision, **Second opinion** below included.
   3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
@@ -91,8 +89,9 @@ the reviewer.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
 - **Gated only**: once an App reviewed at the head, its latest review's **Needs a human**
-  list is the list, even when empty; a handoff only adds each item's detail, as it can
-  lag the review. Take no Decisions-table rows and run no gates yourself. Drop a decision
+  list is the list, even when empty; the App's handoff only adds detail (it can lag the
+  review); another person's still adds theirs. Take no Decisions-table
+  rows and run no gates yourself. Drop a decision
   a person agreed to in an earlier review by this skill only on a sure match: its summary
   names the ID as agreed, the ask is the same, and its code is untouched since. Any doubt
   keeps it.
@@ -115,15 +114,15 @@ the reviewer.
   moved since (step 1's last bullet), its coverage is unknown and the decisions come from
   source 3 on the current diff as well. A **Second opinion** item (in an App's **Needs a
   human** list, or a handoff decision with no `code`) says the other provider's pass
-  didn't run: treat that review as none, and the item as no decision to walk.
+  didn't run. It is never a decision to walk; by hand, treat that review as none.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
 
-  With `--slack`, the host starts you once the App's review at the head is in, or its wait
-  ran out, and says which, with the review's link and outcome. That review is the code
-  review, a **Second opinion** item included; with none, go on without one, straight to
-  step 2.
+  With `--slack`, the host starts you once the App's review at the head is in, the App's
+  approval a push kept (its latest APPROVED review), or its wait ran out, and says which,
+  with link and outcome. That review is the code review, a **Second opinion**
+  item included; with none, go on without one, straight to step 2.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
