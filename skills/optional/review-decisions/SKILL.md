@@ -29,7 +29,7 @@ the reviewer.
     and no HTML but the drafts block. Quote each shown draft without its disclosure line
     and the summary's marker; the block keeps both, and the host's Post shows every body as
     it will post.
-  - Words at most: an overview, 80 beside its decision lines of 25 each; a decision's
+  - Words at most: an overview, 80 outside its decision lines, each 25; a decision's
     turn, 150 and one code excerpt of 10 lines, keeping what each answer commits the team
     to; any other reply, 80. Offer only step 3's answers and `go` (start, or draft the
     approval when nothing needs a call), spelled as they are, in one prompt line ending
@@ -50,9 +50,9 @@ the reviewer.
     decisions from that review (step 1). Reply, in 60 words at most, only about the
     reviewer's decisions that changed or are new; when drafts were shown and none of
     theirs changed, in one line with the drafts redone at the new head and merge base, in
-    a new block. With nothing to say, the whole final message is
-    exactly `<!-- review-decisions:quiet -->`, which the host drops. To a message saying
-    new commits are being reviewed, answer and write no drafts.
+    a new block. With nothing to say, the whole final message is exactly
+    `<!-- review-decisions:quiet -->`, which the host drops. To a message saying new
+    commits are being reviewed, answer and write no drafts.
 
 ## 1. Load the PR
 
