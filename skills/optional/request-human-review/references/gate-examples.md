@@ -35,8 +35,10 @@ decision to the closest case by what it changes, not by the files it touches.
 
 - A small hook or helper inside one feature.
 - One new color token for one button, or tuning one database query.
-- A CI or scanner setting that's easy to change back.
-- One tweak to an existing agent flow, or one more recipe in an existing list.
+- A CI or scanner setting that's easy to change back and changes nobody's work, such as
+  how a job runs a scanner.
+- One tweak to an existing agent flow that adds no rule anyone must follow, or one more
+  recipe in an existing list.
 
 ## Interface
 
