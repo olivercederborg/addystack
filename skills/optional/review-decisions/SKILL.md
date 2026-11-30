@@ -36,9 +36,14 @@ the reviewer.
     the reviewer presses **Post** under the block, the host posts the drafts as the
     reviewer, through the GitHub account they connected to it. That press is their go,
     and a typed "go" is not, so point them to the button.
-  - A message saying commits were pushed, or that the PR's base moved, voids every
-    earlier block: redo the PR's own diff as in step 1's last bullet, then show every
-    draft again, written at the new head and merge base, with a new block.
+  - A message saying commits were pushed, or that the PR's base moved, names the App's
+    review at the new head, or that none came, and voids every earlier block. Redo the own
+    diff and the decisions from that review (step 1). Reply, in 60 words at most, only
+    about the reviewer's decisions that changed or are new. When drafts were shown and
+    none of their decisions changed, reply in one line with the drafts redone at the new
+    head and merge base, in a new block. With nothing to say, the whole final message is
+    exactly `<!-- review-decisions:quiet -->`, which the host drops. To a message saying
+    new commits are being reviewed, answer and write no drafts.
 
 ## 1. Load the PR
 
