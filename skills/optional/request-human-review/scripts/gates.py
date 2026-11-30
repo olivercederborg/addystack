@@ -56,20 +56,21 @@ TEMPLATE_FOLDERS = ('.github/', '', 'docs/')
 def load(path) -> dict:
     """GATES.json, refused with every shape problem named."""
     verdict = json.loads(Path(path).read_text())
-    problems = []
+    problems = [f'{field} is not a list; use [] for none' for field in ('decisions', 'sensitive')
+                if type(verdict.get(field)) is not list]
     if type(verdict.get('pr')) is not int:
         problems.append('pr is not a PR number')
     for field in ('base', 'head'):
         if not SHA.fullmatch(str(verdict.get(field))):
             problems.append(f'{field} is not a full commit SHA')
-    for index, decision in enumerate(verdict.get('decisions', [])):
+    for index, decision in enumerate(verdict.get('decisions') or []):
         name = decision.get('id') or f'decision {index + 1}'
         if decision.get('gate') not in (*GATES, None):
             problems.append(f'{name}: gate {decision.get("gate")!r} is not one of {", ".join(GATES)}, or null')
         for field in ('decision', 'code', 'why') + (('ask',) if decision.get('gate') else ()):
             if not str(decision.get(field) or '').strip():
                 problems.append(f'{name}: {field} is empty')
-    for entry in verdict.get('sensitive', []):
+    for entry in verdict.get('sensitive') or []:
         if entry.get('area') not in AREAS or not str(entry.get('code') or '').strip():
             problems.append(f'sensitive entry {entry} needs an area from {", ".join(AREAS)} and its code')
         if type(entry.get('keeps_behavior', False)) is not bool:

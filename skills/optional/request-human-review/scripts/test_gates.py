@@ -55,6 +55,12 @@ class Load(unittest.TestCase):
         for named in ('head is not a full commit SHA', "D1: gate 'risky'", 'D1: decision is empty', 'D1: ask is empty',
                       "'payments'", 'keeps_behavior is true or false'):
             self.assertIn(named, str(raised.exception))
+        absent = verdict()
+        del absent['sensitive']
+        for unlisted in (absent, {**verdict(), 'sensitive': {}}):
+            with self.subTest(unlisted.get('sensitive')), self.assertRaises(ValueError) as raised:
+                gates.load(self.write(unlisted))
+            self.assertIn('sensitive is not a list; use [] for none', str(raised.exception))
 
 
 class Check(unittest.TestCase):
