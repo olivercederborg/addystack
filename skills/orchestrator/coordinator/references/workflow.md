@@ -133,17 +133,12 @@ review at once, since it may have posted before the watch, and again on each wak
   requested again, so the App's approval of a new head doesn't ask them to re-approve.
   That leads to the merge line as the App's approval would, and merge-gate denies a
   merge until it holds.
-- **Not approved**: the body names required checks that failed or didn't finish. Fix
-  them as any failed check; the push starts the App's re-review. When they pass without
-  a push, such as on a rerun, the App doesn't review again: tell the user it needs a new
-  review, and keep waiting.
 - **Pushed since**: a push can dismiss the App's approval and starts its re-review, so
   wait for its review of the new head.
 - **No review**: `reviewed` prints nothing both before the App posts and when it never
-  will, as with a slug that isn't the App's or an App that's uninstalled or down. A
-  running App posts once the PR's checks finish, so once they pass and it still hasn't
-  reviewed the head, tell the user which login you wait on, `<slug>[bot]`, and keep
-  watching.
+  will, as with a slug that isn't the App's or an App that's uninstalled or down. Once
+  the PR's checks pass and it still hasn't reviewed the head, tell the user which login
+  you wait on, `<slug>[bot]`, and keep watching.
 
 Without `review`, a ready PR waits on reviewers as before.
 
