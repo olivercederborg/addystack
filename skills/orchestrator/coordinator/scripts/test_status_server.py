@@ -154,7 +154,7 @@ class Snapshot(Folders, unittest.TestCase):
     def test_the_tick_keeps_each_reads_time_and_an_older_one_for_a_pr_it_couldnt_read(self):
         lines = PROJECT.format(checkout=self.checkout).split("\n")
         show = lambda thread: {"status": "running", "runCount": 1, "itemCount": 3, "updatedAt": None}
-        _, first = project.tick(lines, {}, 100.0, show=show, view=lambda ref: ["OPEN", False], hold=False)
+        _, first = project.tick(lines, {}, 100.0, show=show, view=lambda ref: project.Pull("OPEN", False, "c0ffee"), hold=False)
         _, second = project.tick(lines, first, 200.0, show=show, view=lambda ref: None, hold=False)
         self.assertEqual((first["threads"]["w1"]["at"], first["prsAt"]), (100.0, {"acme/app#12": 100.0}))
         self.assertEqual((second["threads"]["w1"]["at"], second["prsAt"]), (200.0, {"acme/app#12": 100.0}))
