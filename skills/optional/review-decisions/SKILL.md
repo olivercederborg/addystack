@@ -26,13 +26,13 @@ the reviewer.
   Messages arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in
   Slack: …`.
   - Each turn's final message is the Slack reply: plain Markdown, with no tables and no
-    HTML but the drafts block. Quote each shown draft without its disclosure line and
-    summary marker; the block keeps both.
+    HTML but the drafts block or quiet marker. Quote each shown draft without its
+    disclosure line and summary marker; the block keeps both.
   - Words at most: an overview, 80 outside its decision lines, each 25; a decision's
     turn, 150 and one code excerpt of 10 lines, keeping what each answer commits the team
     to; any other reply, 80. Offer only step 3's answers and `go` (start, or draft the
     approval when nothing needs a call), spelled as they are, in one prompt line ending
-    each message that waits on the reviewer.
+    each message that waits on the reviewer, before any block.
   - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
     their relayed message gives, or its mention form to answer them directly, never a
     GitHub login. Write in the reviewer's language; drafts stay English. Say "can't be
