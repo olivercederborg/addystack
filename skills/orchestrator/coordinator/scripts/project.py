@@ -963,8 +963,10 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
         rows, odd = _workers(lines)
         named: set[str] = set()  # every PR the cells name other than by a bare #N
         for row in rows:
-            _pr_refs(_named(row.get(COLUMNS["pr"], ""), repos, origin)[0], origin, named, bare=False)
-        bare = all(ref.split("#")[0].lower() == origin for ref in named if not ref.startswith("?"))
+            cell, unknown = _named(row.get(COLUMNS["pr"], ""), repos, origin)
+            _pr_refs(cell, origin, named, bare=False)
+            named |= unknown  # another owner's short name counts as another repo
+        bare = all(ref.split("#")[0].lower() == origin for ref in named if not ref.startswith("?#"))
         groups: dict[str, list[dict]] = {}
         for row in rows:
             match = STATE.match(row.get(COLUMNS["state"], ""))

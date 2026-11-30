@@ -820,6 +820,7 @@ class Status(unittest.TestCase):
                 ("| other #6 · #7 |", "https://github.com/acme/other.", ["?#7", "acme/other#6"]),
                 ("| app #3 · #4 · other/app#2 |", "CSV first.", ["?#4", "?/app#3", "other/app#2"]),  # two repos named app
                 ("| skills#5 |", "other-org/skills#1", ["?/skills#5"]),  # named only under another owner
+                ("| skills#5 · #6 |", "other-org/skills#1", ["?#6", "?/skills#5"]),  # still many-repo
                 ("| #6 |", "upstream lovell/sharp#4644", ["acme/app#6"]),  # a repo named outside the PR cells
                 ("| other#6 · skills#9 |", "CSV first.", ["acme/other#6", "acme/skills#9"]),
                 ("| other#6 · #7 |", "CSV first.", ["?#7", "acme/other#6"]),  # a repo#N cell makes it many-repo
