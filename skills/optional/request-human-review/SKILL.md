@@ -59,7 +59,8 @@ entry says its change keeps its behavior.
 - Fetch the PR's body, base and head SHAs, linked issue, and the whole diff
   (`git diff <base>...<head>`), even on a re-review: a gate judges the PR, not a delta.
 - Read the repo's own list of one-way doors at the base, in its PR template and its docs
-  on PRs or reviews, when it has one: each change of a listed kind gets a one-way-door entry.
+  on PRs or reviews, when it has one: each change of a listed kind that alters what that
+  code does gets a one-way-door entry.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
   entry under its `D<n>`.
 - Then read the diff and the issue for decisions the table lacks, and give each an entry
