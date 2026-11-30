@@ -26,10 +26,10 @@ the rest:
   saw it. The first look at a PR only records it.
 - **Watch left on**: a PR under Watches that's merged or closed, even at the first look,
   since its watch should go.
-- **Idle draft**: an open draft on an open row at one head for 30 minutes that no Waits
-  on entry on any row names as `<PR> ← <blocker>`; a one-PR row's Waits on names its PR
-  whatever it says, unless it's empty or `none`. Mark it ready, or name what it waits
-  on. A push, or leaving draft, restarts its clock.
+- **Idle draft**: an open draft `gh`'s user opened, on an open row, at one head for 30
+  minutes, that no Waits on entry on any row names as `<PR> ← <blocker>`; a one-PR row's
+  Waits on names its PR whatever it says, unless it's empty or `none`. Mark it ready, or
+  name what it waits on. A push, or leaving draft, restarts its clock.
 - **Blocker done**: an open PR whose `<PR> ← <blocker PR>` entry names a PR that merged
   or closed. Clear the entry, then ready or rebase the PR.
 - **Owner**: a `#N` or `repo#N` the tick can't resolve, since the checkout is gone or has

@@ -241,6 +241,15 @@ class Tick(unittest.TestCase):
         for n in (12, 13):
             self.assertIn(f"- acme/app#{n}: a draft at", message, "a two-PR row's free text names neither")
 
+    def test_a_draft_someone_else_opened_is_not_idle(self):
+        # Nov 30, 2026: a review worker's row told the coordinator to mark the teammate's draft it reviews ready.
+        self.write_project(rows={"| running | #12 ← review |": "| waiting | — |"})
+        self.prs["acme/app#12"]["author"] = {"login": "teammate"}
+        self.tick("--send")
+        self.age(1900)
+        self.tick("--send")
+        self.assertEqual(self.sent(), [])
+
     def test_another_row_listing_the_pr_keeps_its_named_wait(self):
         row = "| <t3-thread://v2/env/w1> · task t1 | #21 | {} | {} | pushed abc |"
         self.write_project(rows={"| build | <t3-thread://v2/env/w1> · task t1 | `export` · #12 | running | #12 ← review | pushed abc |":

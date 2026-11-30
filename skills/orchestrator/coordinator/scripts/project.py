@@ -619,20 +619,29 @@ class Pull(NamedTuple):
     state: str  # "OPEN", "MERGED", or "CLOSED"
     draft: bool
     head: str  # the head commit's SHA
+    author: str  # the login that opened it
 
 
 def view_pr(ref: str) -> Pull | None:
-    """The state, draft flag, and head of `owner/repo#N`; None when unread."""
+    """The state, draft flag, head, and author of `owner/repo#N`; None when unread."""
     repo, number = ref.split("#")
-    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "state,isDraft,headRefOid"])
+    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "state,isDraft,headRefOid,author"])
     if code:
         _warn(f"tick: `gh pr view {number} -R {repo}` exited {code}: {(out.strip().splitlines() or [''])[-1][:200]}")
     try:
         pr = json.loads(out) if code == 0 else None
-        return Pull(pr["state"], pr["isDraft"], pr["headRefOid"]) if pr else None
+        return Pull(pr["state"], pr["isDraft"], pr["headRefOid"], pr["author"]["login"]) if pr else None
     except (ValueError, KeyError, TypeError):
         return None
 
+
+
+def gh_user() -> str:
+    """The login gh runs as, or "" when unread."""
+    code, out = _run(["gh", "api", "user", "-q", ".login"])
+    if code:
+        _warn(f"tick: `gh api user` exited {code}: {(out.strip().splitlines() or [''])[-1][:200]}")
+    return out.strip() if code == 0 else ""
 
 def _pr(ref: str) -> dict | None:
     """{title, state, isDraft} of `owner/repo#N` for status; None when unread. view_pr
@@ -780,7 +789,7 @@ def _when(stamp: str | None) -> float | None:
 
 
 def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_pr,
-         hold: bool = True) -> tuple[list[tuple[str, str]], dict] | None:
+         hold: bool = True, user=gh_user) -> tuple[list[tuple[str, str]], dict] | None:
     """What changed since the last tick that T3 doesn't tell the coordinator, as (key, line)
     pairs due to send, and the state to save once they're sent; None when the coordinator's
     thread can't be read or is archived. While it runs, threads are still read, so a stop or
@@ -793,8 +802,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     these repeats every REPEAT until its row changes. A PR on an open row or under Watches
     is news once when it merges, closes, reopens, or turns ready or draft against what the
     tick last saw, and a merged or closed PR still under Watches repeats like a row: T3's watch sends
-    checks, comments, reviews, and conflicts, not those. So does an open draft on an open row
-    at one head for IDLE_DRAFT that no `<PR> ← <blocker>` entry on its row names, and an open
+    checks, comments, reviews, and conflicts, not those. So does an open draft the gh user
+    opened, on an open row, at one head for IDLE_DRAFT that no `<PR> ← <blocker>` entry on its row names, and an open
     PR whose named blocker PR merged or closed, judged on fresh reads only."""
     coordinator = LINK.search(_header(lines, "Coordinator"))
     lead = coordinator and show(coordinator.group(2))
@@ -865,6 +874,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     if busy:
         return [], {**state, "threads": threads}
     events, read_at, drafts, clocks, fresh, unread = [], dict(state.get("prsAt", {})), {}, state.get("drafts", {}), {}, set()
+    me = None
     for ref in sorted(refs):
         known = state.get("prs", {}).get(ref)
         pull = view(ref)
@@ -882,9 +892,11 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             drafts[ref] = clock if clock and clock["head"] == pull.head else {"head": pull.head, "since": now}
             idle = now - drafts[ref]["since"]
             if ref in unwaited and idle >= IDLE_DRAFT:
-                found.append((f"idle:{ref}:{pull.head}", f"{ref}: a draft at {pull.head[:7]} for {int(idle // 60)} min, "
-                              "and its row's Waits on names nothing it waits for: mark it ready, or write "
-                              f"`{ref} ← <what it waits on>`"))
+                me = user() if me is None else me  # read once a run, and only when a draft is due
+                if pull.author.lower() == me.lower():  # a review row's draft isn't the coordinator's to ready
+                    found.append((f"idle:{ref}:{pull.head}", f"{ref}: a draft at {pull.head[:7]} for {int(idle // 60)} min, "
+                                  "and its row's Waits on names nothing it waits for: mark it ready, or write "
+                                  f"`{ref} ← <what it waits on>`"))
         if ref in watched and prs[ref] and prs[ref][0] != "OPEN":  # a watch left on a finished PR
             found.append((f"watch:{ref}", f"{ref}: {prs[ref][0].lower()}, and still under Watches"))
         elif known and prs[ref] != known:
