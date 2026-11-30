@@ -229,6 +229,22 @@ class OneWayDoors(unittest.TestCase):
         self.assertIn('by PULL_REQUEST_TEMPLATE.md:2:', self.problems(sensitive, {'PULL_REQUEST_TEMPLATE.md':
                                                                                    '# PR\nOne-way doors include auth.\n'})[0])
 
+    def test_a_draft_rule_upstream_of_money_movement_passes_a_template_that_lists_it(self):
+        # A real template's one-way doors, which list money movement, and a rule for when an
+        # imported file becomes a draft bill: a draft moves no money, so the review lists no
+        # money-movement area there, and the example and the check agree.
+        template = ('<!-- A one-way door is not, and needs a human review before merge. One-way doors include '
+                    'migrations that drop or rewrite data, removed or changed public API, RPC, or event fields, '
+                    'sent emails or notifications, money movement, and writes to providers. A feature flag keeps '
+                    'a change two-way only until the first write in the new format lands. -->\n')
+        draft = decision(None, code='handler.ts:143')
+        untagged = verdict(draft)
+        self.assertEqual(self.problems(untagged, {'.github/PULL_REQUEST_TEMPLATE.md': template}), [])
+        self.assertEqual(gates.decide(untagged, False, 'missing'), 'approve')
+        # Tagged as money movement, it needs the one-way door the example says it isn't.
+        tagged = verdict(draft, sensitive=[{'area': 'money-movement', 'code': 'handler.ts:143'}])
+        self.assertIn('money-movement at handler.ts:143 is a one-way door', self.problems(tagged, {})[0])
+
     def test_lockfiles_are_the_lockfiles_the_pr_s_own_diff_changes(self):
         base = self.base({'package.json': '{}\n', 'apps/web/bun.lock': 'a\n', 'README.md': 'x\n'})
         head = self.base({'apps/web/bun.lock': 'b\n', 'README.md': 'y\n', 'go.sum': 'z\n', 'notes/yarn.lock.md': 'n\n'})

@@ -47,15 +47,16 @@ the code, or both):
   review of this PR, or a spec, ADR, or design already merged; an issue or plan doesn't.
   For a borderline case, read [its examples](references/gate-examples.md#product).
 
-A sensitive area is not a gate. Money movement (code that sends, receives, or schedules
-money), authentication or authorization, tenancy, concurrency (retries, idempotency,
-races), and dependencies get a deeper review with `blast-radius`, and its verified
-findings join the review's. They need a human only through
-a decision above, such as a kind the repo's own one-way doors name. `gates.py check` reads
-the PR template's "One-way doors include …" list at the base and fails on a sensitive area
-that is an item of it with no one-way-door decision at that area's code, unless the area's
-entry says its change keeps its behavior. It also fails when the PR changes a lockfile and
-lists no `dependencies` area, the one sensitive area a script can see in the diff.
+A sensitive area is not a gate. Money movement (code that sends, moves, or books money; a
+rule upstream of that, such as when an imported file becomes a draft, isn't),
+authentication or authorization, tenancy, concurrency (retries, idempotency, races), and
+dependencies get a deeper review with `blast-radius`, and its verified findings join the
+review's. They need a human only through a decision above, such as a kind the repo's own
+one-way doors name. `gates.py check` reads the PR template's "One-way doors include …"
+list at the base and fails on a sensitive area that is an item of it with no one-way-door
+decision at that area's code, unless the area's entry says its change keeps its behavior.
+It also fails when the PR changes a lockfile and lists no `dependencies` area, the one
+sensitive area a script can see in the diff.
 
 ## 1. Read the decisions
 
