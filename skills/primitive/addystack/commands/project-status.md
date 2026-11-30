@@ -1,6 +1,6 @@
 ---
 description: Show this coordinator project's status overview
-allowed-tools: Bash(python3:*)
+allowed-tools: Bash(python3 ~/.claude/skills/coordinator/scripts/project.py:*)
 disable-model-invocation: true
 ---
 !`python3 ~/.claude/skills/coordinator/scripts/project.py ~/.local/state/orchestrate status --html --this-thread`
