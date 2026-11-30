@@ -76,13 +76,13 @@ the reviewer.
 - **The reviewer's decisions**: those in the domains a handoff's entry names for their
   login, the App's first; with no such entry, every decision.
 - **Gated only**: once an App reviewed at the head, its latest review's **Needs a human**
-  list is the list, even when empty; the App's handoff only adds detail where its entry has the
-  item's ID and code, as it can lag; else word the ask from the review. Another person's
-  still adds theirs. Take no Decisions-table
-  rows and run no gates yourself. Drop a decision
-  a person agreed to in an earlier review by this skill only on a sure match: its summary
-  names the ID as agreed, the ask is the same, and its code is untouched since. Any doubt
-  keeps it.
+  list is the list, even when empty. Take each item's decision and `code` from the review
+  and word its ask from them, since the App's handoff can lag it under the same ID; the
+  handoff entry with the item's ID gives only its domain, and an item no entry matches is
+  the reviewer's. Another person's handoff still adds its decisions. Take no
+  Decisions-table rows and run no gates yourself. Drop a decision a person agreed to in an
+  earlier review by this skill only on a sure match: its summary names the ID as agreed,
+  the ask is the same, and its code is untouched since. Any doubt keeps it.
 - **A current code review**: a submitted review at the head, never one this skill posted
   (its summary ends with `<!-- review-decisions -->`), that is the reviewer's own APPROVED
   one (a clean `review-code` pass approves with no body), or one whose body or first new
