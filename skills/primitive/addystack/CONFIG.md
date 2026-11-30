@@ -17,8 +17,8 @@ Your settings live in `~/.config/addystack/`, which you can keep in your dotfile
 
 ## Applying an edit
 
-Run `addystack build`. If you changed `hosts`, `hooks`, or `replies`, run
-`addystack install` instead, since those decide which hooks are installed.
+Run `addystack build`. If you changed `hosts`, `hooks`, `replies`, or `coordinator`, run
+`addystack install` instead, since those decide what install sets up.
 
 The build overwrites `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, so keep your own
 instructions in the file `instructions` names. `addystack print-config` prints the merged config.
@@ -33,8 +33,12 @@ for checkouts matched by `path` or `remote`. The first value listed is the defau
   `merge-on-go` merges when you say so.
 - `pushVia`: `git`, or `gh-stack` to push through `gh stack`.
 
-A repo can commit `.agents/addystack.jsonc` to make these stricter, never looser. To see
-why an agent stopped, run `addystack policy --repo <checkout> --explain`.
+A repo can commit `.agents/addystack.jsonc` to make these stricter, never looser. It can
+also name the GitHub App that reviews its ready PRs, such as
+`"review": { "app": "my-reviewer" }`, so every teammate's agents wait for that App's
+approval instead of a person's; your config's own `review`, when set, wins, and a
+`policy.repos` rule's `"review": null` turns the repo's App off. To see why an
+agent stopped, run `addystack policy --repo <checkout> --explain`.
 
 ## Check queue
 
@@ -46,6 +50,14 @@ one that still waits after 15 minutes is killed, and the agent is told why. Test
 (vitest, jest) count but are never held, since a stop fails their timeouts, so they can
 pass the cap, and type checks and lints wait behind them. `"checkQueue": { "enabled": false }` turns it off. A change
 applies after `addystack build`, without restarting the guard.
+
+## Status page
+
+On macOS, `"coordinator": { "statusPage": true }` keeps a page of every coordinator
+project on this machine at `http://localhost:47130/`, and the coordinator opens it as a tab
+in T3 Code. `addystack install` starts it as a launchd agent, and stops it once the
+setting is off. `addystack doctor` checks that it answers. The coordinator skill's
+`references/status-page.md` describes the page.
 
 ## Notes
 

@@ -68,5 +68,7 @@ comments, indents, and blank lines, and keeps the 10 newest Decisions lines, so 
 stays small enough to pass whole. The page's `draw(data)` renders it, setting every text
 through `textContent`. Only `https:`, `http:`, and `t3-thread:` links become links, and a
 thread link opens as T3's hosted link, `https://app.t3.codes/threads/<machine>/<thread>`,
-since T3 opens only http(s) links from a page. The page loads nothing from the network and
-uses T3's theme variables, so it follows the thread's theme.
+since T3 opens only http(s) links from a page. Baked, the page loads nothing from the
+network; served with the block's `null` left in, as `status_server.py` serves it, it polls
+`/overview.json` and draws each project's card with the same `draw`
+([status page](status-page.md)). It uses T3's theme variables, so it follows the thread's theme.

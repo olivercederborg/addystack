@@ -11,7 +11,15 @@ command would merge, and deny it unless
 - a fresh work-verifier's latest verdict for that exact diff is Done (verdicts.py),
 - the PR's base branch gained no commits since the PR branched that touch files the PR
   changes: its checks and verdict ran against the older base, GitHub can't require
-  up-to-date branches here, and owner threads build and merge PRs in parallel.
+  up-to-date branches here, and owner threads build and merge PRs in parallel,
+- in a checkout whose policy names a review App (resolved.py), the PR's head is approved
+  by that App or by a person who can push to the repo, neither has an active request for
+  changes, every person whose review was requested approved since their latest request
+  and didn't request changes after (an approval a later dismissal undid still counts,
+  until they're requested again), and no team's requested review is pending: a base that
+  keeps stale approvals would otherwise merge a head the App hasn't reviewed, and GitHub
+  drops a request once its reviewer leaves any review, so one approval would pass a
+  handoff that named several people.
 GitHub can't require checks on these private repos on a free plan (branch protection and
 rulesets return HTTP 403), so nothing on GitHub's side stops a red merge. On Oct 11, 2026
 a Strict stack merged 11 minutes after main went red, and a noyer PR merged with no CI,
@@ -153,6 +161,55 @@ def user_go(numbers, owner, repo):
     except Exception:
         return False, None
 
+def review_reasons(n, pull, app):
+    """Why PR n can't merge yet in a checkout whose policy names the review App app: each
+    reviewer's latest approval or request for changes counts when it's the App's (a Bot
+    GitHub names by its slug here, since a User can hold the same login) or that of a
+    person who can push to the repo, since on a public repo anyone can approve, and one of
+    them must approve the head. Each person whose review was requested, and not withdrawn,
+    must also have approved since their latest request, with no request for changes after,
+    as the timeline records it: as the user decided for requested reviews, an approval a
+    later push dismissed still counts until that person is requested again."""
+    head = pull["headRefOid"]
+    counted = [review for review in pull["latestOpinionatedReviews"]["nodes"] if review["author"]
+               and (review["author"]["__typename"] == "User" and review["authorCanPushToRepository"]
+                    or review["author"]["__typename"] == "Bot" and review["author"]["login"] == app)]
+    timeline = pull["timelineItems"]["nodes"]
+    was_approval = {event["review"]["id"] for event in timeline if event["__typename"] == "ReviewDismissedEvent"
+                    and event["review"] and event["previousReviewState"] == "APPROVED"}
+    # Whether each requested person still owes an approval. One clears their own request even
+    # without push access; the check below still needs the App or a writer.
+    waiting = {}
+    for event in timeline:
+        kind = event["__typename"]
+        if kind == "PullRequestReview":
+            login = (event["author"] or {}).get("login")
+            if login in waiting and (event["state"] == "APPROVED" or event["id"] in was_approval):
+                waiting[login] = False
+            elif login in waiting and event["state"] == "CHANGES_REQUESTED":
+                waiting[login] = True  # a later request for changes takes their approval back
+        elif kind in ("ReviewRequestedEvent", "ReviewRequestRemovedEvent"):
+            login = (event["requestedReviewer"] or {}).get("login")
+            if login and kind == "ReviewRequestedEvent":
+                waiting[login] = True
+            elif login:
+                waiting.pop(login, None)  # a withdrawn request owes nothing
+    missing = sorted(login for login, waits in waiting.items() if waits)
+    reasons = []
+    pending = pull["reviewRequests"]["totalCount"]
+    if missing:
+        reasons.append(f"#{n} waits on an approval from each requested reviewer since their latest request: "
+                       f"{', '.join(missing)}")
+    elif pending:  # a team's request names no person
+        reasons.append(f"#{n} waits on {pending} requested review{'s' if pending > 1 else ''}: wait for each")
+    if any(review["state"] == "CHANGES_REQUESTED" for review in counted):
+        reasons.append(f"#{n} has a request for changes from {app}[bot] or a person: address it and wait for "
+                       "their review of the new head")
+    if not any(review["state"] == "APPROVED" and (review["commit"] or {}).get("oid") == head for review in counted):
+        reasons.append(f"#{n} has no approval of its head {head[:8]} from {app}[bot] or a person: wait for the "
+                       "review App's review (shared/workflow.md, Review App)")
+    return reasons
+
 def base_overlap(pull):
     """Paths both the PR and its base branch changed since the PR branched, against the
     fetched base tip: GitHub's baseRefOid stays where the PR last synced."""
@@ -271,6 +328,15 @@ try:
                  f"it from one, as `cd <checkout of {owner}/{name}> && gh {kind} merge {' '.join(args)}`", WHERE)
     prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state baseRefName baseRefOid headRefOid "
                    "potentialMergeCommit { oid } stack { number } "
+                   "reviewRequests { totalCount } "
+                   "latestOpinionatedReviews(first: 100) { nodes { state authorCanPushToRepository "
+                   "author { __typename login } commit { oid } } } "
+                   "timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT, PULL_REQUEST_REVIEW, "
+                   "REVIEW_DISMISSED_EVENT], last: 100) { nodes { __typename "
+                   "... on ReviewRequestedEvent { requestedReviewer { ... on User { login } } } "
+                   "... on ReviewRequestRemovedEvent { requestedReviewer { ... on User { login } } } "
+                   "... on PullRequestReview { id state author { login } } "
+                   "... on ReviewDismissedEvent { review { id } previousReviewState } } } "
                    "commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }"
                    for n in numbers)
     query = (f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ "
@@ -339,6 +405,8 @@ for n in numbers:
     if not done[n]:
         reasons.append(f"#{n} has no Done verdict from a fresh work-verifier for its current "
                        "diff: run /verify-work")
+    if policy.review:
+        reasons.extend(review_reasons(n, pr, policy.review.app))
     if overlap[n]:
         paths = ", ".join(f"`{path}`" for path in overlap[n][:3])
         more = f", and {len(overlap[n]) - 3} more" if len(overlap[n]) > 3 else ""

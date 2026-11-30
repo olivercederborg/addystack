@@ -2912,6 +2912,98 @@ class MergeGate(unittest.TestCase):
         os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
         resolved_state(self.env["ADDYSTACK_STATE"], json.dumps({"policy": policy}))
 
+    def test_a_review_app_must_approve_the_head(self):
+        # Review of #141: with a review App, a base that keeps stale approvals merged a head
+        # the App hadn't reviewed yet, since the gate read no reviews.
+        os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
+        resolved_state(self.env["ADDYSTACK_STATE"], '{"policy": {"defaults": {"review": {"app": "acme-reviewer"}}}}')
+        self.verify(12)
+
+        def reviews(*nodes, pending=0, requests=(), after=()):
+            """The PR's latest reviews, and a timeline of requests, then each review in order,
+            then after's events."""
+            self.scenario()
+            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+            data["repository"]["p12"]["reviewRequests"] = {"totalCount": pending}
+            data["repository"]["p12"]["timelineItems"] = {"nodes": [
+                *({"__typename": kind, "requestedReviewer": {"login": login} if login else None} for kind, login in requests),
+                *({"__typename": "PullRequestReview", "id": f"r{i}", "state": state, "author": {"login": login}}
+                  for i, (state, _, login, _) in enumerate(nodes)),
+                *after]}
+            data["repository"]["p12"]["latestOpinionatedReviews"] = {"nodes": [
+                # Only these two can't push; the App's own review counts by its login, not this field.
+                {"state": state, "authorCanPushToRepository": login not in ("stranger", "acme-reviewer"),
+                 "author": {"__typename": kind, "login": login}, "commit": {"oid": oid or self.pr(12)}}
+                for state, kind, login, oid in nodes]}
+            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+        for nodes in [[("APPROVED", "Bot", "acme-reviewer", None)], [("APPROVED", "User", "sam", None)],
+                      [("COMMENTED", "Bot", "other-bot", None), ("APPROVED", "Bot", "acme-reviewer", None)]]:
+            with self.subTest(nodes=nodes):
+                reviews(*nodes)
+                self.assertIsNone(self.reason("gh pr merge 12"))
+        stale = "#12 has no approval of its head"
+        # Review of #141: on a public repo anyone can approve, so only a person who can push counts.
+        for nodes in [[], [("APPROVED", "Bot", "acme-reviewer", self.main)], [("APPROVED", "Bot", "other-bot", None)],
+                      [("APPROVED", "User", "stranger", None)],
+                      # A User can hold the App's slug as a login; only the Bot is the App.
+                      [("APPROVED", "User", "acme-reviewer", None)]]:
+            with self.subTest(nodes=nodes):
+                reviews(*nodes)
+                self.assertIn(stale, self.reason("gh pr merge 12"))
+        reviews(("APPROVED", "User", "sam", None), ("CHANGES_REQUESTED", "Bot", "acme-reviewer", self.main))
+        self.assertIn("#12 has a request for changes", self.reason("gh pr merge 12"))
+        # A handoff that requested two people: one approval leaves the other's request pending.
+        reviews(("APPROVED", "User", "sam", None), pending=1, requests=[("ReviewRequestedEvent", None)])
+        self.assertIn("#12 waits on 1 requested review: wait for each", self.reason("gh pr merge 12"))
+        # Review of #141: GitHub drops a request once its reviewer leaves any review, so a
+        # comment from bob cleared the request to bob, and only alice approved.
+        asked = [("ReviewRequestedEvent", "alice"), ("ReviewRequestedEvent", "bob")]
+        reviews(("APPROVED", "User", "alice", None), requests=asked)
+        self.assertIn("#12 waits on an approval from each requested reviewer since their latest request: bob",
+                      self.reason("gh pr merge 12"))
+        # Review of #141, decided as the user's requested-reviews rule: an approval of an
+        # older head counts, even one a push dismissed, until that person is requested again.
+        reviews(("APPROVED", "User", "alice", None), ("APPROVED", "User", "bob", self.main), requests=asked)
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        dismissed = {"__typename": "ReviewDismissedEvent", "review": {"id": "r0"}, "previousReviewState": "APPROVED"}
+        reviews(("DISMISSED", "User", "alice", self.main), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "alice")], after=[dismissed])
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        reviews(("DISMISSED", "User", "alice", self.main), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "alice")],
+                after=[dismissed, {"__typename": "ReviewRequestedEvent", "requestedReviewer": {"login": "alice"}}])
+        self.assertIn("since their latest request: alice", self.reason("gh pr merge 12"))
+        # A dismissed request for changes isn't an approval.
+        reviews(("DISMISSED", "User", "alice", self.main), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "alice")], after=[{**dismissed, "previousReviewState": "CHANGES_REQUESTED"}])
+        self.assertIn("since their latest request: alice", self.reason("gh pr merge 12"))
+        reviews(("APPROVED", "User", "alice", None), ("APPROVED", "User", "bob", None), requests=asked)
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        # Review of #141: a requested person who can't push clears their request by approving,
+        # though the merge still needs the App or a writer.
+        reviews(("APPROVED", "User", "alice", None), ("APPROVED", "User", "stranger", None),
+                requests=[("ReviewRequestedEvent", "stranger")])
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        reviews(("APPROVED", "User", "stranger", None), requests=[("ReviewRequestedEvent", "stranger")])
+        self.assertNotIn("requested reviewer", self.reason("gh pr merge 12"))
+        self.assertIn("#12 has no approval of its head", self.reason("gh pr merge 12"))
+        # Review of #141: a later request for changes from that person takes the approval back,
+        # though their non-writer review doesn't count for the check on requests for changes.
+        reviews(("APPROVED", "User", "stranger", self.main), ("CHANGES_REQUESTED", "User", "stranger", None),
+                ("APPROVED", "Bot", "acme-reviewer", None), requests=[("ReviewRequestedEvent", "stranger")])
+        self.assertIn("since their latest request: stranger", self.reason("gh pr merge 12"))
+        reviews(("APPROVED", "User", "alice", None), requests=[*asked, ("ReviewRequestRemovedEvent", "bob")])
+        self.assertIsNone(self.reason("gh pr merge 12"))  # bob's request was withdrawn
+        # Review of #141: a request for changes after the withdrawal holds nothing, as nobody
+        # requests that person; a writer's would still count as a request for changes.
+        reviews(("CHANGES_REQUESTED", "User", "stranger", None), ("APPROVED", "Bot", "acme-reviewer", None),
+                requests=[("ReviewRequestedEvent", "stranger"), ("ReviewRequestRemovedEvent", "stranger")])
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        # Without a review App the gate reads no reviews, as before.
+        resolved_state(self.env["ADDYSTACK_STATE"], "{}")
+        reviews()
+        self.assertIsNone(self.reason("gh pr merge 12"))
+
     def test_a_gate_repo_merges_a_pr_without_checks_on_a_fresh_done_alone(self):
         # Nov 8, 2026: the user asked twice for prefrontal, a repo with no CI, to merge on
         # its own, then still answered 56 merge cards that week.

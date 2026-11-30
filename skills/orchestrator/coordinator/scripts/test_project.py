@@ -289,6 +289,12 @@ class PriorityLine(unittest.TestCase):
         return [line.split()[0] for line in self.run_in(self.other, "queue", "show").stdout.splitlines()
                 if line.startswith("  ")]
 
+    def test_the_status_pages_card_orders_its_queue_as_queue_show_does(self):
+        self.run_in(self.heard, "priority", "set", "Ana first", "--match", "Ana", "--match", "#41")
+        card = project.snapshot(self.other)
+        self.assertEqual([str(item["id"]) for item in card["data"]["queue"]], self.order())
+        self.assertEqual(self.order(), ["2", "1", "3"])
+
     def test_one_project_hears_it_and_another_reorders_with_no_message(self):
         self.assertEqual(self.order(), ["1", "2", "3"])
         said = self.run_in(self.heard, "priority", "set", "specifically Ana's PRs are the most important right now",
@@ -688,7 +694,7 @@ class Status(unittest.TestCase):
         self.assertEqual((len(self.calls("t3")), len(self.calls("gh"))), calls)
         self.assertTrue(page.startswith("<!doctype html>"))
         self.assertEqual(self.page_data(page), self.lean(alone))
-        self.assertIn("function draw(data)", page)
+        self.assertIn("function draw(data, root", page)
         self.assertNotRegex(page, r"<!--|\n\s|\n//")  # no comments, indents, or comment lines
         self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
 
@@ -885,6 +891,7 @@ class Status(unittest.TestCase):
         text, after = rest.split("</div>", 1)
         self.assertNotRegex(text, r"[<>\\]")  # the data can't open or close a tag, nor hold an escape
         self.assertNotRegex(before + after, r"(?i)alert\(1\)|<b>|<img|<(script|link)[^>]+src=|innerHTML")
+        self.assertIn("function draw(data, root", page)
 
 if __name__ == "__main__":
     unittest.main()
