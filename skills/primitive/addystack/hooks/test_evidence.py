@@ -230,7 +230,9 @@ class ComponentMarkup(Repo):
         logic = ["const ids = useState<string[]>([])", "Array<Record<string, number>>", "if (a < b) return",
                  "const x = { a: 1 }", "{ a, b } = props", "{}", "x = {", "  reportFailures(),", "a<b", "a >b",
                  "foo(1, bar)", "let x = 1", "import { A } from 'a'", "x == 'y'", "class Foo {}",
-                 "el.style.gap = '4px'", "path = 'a/b'", "x = a <= b", "n(<= 2)", "count=0", "a===b"]
+                 "el.style.gap = '4px'", "path = 'a/b'", "x = a <= b", "n(<= 2)", "count=0", "a===b",
+                 "type Transform = <T extends Foo>(value: T) => T", "const id = <T,>(x: T) => x",
+                 "type F = <T>(v: T) => T", '{id: 2, label: "one"},', '{"id": 2},']
         self.assertEqual([line for line in markup if not evidence.MARKUP.search(line)], [])
         self.assertEqual([line for line in logic if evidence.MARKUP.search(line)], [])
 
