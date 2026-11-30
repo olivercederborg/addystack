@@ -184,11 +184,11 @@ def _removed_exports(patch: str) -> dict[str, list[str]]:
 def _markup_line(cwd: Path, base: str, head: str, *paths: str) -> str | None:
     """The first markup line of paths, a file and the one it was renamed from: in the first
     hunk of `base...head`'s `-w` diff with a line MARKUP matches, an added one before a
-    removed one, or None. `-M` pairs a rename, so moving a file changes nothing, `-w` hides
+    removed one, or None. A rename's pair shows only what changed, `-w` hides
     re-indenting, and a hunk whose removed and added lines hold the same text once
     whitespace goes is a rewrap, so none of these counts."""
-    patch = _git(cwd, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "-w", "-M", f"{base}...{head}",
-                 "--", *paths)
+    patch = _git(cwd, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "-w", f"{base}...{head}", "--",
+                 *paths)
     hunks: list[tuple[list[str], list[str]]] = []  # (removed, added)
     for line in patch.splitlines():
         if line.startswith("@@"):
@@ -209,7 +209,7 @@ def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
     files = [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
     # A file the change only deletes introduces no pattern and has no code left to mutate.
     kept = set(_git(cwd, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...{head}").split("\0"))
-    fields = iter(_git(cwd, "diff", "--name-status", "-M", "-z", f"{base}...{head}").split("\0"))
+    fields = iter(_git(cwd, "diff", "--name-status", "-z", f"{base}...{head}").split("\0"))
     renamed_from = {}
     for status in fields:
         if status.startswith("R"):
