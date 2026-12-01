@@ -101,12 +101,12 @@ the reviewer.
 
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
-  moved since (step 1's last bullet), its coverage is unknown: with neither of those App
-  cases, the decisions come from source 3 on the current diff as well. A **Second opinion**
-  item (in an App's **Needs a human** list, or a handoff decision with no `code`) says the
-  other provider's pass didn't run. Walk it as a decision whose ask is to review the whole
-  PR in its place: is anything here wrong or risky? By hand, the reviewer may answer it by
-  running `review-code`.
+  moved since (step 1's last bullet), its coverage is unknown: with no App review at the
+  head or approval a push kept, the decisions come from source 3 on the current diff as
+  well. A **Second opinion** item (in an App's **Needs a human** list, or a handoff
+  decision with no `code`) says the other provider's pass didn't run. Walk it as a
+  decision whose ask is to review the whole PR in its place: is anything here wrong or
+  risky? By hand, the reviewer may answer it by running `review-code`.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
@@ -119,9 +119,10 @@ the reviewer.
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
   retarget, or a base branch that took in part of a stack, moves the merge base with the
-  same head and base name. With neither App case, when a handoff's decisions were
-  judged at another own diff (its `base` and `head`), read the delta, find the decisions in
-  it as in source 3, walk each new or changed one, and mark each decision it touched.
+  same head and base name. With no App review at the head or approval a push kept, when a
+  handoff's decisions were judged at another own diff (its `base` and `head`), read the
+  delta, find the decisions in it as in source 3, walk each new or changed one, and mark
+  each decision it touched.
 
 **Done when:** the head, every decision with its `code` if it has one, the artifacts, and
 the code review's state are known.
