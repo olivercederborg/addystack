@@ -6,8 +6,8 @@ of JSON in an HTML comment, which T3 hides from the user. `hooks/turn_block.py` 
 options alone (`turn_block.options`), so a field they don't read can't void a pick, though the reply must show the picked option's text on that key's line, and tools such as Prefrontal read
 the rest. `hooks/card-check.py` sends a reply back once when a `stop:push` option asks for a push
 that dismisses an approval in words push-gate won't take as a go. It also sends one back
-when a key can't pick its push or merge option: no turn block, or no Next line that shows
-the option's text. `replies.turnBlock` no longer changes anything.
+when a key can't pick its push or merge option: no turn block in a session whose rules
+file writes them, a block that lacks the key, or no Next line that shows the option's text. `replies.turnBlock` no longer changes anything.
 `turn_block.py`'s docstring holds the parser's exact limits: which code blocks and spans
 hide an example block, and which replies' picks count as a merge go.
 
