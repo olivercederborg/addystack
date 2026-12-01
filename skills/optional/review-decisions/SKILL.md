@@ -59,7 +59,7 @@ the reviewer.
   origin <base> pull/<PR>/head`, since a fork's head isn't in a plain fetch, then `git diff
   <base>...<head>`).
 - **The decisions**, from the first source that has them, unless an App reviewed at the
-  head (**Gated only** below):
+  head or a push kept its approval (**Gated only** below):
   1. **The handoff**: a PR comment ending in an `addystack-handoff:v1` block, which an
      App's needs-human review posts. When there are several, take the App's last one
      (its `app` field) and anyone else's last one, and walk the union of their decisions:
@@ -101,8 +101,8 @@ the reviewer.
 
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
-  moved since (step 1's last bullet), its coverage is unknown: with no App review at the
-  head, the decisions come from source 3 on the current diff as well. A **Second opinion**
+  moved since (step 1's last bullet), its coverage is unknown: with neither of those App
+  cases, the decisions come from source 3 on the current diff as well. A **Second opinion**
   item (in an App's **Needs a human** list, or a handoff decision with no `code`) says the
   other provider's pass didn't run. Walk it as a decision whose ask is to review the whole
   PR in its place: is anything here wrong or risky? By hand, the reviewer may answer it by
@@ -119,7 +119,7 @@ the reviewer.
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
   retarget, or a base branch that took in part of a stack, moves the merge base with the
-  same head and base name. With no App review at the head, when a handoff's decisions were
+  same head and base name. With neither App case, when a handoff's decisions were
   judged at another own diff (its `base` and `head`), read the delta, find the decisions in
   it as in source 3, walk each new or changed one, and mark each decision it touched.
 
