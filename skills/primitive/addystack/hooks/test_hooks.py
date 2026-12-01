@@ -5812,6 +5812,7 @@ class CardCheck(unittest.TestCase):
                       # review-loop r1 on #183: a push it declines is no push a gate takes.
                       head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",
                       head + "```\n- `a` → merge #12\n```\n",  # in code, so not an option
+                      head + "<!--\n- `a` → merge #12\n-->\n",  # in a comment
                       "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
             with self.subTest(reply=reply[-120:]):
                 self.assertIsNone(self.run_hook(reply=reply))

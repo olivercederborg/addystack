@@ -91,10 +91,12 @@ KEYED = re.compile(rf" {{0,3}}(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:
 
 def keyed(reply):
     """(key, text) for each line the user sees that offers an option by its key, in order, its
-    text without the markup around it."""
+    text without the markup around it; none when raw HTML may hide lines (turn_block.scan)."""
     import turn_block
     offers = re.compile(turn_block.key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
     lines, found = turn_block.lines_ended(reply).split("\n"), []
+    if not turn_block.scan(lines)[1]:
+        return found
     for line, seen in zip(lines, turn_block.shown_lines(lines)):
         match = (offers.fullmatch(line) or KEYED.fullmatch(line)) if seen else None
         if match:
