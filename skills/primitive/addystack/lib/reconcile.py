@@ -62,7 +62,9 @@ any of them for Claude Code and Claude's copy isn't the kit's (sent_skills.probl
 the hook makes), install reports it, with the command that adds it, and changes nothing. Until Dec 2026 the kit shipped /cleanest as a command, which
 install linked into Claude's commands/ folder, so install removes a link there to the kit's
 commands/cleanest.md, or to the one in the kit path the last build recorded, when the
-checkout has moved. A file there, or a link anywhere else, is the user's and stays.
+checkout has moved. A file there, or a link anywhere else, is the user's and stays, as does a
+link into a checkout that moved and was built again before this install, since that build
+recorded the new path.
 """
 from __future__ import annotations
 
