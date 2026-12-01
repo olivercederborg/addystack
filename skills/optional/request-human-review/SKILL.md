@@ -64,7 +64,8 @@ keeps its behavior. It also fails when the PR changes a lockfile and lists no
   (`git diff <base>...<head>`), even on a re-review: a gate judges the PR, not a delta.
 - Read the repo's own list of one-way doors at the base, in its PR template and its docs
   on PRs or reviews, when it has one: each change of a listed kind that alters what that
-  code does gets a one-way-door entry.
+  code does gets a one-way-door entry, as money movement that alters what its code does
+  does in every repo.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
   entry under its `D<n>`.
 - Then read the diff and the issue for decisions the table lacks, and give each an entry

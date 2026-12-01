@@ -15,9 +15,9 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
 Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
 established pattern, so it needs no human, unless the repository's own one-way doors name its
-kind. A sensitive area gets a deeper review. Money movement is also a one-way door, in every
-repository, when the change there alters what that code does: `keeps_behavior` (default false)
-marks a move or refactor that doesn't.
+kind or it is money movement. A sensitive area gets a deeper review, and money movement also needs
+a one-way-door decision at its code, in every repository, when the change there alters what that
+code does: `keeps_behavior` (default false) marks a move or refactor that doesn't.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head
     gates.py decide GATES.json    what an unattended reviewer would do with no held finding
