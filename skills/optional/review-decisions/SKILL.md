@@ -75,8 +75,8 @@ the reviewer.
   assumption), and a linked review artifact, whose `/llms.md` you read.
 - **The reviewer's decisions**: those in the domains a handoff's entry names for their
   login, the App's first; with no such entry, every decision.
-- **Gated only**: once an App reviewed at the head, its latest review's **Needs a human**
-  list is the list, even when empty. Take each item's decision and `code` from the review
+- **Gated only**: once an App reviewed at the head, or a push kept its approval, its latest
+  review's **Needs a human** list is the list, even when empty. Take each item's decision and `code` from the review
   and word its ask from them, since the App's handoff can lag it under the same ID; the
   handoff entry with the item's ID gives only its domain, and an item no entry matches is
   the reviewer's. Another person's handoff still adds its decisions. Take no
