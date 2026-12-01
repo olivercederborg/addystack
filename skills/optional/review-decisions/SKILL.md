@@ -73,7 +73,7 @@ the reviewer.
      them, and their fields, with the [handoff query](references/handoff.md).
   2. **The App's review**: the latest review by an App whose body lists **Needs a
      human**; each item there is a decision, **Second opinion** below included.
-  3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
+  3. **Neither**: find them yourself with `request-human-review`'s five gates (its **The
      gates** section, whose definitions and examples are the only source). Read the
      Decisions table first, then the diff and the issue.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and

@@ -46,6 +46,13 @@ the code, or both):
   take. Only someone other than the PR's author settles a product decision: their earlier
   review of this PR, or a spec, ADR, or design already merged; an issue or plan doesn't.
   For a borderline case, read [its examples](references/gate-examples.md#product).
+- **feature-flag**: a change to who a feature flag reaches: a new flag, a move to a wider
+  stage (such as internal to beta), adding it to the flags every new account starts with,
+  or removing it, which gives every account the feature or drops it. Each one asks a
+  person, however small; it takes no judgment of importance, as product does. A wording
+  change to a flag's title or description, or code behind a flag that leaves who it reaches
+  as it is, follows the repo's patterns. For a borderline case, read [its
+  examples](references/gate-examples.md#feature-flag).
 
 A sensitive area is not a gate. Money movement (code that sends, moves, or books money, or
 sets its amount, payee, or timing; a rule that runs before any of that and sets none of
