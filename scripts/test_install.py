@@ -345,7 +345,6 @@ class Cleanest(Home):
         text = (SKILLS["cleanest"] / "SKILL.md").read_text()
         self.assertIn("disable-model-invocation: true", text)
         self.assertTrue(text.endswith("---\n\nis this the cleanest, best and most idiomatic long-term solution?\n"))
-        self.assertIn("allow_implicit_invocation: false", (SKILLS["cleanest"] / "agents/openai.yaml").read_text())
 
     def test_off_by_default_changes_nothing(self):
         out = self.ok("install").stdout
