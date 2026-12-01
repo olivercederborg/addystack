@@ -148,14 +148,16 @@ def _skill_links(value: Optional[Resolved]) -> Check:
         return Check("skill links", False, f"{kit / skill_layer.RELEASE} is missing or unreadable",
                      "reinstall addystack with npx skills add")
     core = skill_layer.core(release)
-    problems, notes, missing = [], [], set()
+    # Each host's skills to add back, so a fix never reinstalls over another host's healthy copy.
+    problems, notes, missing = [], [], {}
     for host in _enabled(value):
         folder = skills_cli.folder(host)
         dangling = [name for name in release if (folder / name).is_symlink() and not (folder / name).exists()]
         # Installed, as a folder or a link that resolves, without its SKILL.md.
         broken = [name for name in core if (folder / name).exists() and not (folder / name / "SKILL.md").is_file()]
         absent = [name for name in core if not os.path.lexists(folder / name)]
-        missing.update(broken + [name for name in dangling if name in core])
+        if broken or dangling:
+            missing[host] = sorted(broken + [name for name in dangling if name in core]) or ["<each dangling skill>"]
         problems += [f"{render._home(folder / name)} is a dangling link" for name in dangling]
         problems += [f"{render._home(folder / name)} has no SKILL.md" for name in broken]
         if absent:
@@ -165,9 +167,8 @@ def _skill_links(value: Optional[Resolved]) -> Check:
         return Check("skill links", True,
                      "; ".join(notes) or f"{len(core)} core skills in each enabled host's folder", None)
     fix = "remove each dangling link, then " if any("dangling" in problem for problem in problems) else ""
-    names = sorted(missing) or ["<each dangling skill>"]
-    return Check("skill links", False, "; ".join(problems),
-                 f"{fix}run {skills_cli.add_hint(names, _enabled(value))}, or link each from your checkout")
+    adds = " and ".join(skills_cli.add_hint(names, [host]) for host, names in missing.items())
+    return Check("skill links", False, "; ".join(problems), f"{fix}run {adds}, or link each from your checkout")
 
 
 def _is_verifier(path: Path) -> bool:
@@ -299,7 +300,10 @@ def _status_page(value: Optional[Resolved]) -> Check:
         return Check("status page", True, f"answering at {status_page.url()}", None)
     fix = "addystack install"
     if status_page.plist_text(value) is None:
-        fix = f"{skills_cli.add_hint(['coordinator'], _enabled(value))}, then addystack install"
+        # The status server finds coordinator in any enabled host's folder, so one host is enough.
+        hosts = _enabled(value)[:1]
+        fix = f"{skills_cli.add_hint(['coordinator'], hosts)}, then addystack install" if hosts else \
+            "enable a host in hosts, or turn coordinator.statusPage off"
     return Check("status page", False, "; ".join(lines), fix)
 
 

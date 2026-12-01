@@ -99,7 +99,7 @@ class SkillLinks(Doctor):
         line, fix = self.check("skill links")
         self.assertEqual(line, "FAIL  skill links: ~/.claude/skills/build is a dangling link")
         self.assertEqual(fix, "fix: remove each dangling link, then run npx skills add <the addystack repo> -g -y -a "
-                              "claude-code codex --skill build, or link each from your checkout")
+                              "claude-code --skill build, or link each from your checkout")
 
 
 class Agent(Doctor):
