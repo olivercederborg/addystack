@@ -6,6 +6,9 @@ you had.
 
 ## Unreleased
 
+- **`/project-status` is now `/coordinator-status`**: the skill that shows a coordinator
+  project's status page in its thread is named for the coordinator. `addystack update`
+  installs it under the new name where the old one was installed.
 - **post-in-the-matrix removed**: its Slack channel, `#plug-into-the-matrix`, is archived.
   An installed copy stays until you remove it.
 - **`/cleanest` is a skill**: the optional `cleanest` skill asks "is this the cleanest,

@@ -44,7 +44,7 @@ SHIPPED = (*CORE, "optional")
 # Each core skill's earlier name, {old: new}, so a rename keeps what a user had under the old
 # one: a note keeps applying (lib/notes.py), update installs the new name only where the old
 # one was installed (bin/addystack), and install moves a link to the old folder (lib/reconcile.py).
-RENAMED = {"review-teammate-pr": "review-code"}
+RENAMED = {"review-teammate-pr": "review-code", "project-status": "coordinator-status"}
 
 
 def current(name: str) -> str:
