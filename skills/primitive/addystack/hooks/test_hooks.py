@@ -5271,6 +5271,26 @@ class PushGate(unittest.TestCase):
                 if why:
                     self.assertIn(why, reason)
 
+    def test_replays_the_picks_refused_for_their_key_spelling(self):
+        # Nov 30 and Dec 1, 2026 (transcripts 4dfffa5e, 76cb826b, 697cc382, 9917f707): each card
+        # showed option a's exact text after a key spelled another way, and push-gate refused the
+        # user's "A" until the agent wrote "- `a` → …". Cut down, names replaced.
+        text = "push #6119 (dismisses teammate's approval)"
+        steps = "push #6119 (dismisses teammate's approval), post the 3 replies, re-request teammate's review"
+        card = lambda line, option=text: ("fix it", self.offer({"class": "stop:push", "text": option}, text=(
+            "🟡 **Push the run-link fix to #6119, though it dismisses the approval?**\n\n---\n\n"
+            f"**Next**:\n\n{line}\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n\n")), "A")
+        for line, option in [(f"- **a)** {text}", text), (f"- `a`: {text}", text), (f"- **a**: {text}", text),
+                             (f"- **a**: {steps}", steps), (f"- **a:** {text}", text), (f"- **`a`**: {text}", text),
+                             (f"- a) {text}", text), (f"- `a` → {text}", text)]:
+            with self.subTest(line=line):
+                self.assertIsNone(self.reason("gh stack push", said=card(line, option)))
+        # Still no line of its own: no key, no separator, more than the text, or not a list item.
+        for line in (f"- {text}", f"- **a** {text}", f"- **`a`**: {text} *(my pick)*", f"Next: a → {text}",
+                     f"- a -> {text}", f"- **b)** {text}"):
+            with self.subTest(line=line):
+                self.assertIn("doesn't show option a's text", self.reason("gh stack push", said=card(line)))
+
     def test_takes_a_typed_push_only_with_its_prs_and_a_true_count(self):
         # review-loop r1 on 7a90b85: a typed push without its dismissal names each PR itself,
         # its verb, not a branch name, pushes, and a count matches the PRs the push moves.

@@ -535,13 +535,17 @@ def certain(view):
 
 
 def key_line(key, text):
-    """The line that offers option key with text and nothing after it, as every card's Next
-    list writes it on both of the user's machines since Nov 1, 2026: "- **`a` → text** ·
-    *recommended*" or "- `b` → text". So the line can't add a condition or a step the
-    text lacks, as "merge #12 once CI passes" over "merge #12". Its marker is one that
-    always interrupts a paragraph, so a definition's title above it can't swallow it: a
-    bullet or 1., not 2. (CommonMark §5.2), indented under 4 spaces, past which it's code."""
-    return re.compile(rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+(?:\*\*)?`{key}` → {re.escape(text)}"
+    """The line that offers option key with text and nothing after it, as the views write
+    it, "- **`a` → text** · *recommended*" or "- `b` → text", or with the key in the other
+    spellings cards use, "- **a**: text", "- **a)** text", or "- `a`: text": the key, plain,
+    bold, or in code, then →, a colon, or a parenthesis. On Nov 30 and Dec 1, 2026 push-gate
+    refused four picks whose card showed the option's exact text after such a key. So the
+    line can't add a condition or a step the text lacks, as "merge #12 once CI passes" over
+    "merge #12". Its marker is one that always interrupts a paragraph, so a definition's
+    title above it can't swallow it: a bullet or 1., not 2. (CommonMark §5.2), indented
+    under 4 spaces, past which it's code."""
+    spelled = rf"(?:\*\*)?(?:`{key}`|{key})(?:(?: →|:|\))(?:\*\*)?|(?:\*\*)?(?: →|:))"
+    return re.compile(rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+{spelled} {re.escape(text)}"
                       r"(?:\*\*)?(?: · \*recommended\*)?[ \t]*$", re.M)
 
 
@@ -576,9 +580,9 @@ def shows(reply: str, option: Option) -> bool:
     (key_line), with ’ as ' and line endings as lines_ended writes them, and the user sees
     that line (shown_lines). The line holds nothing but its key and the text, so no markup
     beside them can hide words. The block is hidden, so a key picks only the text the user
-    read beside that key. Markup inside the text, as "merge **#13**", or another spelling of
-    the key isn't shown: a refused pick costs a re-ask, a wrong one a merge. Raises
-    Malformed."""
+    read beside that key. Markup inside the text, as "merge **#13**", or a key spelling
+    key_line doesn't list isn't shown: a refused pick costs a re-ask, a wrong one a merge.
+    Raises Malformed."""
     same = lambda text: lines_ended(text).replace("’", "'")
     text = same(before_block(reply))
     seen = shown_lines(text.split("\n"))
