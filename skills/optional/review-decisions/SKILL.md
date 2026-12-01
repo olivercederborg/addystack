@@ -9,11 +9,10 @@ metadata:
 
 # Review decisions
 
-A human reviews decisions, not code. Code that follows the repo's patterns needs no
-person; a decision does. This is the reviewer's side of that rule: you guide one reviewer
-through the PR's gated decisions, with the PR's own artifacts and its code as support, then
-draft what they decided. Their call is the review; your part is making each call quick and
-well informed.
+A human reviews decisions, not code: code that follows the repo's patterns needs no
+person. You guide one reviewer through the PR's gated decisions, with its artifacts and
+code as support, then draft what they decided. Their call is the review; you make each
+call quick and well informed.
 
 **The reviewer** is the one person whose calls count. In a chat it's the developer at the
 keyboard (`scripts/github.sh viewer`). With `--slack` it's the login a message names as
@@ -26,19 +25,34 @@ the reviewer.
 - **`--slack`**: you run in a thread whose turns a host relays to a Slack thread.
   Messages arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in
   Slack: …`.
-  - Each turn's final message is the Slack reply: short, plain Markdown, with no tables
-    and no HTML but the drafts block. Quote each shown draft without its disclosure line
-    and the summary's marker; the block keeps both, and the host's Post shows every body as
-    it will post.
-  - Only the reviewer decides. Weigh what others say and bring it to the reviewer when it
-    bears on a call; it never counts as the reviewer's call.
-  - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. When
-    the reviewer presses **Post** under the block, the host posts the drafts as the
-    reviewer, through the GitHub account they connected to it. That press is their go,
-    and a typed "go" is not, so point them to the button.
-  - A message saying commits were pushed, or that the PR's base moved, voids every
-    earlier block: redo the PR's own diff as in step 1's last bullet, then show every
-    draft again, written at the new head and merge base, with a new block.
+  - Each turn's final message is the Slack reply: plain Markdown, with no tables and no
+    HTML but the drafts block or quiet marker. Quote each shown draft without its
+    disclosure line and summary marker; the block keeps both.
+  - Words at most: an overview, 80 outside its decision lines, each 25; a decision's
+    turn, 150 and one code excerpt of 10 lines, keeping what each answer commits the team
+    to; any other reply, 80. Offer only step 3's answers and `go` (start, or draft the
+    approval when nothing needs a call), spelled as they are, in one prompt line ending
+    each message that waits on the reviewer, before any block.
+  - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
+    their relayed message gives, or its mention form to answer them directly. Name anyone
+    who hasn't written, such as the author or another reviewer, by their GitHub profile
+    name (`gh api users/<login> --jq .name`), or by their role when it has none. Never
+    write a GitHub login. Write in the reviewer's language; drafts stay English. Say
+    "can't be undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
+  - Only the reviewer decides; bring what others say to them when it bears on a call. A
+    message `in Slack, not to you` is context only: use it, and leave it unanswered.
+  - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only
+    the reviewer's press of **Post** under the block posts: the host posts the drafts as
+    them, through the GitHub account they connected to it.
+  - A message that commits were pushed, or the base moved, names the App's review at the
+    new head, or that none came, and voids every earlier block. Redo the own diff and the
+    decisions from that review (step 1). Reply, in 60 words at most, only about the
+    reviewer's decisions that changed or are new; when drafts were shown and none of
+    theirs changed, in one line and a new block of the same drafts, each comment moved to
+    its decision's line at the new head and merge base, not quoted again. With nothing to
+    say, the whole final message is exactly `<!-- review-decisions:quiet -->`, which the
+    host drops. To a message saying new commits are being reviewed, answer and write no
+    drafts.
 
 ## 1. Load the PR
 
@@ -46,28 +60,15 @@ the reviewer.
   files, its review threads (`scripts/github.sh threads <PR>`), and the diff (`git fetch
   origin <base> pull/<PR>/head`, since a fork's head isn't in a plain fetch, then `git diff
   <base>...<head>`).
-- **The decisions**, from the first source that has them:
+- **The decisions**, from the first source that has them, unless an App reviewed at the
+  head or a push kept its approval (**Gated only** below):
   1. **The handoff**: a PR comment ending in an `addystack-handoff:v1` block, which an
      App's needs-human review posts. When there are several, take the App's last one
-     (`app` below) and anyone else's last one, and walk the union of their decisions:
+     (its `app` field) and anyone else's last one, and walk the union of their decisions:
      for an `id` both have, the App's entry; every entry without an `id`, from either
      block, except an exact repeat (same `gate`, `code`, and `ask`), which is walked once.
-     Another person's handoff adds decisions; it never drops or rewords the App's:
-
-     ```sh
-     gh api "repos/{owner}/{repo}/issues/<PR>/comments" --paginate --jq '.[]
-       | select(.body | contains("<!-- addystack-handoff:v1\n"))
-       | {by: .user.login, app: (.user.type == "Bot"), url: .html_url,
-          handoff: (.body | [match("<!-- addystack-handoff:v1\n([^\n]*)\n-->"; "g")] | last | .captures[0].string
-            | try fromjson catch null)}
-       | select(.handoff != null)'
-     ```
-
-     Its `decisions` each hold `id` (`D<n>` or null), `gate`, `decision`, `ask` (the
-     question the person answers), `why`, `code` (`path:line`), and `domain`. Its
-     `reviewers` lists who was asked, each with the `domains` they cover, and `base` and
-     `head` are the own diff it judged. A comment whose
-     block doesn't parse is skipped, never the whole scan.
+     Another person's handoff adds decisions; it never drops or rewords the App's. Read
+     them, and their fields, with the [handoff query](references/handoff.md).
   2. **The App's review**: the latest review by an App whose body lists **Needs a
      human**; each item there is a decision, **Second opinion** below included.
   3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
@@ -75,6 +76,18 @@ the reviewer.
      Decisions table first, then the diff and the issue.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
+- **The reviewer's decisions**: those in the domains a handoff's entry names for their
+  login, the App's first, and any whose domain no requested reviewer's entry names; with
+  no such entry, every decision.
+- **Gated only**: once an App reviewed at the head, or a push kept its approval, its
+  latest review's **Needs a human** list is the list, even when empty. Take each item's
+  decision and `code` from the review and word its ask from them, since the App's handoff
+  can lag it under the same ID; the handoff entry with the item's ID gives only its
+  domain, and an item no entry matches is the reviewer's. Another person's handoff still
+  adds its decisions. Take no Decisions-table rows and run no gates yourself. Drop a
+  decision a person agreed to in an earlier review by this skill only on a sure match: its
+  summary names the ID as agreed, the ask is the same, and its code is untouched since.
+  Any doubt keeps it.
 - **A current code review**: a submitted review at the head, never one this skill posted
   (its summary ends with `<!-- review-decisions -->`), that is the reviewer's own APPROVED
   one (a clean `review-code` pass approves with no body), or one whose body or first new
@@ -86,72 +99,73 @@ the reviewer.
   gh api "repos/{owner}/{repo}/pulls/<PR>/reviews" --paginate \
     --jq '.[] | select(.commit_id == "<head>") | {id, user: .user.login, app: (.user.type == "Bot"), state, body}'
   gh api "repos/{owner}/{repo}/pulls/<PR>/reviews/<id>/comments" \
-    --jq '[.[] | select(.in_reply_to_id == null)][0].body'   # a review with an empty body
+    --jq '[.[] | select(.in_reply_to_id == null)][0].body'   # for an empty body
   ```
 
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
-  moved since (step 1's last bullet), its coverage is unknown and the decisions come from
-  source 3 on the current diff as well. A **Second opinion** item (in an App review's
-  **Needs a human** list, or a handoff decision with no `code`) says the other provider's
-  pass didn't run. Walk it as a decision whose ask is to review the whole PR in its place:
-  is anything here wrong or risky? By hand, the reviewer may answer it by running
-  `review-code`.
+  moved since (step 1's last bullet), its coverage is unknown: with no App review at the
+  head or approval a push kept, the decisions come from source 3 on the current diff as
+  well. A **Second opinion** item (in an App's **Needs a human** list, or a handoff
+  decision with no `code`) says the other provider's pass didn't run. Walk it as a
+  decision whose ask is to review the whole PR in its place: is anything here wrong or
+  risky? By hand, the reviewer may answer it by running `review-code`.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
 
-  With `--slack`, the host may hold your start until the App's review at the head is in.
-  Its first message then names the code review: the App's review at the head with its link
-  and outcome, an approval of the App's that a push kept (its review sits on an earlier
-  commit: read the App's latest APPROVED review), or that none came within its wait.
-  Without such a line, look the App's review up as above. Whatever it decided, that review
-  is the code review, and its **Second opinion** item, if any, is walked as above; with
-  none, review the decisions without one. Go straight on to step 2 either way.
+  With `--slack`, the host starts you once the App's review at the head is in, the App's
+  approval a push kept (its last APPROVED review), or its wait ran out, and names it;
+  without that line, look it up as above. That review is the code review, and its
+  **Second opinion** item, if any, is walked as above; with none, go to step 2 without one.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
   retarget, or a base branch that took in part of a stack, moves the merge base with the
-  same head and base name. When a handoff's decisions were judged at another own diff (its
-  `base` and `head`), read the delta between the two, find the decisions in it as in source
-  3, walk each new or changed one, and mark each decision it touched.
+  same head and base name. With no App review at the head or approval a push kept, when a
+  handoff's decisions were judged at another own diff (its `base` and `head`), read the
+  delta, find the decisions in it as in source 3, walk each new or changed one, and mark
+  each decision it touched.
 
-**Done when:** the head, every decision with its `code` if it has one, the artifacts, and the code
-review's state are known.
+**Done when:** the head, every decision with its `code` if it has one, the artifacts, and
+the code review's state are known.
 
 ## 2. Overview
 
-One turn shows:
+One turn shows only these, in order:
 
-- What the PR does for a user or caller, not its title, with its size and head.
-- **Triage**: one line per decision, `D2 · interface · Should totals be a public RPC? ·
-  src/totals.ts:40`. A handoff's entry for the reviewer's login, the App's first, names
-  their domains:
-  those decisions come first, and the rest say whom they went to.
-- **Time**: an estimate as a range, from the decision count and how much code and
-  artifact each needs read.
-- The code review at the head and its outcome; with none, the code-review question by
-  hand, or with `--slack` that none came.
+- What the PR does for a user or caller, not its title, in 1–2 sentences naming its
+  author; by hand, with its size and head.
+- The code review at the head in one line: outcome and link; with none, the code-review
+  question by hand, or that none came.
+- One line per decision of the reviewer's, `D2 · interface · Should totals be a public
+  RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to.
+- By hand, a time estimate as a range, from the decision count and the reading each
+  needs; with `--slack`, one reply line.
 
-**Done when:** the reviewer has seen every decision and the estimate.
+With no decision left, send one short message offering `go` to draft the approval.
+
+**Done when:** the reviewer has seen every decision, and by hand the estimate.
 
 ## 3. Walk the decisions
 
-One decision per turn, in triage order:
+One of the reviewer's decisions per turn, in overview order; others' only if asked:
 
 - The decision and its ask, as the one question the reviewer answers.
 - Why a person decides it: its gate and `why`.
 - What the artifacts say: its Decisions-table row and the review artifact's part on it.
 - The code anchors: a few lines at its `code`, plus one call site for an interface.
   They support the call; a code finding you notice goes in a line for the reviewer, never
-  in place of the decision.
+  in place of the decision. Say what code does only with a cited line. For whether it's
+  safe or correct, or a claim holds, link the code review or say none covers it; argue
+  for no answer from your own reading.
 - What each answer commits the team to, and the risk the evidence shows. The call is the
   reviewer's.
 
-The reviewer answers **agree**, **change** (with what), or **question**, and may skip a
-decision or settle the rest at once ("agree with the rest").
+The reviewer answers `agree`, `change` and what, or `question` and what, and may `skip` a
+decision or settle the rest at once with `agree with the rest`.
 
-**Done when:** every decision has the reviewer's call, or their skip.
+**Done when:** every decision of the reviewer's has their call, or their skip.
 
 ## 4. Draft
 
@@ -165,7 +179,7 @@ Draft from the reviewer's calls, following the [comment style](references/commen
   tells a later run this review isn't a code review.
 - Every body opens with the [agent disclosure](references/disclosure.md); with `--slack`,
   its form without a name.
-- The **verdict** is one event: **approve** when the reviewer agreed to every decision and
+- The **verdict** is one event: **approve** when the reviewer agreed to all of their decisions and
   there's no comment or reply, with the summary as its body; **comment** otherwise, a
   summary alone included, as when a pushback's line can't take an inline comment. A pushback
   is never an approval.

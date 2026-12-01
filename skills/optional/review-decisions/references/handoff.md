@@ -1,0 +1,18 @@
+# Handoff query
+
+`review-decisions` reads every handoff on the PR with this, from the repository's
+checkout:
+
+```sh
+gh api "repos/{owner}/{repo}/issues/<PR>/comments" --paginate --jq '.[]
+  | select(.body | contains("<!-- addystack-handoff:v1\n"))
+  | {by: .user.login, app: (.user.type == "Bot"), url: .html_url,
+     handoff: (.body | [match("<!-- addystack-handoff:v1\n([^\n]*)\n-->"; "g")] | last | .captures[0].string
+       | try fromjson catch null)}
+  | select(.handoff != null)'
+```
+
+A handoff's `decisions` each hold `id` (`D<n>` or null), `gate`, `decision`, `ask` (the
+question the person answers), `why`, `code` (`path:line`), and `domain`. Its `reviewers`
+lists who was asked, each with the `domains` they cover, and `base` and `head` are the own
+diff it judged. A block that doesn't parse is skipped, not the whole scan.
