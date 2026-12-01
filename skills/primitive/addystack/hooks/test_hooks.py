@@ -5657,15 +5657,21 @@ class PushGate(unittest.TestCase):
 class CardCheck(unittest.TestCase):
     """card-check.py on the stop:push options of real cards."""
 
-    def run_hook(self, *options, active=False, transcript=None, reply=None):
+    # Reply preferences with a rules file, where a turn block comes from.
+    RULES = json.dumps({"replies": {"rules": str(RULES)}})
+
+    def run_hook(self, *options, active=False, transcript=None, reply=None, config=RULES):
         """card-check's send-back for a card offering options, each on its Next line, or for reply."""
         offered = [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]
         if reply is None:
             reply = "Push?\n\n" + next_lines(offered) + block(
                 {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}], "options": offered})
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
-             **({"transcript_path": transcript} if transcript else {})})).stdout
+             **({"transcript_path": transcript} if transcript else {})}),
+            env={**resolved_state(folder.name, config), "T3_STATE_DB": "/nonexistent/statev2.sqlite"}).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_checks_a_card_written_again_after_another_hooks_block(self):
@@ -5804,6 +5810,8 @@ class CardCheck(unittest.TestCase):
                       f'this reply doesn\'t show option a\'s text "{restack}" on its own line', reason)
         self.assertIn(f'option a, "merge #125", is one a gate takes',
                       self.run_hook(reply=offered("- **a** Merge #125. Then I pull your `main`.", "merge #125", "stop:merge")))
+        # review-loop r1 on #183: with no rules file, a reply has no turn block to end on.
+        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n", config="{}"))
         # review-loop r1 on #183: a block that lacks the key a line offers a merge by.
         lacking = head + "- `a` → merge #12\n\n" + block(
             {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "merge the fix"}], "options": []})

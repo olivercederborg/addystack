@@ -24,8 +24,9 @@ check's, is still checked. Any doubt or error passes.
 It also sends back a card whose push or merge option the user's key can't pick (unpickable),
 with why, as the gates read it (turn_block.picked, user_turn.letter_miss): a `stop:push` or
 `stop:merge` option whose text no Next line shows, or a line offering by its key, one the
-turn block lacks or with no block, a push or merge a gate would take typed, or a push it
-doesn't decline that says it dismisses an approval. From Nov 25 to Dec 1, 2026, push-gate and merge-gate refused 17 of the user's key
+turn block lacks, or with no block in a session that loads a reply rules file, a push or
+merge a gate would take typed, or a push it doesn't decline that says it dismisses an
+approval. From Nov 25 to Dec 1, 2026, push-gate and merge-gate refused 17 of the user's key
 picks for want of a block or a line (in one thread, two in a row before a push went through). Of
 9,205 replies from Nov 16 to Dec 1, 2026, on one machine, it sends back 161: 105 with a
 block and 56 without, 14 of them followed by the user's key.
@@ -106,11 +107,21 @@ def keyed(reply):
     return found
 
 
-def unpickable(reply):
+def writes_blocks(session_id):
+    """Whether this session loads a reply rules file, where a turn block comes from
+    (references/turn-block.md), as reply-shape-context.py --rules decides: replies.rules
+    names one, and the session is no T3 delegated child whose brief leaves the rules off."""
+    import resolved, t3_child
+    brief = t3_child.delegated_brief(session_id)
+    return resolved.replies().rules is not None and (brief is None or t3_child.rules_on(brief))
+
+
+def unpickable(reply, session_id=None):
     """(key, text, why) for each option of the reply that a gate takes as the user's go,
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
     each stop:push or stop:merge option, and each line offering by its key, one the block
-    lacks, a push or merge request, one a gate would take typed (push_go.literal_go,
+    lacks, or with no block in a session that writes them (writes_blocks), a push or merge
+    request, one a gate would take typed (push_go.literal_go,
     merge_go.literal_go) or a push it doesn't decline that says it dismisses an approval. A
     gate then refuses the user's key and they pick again. A quiet reply passes: a key typed
     next answers the card on screen (user_turn.answered), which the quiet check compares it
@@ -121,11 +132,12 @@ def unpickable(reply):
     try:
         block = turn_block.options(reply)
     except turn_block.Malformed:
-        block = ()
+        block = None
     lines = {key: text for key, text in keyed(reply)  # one line per key, past lines offering something else
-             if push_go.literal_go(text) or merge_go.literal_go(text) or DISMISS.search(text) and asks_push(text)}
-    offered = [(option.key, option.text) for option in block if option.cls in ("stop:push", "stop:merge")]
-    offered += [(key, text) for key, text in lines.items() if key not in {option.key for option in block}]
+             if push_go.literal_go(text) or merge_go.literal_go(text) or DISMISS.search(text) and asks_push(text)
+             } if block is not None or writes_blocks(session_id) else {}
+    offered = [(option.key, option.text) for option in block or () if option.cls in ("stop:push", "stop:merge")]
+    offered += [(key, text) for key, text in lines.items() if key not in {option.key for option in block or ()}]
     return [(key, text, user_turn.letter_miss(reply, key, "this reply")) for key, text in offered
             if turn_block.picked(reply, key) is None]
 
@@ -352,7 +364,7 @@ def main():
     except Exception:  # Malformed included: no block, or no options to read
         found = []
     try:
-        unpicked = unpickable(reply)
+        unpicked = unpickable(reply, event.get("session_id"))
     except Exception:
         unpicked = []
     try:
