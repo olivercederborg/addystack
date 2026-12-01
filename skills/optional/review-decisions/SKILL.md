@@ -129,14 +129,15 @@ the code review's state are known.
 ## 2. Overview
 
 One turn shows only these, in order, opening with the first: no line before it, such as
-one about loading the PR or its review, and none after the reply line.
+one about loading the PR, and none after the reply line.
 
 - What the PR does for a user or caller, not its title, in 1–2 sentences naming its
   author; by hand, with its size and head.
 - The code review at the head in one line: outcome and link; with none, the code-review
   question by hand, or that none came.
 - One line per decision of the reviewer's, `D2 · interface · Should totals be a public
-  RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to.
+  RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to; with
+  none, no line.
 - By hand, a time estimate as a range, from the decision count and the reading each
   needs; with `--slack`, one reply line.
 
