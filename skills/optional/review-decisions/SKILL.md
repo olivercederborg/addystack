@@ -49,10 +49,11 @@ the reviewer.
     decisions from that review (step 1). Reply, in 60 words at most, only about the
     reviewer's decisions that changed or are new; when drafts were shown and none of
     theirs changed, in one line and a new block of the same drafts, each comment moved to
-    its decision's line at the new head and merge base, not quoted again. With nothing to
-    say, the whole final message is exactly `<!-- review-decisions:quiet -->`, which the
-    host drops. To a message saying new commits are being reviewed, answer and write no
-    drafts.
+    its decision's line at the new head and merge base, not quoted again. A decision of
+    theirs that left the list is settled: say so in that reply, and with none of theirs
+    left, send step 2's no-decision message. With nothing to say, the whole final message
+    is exactly `<!-- review-decisions:quiet -->`, which the host drops. To a message
+    saying new commits are being reviewed, answer and write no drafts.
 
 ## 1. Load the PR
 
