@@ -2,7 +2,8 @@
 whether a ref backs it. verdicts.py imports it only to record or classify, so a broken
 copy can't break the merge gate's reads.
 
-- ui: a capture (image or video) of the changed states.
+- ui: a capture (image or video) of the changed states. A style or markup file needs one,
+  and a component file (.tsx .jsx .vue .svelte) only when its diff changes a MARKUP line.
 - parity: a log or diff comparing outcomes on base and head.
 - contract: a diff of the schema or exported declarations.
 - mutants: a log of `killed: <mutant>` / `survived: <mutant>` lines, at least 3.
@@ -23,7 +24,9 @@ Known limits: classify is a text heuristic and a floor, not a parser, and the ve
 adds the kinds it misses with `--require`. Contract reads `-U0` hunk headers, so it
 misses, for example, a repo whose own `diff=` funcname driver covers TypeScript, member
 changes inside exported classes and functions, and exports in languages other than
-JS and TS."""
+JS and TS. UI reads `-w` lines, so a component change with no markup line, such as a
+string, a condition, or a hook's logic, needs `--require ui`, and a rewrap that also
+adds or drops parentheses still counts."""
 from __future__ import annotations
 
 import os
@@ -39,7 +42,16 @@ NOT_RUN = "not-run:"
 PLACEHOLDER = {"ui": "<capture>", "parity": "<log>", "contract": "<diff>", "mutants": "<log>", "deploy": "<url>",
                "idiom": "<sources>", "toolchain": "<log>"}
 
-UI_FILE = re.compile(r"\.(tsx|jsx|vue|svelte|css|scss|sass|less|html|storyboard|xib)$")
+UI_FILE = re.compile(r"\.(css|scss|sass|less|html|storyboard|xib)$")
+COMPONENT_FILE = re.compile(r"\.(tsx|jsx|vue|svelte)$")
+# A markup line: a tag or fragment opened where an expression or a child starts, so a
+# generic such as `Array<string>`, `useState<T>(`, `<T,>(`, `<T = U>(`, or
+# `<T extends U>(` isn't one, though a bare `= <T>(` reads as a tag, as `<em>(Only png`
+# must; a closing tag; a styling attribute; or a line of a wrapped tag or template that
+# is a child expression or an attribute (`{items.map(`, `{#if open}`, `disabled={busy}`,
+# `:class="x"`). An object such as `{ a }` or `{id: 2}` isn't.
+MARKUP = re.compile(r"(^|[(={?:>,]|\breturn|&&|\|\|)\s*<(?![A-Za-z][\w.]*(\s+extends\b|\s*[,=]))[A-Za-z>]"
+                    r"|</|/>|(className|class|style)=|^\s*\{(?![\s}]|[\w$\"']+\s*:)|^\s*[A-Za-z_@:#][\w:.-]*=[{\"'`]")
 UI_SWIFT = re.compile(r"^\s*import\s+(SwiftUI|UIKit)\b", re.M)
 SCHEMA_FILE = re.compile(r"(^|/)(openapi|swagger)[^/]*$|\.schema\.json$|\.(proto|graphql|gql)$|\.d\.ts$")
 EXPORTING_FILE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$")
@@ -169,18 +181,81 @@ def _removed_exports(patch: str) -> dict[str, list[str]]:
             if (kept := [shown for shown, key in lines if key not in added.get(path, set())])}
 
 
+def _markup_line(cwd: Path, base: str, head: str, *paths: str) -> str | None:
+    """The first markup line of paths, a file and the one it was renamed from: in the first
+    hunk of `base...head`'s `-w` diff with a line MARKUP matches, an added one before a
+    removed one, or None. `-M` pairs a rename whatever `diff.renames` says, `-w` hides
+    re-indenting, and a hunk whose removed and added lines hold the same text once
+    whitespace goes is a rewrap, so none of these counts."""
+    patch = _git(cwd, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "-w", "-M", f"{base}...{head}",
+                 "--", *paths)
+    hunks: list[tuple[list[str], list[str]]] = []  # (removed, added)
+    for line in patch.splitlines():
+        if line.startswith("@@"):
+            hunks.append(([], []))
+        elif hunks and line.startswith(("-", "+")):
+            hunks[-1][line[0] == "+"].append(line[1:])
+    squeezed = lambda lines: re.sub(r"\s+", "", "".join(lines))
+    for removed, added in hunks:
+        if squeezed(removed) != squeezed(added) and (line := next(filter(MARKUP.search, added + removed), None)):
+            return line.strip()
+    return None
+
+
+def _root(cwd: Path) -> Path:
+    """The checkout's root: paths below are the root's, in pathspecs too."""
+    return Path(_git(cwd, "rev-parse", "--show-toplevel").strip())
+
+
+def _files(cwd: Path, base: str, head: str) -> list[str]:
+    return [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
+
+
+def _components(cwd: Path, base: str, head: str, files: list[str]) -> dict[str, str | None]:
+    """Each component file of files outside tests, with its first markup line or None. A
+    rename is read as one pair under its new path, except into or out of tests, where it's a
+    deletion and an addition."""
+    fields = iter(_git(cwd, "diff", "--name-status", "-M", "-z", f"{base}...{head}").split("\0"))
+    renamed_from = {}
+    for status in fields:
+        if status.startswith("R"):  # -M turns copy detection off, so only a rename names two paths
+            old, new = next(fields), next(fields)
+            if not TEST_FILE.search(old) and not TEST_FILE.search(new):
+                renamed_from[new] = old
+        elif status:
+            next(fields)
+    components = {}
+    for path in files:
+        old = renamed_from.get(path, path)
+        if (not TEST_FILE.search(path) and path not in renamed_from.values()  # its new path reads the pair
+                and (COMPONENT_FILE.search(old) or COMPONENT_FILE.search(path))):
+            components[path] = _markup_line(cwd, base, head, old, path)
+    return components
+
+
+def unmarked(cwd: Path, base: str, head: str) -> list[str]:
+    """The component files `base...head` changes outside tests with no markup line, which
+    classify asks no capture for, though users may still see the change."""
+    cwd = _root(cwd)
+    return [path for path, markup in _components(cwd, base, head, _files(cwd, base, head)).items() if markup is None]
+
+
 def classify(cwd: Path, base: str, head: str) -> dict[str, list[str]]:
     """Each kind of evidence `base...head` needs, with the reasons, in KINDS order; a kind
     with no reason is left out."""
-    files = [path for path in _git(cwd, "diff", "--name-only", "-z", f"{base}...{head}").split("\0") if path]
+    cwd = _root(cwd)
+    files = _files(cwd, base, head)
     # A file the change only deletes introduces no pattern and has no code left to mutate.
     kept = set(_git(cwd, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...{head}").split("\0"))
+    components = _components(cwd, base, head, files)
     reasons: dict[str, list[str]] = {kind: [] for kind in KINDS}
     for path in files:
         name, is_test = PurePosixPath(path).name, bool(TEST_FILE.search(path))
         mutable = not is_test and path in kept
         if not is_test and UI_FILE.search(path):
             reasons["ui"].append(f"{path}: UI file")
+        elif markup := components.get(path):
+            reasons["ui"].append(f"{path}: changes markup `{markup[:60]}`")
         elif not is_test and path.endswith(".swift") and (ui := UI_SWIFT.search(_content(cwd, base, head, path))):
             reasons["ui"].append(f"{path}: imports {ui.group(1)}")
         if not is_test and SCHEMA_FILE.search(path):
