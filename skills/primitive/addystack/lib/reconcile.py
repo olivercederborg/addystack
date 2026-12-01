@@ -56,10 +56,10 @@ status page's launchd plist and starts it, and records it in the ledger as `"sta
 true`; once it's off, it stops only an agent the ledger records (status_page.py). Its
 stops, restarts, and starts run in the guard's order.
 
-Sent skills: the hooks in SENT_SKILLS send a user-only skill as a slash command, such as
-cleanest-ask's /cleanest. The skill installs as every skill does, so while hookset selects
-any of them for Claude Code and Claude's skill folder lacks the skill, install reports it,
-with the command that adds it. Until Dec 2026 the kit shipped /cleanest as a command, which
+Sent skills: the hooks in sent_skills.SKILLS send a user-only skill as a slash command, such
+as cleanest-ask's /cleanest. The skill installs as every skill does, so while hookset selects
+any of them for Claude Code and Claude's copy isn't the kit's (sent_skills.problem, the check
+the hook makes), install reports it, with the command that adds it, and changes nothing. Until Dec 2026 the kit shipped /cleanest as a command, which
 install linked into Claude's commands/ folder, so install removes a link there to the kit's
 commands/cleanest.md, or to the one in the kit path the last build recorded, when the
 checkout has moved. A file there, or a link anywhere else, is the user's and stays.
@@ -80,13 +80,12 @@ import hookset
 import render
 import resolved as _resolved
 import skill_layer
+import sent_skills
 import skills_cli
 import status_page
 from config import Resolved
 
 LEDGER = _resolved.STATE.parent / "installed.json"
-# Each user-only skill a hook sends as a slash command, and the hooks that send it.
-SENT_SKILLS = {"cleanest": ("cleanest-ask", "cleanest-ask-impl")}
 # The command the kit shipped in its commands/ folder before the cleanest skill.
 OLD_COMMAND = Path("commands") / "cleanest.md"
 
@@ -238,15 +237,16 @@ def _old_command(resolved: Resolved) -> List[Change]:
 
 
 def _sent_skills(resolved: Resolved) -> List[Change]:
-    """A report of each skill a hook selected for Claude Code sends that Claude's skill folder
-    lacks."""
+    """A report of each skill a hook selected for Claude Code sends whose copy in Claude's skill
+    folder isn't the kit's."""
     selected = {entry.id for entry in hookset.select(resolved, "claude")} if resolved["hosts"].get("claude") else set()
     changes = []
-    for name, hooks in SENT_SKILLS.items():
+    for name, (hooks, _) in sent_skills.SKILLS.items():
         on = [hook for hook in hooks if hook in selected]
-        skill = skills_cli.folder("claude") / name
-        if on and not (skill / "SKILL.md").is_file():
-            changes.append(Change("skill", skill, f"not installed, and {' and '.join(on)} sends /{name}; run "
+        wrong = sent_skills.problem(config.claude_home(), name) if on else None
+        if wrong:
+            changes.append(Change("skill", skills_cli.folder("claude") / name,
+                                  f"{wrong}, and {' and '.join(on)} sends /{name} only to the kit's; run "
                                   f"{skills_cli.add_hint([name], ['claude'])}, or link it from your checkout", left=True))
     return changes
 

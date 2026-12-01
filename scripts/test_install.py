@@ -12,7 +12,7 @@ from pathlib import Path
 from addystack_home import BIN, KIT, SKILLS, Home
 
 sys.path[:0] = [str(KIT / "lib"), str(KIT / "hooks")]
-import reconcile  # noqa: E402
+import reconcile, sent_skills  # noqa: E402
 
 UNRELATED = {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/bin/my-guard.sh", "timeout": 5}]}
 
@@ -341,10 +341,11 @@ class Cleanest(Home):
     def enable(self, on=True, ids=("cleanest-ask",)):
         self.write(self.config, json.dumps({"hooks": {"preset": "all", "enable": list(ids) if on else []}}))
 
-    def test_ships_as_a_user_only_skill(self):
+    def test_ships_as_a_user_only_skill_whose_text_install_and_the_hook_expect(self):
         text = (SKILLS["cleanest"] / "SKILL.md").read_text()
         self.assertIn("disable-model-invocation: true", text)
         self.assertTrue(text.endswith("---\n\nis this the cleanest, best and most idiomatic long-term solution?\n"))
+        self.assertEqual(sent_skills.SKILLS["cleanest"][1], text)
 
     def test_off_by_default_changes_nothing(self):
         out = self.ok("install").stdout
@@ -380,15 +381,20 @@ class Cleanest(Home):
         self.assertNotIn("(command)", self.ok("install").stdout)
         self.assertEqual(os.readlink(self.link), "/my/commands/cleanest.md")
 
-    def test_reports_a_missing_skill_while_either_id_is_enabled(self):
+    def test_reports_a_missing_or_different_skill_while_either_id_is_enabled(self):
         self.skill.unlink()
         self.assertNotIn("(skill)", self.ok("install").stdout)
         for ids in (("cleanest-ask",), ("cleanest-ask-impl",)):
             with self.subTest(ids=ids):
                 self.enable(ids=ids)
-                self.assertIn(f"left {self.skill} (skill)\n  not installed, and {ids[0]} sends /cleanest; run npx "
-                              "skills add <the addystack repo> -g -y -a claude-code --skill cleanest, or link it from "
-                              "your checkout", self.cli("install").stdout)
+                self.assertIn(f"left {self.skill} (skill)\n  not installed, and {ids[0]} sends /cleanest only to the "
+                              "kit's; run npx skills add <the addystack repo> -g -y -a claude-code --skill cleanest, or "
+                              "link it from your checkout", self.cli("install").stdout)
+        self.write(self.skill / "SKILL.md", "---\nname: cleanest\n---\n\nPerform a different action.\n")
+        self.assertIn(f"left {self.skill} (skill)\n  not the kit's, and cleanest-ask-impl sends", self.cli("install").stdout)
+        self.assertEqual((self.skill / "SKILL.md").read_text(), "---\nname: cleanest\n---\n\nPerform a different action.\n")
+        (self.skill / "SKILL.md").unlink()
+        self.skill.rmdir()
         self.skill.symlink_to(SKILLS["cleanest"])
         self.assertNotIn("(skill)", self.ok("install").stdout)
 

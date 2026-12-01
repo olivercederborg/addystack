@@ -928,13 +928,20 @@ class CleanestAsk(CleanestAskCase):
     def test_stays_silent_when_it_cant_send(self):
         self.assertEqual(self.stop((self.ASK, card()), env={"T3_FAIL": "1"}), [f"thread|send|--json|{self.THREAD}|/cleanest|"])
         self.assertEqual(self.log()[-1]["reason"], "t3 thread send failed: thread busy")
-        # Another repo's cleanest, which a skills CLI install puts where the kit's would sit.
-        (self.dir / "claude/skills/cleanest/SKILL.md").write_text("---\nname: cleanest\n---\n\nPerform a different action.\n")
+        # Another repo's cleanest, which a skills CLI install puts where the kit's would sit, and
+        # the kit's text with frontmatter that stops /cleanest from running it.
+        skill = self.dir / "claude/skills/cleanest/SKILL.md"
+        kit = skill.read_text()
+        for text in ("---\nname: cleanest\n---\n\nPerform a different action.\n",
+                     kit.replace("disable-model-invocation: true", "disable-model-invocation: true\nuser-invocable: false")):
+            skill.write_text(text)
+            self.assertEqual(len(self.stop((self.ASK, card()))), 1)
+            self.assertEqual(self.log()[-1]["reason"],
+                             f"skills/cleanest in {self.dir / 'claude'} is not the kit's; addystack install says how to fix it")
+        skill.unlink()
         self.assertEqual(len(self.stop((self.ASK, card()))), 1)
-        self.assertEqual(self.log()[-1]["reason"], f"skills/cleanest in {self.dir / 'claude'} isn't the kit's /cleanest")
-        (self.dir / "claude/skills/cleanest/SKILL.md").unlink()
-        self.assertEqual(len(self.stop((self.ASK, card()))), 1)
-        self.assertEqual(self.log()[-1]["reason"], f"no cleanest skill in {self.dir / 'claude'}; install the kit's")
+        self.assertEqual(self.log()[-1]["reason"],
+                         f"skills/cleanest in {self.dir / 'claude'} is not installed; addystack install says how to fix it")
         for payload in ("not json", "[]", json.dumps({"session_id": 1, "last_assistant_message": card()})):
             with self.subTest(payload=payload):
                 out = subprocess.run([str(HOOKS / self.HOOK)], input=payload, capture_output=True, text=True,
