@@ -148,7 +148,6 @@ def _skill_links(value: Optional[Resolved]) -> Check:
         return Check("skill links", False, f"{kit / skill_layer.RELEASE} is missing or unreadable",
                      "reinstall addystack with npx skills add")
     core = skill_layer.core(release)
-    source = skills_cli.add_source(skills_cli.locked()) or "<the addystack repo>"
     problems, notes, missing = [], [], set()
     for host in _enabled(value):
         folder = skills_cli.folder(host)
@@ -161,15 +160,14 @@ def _skill_links(value: Optional[Resolved]) -> Check:
         problems += [f"{render._home(folder / name)} has no SKILL.md" for name in broken]
         if absent:
             notes.append(f"{render._home(folder)} has {len(core) - len(absent)} of {len(core)} core skills; not "
-                         f"installed: {', '.join(absent)} (npx skills add {source} -g -y --skill {' '.join(absent)} "
-                         "adds them)")
+                         f"installed: {', '.join(absent)} ({skills_cli.add_hint(absent, [host])} adds them)")
     if not problems:
         return Check("skill links", True,
                      "; ".join(notes) or f"{len(core)} core skills in each enabled host's folder", None)
     fix = "remove each dangling link, then " if any("dangling" in problem for problem in problems) else ""
-    names = " ".join(sorted(missing)) or "<each dangling skill>"
+    names = sorted(missing) or ["<each dangling skill>"]
     return Check("skill links", False, "; ".join(problems),
-                 f"{fix}run npx skills add {source} -g -y --skill {names}, or link each from your checkout")
+                 f"{fix}run {skills_cli.add_hint(names, _enabled(value))}, or link each from your checkout")
 
 
 def _is_verifier(path: Path) -> bool:
@@ -211,8 +209,7 @@ def _agent(value: Optional[Resolved]) -> Check:
     restore = not _is_verifier(source)
     install = "addystack install"
     if restore:
-        kit = skills_cli.add_source(skills_cli.locked()) or "<the addystack repo>"
-        install = f"npx skills add {kit} -g -y --skill verify-work, then addystack install"
+        install = f"{skills_cli.add_hint(['verify-work'], ['claude'])}, then addystack install"
     fix = f"run {install}" if restore else install
     if regular:
         if not _is_verifier(link):
@@ -302,8 +299,7 @@ def _status_page(value: Optional[Resolved]) -> Check:
         return Check("status page", True, f"answering at {status_page.url()}", None)
     fix = "addystack install"
     if status_page.plist_text(value) is None:
-        kit = skills_cli.add_source(skills_cli.locked()) or "<the addystack repo>"
-        fix = f"npx skills add {kit} -g -y --skill coordinator, then addystack install"
+        fix = f"{skills_cli.add_hint(['coordinator'], _enabled(value))}, then addystack install"
     return Check("status page", False, "; ".join(lines), fix)
 
 

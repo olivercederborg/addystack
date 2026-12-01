@@ -246,9 +246,8 @@ def _sent_skills(resolved: Resolved) -> List[Change]:
         on = [hook for hook in hooks if hook in selected]
         skill = skills_cli.folder("claude") / name
         if on and not (skill / "SKILL.md").is_file():
-            kit = skills_cli.add_source(skills_cli.locked()) or "<the addystack repo>"
-            changes.append(Change("skill", skill, f"not installed, and {' and '.join(on)} sends /{name}; run npx skills "
-                                  f"add {kit} -g -y --skill {name}, or link it from your checkout", left=True))
+            changes.append(Change("skill", skill, f"not installed, and {' and '.join(on)} sends /{name}; run "
+                                  f"{skills_cli.add_hint([name], ['claude'])}, or link it from your checkout", left=True))
     return changes
 
 
@@ -293,9 +292,8 @@ def _agent(resolved: Resolved) -> Optional[Change]:
         return Change("agent", link, f"a file addystack didn't link, left as is; move it aside, then run addystack "
                       f"install to link {render._home(source)}", left=True)
     if not source.is_file():
-        kit = skills_cli.add_source(skills_cli.locked()) or "<the addystack repo>"
-        return Change("agent", link, f"not linked: verify-work has no {render._home(source)}; run npx skills add "
-                      f"{kit} -g -y --skill verify-work, then addystack install", left=True)
+        return Change("agent", link, f"not linked: verify-work has no {render._home(source)}; run "
+                      f"{skills_cli.add_hint(['verify-work'], ['claude'])}, then addystack install", left=True)
     if link.is_symlink():
         earlier = os.readlink(link)
         if earlier == str(source):

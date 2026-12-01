@@ -298,7 +298,7 @@ class Agent(Home):
         self.write(self.home / ".claude/skills/verify-work/SKILL.md", (SKILLS["verify-work"] / "SKILL.md").read_text())
         out = self.cli("install").stdout
         self.assertIn(f"left {self.link} (agent)\n  not linked: verify-work has no ~/.claude/skills/verify-work/agents/"
-                      "work-verifier.md; run npx skills add <the addystack repo> -g -y --skill verify-work", out)
+                      "work-verifier.md; run npx skills add <the addystack repo> -g -y -a claude-code --skill verify-work", out)
         self.assertFalse(os.path.lexists(self.link))
 
     def test_without_verify_work_for_claude_nothing_needs_the_agent(self):
@@ -387,9 +387,18 @@ class Cleanest(Home):
             with self.subTest(ids=ids):
                 self.enable(ids=ids)
                 self.assertIn(f"left {self.skill} (skill)\n  not installed, and {ids[0]} sends /cleanest; run npx "
-                              "skills add", self.cli("install").stdout)
+                              "skills add <the addystack repo> -g -y -a claude-code --skill cleanest, or link it from "
+                              "your checkout", self.cli("install").stdout)
         self.skill.symlink_to(SKILLS["cleanest"])
         self.assertNotIn("(skill)", self.ok("install").stdout)
+
+    def test_quotes_a_source_with_spaces_in_the_add_command(self):
+        self.skill.unlink()
+        self.enable()
+        self.write(self.home / ".local/state/skills/.skill-lock.json", json.dumps(
+            {"version": 3, "skills": {"addystack": {"source": "/Users/me/my kit"}}}))
+        self.assertIn("run npx skills add '/Users/me/my kit' -g -y -a claude-code --skill cleanest",
+                      self.cli("install").stdout)
 
     def test_dry_run_previews_the_removal_and_writes_nothing(self):
         self.link.parent.mkdir(parents=True)

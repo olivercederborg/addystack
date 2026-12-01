@@ -13,7 +13,7 @@ you had.
   and only then: Claude Code and Codex never run it on their own. It replaces the command
   `addystack install` linked into `~/.claude/commands/` while a `cleanest-ask` hook was
   on, and install removes that link. A fresh install has it; to add it to an earlier one,
-  run `npx skills add <the addystack repo> -g -y --skill cleanest`, or link it from your
+  run `npx skills add <the addystack repo> -g -y -a claude-code codex --skill cleanest`, or link it from your
   checkout. While a `cleanest-ask` hook is on, install reports it when it's missing.
 - **Check queue** (macOS, in the agent memory guard): at most `checkQueue.maxChecks` (4)
   heavy checks, such as tsc, eslint, oxlint, and vitest, run at once across every Claude
