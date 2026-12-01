@@ -10,12 +10,14 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
                     "why": "what makes it a gate, or the precedent it follows as path:line",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
-                    "code": "path:line"}]}
+                    "code": "path:line", "keeps_behavior": true | false}]}
 
 Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
 established pattern, so it needs no human, unless the repository's own one-way doors name its
-kind. A sensitive area gets a deeper review, and a gate only when those one-way doors name it.
+kind. A sensitive area gets a deeper review, and a gate only when those one-way doors name it and
+the change there alters what that code does: `keeps_behavior` (default false) marks a move or
+refactor that doesn't.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head,
                                   and the one-way doors its PR template lists at the base
@@ -30,6 +32,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+import verdicts
 
 GATES = {'one-way-door': 'one-way door', 'pattern': 'new or changed pattern',
          'interface': 'architectural or interface decision', 'product': 'important product decision'}
@@ -49,27 +53,33 @@ ITEM = re.compile(r'[,;]|\s(?:and|or)\s')
 PLAIN = re.compile(r'[*`]|\([^)]*\)')
 TEMPLATE = re.compile(r'(\.github/|docs/)?pull_request_template\.md', re.I)
 TEMPLATE_FOLDERS = ('.github/', '', 'docs/')
+# The one sensitive area a script can see in a diff: a changed lockfile is a dependency change.
+LOCKFILES = frozenset(pattern.removeprefix('*/') for pattern in dict(verdicts.LEFT_OUT)['lockfile'])
 
 
 def load(path) -> dict:
     """GATES.json, refused with every shape problem named."""
     verdict = json.loads(Path(path).read_text())
-    problems = []
+    problems = [f'{field} is not a list; use [] for none' for field in ('decisions', 'sensitive')
+                if type(verdict.get(field)) is not list]
     if type(verdict.get('pr')) is not int:
         problems.append('pr is not a PR number')
     for field in ('base', 'head'):
         if not SHA.fullmatch(str(verdict.get(field))):
             problems.append(f'{field} is not a full commit SHA')
-    for index, decision in enumerate(verdict.get('decisions', [])):
+    listed = lambda field: verdict[field] if type(verdict.get(field)) is list else []
+    for index, decision in enumerate(listed('decisions')):
         name = decision.get('id') or f'decision {index + 1}'
         if decision.get('gate') not in (*GATES, None):
             problems.append(f'{name}: gate {decision.get("gate")!r} is not one of {", ".join(GATES)}, or null')
         for field in ('decision', 'code', 'why') + (('ask',) if decision.get('gate') else ()):
             if not str(decision.get(field) or '').strip():
                 problems.append(f'{name}: {field} is empty')
-    for entry in verdict.get('sensitive', []):
+    for entry in listed('sensitive'):
         if entry.get('area') not in AREAS or not str(entry.get('code') or '').strip():
             problems.append(f'sensitive entry {entry} needs an area from {", ".join(AREAS)} and its code')
+        if type(entry.get('keeps_behavior', False)) is not bool:
+            problems.append(f'sensitive entry {entry}: keeps_behavior is true or false')
     if problems:
         raise ValueError('GATES.json: ' + '; '.join(problems))
     return verdict
@@ -109,8 +119,9 @@ def one_way_doors(base: str, cwd: str = '.') -> tuple | None:
 def doors(verdict: dict, base: str, cwd: str = '.') -> list:
     """Problems with a verdict against the repository's own one-way doors at base, the PR's base
     now: a sensitive area that is an item of their list by its own name is a one-way door even
-    when it follows a pattern, so it needs a one-way-door decision at its code. A narrower item,
-    such as authorization changes, is the agent's to gate."""
+    when it follows a pattern, so it needs a one-way-door decision at its code, unless its change
+    keeps what that code does. A narrower item, such as authorization changes, is the agent's to
+    gate."""
     definition = one_way_doors(base, cwd)
     if definition is None:
         return []
@@ -119,20 +130,39 @@ def doors(verdict: dict, base: str, cwd: str = '.') -> list:
     covered = {decision['code'] for decision in verdict['decisions'] if decision['gate'] == 'one-way-door'}
     return [f'{entry["area"]} at {entry["code"]} is a one-way door by {source}: it needs a one-way-door '
             'decision at that code' for entry in verdict['sensitive']
-            if items & {entry['area'], entry['area'].replace('-', ' ')} and entry['code'] not in covered]
+            if items & {entry['area'], entry['area'].replace('-', ' ')} and entry['code'] not in covered
+            and not entry.get('keeps_behavior')]
 
 
 def current(verdict: dict, pr_body: str, base: str, head: str, number: int | None = None) -> list:
     """Every problem with acting on a loaded verdict now: check's, then, once those pass, a PR
     whose diff against its current base isn't the one judged from the verdict's base, as after
-    a move to another base, then the repository's one-way doors at that base. Each caller that
-    acts on a verdict asks this, so they stay in step."""
+    a move to another base, then the repository's one-way doors at that base and a lockfile the
+    verdict lists no dependencies for. Each caller that acts on a verdict asks this, so they stay
+    in step."""
     problems = check(verdict, pr_body, head, number)
     if not problems and not same_diff(verdict['base'], base, head):
         problems.append(f"the PR's diff against its base is not the one the gates judged from {verdict['base']}; "
                         'review it again')
-    return problems or doors(verdict, base)
+    return problems or doors(verdict, base) + dependencies(verdict, base, head)
 
+
+def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
+    """Problems with a verdict whose PR changes a lockfile but lists no dependencies area: an
+    empty sensitive list there would let a missing second opinion approve a dependency change."""
+    if any(entry['area'] == 'dependencies' for entry in verdict['sensitive']):
+        return []
+    return [f'{path} changes dependencies: sensitive needs a dependencies entry' for path in lockfiles(base, head, cwd)]
+
+
+def lockfiles(base: str, head: str, cwd: str = '.') -> list:
+    """The lockfiles the PR's own diff, from the merge base of base and head, changes."""
+    def git(*arguments):
+        return subprocess.run(['git', '-C', cwd, *arguments], capture_output=True, text=True, check=True,
+                              timeout=120).stdout
+    fork = git('merge-base', base, head).strip()
+    return [path for path in git('diff', '--name-only', '--no-renames', '-z', fork, head).split('\0')
+            if path.rsplit('/', 1)[-1] in LOCKFILES]
 
 def same_diff(judged_base: str, base: str, head: str, cwd: str = '.') -> bool:
     """Whether head's own diff against base is the one judged against judged_base: a PR moved to
@@ -162,15 +192,22 @@ def gated(verdict: dict) -> list:
     return [decision for decision in verdict['decisions'] if decision['gate']]
 
 
+def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
+    """Whether a second opinion that didn't run needs a person in its place: only on a PR that
+    touches a sensitive area. Elsewhere the review names it and stands without it."""
+    return second_opinion == 'missing' and bool(verdict.get('sensitive'))
+
+
 def decide(verdict: dict, holds: bool, second_opinion: str) -> str:
     """The unattended reviewer's action. A finding that holds the approval requests changes; a
-    gate, or a review whose second opinion didn't run, needs a human; otherwise it approves.
-    Required checks play no part: the repository's rules hold the merge until they pass."""
+    gate, or a review whose second opinion didn't run on a PR that touches a sensitive area, needs
+    a human; otherwise it approves. Required checks play no part: the repository's rules hold the
+    merge until they pass."""
     if second_opinion not in SECOND_OPINION:
         raise ValueError(f'second_opinion is one of {", ".join(SECOND_OPINION)}')
     if holds:
         return 'request-changes'
-    if gated(verdict) or second_opinion == 'missing':
+    if gated(verdict) or second_opinion_needs_human(verdict, second_opinion):
         return 'needs-human'
     return 'approve'
 
@@ -209,7 +246,7 @@ def main(arguments):
         action = decide(verdict, holds=False, second_opinion='ran')
         print('needs a human: ' + ', '.join(decision['id'] or decision['decision'] for decision in gated(verdict))
               if action == 'needs-human' else 'no gate: an unattended reviewer approves once nothing holds it, '
-              'and its second opinion ran or the PR changes no behavior')
+              'and its second opinion ran or wasn\'t needed, or the PR touches no sensitive area')
         return 0
     print(__doc__, file=sys.stderr)
     return 2

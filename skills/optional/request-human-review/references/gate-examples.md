@@ -1,0 +1,73 @@
+# Gate examples
+
+Borderline cases for each gate in request-human-review's **The gates**, sorted the way a
+person would. Read the gate's heading when a decision could go either way, and match the
+decision to the closest case by what it changes, not by the files it touches.
+
+## One-way door
+
+**Asks a person**
+
+- A nightly job that permanently deletes records.
+- Stripping a secret out of stored events, so the old values can't come back.
+- Hard-deleting a duplicate account together with its personal data.
+- A retry rule for a money transfer whose outcome is unknown.
+
+**Doesn't ask**
+
+- Moving payment-dispatch code onto a new task runner, with the same behavior.
+- Removing an integration whose account is already closed.
+- A rule for when an imported file becomes a draft bill: a draft moves no money and sets no
+  amount, payee, or timing, so it isn't money movement, it's easy to change, and nothing
+  leaves the system.
+
+## Pattern
+
+**Asks a person**
+
+- A shared function becomes the only way to do something, enforced by a lint rule.
+- A new default for every caller, such as no server action sending its input to error
+  tracking unless it opts in.
+- Agent instructions every agent will follow, such as "every PR closes its issue".
+- CI runs only on ready PRs, a new required merge check, or the whole repo switches
+  typechecker.
+
+**Doesn't ask**
+
+- A small hook or helper inside one feature.
+- One new color token for one button, or tuning one database query.
+- A CI or scanner setting that's easy to change back and changes nobody's work, such as
+  how a job runs a scanner.
+- One tweak to an existing agent flow that adds no rule anyone must follow, or one more
+  recipe in an existing list.
+
+## Interface
+
+**Asks a person**
+
+- A new database column or table.
+- A queued job's payload gains a required field.
+- A public endpoint changes what it answers.
+- A published API spec changes.
+
+**Doesn't ask**
+
+- A new internal package that two apps in the repo use.
+- An RPC between the repo's own browser and server code that ships with both.
+- A module's exports, or where a module lives for now.
+
+## Product
+
+**Asks a person**
+
+- Who may change a card's security code.
+- A password reset signs users out everywhere.
+- Onboarding counts as done only once a partner approves.
+- Shipping a known regression in a main flow.
+
+**Doesn't ask**
+
+- A column's sort order on one screen.
+- Where a date sits, or which filters show.
+- The wording of an error or loading message.
+- Settings users never meet.
