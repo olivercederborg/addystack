@@ -6,7 +6,7 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
 
     {"pr": 412, "base": "<sha>", "head": "<sha>",
      "decisions": [{"id": "D2" | null, "decision": "one line", "code": "path:line",
-                    "gate": "one-way-door" | "pattern" | "interface" | "product" | null,
+                    "gate": "one-way-door" | "pattern" | "interface" | "product" | "feature-flag" | null,
                     "why": "what makes it a gate, or the precedent it follows as path:line",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
@@ -35,7 +35,8 @@ from pathlib import Path
 import verdicts
 
 GATES = {'one-way-door': 'one-way door', 'pattern': 'new or changed pattern',
-         'interface': 'architectural or interface decision', 'product': 'important product decision'}
+         'interface': 'architectural or interface decision', 'product': 'important product decision',
+         'feature-flag': 'feature flag change'}
 AREAS = ('money-movement', 'auth', 'tenancy', 'concurrency', 'dependencies')
 # What an unattended reviewer does, from the most to the least blocking.
 ACTIONS = ('request-changes', 'needs-human', 'approve')
