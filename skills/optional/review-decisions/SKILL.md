@@ -130,7 +130,7 @@ One turn shows only these, in order:
 - What the PR does for a user or caller, not its title, in 1–2 sentences naming its
   author; by hand, with its size and head.
 - The code review at the head in one line: outcome and link, with `--slack` whether it lists
-  a **Second opinion** item; with none, the `A`/`C` offer by hand, or that none came.
+  a **Second opinion** item; with none, the code-review question by hand, or that none came.
 - One line per decision of the reviewer's, `D2 · interface · Should totals be a public
   RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to.
 - By hand, a time estimate as a range, from the decision count and the reading each
