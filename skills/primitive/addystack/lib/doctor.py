@@ -157,7 +157,7 @@ def _skill_links(value: Optional[Resolved]) -> Check:
         broken = [name for name in core if (folder / name).exists() and not (folder / name / "SKILL.md").is_file()]
         absent = [name for name in core if not os.path.lexists(folder / name)]
         if broken or dangling:
-            missing[host] = sorted(broken + [name for name in dangling if name in core]) or ["<each dangling skill>"]
+            missing[host] = sorted(broken + dangling)
         problems += [f"{render._home(folder / name)} is a dangling link" for name in dangling]
         problems += [f"{render._home(folder / name)} has no SKILL.md" for name in broken]
         if absent:

@@ -102,6 +102,17 @@ class SkillLinks(Doctor):
                               "claude-code --skill build, or link each from your checkout")
 
 
+    def test_a_dangling_optional_skill_is_in_the_fix(self):
+        for folder in (".claude/skills", ".agents/skills"):
+            (self.home / folder).mkdir(parents=True)
+            for name in self.core():
+                (self.home / folder / name).symlink_to(SKILLS[name])
+        (self.home / ".claude/skills/cleanest").symlink_to(self.home / "gone")
+        line, fix = self.check("skill links")
+        self.assertEqual(line, "FAIL  skill links: ~/.claude/skills/cleanest is a dangling link")
+        self.assertEqual(fix, "fix: remove each dangling link, then run npx skills add <the addystack repo> -g -y -a "
+                              "claude-code --skill cleanest, or link each from your checkout")
+
 class Agent(Doctor):
     def setUp(self):
         super().setUp()
