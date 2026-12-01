@@ -33,6 +33,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import verdicts
+
 GATES = {'one-way-door': 'one-way door', 'pattern': 'new or changed pattern',
          'interface': 'architectural or interface decision', 'product': 'important product decision'}
 AREAS = ('money-movement', 'auth', 'tenancy', 'concurrency', 'dependencies')
@@ -52,9 +54,7 @@ PLAIN = re.compile(r'[*`]|\([^)]*\)')
 TEMPLATE = re.compile(r'(\.github/|docs/)?pull_request_template\.md', re.I)
 TEMPLATE_FOLDERS = ('.github/', '', 'docs/')
 # The one sensitive area a script can see in a diff: a changed lockfile is a dependency change.
-LOCKFILES = frozenset(('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock',
-                       'bun.lockb', 'poetry.lock', 'uv.lock', 'Pipfile.lock', 'Cargo.lock', 'Gemfile.lock',
-                       'composer.lock', 'go.sum', 'Podfile.lock', 'mix.lock'))
+LOCKFILES = frozenset(pattern.removeprefix('*/') for pattern in dict(verdicts.LEFT_OUT)['lockfile'])
 
 
 def load(path) -> dict:

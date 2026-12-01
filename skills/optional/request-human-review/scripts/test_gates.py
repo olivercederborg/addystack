@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import gates  # noqa: E402
+import verdicts  # noqa: E402
 
 HEAD, BASE = 'a' * 40, 'b' * 40
 BODY = """## Review guide
@@ -247,8 +248,13 @@ class OneWayDoors(unittest.TestCase):
 
     def test_lockfiles_are_the_lockfiles_the_pr_s_own_diff_changes(self):
         base = self.base({'package.json': '{}\n', 'apps/web/bun.lock': 'a\n', 'README.md': 'x\n'})
-        head = self.base({'apps/web/bun.lock': 'b\n', 'README.md': 'y\n', 'go.sum': 'z\n', 'notes/yarn.lock.md': 'n\n'})
-        self.assertEqual(gates.lockfiles(base, head, str(self.repo)), ['apps/web/bun.lock', 'go.sum'])
+        head = self.base({'apps/web/bun.lock': 'b\n', 'README.md': 'y\n', 'go.sum': 'z\n', 'notes/yarn.lock.md': 'n\n',
+                          'ios/App.xcworkspace/xcshareddata/swiftpm/Package.resolved': 'r\n'})
+        self.assertEqual(gates.lockfiles(base, head, str(self.repo)),
+                         ['apps/web/bun.lock', 'go.sum', 'ios/App.xcworkspace/xcshareddata/swiftpm/Package.resolved'])
+        # The same lockfiles review-code leaves out of a review's size, so the two lists can't drift.
+        self.assertEqual(gates.LOCKFILES, {pattern.removeprefix('*/') for why, patterns in verdicts.LEFT_OUT
+                                           if why == 'lockfile' for pattern in patterns})
         self.assertEqual(gates.lockfiles(head, head, str(self.repo)), [])
 
     def test_a_review_in_a_subfolder_reads_the_repository_s_template(self):
