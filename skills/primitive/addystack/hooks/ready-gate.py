@@ -26,7 +26,7 @@ through `workdir`, and a hook timeout, which Codex lets through. `gh stack submi
 without a terminal, which opens drafts."""
 import json, os, re, signal, subprocess, sys
 
-from shell_dirs import ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_options, gh_switch, unreadable
+from shell_dirs import ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, joined, unreadable
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~", 1)
@@ -43,9 +43,9 @@ code = HEREDOC.sub("", command)
 code = re.sub(r"'((?!#)[^'\s;&|<>$]*)'|\"((?!#)[^\"\s;&|<>\\$`]*|\$\{?[A-Za-z_]\w*\}?)\"",
               lambda m: m.group(1) or m.group(2) or "''", code)  # a quoted "$n" stays a variable
 code = QUOTED.sub("''", code)
-code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # redirections aren't arguments
-# Nor are comments: a # that starts a word, so not after an escaped space.
-code = re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M)
+# Comments aren't arguments: a # that starts a word, so not after an escaped space.
+code = joined(re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M))  # then continuations
+code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # nor are redirections, once lines are joined
 # gh commands that move a PR's head or base, or the branch a bare `gh pr ready` reads; co is
 # checkout's built-in alias. Aliases from `gh alias set` aren't read.
 SHIFTS = {("pr", "checkout"), ("pr", "co"), ("pr", "update-branch"), ("pr", "merge")}
@@ -53,12 +53,6 @@ WORDS = {("pr", "ready"): "ready", ("pr", "create"): "create", ("pr", "new"): "c
 # Commands that print or search their arguments, so a gh among them is text, not a command.
 TEXT = {"echo", "printf", "print", ":", "true", "false", "test", "[", "[[", "grep", "egrep", "fgrep", "rg", "ag",
         "man", "which", "type", "whatis", "apropos"}
-
-
-def flag(args, *names):
-    """The value of the last of names in args (`-R x`, `--repo x`, `--repo=x`, `-Rx`), or None."""
-    return next((value for name, value in reversed(gh_options(args)[0]) if name in names), None)
-
 
 
 # Where the shell is (shell_dirs.Walk, as merge-gate.py reads it too) and which repo GH_REPO
@@ -143,7 +137,7 @@ for at, words, lead in walk:
                 names.append(word)
             at_word += taken
         kind, args = WORDS.get(tuple(names)), globals_ + rest[at_word:]
-        moved = moved or tuple(names) in SHIFTS or bool(names == ["pr", "edit"] and flag(args, "-B", "--base"))
+        moved = moved or tuple(names) in SHIFTS or bool(names == ["pr", "edit"] and gh_flag(args, "-B", "--base"))
         if kind and not (gh_switch(args, "-h", "--help") or (kind == "ready" and gh_switch(args, "--undo"))
                          or (kind == "create" and (gh_switch(args, "-d", "--draft") or gh_switch(args, "--dry-run")
                                                    or gh_switch(args, "-w", "--web")))
@@ -152,7 +146,7 @@ for at, words, lead in walk:
                        "`cd <checkout> && gh pr ready <N>` on its own"] if "dir" in unknown else []
             # gh takes -R over GH_REPO, and GH_REPO before the command over the shell's.
             value = None
-            if not flag(args, "-R", "--repo"):
+            if not gh_flag(args, "-R", "--repo"):
                 value = named[-1] if named else repo if exported else None
                 wrapped = [word for word in words[:words.index("gh")] if word[:1] == "-"]  # env -u, env -i
                 said = (f"sets GH_REPO to `{value}`, which it can't read" if value and unreadable(value)
@@ -232,7 +226,7 @@ def origin(cwd):
 def targets(kind, args, cwd):
     """The checkout to check in, and (label, base, head) for each PR the command marks ready,
     as refs or SHAs."""
-    repo = flag(args, "-R", "--repo")
+    repo = gh_flag(args, "-R", "--repo")
     if kind == "ready":
         positional = gh_options(args)[1]
         pr = json.loads(run(cwd, "gh", "pr", "view", *positional[:1], *(["-R", repo] if repo else []),
@@ -259,11 +253,11 @@ def targets(kind, args, cwd):
     if kind == "create":
         # gh's own picks: --head names a pushed branch it won't push; the base is --base,
         # then the branch's gh-merge-base config, then the default branch.
-        named = flag(args, "-H", "--head")
+        named = gh_flag(args, "-H", "--head")
         branch = named or run(cwd, "git", "branch", "--show-current")
         config = subprocess.run(["git", "config", f"branch.{branch}.gh-merge-base"], cwd=cwd, capture_output=True,
                                 text=True).stdout.strip()
-        base = flag(args, "-B", "--base") or config or run(
+        base = gh_flag(args, "-B", "--base") or config or run(
             cwd, "gh", "repo", "view", *([repo] if repo else []), "--json", "defaultBranchRef",
             "--jq", ".defaultBranchRef.name")
         refs = [base] + ([branch] if named else [])
@@ -271,7 +265,7 @@ def targets(kind, args, cwd):
             *(f"+refs/heads/{ref}:refs/remotes/origin/{ref}" for ref in refs))
         return cwd, [(f"the new PR from {branch}", f"refs/remotes/origin/{base}",
                       f"refs/remotes/origin/{branch}" if named else branch)]
-    remote = flag(args, "--remote") or "origin"
+    remote = gh_flag(args, "--remote") or "origin"
     stack = json.loads(run(cwd, "gh", "stack", "view", "--json"))
     trunk = stack["trunk"]
     run(cwd, "git", "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{trunk}:refs/remotes/{remote}/{trunk}")

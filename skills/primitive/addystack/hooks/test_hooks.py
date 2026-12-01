@@ -1742,6 +1742,94 @@ for line in sys.stdin:
         self.assertRegex(self.drift()[0], "^claude: can't read ")
 
 
+class StackGate(unittest.TestCase):
+    """stack-gate.py denies `gh pr create --base <branch>` in a gh-stack checkout, replayed on
+    the creates agents ran from Nov 14 to 28, 2026, and passes a create on the default branch."""
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.repo = self.dir / "repo"
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir()
+        gh = bin_dir / "gh"
+        gh.write_text("#!/bin/sh\n[ \"$1 $2\" = \"repo view\" ] && echo \"$FAKE_TRUNK\"\n"
+                      "[ \"$1 $2\" = \"pr list\" ] && echo \"${FAKE_HEADS-1}\"\nexit 0\n")  # open PRs on the base
+        gh.chmod(0o755)
+        (self.dir / "state").mkdir()
+        self.env = {**resolved_state(self.dir / "state", json.dumps({"policy": {"defaults": {"pushVia": "gh-stack"}}})),
+                    "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_TRUNK": "main"}
+
+    def denies(self, command, **env):
+        return denies("stack-gate.py", "Bash", {"command": command}, env={**self.env, **env}, cwd=str(self.repo))
+
+    def test_denies_the_creates_that_stacked_with_no_github_stack(self):
+        for command in (
+                # addystack #147's thread, Nov 27, 2026
+                "cd .. && cd repo && gh pr create -R olivercederborg/addystack --draft --base request-human-handoff "
+                "--head app-review-split --title t --body-file b.md",
+                # a work repo's thread, Nov 27, 2026
+                "gh pr create --draft --base dev-4039-review-threads --head dev-4072-post-as-reviewer "
+                "--title \"Post a Slack review\" --body \"Stacked on #42.\"",
+                # addystack, Nov 26, 2026
+                "gh pr create --repo olivercederborg/addystack --draft --base coordinator-status-view "
+                "--head coordinator-status-tab-live --body-file b.md",
+                "gh pr create -dB t3/numbered-project-goals",
+                # gh's -R before or between its command words, and a value that looks like an assignment
+                "gh -R org/app pr create --base feature", "gh pr -R org/app create --base feature",
+                "gh pr create --title status=ok --base feature", "gh pr create --draft \\\n  --base feature",
+                "gh pr create --base feature --title --help", "gh pr create --base=\\\nfeature", "gh pr create --title x 2> \\\n err.txt --base feature",
+                "gh pr create --help --help=false --base feature"):
+            with self.subTest(command=command):
+                self.assertTrue(self.denies(command))
+
+    def test_passes_a_base_that_heads_no_open_pr(self):
+        # Review of #167: a release PR to main in a repo whose default branch is develop, as
+        # a work repo's selective release on Nov 26, 2026, stacks on nothing.
+        self.assertFalse(self.denies("gh pr create --draft --base main --head release/2026-11-26-6247",
+                                     FAKE_TRUNK="develop", FAKE_HEADS="0"))
+        self.assertFalse(self.denies("gh pr create --base main", FAKE_TRUNK="develop", FAKE_HEADS=""))
+        self.assertTrue(self.denies("gh pr create --base main", FAKE_TRUNK="develop"))
+
+    def test_reads_the_repo_a_command_line_gh_repo_names(self):
+        gh = self.dir / "bin" / "gh"  # org/core's default branch is develop, every other repo's main
+        gh.write_text("#!/bin/sh\n[ \"$1 $2\" = \"pr list\" ] && echo 1 && exit\n"
+                      "[ \"${3:-$GH_REPO}\" = org/core ] && echo develop || echo main\n")
+        self.assertFalse(self.denies("GH_REPO=org/core gh pr create --base develop"))
+        self.assertTrue(self.denies("GH_REPO=org/core gh pr create --base main"))
+        self.assertFalse(self.denies("export GH_REPO=org/core; gh pr create --base develop"))  # can't tell: passes
+        self.assertFalse(self.denies("GH_HOST=git.example gh pr create -R org/app --base develop"))
+
+    def test_passes_a_create_on_the_default_branch_or_without_a_base(self):
+        for command in ("gh pr create --draft --base main --title t", "gh pr create --draft --fill",
+                        "gh pr create --help --base x", "echo 'gh pr create --base x'",
+                        "echo gh pr create --base x", "grep -n gh pr create --base x notes.md",
+                        "cat <<EOF\ngh pr create --base x\nEOF"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denies(command))
+        self.assertFalse(self.denies("gh pr create --base develop", FAKE_TRUNK="develop"))
+        self.assertFalse(self.denies("gh pr create --base \\\nmain"))
+
+    def test_passes_when_it_cant_tell(self):
+        for command in ("gh pr create --base \"$BASE\"", "cd $W && gh pr create --base x",
+                        "cd /nonexistent && gh pr create --base x"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denies(command))
+        self.assertFalse(self.denies("gh pr create --base x", FAKE_TRUNK=""))
+
+    def test_passes_a_checkout_whose_policy_it_cant_resolve(self):
+        subprocess.run(["git", "-C", str(self.repo), "remote", "add", "upstream", "https://github.com/other/project.git"],
+                       check=True)
+        policy = {"policy": {"repos": [{"match": {"remote": "acme"}, "pushVia": "gh-stack"}]}}
+        env = resolved_state(self.dir / "state", json.dumps(policy))
+        self.assertFalse(self.denies("gh pr create --base feature", ADDYSTACK_STATE=env["ADDYSTACK_STATE"]))
+
+    def test_passes_a_checkout_that_pushes_with_git(self):
+        env = resolved_state(self.dir / "state", json.dumps({"policy": {"defaults": {"pushVia": "git"}}}))
+        self.assertFalse(self.denies("gh pr create --base feature", ADDYSTACK_STATE=env["ADDYSTACK_STATE"]))
+
+
 class ManifestMatchesReadme(unittest.TestCase):
     """manifest.json and README.md's table describe the same hooks."""
 
@@ -2181,7 +2269,8 @@ class MergeGate(unittest.TestCase):
         prs = prs or {12: "SUCCESS"}
         rollup = lambda state: {"state": state} if state else None
         default = self.git("rev-parse", "main").strip()
-        repository = {"defaultBranchRef": {"name": "main", "target": {"oid": default, "statusCheckRollup": rollup(main)}}}
+        repository = {"defaultBranchRef": {"name": "main", "target": {"oid": default, "statusCheckRollup": rollup(main)}},
+                      "stackOf": {"stack": None}}  # GitHub's stack of the bottom local PR: none
         for n, state in prs.items():
             repository[f"p{n}"] = {"number": n, "state": "OPEN", "baseRefName": self.base, "baseRefOid": self.main,
                                    "headRefOid": self.pr(n), "potentialMergeCommit": {"oid": self.merge(n)}, "commits": {"nodes": [
@@ -3415,6 +3504,20 @@ class MergeGate(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.reason(command))
 
+    def test_checks_a_layer_only_githubs_stack_holds(self):
+        # Review of #167: a layer `gh stack link` added from another worktree is in GitHub's
+        # stack, which `gh stack merge` merges, but in no checkout's local stack.
+        self.scenario(prs={12: "SUCCESS", 13: "SUCCESS"})
+        self.verify(12)
+        data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+        data["stack"]["branches"] = data["stack"]["branches"][:1]
+        data["repository"]["stackOf"] = {"stack": {"entries": {"nodes": [
+            {"position": at, "pullRequest": {"number": n, "state": "OPEN"}} for at, n in ((1, 13), (0, 12))]}}}
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+        self.assertIn("#13", self.reason("gh stack merge --yes") or "")
+        self.verify(13)
+        self.assertIsNone(self.reason("gh stack merge --yes"))
+
     def test_denies_a_stack_merge_of_a_pr_in_no_github_stack(self):
         # gh stack's own "✗ #176 is not a stack number or a stacked pull request", 17 failed
         # `gh stack merge` runs: GitHub links a stack only once it has two PRs.
@@ -4399,6 +4502,18 @@ class ReadyGate(unittest.TestCase):
     def denial(self, command, cwd=None):
         return self.output(command, cwd).get("hookSpecificOutput", {}).get("permissionDecisionReason")
 
+    def test_reads_the_pr_after_a_continued_redirection(self):
+        # Review of #167: a redirection target on the next line hid the PR number from the gate.
+        self.git("checkout", "-q", "-b", "second", self.main)
+        second = self.commit({"k": "2\n"}, "second")
+        twelve = json.loads(pathlib.Path(self.scenario_path).read_text())["prs"]["12"]
+        self.publish(13, self.main, second)
+        scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
+        scenario["prs"]["12"] = twelve
+        pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
+        self.review(self.main, second, "--rounds", "1")
+        self.assertIn("#12 has no review-loop result", self.denial("gh pr ready 2> \\\n err.txt 12") or "")
+
     def test_a_literal_loop_marks_each_of_its_prs_ready(self):
         # 10 denials Nov 10-23, 2026: `for n in 6118 6080 6081; do gh pr ready $n; done` was
         # read as `gh pr view $n` and denied as "couldn't check".
@@ -4532,7 +4647,8 @@ class ReadyGate(unittest.TestCase):
                         "gh pr create --draft --fill", "gh pr create --draft=1", "gh pr create -d", "gh pr create --web",
                         "gh pr create --draft --dry-run=false --fill", "gh pr create -d --web=false",
                         "gh stack submit --auto", "gh pr view 12", "gh pr ready --help",
-                        "echo 'gh pr ready 12'", "git commit -m \"gh pr ready 12\"", "cat <<EOF\ngh pr ready 12\nEOF"]:
+                        "echo 'gh pr ready 12'", "git commit -m \"gh pr ready 12\"", "cat <<EOF\ngh pr ready 12\nEOF",
+                        "gh pr create \\\n  --draft --base main"]:
             with self.subTest(command=command):
                 self.assertEqual(self.output(command), {})
         self.assertFalse(os.path.exists(self.scenario_path + ".calls"))  # never asked gh
@@ -5285,7 +5401,9 @@ class PushGate(unittest.TestCase):
                         f"cd {{repo}} && git push origin {self.BRANCH}", f"git -C {{repo}} push origin {self.BRANCH}",
                         f"FOO=1 time git push origin {self.BRANCH}", f"if git push origin {self.BRANCH}; then echo ok; fi",
                         "gh stack submit --auto", "gh stack push --remote origin", f"env git push origin {self.BRANCH}",
-                        "d=$(cd {repo}/.. && pwd); cd {repo} && gh stack push"]:
+                        "d=$(cd {repo}/.. && pwd); cd {repo} && gh stack push",
+                        # a line continuation, and a backslash that ends a comment, which continues nothing
+                        f"git push origin \\\n  {self.BRANCH}", f"# push it \\\ngit push origin {self.BRANCH}"]:
             with self.subTest(command=command):
                 cwd = self.repo if "{repo}" not in command else elsewhere
                 self.dismisses(self.reason(command, cwd=cwd))

@@ -24,6 +24,25 @@ OPAQUE = ("eval", "source", ".")  # run code in this shell that the gate doesn't
 # drops HEREDOC and puts '' for QUOTED, which reads as unreadable().
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\1\b", re.S)
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+
+
+def joined(code):
+    """code with each line continuation removed, as bash does: a backslash-newline goes, with no
+    space, unless the backslash is itself escaped. Run it after comments are stripped, since a
+    backslash that ends a comment is the comment's, so the next line still runs."""
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1", code)
+
+
+def code_of(command):
+    """The command without heredoc bodies, quoted strings, redirections, comments, and line
+    continuations. A quoted single word ('feat/x') is an argument, so it keeps its value,
+    unless it starts with #, which would then read as a comment."""
+    code = HEREDOC.sub("", command)
+    code = re.sub(r"'((?!#)[^'\s;&|<>]*)'|\"((?!#)[^\"\s;&|<>\\$`]*)\"", lambda m: m.group(1) or m.group(2) or "''", code)
+    code = QUOTED.sub("''", code)
+    code = joined(re.sub(r"(?:(?<=[;&|(`])|(?<=(?<!\\)\s)|^)#[^\n]*", "", code, flags=re.M))  # comments aren't arguments
+    return re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)  # nor are redirections, once lines are joined
+
 # Each merge a command runs, its arguments in group 2, except with NOT_A_MERGE's flags: --help
 # only prints, and --disable-auto only turns auto-merge off.
 MERGE = re.compile(r"\bgh\s+(pr|stack)\s+merge\b([^;&|\n]*)")
@@ -188,3 +207,8 @@ def gh_switch(args, *names):
     and 0 are off."""
     value = next((value or "true" for name, value in reversed(gh_options(args)[0]) if name in names), "false")
     return value.lower() not in ("false", "f", "0")
+
+
+def gh_flag(args, *names):
+    """The value of the last of names in args (`-R x`, `--repo x`, `--repo=x`, `-Rx`), or None."""
+    return next((value for name, value in reversed(gh_options(args)[0]) if name in names), None)
