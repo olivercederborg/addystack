@@ -108,6 +108,14 @@ class Snapshot(Folders, unittest.TestCase):
         self.assertNotIn("state", units["probe"]["prs"][0])  # a done row's PR shows by name and link, as status does
         self.assertIsNone(card["asOf"]["tick"])  # TICK's looks hold no read times, so they're undated
 
+    def test_a_tick_json_ref_in_the_origins_capitals_still_fills_its_pr(self):
+        subprocess.run(["git", "-C", str(self.checkout), "remote", "set-url", "origin", "git@github.com:Acme/App.git"],
+                       check=True)
+        folder = self.write()
+        self.tick(folder, {**TICK, "prs": {"Acme/App#12": ["OPEN", True]}})
+        build = self.units(project.snapshot(folder))["build"]
+        self.assertEqual((build["prs"][0]["state"], build["prs"][0]["draft"]), ("OPEN", True))
+
     def test_a_state_the_tick_kept_from_an_older_look_dates_the_card(self):
         folder = self.write()
         now = time.time()

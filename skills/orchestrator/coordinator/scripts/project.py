@@ -40,13 +40,16 @@ of the file byte for byte and replaces the file atomically.
                                     project on this machine: items and queued units a TERM
                                     names go first, until WHEN (default a day); `priority
                                     clear` ends it, `priority show` prints it
-  project.py DIR status [--json] [--html] [--no-live]
+  project.py DIR status --json|--html [--no-live] [--thread ID | --this-thread]
                                     the project's overview (references/status.md), reading thread,
                                     PR, and check state live: --json prints status_data's data;
-                                    --html writes it into a copy of scripts/status.html in the
-                                    temp folder and prints that file's path; both print the data
-                                    with the path as `html_path`; --no-live skips t3 and gh.
-                                    Takes at least one of --json and --html. Never writes DIR
+                                    --html prints scripts/status.html with that data in it, ready
+                                    to pass to html_render as `html`; --no-live skips t3 and gh.
+                                    With --thread, DIR is the orchestrate folder, and the project
+                                    is the one whose Coordinator line links thread ID;
+                                    --this-thread takes T3's T3CODE_THREAD_ID, as the
+                                    project-status skill does, and lists the projects when none
+                                    names that thread. Never writes DIR
 
 TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
@@ -54,11 +57,11 @@ and a label. State starts with one of STATES; detail may follow, as in
 from __future__ import annotations
 
 import argparse
-import base64
+import concurrent.futures
+import html
 import json
 import os
 import re
-import stat
 import subprocess
 import sys
 import tempfile
@@ -697,16 +700,17 @@ def _unlabel(text: str) -> str:
     return "".join(out) + text[at:]
 
 
-def _pr_refs(text: str, origin: str, refs: set[str]) -> None:
+def _pr_refs(text: str, origin: str, refs: set[str], bare: bool = True) -> None:
     """Adds each PR the text names to refs as `owner/repo#N`: `#N` and `repo#N` resolve
     against the checkout's origin, `owner/repo`, and a range `#20–#22` names each PR in
-    it. Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. A `none` Watches value names none."""
+    it. Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports;
+    with bare False, `#N` becomes `?#N` either way. A `none` Watches value names none."""
     if text.startswith("none"):
         return
     text = project_md.ranges(_unlabel(text))  # a link's label `[#7, …]` names its URL's PR, not #7 here
     owner = origin.split("/")[0] if origin else "?"
     for url_repo, url_n, repo, n, local in PR_REF.findall(text):
-        repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or origin or "?"
+        repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or (origin if bare else "") or "?"
         refs.add(f"{repo}#{url_n or n or local}")
 
 
@@ -911,7 +915,8 @@ def _seen(path: Path) -> tuple[dict, dict, dict]:
     found = [state.get(key, {}) if isinstance(state, dict) else None for key in ("threads", "prs", "prsAt")]
     if not all(isinstance(part, dict) for part in found):
         raise ValueError(f"{path} doesn't hold the tick's threads and prs")
-    return found[0], found[1], found[2]
+    lower = lambda refs: {ref.lower(): value for ref, value in refs.items()}  # as status_data's refs are
+    return found[0], lower(found[1]), lower(found[2])
 
 
 def _phase(lines: list[str], data: dict) -> str:
@@ -939,8 +944,7 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
     """The project's overview as JSON-ready data, read-only. Text stays as project.md holds
     it, unescaped. Groups come in STATUS_ORDER, each Workers row a unit
     with its worker, thread link, State, PRs, Issue, and Waits on. Live fields come from
-    `t3` and `gh`: a unit's `thread_status` and a resolved PR's `read`, `title`, `state`,
-    `draft`, and `checks`. With live=False they're absent and neither runs; the checkout's
+    `t3` and `gh`, as _read_live says. With live=False they're absent and neither runs; the checkout's
     origin is still read from git, since `#N` resolves against it."""
     goal = _body(lines, "Goal")
     data: dict = {"project": lines[0].removeprefix("# ◆").strip() if lines else None,
@@ -954,13 +958,22 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
     except project_queue.QueueError as error:
         data["queue_unread"] = str(error)
     if "## Workers" in lines:
-        origin, reads = _origin(_checkout(lines)), {}
+        origin = _origin(_checkout(lines)).lower()  # GitHub matches repos ignoring case, as _repos keeps them
+        repos = _repos(lines, origin)
         rows, odd = _workers(lines)
+        named: set[str] = set()  # every PR the cells name other than by a bare #N
+        for row in rows:
+            cell, unknown = _named(row.get(COLUMNS["pr"], ""), repos, origin)
+            _pr_refs(cell, origin, named, bare=False)
+            named |= unknown  # another owner's short name counts as another repo
+        bare = all(ref.split("#")[0].lower() == origin for ref in named if not ref.startswith("?#"))
         groups: dict[str, list[dict]] = {}
         for row in rows:
             match = STATE.match(row.get(COLUMNS["state"], ""))
             group = (match.group(1) or "replaced/absorbed") if match else "other"
-            groups.setdefault(group, []).append(_unit(row, origin, live, reads))
+            groups.setdefault(group, []).append(_unit(row, origin, repos, bare))
+        if live:
+            _read_live([unit for units in groups.values() for unit in units], origin, repos)
         data["groups"] = [{"state": name, "units": groups[name]}
                           for name in sorted(groups, key=lambda name: STATUS_ORDER.index(name))]
         data["unread_rows"] = [(_cells(line) or ["?"])[0] for line in odd]
@@ -969,18 +982,95 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
 
 STATUS_PAGE = Path(__file__).with_name("status.html")
 STATUS_DATA = '<script type="application/json" id="status-data">null</script>'  # draw(data)'s feed
+PAGE_DECISIONS = 10  # the newest Decisions lines the page shows; the rest stay in project.md
+PAGE_CELL = 80  # characters of a card's State or Waits on the page keeps once it sheds long text
+PAGE_BUDGET = 25000  # characters a page stays under when it can, below Claude Code's 30,000-character Bash output
 
 
 def status_html(data: dict) -> str:
-    """status.html with status_data's data baked into its status-data block, so the page
-    draws it with no network. The block holds the data's UTF-8 JSON in base64, as a JSON
-    string: no project.md text can end the block, even when html_render's `html` input
-    turns each `\\uXXXX` back into its character, and the page sets text through textContent."""
+    """status.html with status_data's data in it, so the page draws it with no network, and
+    small enough for a thread to pass whole to html_render as `html`: comments, indents,
+    and blank lines go, only the PAGE_DECISIONS newest decisions stay, and past
+    PAGE_BUDGET the page sheds finished units' PRs, finished units, decisions, open
+    units' PRs, then each card's long State and Waits on.
+    The data is plain JSON in a hidden element, HTML-escaped with each backslash as
+    `&#92;`: no project.md text can end the element, and no `\\uXXXX` is left for
+    html_render's `html` input to turn back into a character. The page sets every text
+    through textContent."""
     page = STATUS_PAGE.read_text()
     if page.count(STATUS_DATA) != 1:
         raise ValueError(f"{STATUS_PAGE} must hold the status-data block exactly once")
-    encoded = base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode()
-    return page.replace(STATUS_DATA, STATUS_DATA.replace("null", f'"{encoded}"'))
+    page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
+    page = "\n".join(kept for kept in (line.strip() for line in page.split("\n"))
+                     if kept and not kept.startswith("//")) + "\n"
+    entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
+    for line in data["decisions"]:
+        if line.startswith("- ") or not entries:
+            entries.append(line)
+        else:
+            entries[-1] += "\n" + line
+    shown = {**data, "decisions": entries[-PAGE_DECISIONS:],
+             "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
+             "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
+    # Past the budget, the page sheds what matters least, saying what it left out: finished
+    # units' PRs, then finished units, then decisions, then open units' PRs, then long cells.
+    for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions, _shed_open_prs, _shed_long_text):
+        baked = _baked(page, shown)
+        if len(baked) <= PAGE_BUDGET:
+            return baked
+        shed(shown)
+    baked = _baked(page, shown)
+    if len(baked) > PAGE_BUDGET:
+        print(f"status: the page is {len(baked):,} characters, over {PAGE_BUDGET:,} even with finished units "
+              "and decisions, and every card's PRs, left out", file=sys.stderr)
+    return baked
+
+
+def _shed_finished_prs(shown: dict) -> None:
+    for group in shown["groups"]:
+        for unit in group["units"]:
+            if FINAL.match(unit["state"]) and unit["prs"]:
+                unit["prs"], unit["prs_left_out"] = [], len(unit["prs"])
+
+
+def _shed_finished_units(shown: dict) -> None:
+    for group in shown["groups"]:
+        if group["units"] and all(FINAL.match(unit["state"]) for unit in group["units"]):
+            group["units"], group["left_out"] = [], len(group["units"])
+
+
+def _shed_open_prs(shown: dict) -> None:
+    for group in shown["groups"]:
+        for unit in group["units"]:
+            if unit["prs"]:
+                unit["prs"], unit["prs_left_out"] = [], len(unit["prs"])
+
+
+def _shed_long_text(shown: dict) -> None:
+    """Shortens each card's State and Waits on to PAGE_CELL characters, the full text
+    staying in project.md."""
+    for group in shown["groups"]:
+        for unit in group["units"]:
+            for key in ("state", "waits_on"):
+                if unit.get(key) and len(unit[key]) > PAGE_CELL:
+                    unit[key] = unit[key][:PAGE_CELL - 1].rstrip() + "…"
+
+
+def _shed_decisions(shown: dict) -> None:
+    shown["decisions_earlier"] += len(shown["decisions"])
+    shown["decisions"] = []
+
+
+def _lean(unit: dict) -> dict:
+    """A unit as the page draws it: no empty Issue or Waits on, and no PR `ref`."""
+    lean = {key: value for key, value in unit.items() if value is not None or key not in ("issue", "waits_on")}
+    lean["prs"] = [{key: value for key, value in pr.items() if key != "ref"} for pr in unit["prs"]]
+    return lean
+
+
+def _baked(page: str, data: dict) -> str:
+    text = html.escape(json.dumps(data, ensure_ascii=False, separators=(",", ":")), quote=False).replace("\\", "&#92;")
+    return page.replace(STATUS_DATA, f'<div id="status-data" hidden>{text}</div>')
 
 
 # status's state groups, in the order the user reads them: what needs a look, then work under
@@ -998,44 +1088,129 @@ def _body(lines: list[str], name: str) -> list[str]:
     return [text for text in lines[start_at + 1:end] if text.strip()]
 
 
-def _unit(row: dict[str, str], origin: str, live: bool, reads: dict) -> dict:
-    """One Workers row as status_data's unit. `thread_status` is there only when the thread
-    was read: live, linked, on this machine's T3 or `unread`, and its row not FINAL. A
-    FINAL row's PRs aren't read either: its State says how it ended."""
+REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w-]+(?:\.[\w-]+)*)")  # a repo's GitHub link, minus a trailing `.` or `.git`
+
+
+def _coordinator_link(path: Path) -> str | None:
+    """The thread link the Coordinator line of the project.md at path holds, or None."""
+    try:
+        line = next((text for text in path.read_text().split("\n") if text.startswith("Coordinator:")), "")
+    except OSError:
+        return None
+    link = LINK.search(line)
+    return link.group(0) if link else None
+
+
+def _coordinator(path: Path) -> str | None:
+    """The thread id the Coordinator line of the project.md at path links, or None."""
+    link = _coordinator_link(path)
+    return LINK.match(link).group(2) if link else None
+
+
+def _repos(lines: list[str], origin: str) -> set[str]:
+    """Each repo project.md names in full, as an `owner/repo#N` ref or a GitHub link, and
+    the checkout's origin, lowercased, as GitHub matches them."""
+    text = "\n".join(lines)
+    named = {repo for _, _, repo, _, _ in PR_REF.findall(text) if "/" in repo}
+    named |= {repo.removesuffix(".git") for repo in REPO_URL.findall(text)}
+    return {repo.lower() for repo in named | {origin} if "/" in repo}
+
+
+def _named(text: str, repos: set[str], origin: str) -> tuple[str, set[str]]:
+    """text with each `<repo> #N`, `<repo>#N`, or `<repo> #N–#M` whose short name a repo
+    project.md names in full, each PR of a range included, taken out: written as
+    `owner/repo#N` when that repo is the one the checkout's owner would own, and returned
+    as `?/repo#N`, repo unknown, when another owner's repo or two repos have that name."""
+    owners: dict[str, list[str]] = {}
+    for repo in repos:
+        owners.setdefault(repo.split("/")[1], []).append(repo)
+    if not owners:
+        return text, set()
+    owner = origin.split("/")[0] if origin else ""
+    unknown: set[str] = set()
+
+    def place(match: re.Match) -> str:
+        name, numbers = match[1].lower(), match[2].split()
+        if owners[name] == [f"{owner}/{name}"]:
+            return " ".join(f"{owner}/{name}{number}" for number in numbers) + " "
+        unknown.update(f"?/{name}{number}" for number in numbers)
+        return " "
+
+    names = "|".join(re.escape(name) for name in sorted(owners, key=len, reverse=True))
+    text = re.sub(rf"(?<![\w/.-])({names}) ?((?:#\d+\b *)+)", place, project_md.ranges(text), flags=re.I)
+    return text, unknown
+
+
+def _unit(row: dict[str, str], origin: str, repos: set[str], bare: bool) -> dict:
+    """One Workers row as status_data's unit, before any live read. A `<repo> #N` resolves
+    as _named says; a bare `#N` resolves to the checkout's origin only when bare, as
+    when the Workers PR cells name no other repo, and is otherwise `repo unknown`."""
     state = row.get(COLUMNS["state"], "")
     link = LINK.search(row.get(COLUMNS["thread"], ""))
     unit: dict = {"worker": row.get("Worker", "?"), "thread": link.group(0) if link else None, "state": state}
-    if live and link and not FINAL.match(state):
-        here = this_environment()
-        seen = show_thread(link.group(2)) if here and link.group(1) == here else None
-        unit["thread_status"] = (seen.get("status") or "unread") if seen else "unread"
-    refs: set[str] = set()
-    _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
-    unit["prs"] = [_pr_data(ref, origin, live and not FINAL.match(state), reads)
+    cell, refs = _named(row.get(COLUMNS["pr"], ""), repos, origin)
+    _pr_refs(cell, origin, refs, bare=bare)
+    refs = {ref.lower() for ref in refs}  # GitHub matches repos ignoring case
+    unit["prs"] = [_pr_data(ref, origin)
                    for ref in sorted(refs, key=lambda ref: (ref.split("#")[0], int(ref.split("#")[1])))]
     issue, waits = row.get(COLUMNS["issue"], ""), row.get(COLUMNS["waits"], "")
     unit["issue"], unit["waits_on"] = (issue if issue not in EMPTY else None), (waits if waits not in EMPTY else None)
     return unit
 
 
-def _pr_data(ref: str, origin: str, live: bool, reads: dict) -> dict:
+def _pr_data(ref: str, origin: str) -> dict:
     """A PR as {ref, name, url}: url None when its repo isn't known, and name `#N` in the
-    checkout's repo, `owner/repo#N` in another. A live read of a resolved PR adds `read`,
-    and when it read, its title, state, draft, and checks: None when they didn't read."""
+    checkout's repo, `owner/repo#N` in another."""
     if ref.startswith("?"):
         return {"ref": ref, "name": ref.lstrip("?/"), "url": None}
     repo, number = ref.split("#")
-    pr: dict = {"ref": ref, "name": f"#{number}" if repo == origin else ref,
-                "url": f"https://github.com/{repo}/pull/{number}"}
-    if live:
-        if ref not in reads:  # a PR on several rows is read once, so every card shows the same read
-            pr_read = _pr(ref)
-            reads[ref] = (pr_read, None if pr_read is None else _checks(ref))
-        seen, checks = reads[ref]
-        pr["read"] = seen is not None
-        if seen is not None:
-            pr.update(title=seen["title"], state=seen["state"], draft=seen["isDraft"], checks=checks)
-    return pr
+    return {"ref": ref, "name": f"#{number}" if repo == origin else ref,
+            "url": f"https://github.com/{repo}/pull/{number}"}
+
+
+def _read_live(units: list[dict], origin: str, repos: set[str]) -> None:
+    """Adds the live fields to each unit, reading each thread and PR once, in parallel.
+    Every linked thread on this machine gets `thread_title`; a row not FINAL also gets
+    `thread_status`, `unread` when its thread is elsewhere or unread. The PRs T3 links to a
+    unit's thread join its PRs, each taking the place of a ref with its number whose repo
+    project.md doesn't name in full, since T3 knows their repo. Every resolved PR gets `read`, and when it read, its title,
+    state, and draft; a PR on a row not FINAL also gets `checks`, None when they didn't
+    read. A FINAL row's checks aren't read: its State says how it ended."""
+    here = this_environment()
+    threads = {unit["thread"] for unit in units
+               if unit["thread"] and here and LINK.match(unit["thread"]).group(1) == here}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        shown = {link: pool.submit(show_thread, LINK.match(link).group(2)) for link in threads}
+    for unit in units:
+        seen = shown[unit["thread"]].result() if unit["thread"] in shown else None
+        if seen and seen.get("title"):
+            unit["thread_title"] = seen["title"]
+        if unit["thread"] and not FINAL.match(unit["state"]):
+            unit["thread_status"] = (seen.get("status") or "unread") if seen else "unread"
+        links = [f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
+                 for linked in (seen or {}).get("pullRequests") or []]
+        for ref in links:
+            if not PR_REF.fullmatch(ref) or any(pr["ref"] == ref for pr in unit["prs"]):
+                continue
+            unit["prs"] = [pr for pr in unit["prs"] if pr["ref"] in links  # never drop a PR T3 links
+                           or not (pr["ref"].split("#")[0] not in repos and pr["ref"].endswith(f"#{ref.split('#')[1]}"))]
+            unit["prs"].append(_pr_data(ref, origin))
+        unit["prs"].sort(key=lambda pr: (pr["ref"].split("#")[0], int(pr["ref"].split("#")[1])))
+    prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}
+    checks = {pr["ref"] for unit in units if not FINAL.match(unit["state"]) for pr in unit["prs"] if pr["url"]}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        viewed = {ref: pool.submit(_pr, ref) for ref in prs}
+        counted = {ref: pool.submit(_checks, ref) for ref in checks}
+    for unit in units:
+        for pr in unit["prs"]:
+            if pr["ref"] not in viewed:
+                continue
+            seen_pr = viewed[pr["ref"]].result()
+            pr["read"] = seen_pr is not None
+            if seen_pr is not None:
+                pr.update(title=seen_pr["title"], state=seen_pr["state"], draft=seen_pr["isDraft"])
+                if not FINAL.match(unit["state"]):
+                    pr["checks"] = counted[pr["ref"]].result()
 
 
 def tick_message(lines: list[str], due: list[tuple[str, str]], path: Path) -> str:
@@ -1054,23 +1229,6 @@ def _held(folder: Path) -> Priority | None:
     except ProjectError as error:
         print(error, file=sys.stderr)
         return None
-
-
-def _write_page(name: str, text: str) -> Path:
-    """Writes status's page as `<name>.html` in a temp folder only this user can open, and
-    returns its path. The file is replaced whole, so a link planted at its path is never
-    followed."""
-    folder = Path(tempfile.gettempdir()) / f"addystack-status-{os.getuid()}"
-    folder.mkdir(mode=0o700, exist_ok=True)
-    seen = os.lstat(folder)
-    if not stat.S_ISDIR(seen.st_mode) or seen.st_uid != os.getuid() or seen.st_mode & 0o077:
-        raise ProjectError(f"{folder} isn't a folder only this user can open: remove it, then run status again")
-    handle, tmp = tempfile.mkstemp(dir=folder, prefix=".status.", suffix=".html")  # mode 0600
-    with os.fdopen(handle, "w") as f:
-        f.write(text)
-    page = folder / f"{name}.html"
-    os.replace(tmp, page)
-    return page
 
 
 def _write(path: Path, text: str) -> None:
@@ -1162,6 +1320,8 @@ def main(argv: list[str]) -> int:
     showing.add_argument("--json", action="store_true")
     showing.add_argument("--html", action="store_true")
     showing.add_argument("--no-live", action="store_true")
+    showing.add_argument("--thread", metavar="ID")
+    showing.add_argument("--this-thread", action="store_true")
     queued = commands.add_parser("queue", allow_abbrev=False).add_subparsers(dest="action", required=True)
     adding = queued.add_parser("add", allow_abbrev=False)
     adding.add_argument("kind", choices=project_queue.KINDS)
@@ -1179,10 +1339,30 @@ def main(argv: list[str]) -> int:
     importing.add_argument("--from", dest="sources", action="append", metavar="ID=WHO")
     importing.add_argument("--stuck", type=int, action="append", metavar="ID")
     args = parser.parse_args(argv)
-    if args.command == "status" and not (args.json or args.html):
-        showing.error("status takes --json, --html, or both")
+    if args.command == "status" and args.json == args.html:
+        showing.error("status takes --json or --html")
     if args.command == "phase" and (args.goal is None) != (args.proof is None):
         ending.error("--goal needs --proof, and --park takes neither")
+    if args.command == "status" and args.this_thread:
+        args.thread = os.environ.get("T3CODE_THREAD_ID", "")
+        if not args.thread:
+            showing.error("--this-thread needs T3CODE_THREAD_ID, which T3 sets in its threads")
+    if args.command == "status" and args.thread:
+        coordinated = [found.parent for found in sorted(args.dir.glob("*/project.md"))
+                       if _coordinator(found) == args.thread]
+        if len(coordinated) > 1:  # a thread that closed one project and started the next: the open one
+            coordinated = [folder for folder in coordinated
+                           if "## Result" not in (folder / "project.md").read_text().split("\n")]
+        if not coordinated and args.this_thread:  # /project-status outside a coordinator thread: the projects
+            print("No coordinator project names this thread. The projects on this machine:")
+            for found in sorted(args.dir.glob("*/project.md")):
+                print(f"- {found.parent.name}: coordinator {_coordinator_link(found) or 'unknown'}")
+            return 0
+        if len(coordinated) != 1:
+            print(f"status: {len(coordinated) or 'no'} project in {args.dir} names thread {args.thread} as its "
+                  "coordinator; run status from a coordinator thread, or pass the project's folder", file=sys.stderr)
+            return 1
+        args.dir = coordinated[0]
     path = args.dir / "project.md"
     try:
         if args.command == "init":
@@ -1226,12 +1406,9 @@ def main(argv: list[str]) -> int:
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
             data = status_data(lines, live=not args.no_live, line=_held(args.dir))
-            if args.html:
-                page = _write_page(args.dir.resolve().name, status_html(data))
-            if args.json:
-                print(json.dumps({**data, "html_path": str(page)} if args.html else data, ensure_ascii=False, indent=2))
-            else:
-                print(page)
+            print(status_html(data) if args.html else json.dumps(data, ensure_ascii=False, indent=2), end="")
+            if not args.html:
+                print()
             return 0
         if args.command == "queue":
             answer = getattr(args, "answer", None)
