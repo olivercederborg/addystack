@@ -545,9 +545,14 @@ def key_line(key, text):
     "merge #12". Its marker is one that always interrupts a paragraph, so a definition's
     title above it can't swallow it: a bullet or 1., not 2. (CommonMark §5.2), indented
     under 4 spaces, past which it's code."""
-    spelled = rf"(?:\*\*)?(?:`{key}`|{key})(?:(?: →|:|\))(?:\*\*)?|\*\*(?: →|:|\)))"
-    return re.compile(rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+{spelled} {re.escape(text)}"
-                      r"(?:\*\*)?(?: · \*recommended\*)?[ \t]*$", re.M)
+    return re.compile(key_pattern(key, re.escape(text)), re.M)
+
+
+def key_pattern(key, text):
+    """key_line's pattern, with key and text as patterns, so card-check finds the lines a key
+    picks with the gates' own grammar."""
+    spelled = rf"(?:\*\*)?(?P<tick>`?){key}(?P=tick)(?:(?: →|:|\))(?:\*\*)?|\*\*(?: →|:|\)))"
+    return rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+{spelled} {text}(?:\*\*)?(?: · \*recommended\*)?[ \t]*$"
 
 
 def shown_lines(lines):

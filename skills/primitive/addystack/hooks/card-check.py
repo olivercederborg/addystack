@@ -81,24 +81,27 @@ def refused(offered):
             and asks_push(option.text) and not push_go.literal_go(option.text)]
 
 
-# A line that offers an option by its key, in a spelling cards use, as in "- **a)** push #12",
-# "- **a**: merge #12", or "**Next**: `a` merge #12": what the user answers with a key.
+# A line that offers an option by its key, what the user answers with a key: in a spelling
+# the gates take (turn_block.key_pattern), or one cards use that they refuse, as in
+# "**Next**: `a` merge #12" or "2. a. merge #12". Either key's case.
 KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*|`(?P<code>[abc])`|(?P<plain>[abc])(?:[.):]| →))"
 KEYED = re.compile(rf" {{0,3}}(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
-                   r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>.+?)(?:\*\*)?(?: · \*recommended\*)?[ \t]*")
+                   r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>.+?)(?:\*\*)?(?: · \*recommended\*)?[ \t]*", re.I)
 
 
 def keyed(reply):
-    """(key, text) for each line the user sees that offers an option by its key, first per
-    key, its text without the markup around it."""
+    """(key, text) for each line the user sees that offers an option by its key, in order, its
+    text without the markup around it."""
     import turn_block
-    lines, found = turn_block.lines_ended(reply).split("\n"), {}
+    offers = re.compile(turn_block.key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
+    lines, found = turn_block.lines_ended(reply).split("\n"), []
     for line, seen in zip(lines, turn_block.shown_lines(lines)):
-        line = KEYED.fullmatch(line) if seen else None
-        if line:
-            key = line.group("bold") or line.group("code") or line.group("plain")
-            found.setdefault(key, line.group("text").strip("`* "))
-    return list(found.items())
+        match = (offers.fullmatch(line) or KEYED.fullmatch(line)) if seen else None
+        if match:
+            groups = match.groupdict()
+            key = groups.get("key") or groups.get("bold") or groups.get("code") or groups.get("plain")
+            found.append((key.lower(), groups["text"].strip("`* ")))
+    return found
 
 
 def unpickable(reply):
@@ -106,9 +109,10 @@ def unpickable(reply):
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
     each stop:push or stop:merge option, or with no turn block, each line offering by its
     key a push or merge request, one a gate would take typed (push_go.literal_go,
-    merge_go.literal_go) or a push it doesn't decline that says it dismisses an approval. A gate then refuses
-    the user's key and they pick again. A quiet reply passes: a key typed next answers the
-    card on screen (user_turn.answered), which the quiet check compares it with."""
+    merge_go.literal_go) or a push it doesn't decline that says it dismisses an approval. A
+    gate then refuses the user's key and they pick again. A quiet reply passes: a key typed
+    next answers the card on screen (user_turn.answered), which the quiet check compares it
+    with."""
     import merge_go, push_go, turn_block, user_turn
     if turn_block.quiet(reply):
         return []
@@ -116,8 +120,9 @@ def unpickable(reply):
         offered = [(option.key, option.text) for option in turn_block.options(reply)
                    if option.cls in ("stop:push", "stop:merge")]
     except turn_block.Malformed:
-        offered = [(key, text) for key, text in keyed(reply) if push_go.literal_go(text) or merge_go.literal_go(text)
-                   or DISMISS.search(text) and asks_push(text)]
+        offered = list({key: text for key, text in keyed(reply)  # one line per key, past lines offering something else
+                        if push_go.literal_go(text) or merge_go.literal_go(text)
+                        or DISMISS.search(text) and asks_push(text)}.items())
     return [(key, text, user_turn.letter_miss(reply, key, "this reply")) for key, text in offered
             if turn_block.picked(reply, key) is None]
 

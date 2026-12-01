@@ -5787,6 +5787,14 @@ class CardCheck(unittest.TestCase):
                 self.assertIn(f'option a, "{text}", is one a gate takes as the user\'s go, but their key would pick nothing: '
                               "this reply has no valid turn block (no turn block at the end of the reply)", reason)
                 self.assertIn('on its own Next line, as "- `a` → <text>"', reason)
+                self.assertIn("with the card's options and turn block fixed", reason)
+        # review-loop r1 on #183: a key line in the spellings the gates take, or one they refuse, in
+        # either case, and a later Next line whose key an earlier line used for something else.
+        for line in ("- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
+                     "- **a →** merge #12", "- **A)** merge #12", "**Next**: `a` merge #12", "2. a. merge #12",
+                     "a) inspect the checks\n\n**Next**\n\n- `a` → merge #12"):
+            with self.subTest(line=line):
+                self.assertIn('option a, "merge #12", is one a gate takes', self.run_hook(reply=head + line + "\n"))
         offered = lambda line, text, cls="stop:push": head + line + "\n\n" + block(
             {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fix"}],
              "options": [{"key": "a", "class": cls, "text": text}]})
@@ -5803,6 +5811,7 @@ class CardCheck(unittest.TestCase):
                       head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
                       # review-loop r1 on #183: a push it declines is no push a gate takes.
                       head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",
+                      head + "```\n- `a` → merge #12\n```\n",  # in code, so not an option
                       "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
             with self.subTest(reply=reply[-120:]):
                 self.assertIsNone(self.run_hook(reply=reply))
