@@ -55,8 +55,9 @@ deeper review with `blast-radius`, and its verified findings join the review's. 
 a human only through a decision above, such as a kind the repo's own one-way doors name.
 Money movement whose change alters what its code does is always one: in every repo,
 `gates.py check` fails on a money-movement area with no one-way-door decision at its code,
-unless the area's entry says its change keeps its behavior. It also fails when the PR changes a lockfile and lists no
-`dependencies` area, the one sensitive area a script can see in the diff.
+unless the area's entry says its change keeps its behavior. It also fails when the PR
+changes a lockfile and lists no `dependencies` area, the one sensitive area a script can
+see in the diff.
 
 ## 1. Read the decisions
 
