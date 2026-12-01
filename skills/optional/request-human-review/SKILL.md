@@ -53,11 +53,11 @@ it, such as when an imported file becomes a draft, isn't), authentication or
 authorization, tenancy, concurrency (retries, idempotency, races), and dependencies get a
 deeper review with `blast-radius`, and its verified findings join the review's. They need
 a human only through a decision above, such as a kind the repo's own one-way doors name.
-`gates.py check` reads the PR template's "One-way doors include …" list at the base and
-fails on a sensitive area that is an item of it with no one-way-door decision at that
-area's code, unless the area's entry says its change keeps its behavior. It also fails
-when the PR changes a lockfile and lists no `dependencies` area, the one sensitive area a
-script can see in the diff.
+Money movement whose change alters what its code does is always one: in every repo,
+`gates.py check` fails on a money-movement area with no one-way-door decision at its code,
+unless the area's entry says its change keeps its behavior. It also fails when the PR
+changes a lockfile and lists no `dependencies` area, the one sensitive area a script can
+see in the diff.
 
 ## 1. Read the decisions
 
@@ -65,7 +65,8 @@ script can see in the diff.
   (`git diff <base>...<head>`), even on a re-review: a gate judges the PR, not a delta.
 - Read the repo's own list of one-way doors at the base, in its PR template and its docs
   on PRs or reviews, when it has one: each change of a listed kind that alters what that
-  code does gets a one-way-door entry.
+  code does gets a one-way-door entry. In every repo, so does a money-movement change
+  that alters what its code does.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
   entry under its `D<n>`.
 - Then read the diff and the issue for decisions the table lacks, and give each an entry
