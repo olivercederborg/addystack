@@ -928,7 +928,8 @@ class CleanestAsk(CleanestAskCase):
     def test_stays_silent_when_it_cant_send(self):
         self.assertEqual(self.stop((self.ASK, card()), env={"T3_FAIL": "1"}), [f"thread|send|--json|{self.THREAD}|/cleanest|"])
         self.assertEqual(self.log()[-1]["reason"], "t3 thread send failed: thread busy")
-        (self.dir / "claude/skills/cleanest/SKILL.md").write_text("my own skill\n")
+        # Another repo's cleanest, which a skills CLI install puts where the kit's would sit.
+        (self.dir / "claude/skills/cleanest/SKILL.md").write_text("---\nname: cleanest\n---\n\nPerform a different action.\n")
         self.assertEqual(len(self.stop((self.ASK, card()))), 1)
         self.assertEqual(self.log()[-1]["reason"], f"skills/cleanest in {self.dir / 'claude'} isn't the kit's /cleanest")
         (self.dir / "claude/skills/cleanest/SKILL.md").unlink()

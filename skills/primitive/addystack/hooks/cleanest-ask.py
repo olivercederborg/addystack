@@ -33,8 +33,9 @@ It sends only when all of these hold:
   and a coordinator shows its queued needs for many turns;
 - no `/cleanest` it sent to the thread is still queued: T3's run for it, by the run id
   `t3 thread send --json` returns, is `queued`, or T3 has no run for it;
-- `/cleanest` is the kit's: Claude Code's skills/cleanest/SKILL.md holds the kit's
-  cleanest skill's SKILL.md, a user-only skill every `npx skills add` of the kit installs.
+- `/cleanest` is the kit's: the body of Claude Code's skills/cleanest/SKILL.md is ASK, the
+  kit's cleanest skill's one sentence. The check holds its own copy, since a skill CLI
+  install's kit folder sits beside that skill, so the kit's copy can be the file it checks.
 
 T3 leaves a message that starts with a slash command without its "not from the user"
 note (`withMessageSenderNote`), so the agent gets the skill's body, the same sentence the
@@ -54,8 +55,7 @@ ID]` prints the decision for this session's last reply and sends nothing."""
 import contextlib, json, os, pathlib, re, sqlite3, subprocess, sys, time, uuid
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
-import skill_layer, t3_child, transcripts, turn_block, user_turn  # noqa: E402
+import t3_child, transcripts, turn_block, user_turn  # noqa: E402
 
 COMMAND = "/cleanest"
 REVIEW, IMPLEMENTATION = "review", "implementation"
@@ -71,9 +71,8 @@ IMPLEMENTATION_CLASSES = ("decision", "stop:merge", "stop:push")
 ASKED = re.compile(r"cleanest|idiomatic|best[- ]practices?\b|\b(?:best|better|right)\b[^?.\n]{0,40}\blong[- ]?term"
                    r"|\blong[- ]?term\b[^?.\n]{0,20}\b(?:solution|approach|direction|fix|shape|structure|architecture"
                    r"|implementation)\b|necessary for the long[- ]?term", re.I)
-# The skill /cleanest runs, beside the kit: the addystack skill's folder.
-SKILL = "cleanest"
-KIT = pathlib.Path(__file__).resolve().parent.parent
+# The body of the kit's cleanest skill, skills/optional/cleanest/SKILL.md, which /cleanest runs.
+ASK = "is this the cleanest, best and most idiomatic long-term solution?"
 # How T3 starts the notice that a delegated child finished, and Claude Code its notice that a
 # background task did: work the run started reporting back, so the card after it continues the run.
 CONTINUES = ("Delegated task node:", "<task-notification>")
@@ -279,17 +278,24 @@ def decide(payload, scope):
                                     if need.kind in ("review", "decide")} <= checked(found):
         raise Skip(f"a {COMMAND} or the user's ask already checked every decision on the card", thread)
     home = os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or os.path.expanduser("~/.claude")
-    ours = skill_layer.folder(KIT, SKILL)
     try:
-        installed = pathlib.Path(home, "skills", SKILL, "SKILL.md").read_bytes()
-    except OSError:
-        raise Skip(f"no {SKILL} skill in {home}; install the kit's", thread) from None
-    if ours is None or installed != (ours / "SKILL.md").read_bytes():
-        raise Skip(f"skills/{SKILL} in {home} isn't the kit's {COMMAND}", thread)
+        installed = pathlib.Path(home, "skills", "cleanest", "SKILL.md").read_text()
+    except (OSError, UnicodeDecodeError):
+        raise Skip(f"no cleanest skill in {home}; install the kit's", thread) from None
+    if body(installed) != ASK:
+        raise Skip(f"skills/cleanest in {home} isn't the kit's {COMMAND}", thread)
     cli = t3_child.cli()
     if not cli:
         raise Skip("no T3 CLI (T3CODE_CLI_PATH, or t3 on PATH)", thread)
     return thread, len(found), cli
+
+
+def body(skill):
+    """A SKILL.md's text after its frontmatter, stripped."""
+    lines = skill.split("\n")
+    if lines[0] == "---" and "---" in lines[1:]:
+        lines = lines[lines.index("---", 1) + 1:]
+    return "\n".join(lines).strip()
 
 
 def run_id(output):
