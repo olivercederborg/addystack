@@ -915,7 +915,11 @@ def _seen(path: Path) -> tuple[dict, dict, dict]:
     found = [state.get(key, {}) if isinstance(state, dict) else None for key in ("threads", "prs", "prsAt")]
     if not all(isinstance(part, dict) for part in found):
         raise ValueError(f"{path} doesn't hold the tick's threads and prs")
-    lower = lambda refs: {ref.lower(): value for ref, value in refs.items()}  # as status_data's refs are
+    # Keyed lowercase, as status_data's refs are. Two spellings of one ref keep the newer look,
+    # one with no number read time counting as the oldest.
+    at = lambda ref: found[2][ref] if isinstance(found[2].get(ref), (int, float)) else float("-inf")
+    newest = sorted([*found[1], *(ref for ref in found[2] if ref not in found[1])], key=at)  # last wins below
+    lower = lambda refs: {ref.lower(): refs[ref] for ref in newest if ref in refs}
     return found[0], lower(found[1]), lower(found[2])
 
 
