@@ -5657,10 +5657,12 @@ class PushGate(unittest.TestCase):
 class CardCheck(unittest.TestCase):
     """card-check.py on the stop:push options of real cards."""
 
-    def run_hook(self, *options, active=False, transcript=None):
-        reply = "Push?\n\n" + block({"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}],
-                                      "options": [{"key": key, "class": cls, "text": text}
-                                                  for key, (cls, text) in zip("ab", options)]})
+    def run_hook(self, *options, active=False, transcript=None, reply=None):
+        """card-check's send-back for a card offering options, each on its Next line, or for reply."""
+        offered = [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]
+        if reply is None:
+            reply = "Push?\n\n" + next_lines(offered) + block(
+                {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}], "options": offered})
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
              **({"transcript_path": transcript} if transcript else {})})).stdout
@@ -5765,6 +5767,43 @@ class CardCheck(unittest.TestCase):
                 self.assertEqual(subprocess.run([str(HOOKS / "card-check.py")], input=payload, capture_output=True,
                                                 text=True, check=True).stdout, "")
 
+
+    def test_sends_back_a_card_whose_push_or_merge_a_key_cant_pick(self):
+        # Nov 25 to Dec 1, 2026 (transcripts 697cc382, 76cb826b, 4dfffa5e, 772d2e0a, 1ca953c3): the
+        # user's "A" on each card picked nothing at push-gate or merge-gate, and the card went out
+        # as it was. Cut down, names replaced.
+        head = "🟡 **Push the run-link fix to #6119, though it dismisses the approval?**\n\n---\n\n**Next**:\n\n"
+        unblocked = [
+            ("- **a)** push #6119 (dismisses the teammate's approval), then re-request the teammate's review",
+             "push #6119 (dismisses the teammate's approval), then re-request the teammate's review"),
+            ("- **a**: `push #6119 (dismisses the teammate's approval)`", "push #6119 (dismisses the teammate's approval)"),
+            # Not a go even with a block: the wording check then sends it back again.
+            ("- **a**: push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve",
+             "push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve"),
+            ("- **a**: Merge #17.", "Merge #17.")]
+        for line, text in unblocked:
+            with self.subTest(line=line):
+                reason = self.run_hook(reply=head + line + "\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n")
+                self.assertIn(f'option a, "{text}", is one a gate takes as the user\'s go, but their key would pick nothing: '
+                              "this reply has no valid turn block (no turn block at the end of the reply)", reason)
+                self.assertIn('on its own Next line, as "- `a` → <text>"', reason)
+        offered = lambda line, text, cls="stop:push": head + line + "\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fix"}],
+             "options": [{"key": "a", "class": cls, "text": text}]})
+        restack = "restack #123 (dismisses the teammate's approval)"
+        reason = self.run_hook(reply=offered(f"- `a`: {restack}, then merge it.", restack))
+        self.assertIn(f'option a, "{restack}", is one a gate takes as the user\'s go, but their key would pick nothing: '
+                      f'this reply doesn\'t show option a\'s text "{restack}" on its own line', reason)
+        self.assertIn(f'option a, "merge #125", is one a gate takes',
+                      self.run_hook(reply=offered("- **a** Merge #125. Then I pull your `main`.", "merge #125", "stop:merge")))
+        # Passes: a line a key picks, as the gate reads it; an option no gate reads; no keyed push or merge.
+        text = "push #6119 (dismisses the teammate's approval)"
+        for reply in (offered(f"- `a` → {text}", text), offered(f"- **a)** {text}", text),
+                      offered("- **a**: post the reply, then re-request review", "post the reply", "stop:post"),
+                      head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
+                      "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
+            with self.subTest(reply=reply[-120:]):
+                self.assertIsNone(self.run_hook(reply=reply))
 
     def test_reads_the_options_of_a_block_parse_rejects(self):
         # Nov 23, 2026: a card's standing name over 80 characters failed parse, so card-check

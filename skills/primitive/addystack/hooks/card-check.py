@@ -21,6 +21,15 @@ the transcript shows card-check's own send-back since the last Stop that ended a
 can't be read, so a card written again after another Stop hook's block, such as a `/goal`
 check's, is still checked. Any doubt or error passes.
 
+It also sends back a card whose push or merge option the user's key can't pick (unpickable),
+with why, as the gates read it (turn_block.picked, user_turn.letter_miss): a `stop:push` or
+`stop:merge` option whose text no Next line shows, or, with no turn block, a line offering
+by its key a push or merge a gate would take typed, or a push that says it dismisses an
+approval. From Nov 25 to Dec 1, 2026, push-gate and merge-gate refused 17 of the user's key
+picks for want of a block or a line (in one thread, two in a row before a push went through). Of
+9,205 replies from Nov 16 to Dec 1, 2026, on one machine, it sends back 161: 105 with a
+block and 56 without, 14 of them followed by the user's key.
+
 It also sends back a reply whose block is `running` when nothing in T3 will wake its thread
 on what it waits for (wake_gap). A user's Stop ends every PR watch on a thread without a
 word (T3 0.1.13's holdStoppedThread), and on Nov 26, 2026 a coordinator promised CI news on
@@ -65,6 +74,44 @@ def refused(offered):
     return [option for option in offered if option.cls == "stop:push" and DISMISS.search(option.text)
             and push_go.STEPS.search(declines.sub("", text(option)))
             and not push_go.literal_go(option.text)]
+
+
+# A line that offers an option by its key, in a spelling cards use, as in "- **a)** push #12",
+# "- **a**: merge #12", or "**Next**: `a` merge #12": what the user answers with a key.
+KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*|`(?P<code>[abc])`|(?P<plain>[abc])(?:[.):]| →))"
+KEYED = re.compile(rf" {{0,3}}(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
+                   r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>.+?)(?:\*\*)?(?: · \*recommended\*)?[ \t]*")
+
+
+def keyed(reply):
+    """(key, text) for each line the user sees that offers an option by its key, first per
+    key, its text without the markup around it."""
+    import turn_block
+    lines, found = turn_block.lines_ended(reply).split("\n"), {}
+    for line, seen in zip(lines, turn_block.shown_lines(lines)):
+        line = KEYED.fullmatch(line) if seen else None
+        if line:
+            key = line.group("bold") or line.group("code") or line.group("plain")
+            found.setdefault(key, line.group("text").strip("`* "))
+    return list(found.items())
+
+
+def unpickable(reply):
+    """(key, text, why) for each option of the reply that a gate takes as the user's go,
+    whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
+    each stop:push or stop:merge option, or with no turn block, each line offering by its
+    key a push or merge request, one a gate would take typed (push_go.literal_go,
+    merge_go.literal_go) or a push that says it dismisses an approval. A gate then refuses
+    the user's key and they pick again."""
+    import merge_go, push_go, turn_block, user_turn
+    try:
+        offered = [(option.key, option.text) for option in turn_block.options(reply)
+                   if option.cls in ("stop:push", "stop:merge")]
+    except turn_block.Malformed:
+        offered = [(key, text) for key, text in keyed(reply) if push_go.literal_go(text) or merge_go.literal_go(text)
+                   or DISMISS.search(text) and push_go.STEPS.search(text)]
+    return [(key, text, user_turn.letter_miss(reply, key, "this reply")) for key, text in offered
+            if turn_block.picked(reply, key) is None]
 
 
 # T3's work that outlives the run and wakes the thread when it ends (pendingBackgroundTurnItems).
@@ -282,9 +329,16 @@ def main():
             return
         import turn_block
         reply = event.get("last_assistant_message") or ""
-        found = refused(turn_block.options(reply))
-    except Exception:  # Malformed included: no block, or no options to read, nothing to check
+    except Exception:
         return
+    try:
+        found = refused(turn_block.options(reply))
+    except Exception:  # Malformed included: no block, or no options to read
+        found = []
+    try:
+        unpicked = unpickable(reply)
+    except Exception:
+        unpicked = []
     try:
         turn = turn_block.parse(reply)  # wake_gap reads state and eta, which options doesn't
     except turn_block.Malformed:
@@ -306,10 +360,20 @@ def main():
         reason, step = mismatch[0].upper() + mismatch[1:], "as the card or as its block"
     elif gap:
         reason, step = gap[0].upper() + gap[1:], "with the wake set"
-    elif found:
-        reason = "; ".join(f'option {option.key}, "{option.text}", is stop:push, but push-gate would refuse it if the '
-                           f"user picked it" for option in found) + f". Write it as {SHAPE}"
-        step = "with only that option reworded, or its other steps split into their own option"
+    elif found or unpicked:
+        # One send-back a turn, so it names both: a wording the gate refuses, and a key that picks nothing.
+        reasons = []
+        if found:
+            reasons.append("; ".join(f'option {option.key}, "{option.text}", is stop:push, but push-gate would refuse '
+                                     f"it if the user picked it" for option in found) + f". Write it as {SHAPE}")
+        if unpicked:
+            reasons.append("; ".join(f'option {key}, "{text}", is one a gate takes as the user\'s go, but their key '
+                                     f"would pick nothing: {why}" for key, text, why in unpicked)
+                           + ". End the reply with its turn block, and show each option's text, as the block writes "
+                           'it, on its own Next line, as "- `a` → <text>"')
+        reason = ". Also, ".join(reasons)
+        step = ("with only that option reworded, or its other steps split into their own option" if not unpicked
+                else "with the card's options and turn block fixed")
     else:
         return
     # Claude Code continues a Stop through additionalContext, shown as "Stop hook feedback";
