@@ -104,16 +104,17 @@ the reviewer.
   moved since (step 1's last bullet), its coverage is unknown: with no App review at the
   head, the decisions come from source 3 on the current diff as well. A **Second opinion**
   item (in an App's **Needs a human** list, or a handoff decision with no `code`) says the
-  other provider's pass didn't run. It is never a decision to walk; by hand, treat that
-  review as none.
+  other provider's pass didn't run. Walk it as a decision whose ask is to review the whole
+  PR in its place: is anything here wrong or risky? By hand, the reviewer may answer it by
+  running `review-code`.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
 
   With `--slack`, the host starts you once the App's review at the head is in, the App's
   approval a push kept (its last APPROVED review), or its wait ran out, and names it;
-  without that line, look it up as above. That review is the code review, a **Second
-  opinion** item included; with none, go to step 2 without one.
+  without that line, look it up as above. That review is the code review, and its
+  **Second opinion** item, if any, is walked as above; with none, go to step 2 without one.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
@@ -122,8 +123,8 @@ the reviewer.
   judged at another own diff (its `base` and `head`), read the delta, find the decisions in
   it as in source 3, walk each new or changed one, and mark each decision it touched.
 
-**Done when:** the head, every decision with its `code` if it has one, the artifacts, and the code
-review's state are known.
+**Done when:** the head, every decision with its `code` if it has one, the artifacts, and
+the code review's state are known.
 
 ## 2. Overview
 
@@ -131,16 +132,14 @@ One turn shows only these, in order:
 
 - What the PR does for a user or caller, not its title, in 1–2 sentences naming its
   author; by hand, with its size and head.
-- The code review at the head in one line: outcome and link, with `--slack` whether it lists
-  a **Second opinion** item; with none, the code-review question by hand, or that none came.
+- The code review at the head in one line: outcome and link; with none, the code-review
+  question by hand, or that none came.
 - One line per decision of the reviewer's, `D2 · interface · Should totals be a public
   RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to.
 - By hand, a time estimate as a range, from the decision count and the reading each
   needs; with `--slack`, one reply line.
 
-With no decision left, send one short message: first, when the App's review asks a
-person to read the code for a missing second opinion, that ask with its link; then offer
-`go` to draft the approval.
+With no decision left, send one short message offering `go` to draft the approval.
 
 **Done when:** the reviewer has seen every decision, and by hand the estimate.
 
