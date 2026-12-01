@@ -118,7 +118,7 @@ the reviewer.
   `base` and `head`), read the delta between the two, find the decisions in it as in source
   3, walk each new or changed one, and mark each decision it touched.
 
-**Done when:** the head, every decision with its `code`, the artifacts, and the code
+**Done when:** the head, every decision with its `code` if it has one, the artifacts, and the code
 review's state are known.
 
 ## 2. Overview
@@ -132,9 +132,8 @@ One turn shows:
   those decisions come first, and the rest say whom they went to.
 - **Time**: an estimate as a range, from the decision count and how much code and
   artifact each needs read.
-- The code review at the head and its outcome, and with `--slack` whether it lists a
-  **Second opinion** item (the other provider's pass was missing); with none, the code-review
-  question by hand, or with `--slack` that none came.
+- The code review at the head and its outcome; with none, the code-review question by
+  hand, or with `--slack` that none came.
 
 **Done when:** the reviewer has seen every decision and the estimate.
 
