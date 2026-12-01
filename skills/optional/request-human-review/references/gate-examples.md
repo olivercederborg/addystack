@@ -84,6 +84,6 @@ decision to the closest case by what it changes, not by the files it touches.
 **Doesn't ask**
 
 - Rewording a flag's title or description.
-- New code behind an existing flag that leaves who it reaches as it is.
+- New code behind an existing flag that leaves its stage as it is.
 - Whether the company's own account gets an internal flag automatically or only once it is
   stored on it: no customer gets it either way.

@@ -10,7 +10,7 @@ metadata:
 # Review decisions
 
 A human reviews decisions, not code: code that follows the repo's patterns needs no
-person. You guide one reviewer through the PR's gated decisions, with its artifacts and
+person unless one of `request-human-review`'s gates names it. You guide one reviewer through the PR's gated decisions, with its artifacts and
 code as support, then draft what they decided. Their call is the review; you make each
 call quick and well informed.
 
