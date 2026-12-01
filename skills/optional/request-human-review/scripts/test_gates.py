@@ -77,23 +77,20 @@ class Check(unittest.TestCase):
                              [f"the PR's diff against its base is not the one the gates judged from {BASE}; review it again"])
             self.assertEqual(gates.current(judged, BODY, BASE, BASE), [f'the verdict judged {HEAD}, but the head is {BASE}'])
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
-                patch.object(gates, 'one_way_doors', lambda base, cwd='.': None), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
             self.assertEqual(gates.current(judged, BODY, BASE, HEAD), [])
         # A lockfile the PR changes needs a dependencies area, so an empty list can't skip it.
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
-                patch.object(gates, 'one_way_doors', lambda base, cwd='.': None), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': ['apps/web/bun.lock']):
             self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
                              ['apps/web/bun.lock changes dependencies: sensitive needs a dependencies entry'])
             listed = verdict(decision('D1', 'interface'), decision('D2'),
                              sensitive=[{'area': 'dependencies', 'code': 'package.json:12'}])
             self.assertEqual(gates.current(listed, BODY, BASE, HEAD), [])
-        # Once the verdict matches the PR, the repository's one-way doors at the base apply too.
+        # Once the verdict matches the PR, money movement needs its one-way door too.
         sensitive = verdict(decision('D1', 'interface'), decision('D2'), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
-                patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []), \
-                patch.object(gates, 'one_way_doors', lambda base, cwd='.': ('.github/pull_request_template.md:4', 'money movement')):
+                patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
             self.assertEqual(len(gates.current(sensitive, BODY, BASE, HEAD)), 1)
             self.assertIn('money-movement at pay.ts:3 is a one-way door', gates.current(sensitive, BODY, BASE, HEAD)[0])
 
@@ -139,14 +136,50 @@ class Decide(unittest.TestCase):
         self.assertNotIn('D2', text)
 
 
-class OneWayDoors(unittest.TestCase):
-    """The repository's own one-way doors, read from its PR template at the base, gate a sensitive
-    area they name even when its change follows a pattern."""
+class MoneyMovement(unittest.TestCase):
+    """Money movement whose change alters what that code does is a one-way door in every
+    repository, even when it follows a pattern: no PR template or list of words decides it."""
 
-    TEMPLATE = ('## Risk\n\n<!-- A one-way door is not cheap to reverse. One-way doors include migrations that drop '
-                'data, removed or changed public API, RPC, or event fields, money movement, and writes to providers. '
-                'When unsure, call it one-way. -->\n')
+    def test_money_movement_that_follows_a_pattern_needs_a_one_way_door(self):
+        paying = verdict(decision(None, code='pay.ts:3'), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
+        self.assertEqual(gates.doors(paying),
+                         ['money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision at that code'])
+        # Only a one-way-door decision at that code covers it.
+        for gate, code in (('pattern', 'pay.ts:3'), ('one-way-door', 'pay.ts:4')):
+            with self.subTest(gate=gate, code=code):
+                self.assertEqual(len(gates.doors(verdict(decision(None, gate, code), sensitive=paying['sensitive']))), 1)
+        gated = verdict(decision(None, 'one-way-door', 'pay.ts:3'), sensitive=paying['sensitive'])
+        self.assertEqual(gates.doors(gated), [])
+        self.assertEqual(gates.decide(gated, False, 'ran'), 'needs-human')
 
+    def test_a_change_that_keeps_its_behavior_needs_no_one_way_door_and_an_omitted_flag_is_false(self):
+        moved = verdict(decision(None, code='pay.ts:3'), sensitive=[
+            {'area': 'money-movement', 'code': 'pay.ts:3', 'keeps_behavior': True},
+            {'area': 'money-movement', 'code': 'refund.ts:8', 'keeps_behavior': False},
+            {'area': 'money-movement', 'code': 'payout.ts:2'}])
+        self.assertEqual(gates.doors(moved),
+                         ['money-movement at refund.ts:8 is a one-way door: it needs a one-way-door decision at that code',
+                          'money-movement at payout.ts:2 is a one-way door: it needs a one-way-door decision at that code'])
+
+    def test_other_sensitive_areas_get_the_deeper_review_only(self):
+        touching = verdict(decision(None), sensitive=[{'area': area, 'code': 'a.ts:1'}
+                                                      for area in gates.AREAS if area != 'money-movement'])
+        self.assertEqual(gates.doors(touching), [])
+        self.assertEqual(gates.decide(touching, False, 'ran'), 'approve')
+
+    def test_a_draft_rule_upstream_of_money_movement_needs_no_one_way_door(self):
+        # A rule for when an imported file becomes a draft bill: a draft moves no money, so the
+        # review lists no money-movement area there, and the example and the check agree.
+        draft = decision(None, code='handler.ts:143')
+        untagged = verdict(draft)
+        self.assertEqual(gates.doors(untagged), [])
+        self.assertEqual(gates.decide(untagged, False, 'missing'), 'approve')
+        # Tagged as money movement, it needs the one-way door the example says it isn't.
+        tagged = verdict(draft, sensitive=[{'area': 'money-movement', 'code': 'handler.ts:143'}])
+        self.assertIn('money-movement at handler.ts:143 is a one-way door', gates.doors(tagged)[0])
+
+
+class Lockfiles(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -164,88 +197,6 @@ class OneWayDoors(unittest.TestCase):
         run('commit', '-q', '--allow-empty', '-m', 'base')
         return run('rev-parse', 'HEAD').strip()
 
-    def problems(self, gated_verdict, files):
-        return gates.doors(gated_verdict, self.base(files), str(self.repo))
-
-    def test_a_money_movement_change_that_follows_a_pattern_needs_a_human_where_the_template_lists_it(self):
-        paying = verdict(decision(None, code='pay.ts:3'), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
-        self.assertEqual(self.problems(paying, {'.github/PULL_REQUEST_TEMPLATE.md': self.TEMPLATE}),
-                         ['money-movement at pay.ts:3 is a one-way door by .github/PULL_REQUEST_TEMPLATE.md:3: it needs '
-                          'a one-way-door decision at that code'])
-        gated = verdict(decision(None, 'one-way-door', 'pay.ts:3'), sensitive=paying['sensitive'])
-        self.assertEqual(self.problems(gated, {}), [])
-        self.assertEqual(gates.decide(gated, False, 'ran'), 'needs-human')
-
-    def test_a_listed_area_whose_change_keeps_its_behavior_needs_no_one_way_door(self):
-        moved = verdict(decision(None, code='pay.ts:3'), sensitive=[
-            {'area': 'money-movement', 'code': 'pay.ts:3', 'keeps_behavior': True},
-            {'area': 'money-movement', 'code': 'refund.ts:8', 'keeps_behavior': False}])
-        self.assertEqual(self.problems(moved, {'.github/PULL_REQUEST_TEMPLATE.md': self.TEMPLATE}),
-                         ['money-movement at refund.ts:8 is a one-way door by .github/PULL_REQUEST_TEMPLATE.md:3: it needs '
-                          'a one-way-door decision at that code'])
-
-    def test_a_repo_without_such_a_list_keeps_sensitive_areas_for_blast_radius_only(self):
-        paying = verdict(decision(None), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'},
-                                                    {'area': 'auth', 'code': 'auth.ts:1'}])
-        for files in ({}, {'.github/pull_request_template.md': '## Risk\n\nSay what could break.\n'}):
-            self.assertEqual(self.problems(paying, files), [])
-        self.assertEqual(gates.decide(paying, False, 'ran'), 'approve')
-        # A list that names other kinds leaves these areas alone.
-        self.assertEqual(self.problems(paying, {'docs/pull_request_template.md': 'One-way doors include sent emails.\n'}),
-                         [])
-
-    def test_only_the_template_github_uses_counts(self):
-        self.base({'docs/PULL_REQUEST_TEMPLATE.md': 'One-way doors include auth.\n',
-                   'PULL_REQUEST_TEMPLATE.md': 'One-way doors include money movement.\n'})
-        self.assertEqual(gates.one_way_doors('HEAD', str(self.repo)), ('PULL_REQUEST_TEMPLATE.md:1', 'money movement'))
-        # A .github/ template shadows the root's, even when it lists none.
-        self.base({'.github/pull_request_template.md': '## Risk\n'})
-        self.assertIsNone(gates.one_way_doors('HEAD', str(self.repo)))
-
-    def test_the_list_is_read_whole_and_ends_where_it_does(self):
-        sensitive = verdict(sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'},
-                                       {'area': 'auth', 'code': 'auth.ts:1'}])
-        def named(template):
-            return [problem.split(' is ')[0] for problem in self.problems(sensitive, {'PULL_REQUEST_TEMPLATE.md': template})]
-        # Wrapped across lines, after another sentence about one-way doors.
-        self.assertEqual(named('One-way doors are hard to reverse. One-way doors\ninclude sent emails and money\nmovement.\n'),
-                         ['money-movement at pay.ts:3'])
-        # A list without its period stops at the blank line or the comment's end.
-        self.assertEqual(named('One-way doors include money movement\n\n## Auth\n'), ['money-movement at pay.ts:3'])
-        self.assertEqual(named('<!-- One-way doors include money movement --> auth\n'), ['money-movement at pay.ts:3'])
-        self.assertEqual(named('One-way doors include sent emails\n## Auth\n'), [])
-        self.assertEqual(named('One-way doors include money movement\n\nauth\n'), ['money-movement at pay.ts:3'])
-        # Only an item that is an area's own name counts, in either spelling; a narrower one is the agent's to gate.
-        self.assertEqual(named('One-way doors include authorization changes, or changes to money movement limits.\n'), [])
-        self.assertEqual(named('One-way doors include auth or money-movement.\n'), ['money-movement at pay.ts:3', 'auth at auth.ts:1'])
-        # Markdown marks, an aside in parentheses, and semicolons leave an item its name.
-        for template in ('One-way doors include **money movement**, migrations.\n',
-                         'One-way doors include `money movement` and migrations.\n',
-                         'One-way doors include money movement (payouts, transfers), and migrations.\n',
-                         'One-way doors include migrations; money movement; sent emails.\n'):
-            self.assertEqual(named(template), ['money-movement at pay.ts:3'], template)
-        # Known limits, left to the agent: "e.g." ends the sentence, and a bulleted list reads as one item.
-        self.assertEqual(named('One-way doors include e.g. money movement and migrations.\n'), [])
-        self.assertEqual(named('One-way doors include:\n- money movement\n- migrations\n'), [])
-        self.assertIn('by PULL_REQUEST_TEMPLATE.md:2:', self.problems(sensitive, {'PULL_REQUEST_TEMPLATE.md':
-                                                                                   '# PR\nOne-way doors include auth.\n'})[0])
-
-    def test_a_draft_rule_upstream_of_money_movement_passes_a_template_that_lists_it(self):
-        # A real template's one-way doors, which list money movement, and a rule for when an
-        # imported file becomes a draft bill: a draft moves no money, so the review lists no
-        # money-movement area there, and the example and the check agree.
-        template = ('<!-- A one-way door is not, and needs a human review before merge. One-way doors include '
-                    'migrations that drop or rewrite data, removed or changed public API, RPC, or event fields, '
-                    'sent emails or notifications, money movement, and writes to providers. A feature flag keeps '
-                    'a change two-way only until the first write in the new format lands. -->\n')
-        draft = decision(None, code='handler.ts:143')
-        untagged = verdict(draft)
-        self.assertEqual(self.problems(untagged, {'.github/PULL_REQUEST_TEMPLATE.md': template}), [])
-        self.assertEqual(gates.decide(untagged, False, 'missing'), 'approve')
-        # Tagged as money movement, it needs the one-way door the example says it isn't.
-        tagged = verdict(draft, sensitive=[{'area': 'money-movement', 'code': 'handler.ts:143'}])
-        self.assertIn('money-movement at handler.ts:143 is a one-way door', self.problems(tagged, {})[0])
-
     def test_lockfiles_are_the_lockfiles_the_pr_s_own_diff_changes(self):
         base = self.base({'package.json': '{}\n', 'apps/web/bun.lock': 'a\n', 'README.md': 'x\n'})
         head = self.base({'apps/web/bun.lock': 'b\n', 'README.md': 'y\n', 'go.sum': 'z\n', 'notes/yarn.lock.md': 'n\n',
@@ -256,15 +207,6 @@ class OneWayDoors(unittest.TestCase):
         self.assertEqual(gates.LOCKFILES, {pattern.removeprefix('*/') for why, patterns in verdicts.LEFT_OUT
                                            if why == 'lockfile' for pattern in patterns})
         self.assertEqual(gates.lockfiles(head, head, str(self.repo)), [])
-
-    def test_a_review_in_a_subfolder_reads_the_repository_s_template(self):
-        base = self.base({'.github/PULL_REQUEST_TEMPLATE.md': self.TEMPLATE, 'src/pay.ts': ''})
-        self.assertEqual(gates.one_way_doors(base, str(self.repo / 'src'))[0], '.github/PULL_REQUEST_TEMPLATE.md:3')
-
-    def test_a_base_the_checkout_lacks_fails_loudly(self):
-        self.base({})
-        with self.assertRaises(subprocess.CalledProcessError):
-            gates.one_way_doors(BASE, str(self.repo))
 
 
 class OwnDiff(unittest.TestCase):
@@ -365,16 +307,14 @@ class Cli(unittest.TestCase):
         result = subprocess.run([sys.executable, str(script), 'decide', str(path)], capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout), (0, 'needs a human: D1\n'))
 
-    def test_check_refuses_a_sensitive_area_the_repo_calls_a_one_way_door_until_it_is_gated(self):
+    def test_check_refuses_money_movement_until_it_is_gated(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = pathlib.Path(folder.name) / 'GATES.json'
         sensitive = [{'area': 'money-movement', 'code': 'pay.ts:3'}]
         pr = json.dumps({'body': '', 'headRefOid': HEAD, 'baseRefOid': BASE})
         gh = lambda *arguments, **options: subprocess.CompletedProcess(arguments, 0, stdout=pr)
-        listed = ('.github/PULL_REQUEST_TEMPLATE.md:36', 'money movement, and writes to providers')
         with patch.object(gates.subprocess, 'run', gh), patch.object(gates, 'same_diff', lambda *arguments: True), \
-                patch.object(gates, 'one_way_doors', lambda base, cwd='.': listed if base == BASE else None), \
                 patch('sys.stdout', new_callable=io.StringIO) as printed:
             path.write_text(json.dumps(verdict(decision(None, code='pay.ts:3'), sensitive=sensitive)))
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
@@ -386,8 +326,7 @@ class Cli(unittest.TestCase):
             # A gated verdict for an older head still fails.
             pr = json.dumps({'body': '', 'headRefOid': BASE, 'baseRefOid': BASE})
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
-        self.assertIn('money-movement at pay.ts:3 is a one-way door by .github/PULL_REQUEST_TEMPLATE.md:36',
-                      printed.getvalue())
+        self.assertIn('money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision', printed.getvalue())
 
 
 if __name__ == '__main__':
