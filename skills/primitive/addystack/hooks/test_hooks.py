@@ -5862,6 +5862,13 @@ class CardCheckQuiet(unittest.TestCase):
                 self.assertIn("this reply is its turn block alone", self.run_hook(reply, *earlier).lower())
         self.assertIsNone(self.run_hook("🟡 **Post it?**\n\n" + block(other), card, wake), "a card with text is new")
 
+    def test_a_quiet_card_over_a_merge_card_a_key_picks_passes(self):
+        # review-loop r1 on #183: the quiet reply shows no Next line, but a key typed next
+        # answers the card on screen, which shows it, so the gates take it.
+        merge = {**self.CARD, "options": [{"key": "a", "class": "stop:merge", "text": "merge #41"}]}
+        card = claude_wrote("🟡 **Merge #41?**\n\n" + next_lines(merge["options"]) + block(merge))
+        self.assertIsNone(self.run_hook(block(merge), card, claude_said(self.WAKE)))
+
 
 class CardCheckWakes(unittest.TestCase):
     """card-check.py on a `running` reply, against T3's record of what will wake its thread."""

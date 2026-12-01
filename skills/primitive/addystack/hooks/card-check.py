@@ -102,8 +102,11 @@ def unpickable(reply):
     each stop:push or stop:merge option, or with no turn block, each line offering by its
     key a push or merge request, one a gate would take typed (push_go.literal_go,
     merge_go.literal_go) or a push that says it dismisses an approval. A gate then refuses
-    the user's key and they pick again."""
+    the user's key and they pick again. A quiet reply passes: a key typed next answers the
+    card on screen (user_turn.answered), which the quiet check compares it with."""
     import merge_go, push_go, turn_block, user_turn
+    if turn_block.quiet(reply):
+        return []
     try:
         offered = [(option.key, option.text) for option in turn_block.options(reply)
                    if option.cls in ("stop:push", "stop:merge")]
