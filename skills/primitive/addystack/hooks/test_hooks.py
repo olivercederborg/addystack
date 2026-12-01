@@ -5804,6 +5804,11 @@ class CardCheck(unittest.TestCase):
                       f'this reply doesn\'t show option a\'s text "{restack}" on its own line', reason)
         self.assertIn(f'option a, "merge #125", is one a gate takes',
                       self.run_hook(reply=offered("- **a** Merge #125. Then I pull your `main`.", "merge #125", "stop:merge")))
+        # review-loop r1 on #183: a block that lacks the key a line offers a merge by.
+        lacking = head + "- `a` → merge #12\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "merge the fix"}], "options": []})
+        self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key would pick nothing: '
+                      "this reply offers no option a", self.run_hook(reply=lacking))
         # Passes: a line a key picks, as the gate reads it; an option no gate reads; no keyed push or merge.
         text = "push #6119 (dismisses the teammate's approval)"
         for reply in (offered(f"- `a` → {text}", text), offered(f"- **a)** {text}", text),

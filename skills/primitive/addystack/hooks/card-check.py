@@ -23,9 +23,9 @@ check's, is still checked. Any doubt or error passes.
 
 It also sends back a card whose push or merge option the user's key can't pick (unpickable),
 with why, as the gates read it (turn_block.picked, user_turn.letter_miss): a `stop:push` or
-`stop:merge` option whose text no Next line shows, or, with no turn block, a line offering
-by its key a push or merge a gate would take typed, or a push that says it dismisses an
-approval. From Nov 25 to Dec 1, 2026, push-gate and merge-gate refused 17 of the user's key
+`stop:merge` option whose text no Next line shows, or a line offering by its key, one the
+turn block lacks or with no block, a push or merge a gate would take typed, or a push it
+doesn't decline that says it dismisses an approval. From Nov 25 to Dec 1, 2026, push-gate and merge-gate refused 17 of the user's key
 picks for want of a block or a line (in one thread, two in a row before a push went through). Of
 9,205 replies from Nov 16 to Dec 1, 2026, on one machine, it sends back 161: 105 with a
 block and 56 without, 14 of them followed by the user's key.
@@ -109,8 +109,8 @@ def keyed(reply):
 def unpickable(reply):
     """(key, text, why) for each option of the reply that a gate takes as the user's go,
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
-    each stop:push or stop:merge option, or with no turn block, each line offering by its
-    key a push or merge request, one a gate would take typed (push_go.literal_go,
+    each stop:push or stop:merge option, and each line offering by its key, one the block
+    lacks, a push or merge request, one a gate would take typed (push_go.literal_go,
     merge_go.literal_go) or a push it doesn't decline that says it dismisses an approval. A
     gate then refuses the user's key and they pick again. A quiet reply passes: a key typed
     next answers the card on screen (user_turn.answered), which the quiet check compares it
@@ -119,12 +119,13 @@ def unpickable(reply):
     if turn_block.quiet(reply):
         return []
     try:
-        offered = [(option.key, option.text) for option in turn_block.options(reply)
-                   if option.cls in ("stop:push", "stop:merge")]
+        block = turn_block.options(reply)
     except turn_block.Malformed:
-        offered = list({key: text for key, text in keyed(reply)  # one line per key, past lines offering something else
-                        if push_go.literal_go(text) or merge_go.literal_go(text)
-                        or DISMISS.search(text) and asks_push(text)}.items())
+        block = ()
+    lines = {key: text for key, text in keyed(reply)  # one line per key, past lines offering something else
+             if push_go.literal_go(text) or merge_go.literal_go(text) or DISMISS.search(text) and asks_push(text)}
+    offered = [(option.key, option.text) for option in block if option.cls in ("stop:push", "stop:merge")]
+    offered += [(key, text) for key, text in lines.items() if key not in {option.key for option in block}]
     return [(key, text, user_turn.letter_miss(reply, key, "this reply")) for key, text in offered
             if turn_block.picked(reply, key) is None]
 
