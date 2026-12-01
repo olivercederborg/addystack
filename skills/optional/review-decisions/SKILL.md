@@ -69,7 +69,7 @@ the reviewer.
      `head` are the own diff it judged. A comment whose
      block doesn't parse is skipped, never the whole scan.
   2. **The App's review**: the latest review by an App whose body lists **Needs a
-     human**; each item there is a decision, except **Second opinion** below.
+     human**; each item there is a decision, **Second opinion** below included.
   3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
      gates** section): **one-way-door** (hard to reverse once shipped), **pattern** (a
      new or changed one), **interface** (a new module or service, or a public API,
@@ -96,8 +96,9 @@ the reviewer.
   moved since (step 1's last bullet), its coverage is unknown and the decisions come from
   source 3 on the current diff as well. A **Second opinion** item (in an App review's
   **Needs a human** list, or a handoff decision with no `code`) says the other provider's
-  pass didn't run. It is never a decision to walk. By hand, such a review leaves the code
-  without a whole review: treat it as no review.
+  pass didn't run. Walk it as a decision whose ask is to review the whole PR in its place:
+  is anything here wrong or risky? By hand, the reviewer may answer it by running
+  `review-code`.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
@@ -106,9 +107,9 @@ the reviewer.
   Its first message then names the code review: the App's review at the head with its link
   and outcome, an approval of the App's that a push kept (its review sits on an earlier
   commit: read the App's latest APPROVED review), or that none came within its wait.
-  Without such a line, look the App's review up as above. Whatever it decided, a **Second
-  opinion** item included, that review is the code review; with none, review the decisions
-  without one. Go straight on to step 2 either way.
+  Without such a line, look the App's review up as above. Whatever it decided, that review
+  is the code review, and its **Second opinion** item, if any, is walked as above; with
+  none, review the decisions without one. Go straight on to step 2 either way.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
@@ -160,7 +161,8 @@ decision or settle the rest at once ("agree with the rest").
 Draft from the reviewer's calls, following the [comment style](references/comment-writing.md):
 
 - A **change** or **question** on a decision becomes an inline comment at its `code`
-  line, or a reply when a thread on that decision exists (its `replyTo`).
+  line, or a reply when a thread on that decision exists (its `replyTo`). One with no
+  `code`, such as **Second opinion**, goes in the summary.
 - The **summary** names each decision and its call, so the author knows what's settled:
   `D1, D3: agreed. D2: see the comment.` It ends with `<!-- review-decisions -->`, which
   tells a later run this review isn't a code review.
