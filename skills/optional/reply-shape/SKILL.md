@@ -114,7 +114,7 @@ as a review's findings with their drafts, or a planning round's questions.
      the assumption the premise test checked as Why.
 
 The next step's options are the answers: `a` is yes, your pick, and `b` is no, the
-smallest option.
+smallest option, often leaving things as they are.
 [Views](references/views.md#decision-card-example) shows a full card.
 
 ## Writing
