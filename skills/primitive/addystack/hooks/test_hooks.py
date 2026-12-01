@@ -5801,6 +5801,8 @@ class CardCheck(unittest.TestCase):
         for reply in (offered(f"- `a` → {text}", text), offered(f"- **a)** {text}", text),
                       offered("- **a**: post the reply, then re-request review", "post the reply", "stop:post"),
                       head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
+                      # review-loop r1 on #183: a push it declines is no push a gate takes.
+                      head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",
                       "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
             with self.subTest(reply=reply[-120:]):
                 self.assertIsNone(self.run_hook(reply=reply))

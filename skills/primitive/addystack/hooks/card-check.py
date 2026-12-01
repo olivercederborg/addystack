@@ -65,15 +65,20 @@ SHAPE = ("the push first, naming each PR, then the dismissal, as in \"push #12 a
          "takes as the user's go")
 
 
+def asks_push(text):
+    """Whether text asks for a push: a push verb (push_go.STEPS) it doesn't decline (DECLINES),
+    with ’ as ', as push_go.read reads it."""
+    import push_go
+    declines = re.compile(rf"{DECLINES}{push_go.VERB}\b", re.I)
+    return bool(push_go.STEPS.search(declines.sub("", text.replace("’", "'"))))
+
+
 def refused(offered):
     """Each of offered, a turn block's options, that asks for a push dismissing an approval
     that push-gate wouldn't take."""
     import push_go
-    declines = re.compile(rf"{DECLINES}{push_go.VERB}\b", re.I)
-    text = lambda option: option.text.replace("’", "'")  # as push_go.read reads it
     return [option for option in offered if option.cls == "stop:push" and DISMISS.search(option.text)
-            and push_go.STEPS.search(declines.sub("", text(option)))
-            and not push_go.literal_go(option.text)]
+            and asks_push(option.text) and not push_go.literal_go(option.text)]
 
 
 # A line that offers an option by its key, in a spelling cards use, as in "- **a)** push #12",
@@ -101,7 +106,7 @@ def unpickable(reply):
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
     each stop:push or stop:merge option, or with no turn block, each line offering by its
     key a push or merge request, one a gate would take typed (push_go.literal_go,
-    merge_go.literal_go) or a push that says it dismisses an approval. A gate then refuses
+    merge_go.literal_go) or a push it doesn't decline that says it dismisses an approval. A gate then refuses
     the user's key and they pick again. A quiet reply passes: a key typed next answers the
     card on screen (user_turn.answered), which the quiet check compares it with."""
     import merge_go, push_go, turn_block, user_turn
@@ -112,7 +117,7 @@ def unpickable(reply):
                    if option.cls in ("stop:push", "stop:merge")]
     except turn_block.Malformed:
         offered = [(key, text) for key, text in keyed(reply) if push_go.literal_go(text) or merge_go.literal_go(text)
-                   or DISMISS.search(text) and push_go.STEPS.search(text)]
+                   or DISMISS.search(text) and asks_push(text)]
     return [(key, text, user_turn.letter_miss(reply, key, "this reply")) for key, text in offered
             if turn_block.picked(reply, key) is None]
 
