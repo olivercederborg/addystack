@@ -6,7 +6,9 @@ you had.
 ## Unreleased
 
 - **post-in-the-matrix removed**: its Slack channel, `#plug-into-the-matrix`, is archived.
-  An installed copy stays until you remove it.
+  An installed copy stays until you remove it. Its `review_thread.py`, which finds the T3
+  thread that holds a PR's review, moved to `review-code/scripts/`: point a caller that
+  starts or nudges reviews there.
 - **`/cleanest` is a skill**: the optional `cleanest` skill asks "is this the cleanest,
   best and most idiomatic long-term solution?" when you type `/cleanest`, in any thread,
   and only then: Claude Code and Codex never run it on their own. It replaces the command
