@@ -127,7 +127,8 @@ the code review's state are known.
 
 ## 2. Overview
 
-One turn shows only these, in order:
+One turn shows only these, in order, opening with the first: no line before it, such as
+one about loading the PR or its review, and none after the reply line.
 
 - What the PR does for a user or caller, not its title, in 1–2 sentences naming its
   author; by hand, with its size and head.
