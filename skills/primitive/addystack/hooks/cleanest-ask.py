@@ -33,12 +33,14 @@ It sends only when all of these hold:
   and a coordinator shows its queued needs for many turns;
 - no `/cleanest` it sent to the thread is still queued: T3's run for it, by the run id
   `t3 thread send --json` returns, is `queued`, or T3 has no run for it;
-- `/cleanest` is the kit's: Claude Code's commands/cleanest.md holds the kit's
-  commands/cleanest.md, which `addystack install` links while either hook id is enabled.
+- `/cleanest` is the kit's: Claude Code's skills/cleanest/SKILL.md holds the kit's
+  cleanest skill's SKILL.md, a user-only skill every `npx skills add` of the kit installs.
 
 T3 leaves a message that starts with a slash command without its "not from the user"
-note (`withMessageSenderNote`), so the agent gets the command's body, the same sentence
-the user types. T3's database still records the message as an agent's, and the command's
+note (`withMessageSenderNote`), so the agent gets the skill's body, the same sentence the
+user types. Claude Code records a skill run from a slash command as it records a command:
+the prompt is `<command-name>/cleanest</command-name>`, and the body follows as a meta
+entry that transcripts.py skips, so the run checks below read both alike. T3's database still records the message as an agent's, and the command's
 text matches no go, so the gates that read the user's latest prompt grant nothing on it.
 
 It sends with `t3 thread send <thread> /cleanest` through t3_child.cli, which queues it as
@@ -52,7 +54,8 @@ ID]` prints the decision for this session's last reply and sends nothing."""
 import contextlib, json, os, pathlib, re, sqlite3, subprocess, sys, time, uuid
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import t3_child, transcripts, turn_block, user_turn  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
+import skill_layer, t3_child, transcripts, turn_block, user_turn  # noqa: E402
 
 COMMAND = "/cleanest"
 REVIEW, IMPLEMENTATION = "review", "implementation"
@@ -68,8 +71,9 @@ IMPLEMENTATION_CLASSES = ("decision", "stop:merge", "stop:push")
 ASKED = re.compile(r"cleanest|idiomatic|best[- ]practices?\b|\b(?:best|better|right)\b[^?.\n]{0,40}\blong[- ]?term"
                    r"|\blong[- ]?term\b[^?.\n]{0,20}\b(?:solution|approach|direction|fix|shape|structure|architecture"
                    r"|implementation)\b|necessary for the long[- ]?term", re.I)
-# The command the kit ships, which install links into Claude Code's commands/.
-KIT_COMMAND = pathlib.Path(__file__).resolve().parent.parent / "commands" / "cleanest.md"
+# The skill /cleanest runs, beside the kit: the addystack skill's folder.
+SKILL = "cleanest"
+KIT = pathlib.Path(__file__).resolve().parent.parent
 # How T3 starts the notice that a delegated child finished, and Claude Code its notice that a
 # background task did: work the run started reporting back, so the card after it continues the run.
 CONTINUES = ("Delegated task node:", "<task-notification>")
@@ -275,12 +279,13 @@ def decide(payload, scope):
                                     if need.kind in ("review", "decide")} <= checked(found):
         raise Skip(f"a {COMMAND} or the user's ask already checked every decision on the card", thread)
     home = os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or os.path.expanduser("~/.claude")
+    ours = skill_layer.folder(KIT, SKILL)
     try:
-        installed = pathlib.Path(home, "commands", "cleanest.md").read_bytes() == KIT_COMMAND.read_bytes()
+        installed = pathlib.Path(home, "skills", SKILL, "SKILL.md").read_bytes()
     except OSError:
-        raise Skip(f"{COMMAND} isn't installed; run addystack install", thread) from None
-    if not installed:
-        raise Skip(f"commands/cleanest.md in {home} isn't the kit's {COMMAND}", thread)
+        raise Skip(f"no {SKILL} skill in {home}; install the kit's", thread) from None
+    if ours is None or installed != (ours / "SKILL.md").read_bytes():
+        raise Skip(f"skills/{SKILL} in {home} isn't the kit's {COMMAND}", thread)
     cli = t3_child.cli()
     if not cli:
         raise Skip("no T3 CLI (T3CODE_CLI_PATH, or t3 on PATH)", thread)

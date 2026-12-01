@@ -690,9 +690,13 @@ class CleanestAskCase(unittest.TestCase):
     THREAD = "mcp:launch:review6215"
     SESSION = "5f0c6a40-9d1e-4b1a-8c3e-2a7d9e0b6215"
     ASK = "Review https://github.com/acme/app/pull/6215"
-    # What Claude Code writes when /cleanest arrives: the command, then its body as meta.
+    # What Claude Code 2.1.333 writes when /cleanest runs the cleanest skill: the command, then
+    # the skill's body as meta. A commands/cleanest.md, as the kit shipped until Dec 2026, wrote
+    # the same prompt with the body alone (OLD_COMMAND).
     COMMAND = ['<command-message>cleanest</command-message>\n<command-name>/cleanest</command-name>',
-               "is this the cleanest, best and most idiomatic long-term solution?"]
+               "Base directory for this skill: /home/me/.claude/skills/cleanest\n\n"
+               "is this the cleanest, best and most idiomatic long-term solution?\n"]
+    OLD_COMMAND = [COMMAND[0], "is this the cleanest, best and most idiomatic long-term solution?\n"]
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -704,8 +708,8 @@ class CleanestAskCase(unittest.TestCase):
                        'if [ -n "$T3_FAIL" ]; then echo "thread busy" >&2; exit 1; fi\n'
                        f'echo "{{\\"runId\\": \\"run-$(wc -l < {self.sent} | tr -d \' \')\\", \\"delivery\\": \\"queued\\"}}"\n')
         cli.chmod(0o755)
-        (self.dir / "claude/commands").mkdir(parents=True)
-        shutil.copy(HOOKS.parent / "commands/cleanest.md", self.dir / "claude/commands/cleanest.md")
+        (self.dir / "claude/skills/cleanest").mkdir(parents=True)
+        shutil.copy(HOOKS.parents[2] / "optional/cleanest/SKILL.md", self.dir / "claude/skills/cleanest/SKILL.md")
         self.env = {"T3_STATE_DB": self.db(), "T3CODE_CLI_PATH": str(cli), "T3CODE_THREAD_ID": self.THREAD,
                     "CLAUDE_CONFIG_DIR": str(self.dir / "claude"), "ADDYSTACK_STATE": str(self.dir / "state")}
 
@@ -804,6 +808,15 @@ class CleanestAsk(CleanestAskCase):
         self.assertEqual(self.log()[-1]["reason"], "this run already asked")
         # A reply that ends done closes the run: a later re-review asks again.
         self.assertEqual(len(self.stop(*answered, ("b", card("done")), ("re-review the new commits", card()))), 2)
+
+    def test_reads_the_skill_and_the_old_command_alike(self):
+        for asked in (self.COMMAND, self.OLD_COMMAND):
+            with self.subTest(asked=asked[1][:20]):
+                self.fresh()
+                self.assertEqual(self.stop((self.ASK, card()), (asked, card())), [])
+                self.assertEqual(self.log()[-1]["reason"], "the latest prompt is /cleanest")
+                self.assertEqual(self.stop((self.ASK, card()), (asked, card()), ("a", card())), [])
+                self.assertEqual(self.log()[-1]["reason"], "this run already asked")
 
     def test_sends_on_the_card_after_a_delegated_reviewers_result(self):
         # On one machine, 18 of the 23 cards the user asked on in the week to Nov 25, 2026 came
@@ -915,12 +928,12 @@ class CleanestAsk(CleanestAskCase):
     def test_stays_silent_when_it_cant_send(self):
         self.assertEqual(self.stop((self.ASK, card()), env={"T3_FAIL": "1"}), [f"thread|send|--json|{self.THREAD}|/cleanest|"])
         self.assertEqual(self.log()[-1]["reason"], "t3 thread send failed: thread busy")
-        (self.dir / "claude/commands/cleanest.md").write_text("my own command\n")
+        (self.dir / "claude/skills/cleanest/SKILL.md").write_text("my own skill\n")
         self.assertEqual(len(self.stop((self.ASK, card()))), 1)
-        self.assertEqual(self.log()[-1]["reason"], f"commands/cleanest.md in {self.dir / 'claude'} isn't the kit's /cleanest")
-        (self.dir / "claude/commands/cleanest.md").unlink()
+        self.assertEqual(self.log()[-1]["reason"], f"skills/cleanest in {self.dir / 'claude'} isn't the kit's /cleanest")
+        (self.dir / "claude/skills/cleanest/SKILL.md").unlink()
         self.assertEqual(len(self.stop((self.ASK, card()))), 1)
-        self.assertEqual(self.log()[-1]["reason"], "/cleanest isn't installed; run addystack install")
+        self.assertEqual(self.log()[-1]["reason"], f"no cleanest skill in {self.dir / 'claude'}; install the kit's")
         for payload in ("not json", "[]", json.dumps({"session_id": 1, "last_assistant_message": card()})):
             with self.subTest(payload=payload):
                 out = subprocess.run([str(HOOKS / self.HOOK)], input=payload, capture_output=True, text=True,
