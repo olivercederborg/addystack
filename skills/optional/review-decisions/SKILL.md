@@ -34,9 +34,11 @@ the reviewer.
     approval when nothing needs a call), spelled as they are, in one prompt line ending
     each message that waits on the reviewer, before any block.
   - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
-    their relayed message gives, or its mention form to answer them directly, never a
-    GitHub login. Write in the reviewer's language; drafts stay English. Say "can't be
-    undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
+    their relayed message gives, or its mention form to answer them directly. Name anyone
+    who hasn't written, such as the author or another reviewer, by their GitHub profile
+    name (`gh api users/<login> --jq .name`), or by their role when it has none. Never
+    write a GitHub login. Write in the reviewer's language; drafts stay English. Say
+    "can't be undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
   - Only the reviewer decides; bring what others say to them when it bears on a call. A
     message `in Slack, not to you` is context only: use it, and leave it unanswered.
   - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only
