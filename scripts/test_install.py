@@ -327,66 +327,74 @@ class Agent(Home):
         self.assertIn(f"would leave {self.link} (agent)", self.ok("install", "--dry-run").stdout)
 
 
-class Command(Home):
-    """While cleanest-ask or cleanest-ask-impl is enabled for Claude Code, install links
-    ~/.claude/commands/cleanest.md, the command they send, to the kit's copy, and removes that
-    link once both are off."""
+class Cleanest(Home):
+    """/cleanest is the cleanest skill, which installs as every skill does. Install removes the
+    link to the kit's old commands/cleanest.md that it made while cleanest-ask or
+    cleanest-ask-impl was enabled, whatever is enabled now, and reports a missing cleanest
+    skill while either is enabled for Claude Code."""
 
     def setUp(self):
         super().setUp()
         self.link = self.home / ".claude/commands/cleanest.md"
-        self.source = KIT / "commands/cleanest.md"
+        self.skill = self.home / ".claude/skills/cleanest"
 
     def enable(self, on=True, ids=("cleanest-ask",)):
         self.write(self.config, json.dumps({"hooks": {"preset": "all", "enable": list(ids) if on else []}}))
 
-    def test_off_by_default_links_nothing(self):
-        self.assertNotIn("(command)", self.ok("install").stdout)
+    def test_ships_as_a_user_only_skill(self):
+        text = (SKILLS["cleanest"] / "SKILL.md").read_text()
+        self.assertIn("disable-model-invocation: true", text)
+        self.assertTrue(text.endswith("---\n\nis this the cleanest, best and most idiomatic long-term solution?\n"))
+        self.assertIn("allow_implicit_invocation: false", (SKILLS["cleanest"] / "agents/openai.yaml").read_text())
+
+    def test_off_by_default_changes_nothing(self):
+        out = self.ok("install").stdout
+        self.assertNotIn("(command)", out)
+        self.assertNotIn("(skill)", out)
         self.assertFalse(os.path.lexists(self.link))
 
-    def test_links_it_while_enabled_and_removes_it_once_off(self):
-        self.enable()
-        self.assertIn(f"changed {self.link} (command)\n  links it to", self.ok("install").stdout)
-        self.assertEqual(os.readlink(self.link), str(self.source))
-        self.assertIn("disable-model-invocation: true", self.link.read_text())
-        self.assertNotIn("(command)", self.ok("install").stdout)
-        self.enable(False)
-        self.assertIn(f"changed {self.link} (command)\n  removes it: cleanest-ask and cleanest-ask-impl are off",
-                      self.ok("install").stdout)
-        self.assertFalse(os.path.lexists(self.link))
+    def test_removes_a_link_to_the_kits_old_command_whatever_is_enabled(self):
+        for on in (False, True):
+            with self.subTest(on=on):
+                self.enable(on)
+                self.link.parent.mkdir(parents=True, exist_ok=True)
+                self.link.symlink_to(KIT / "commands/cleanest.md")
+                self.assertIn(f"changed {self.link} (command)\n  removes it: /cleanest is the cleanest skill now",
+                              self.ok("install").stdout)
+                self.assertFalse(os.path.lexists(self.link))
+                self.assertNotIn("(command)", self.ok("install").stdout)
 
-    def test_keeps_it_while_either_id_is_enabled(self):
-        for ids in (("cleanest-ask-impl",), ("cleanest-ask", "cleanest-ask-impl")):
-            with self.subTest(ids=ids):
-                self.enable(ids=ids)
-                self.ok("install")
-                self.assertEqual(os.readlink(self.link), str(self.source))
-        self.enable(ids=("cleanest-ask-impl",))
-        self.assertNotIn("(command)", self.ok("install").stdout)
-        self.assertEqual(os.readlink(self.link), str(self.source))
-
-    def test_removes_a_link_to_the_kit_copy_from_before_the_checkout_moved(self):
+    def test_removes_a_link_to_the_old_command_from_before_the_checkout_moved(self):
         self.write(self.state / "resolved.json", json.dumps({"kit": "/previous/addystack"}))
         self.link.parent.mkdir(parents=True)
         self.link.symlink_to("/previous/addystack/commands/cleanest.md")
-        self.enable(False)
-        self.assertIn(f"changed {self.link} (command)\n  removes it: cleanest-ask and cleanest-ask-impl are off",
-                      self.ok("install").stdout)
+        self.assertIn(f"changed {self.link} (command)", self.ok("install").stdout)
         self.assertFalse(os.path.lexists(self.link))
 
     def test_leaves_a_users_own_file_and_link(self):
-        self.write(self.link, "my own command\n")
         self.enable()
-        self.assertIn(f"left {self.link} (command)", self.cli("install").stdout)
+        self.write(self.link, "my own command\n")
+        self.assertNotIn("(command)", self.ok("install").stdout)
         self.assertEqual(self.link.read_text(), "my own command\n")
         self.link.unlink()
         self.link.symlink_to("/my/commands/cleanest.md")
-        self.enable(False)
         self.assertNotIn("(command)", self.ok("install").stdout)
         self.assertEqual(os.readlink(self.link), "/my/commands/cleanest.md")
 
-    def test_dry_run_previews_the_link_and_writes_nothing(self):
-        self.enable()
+    def test_reports_a_missing_skill_while_either_id_is_enabled(self):
+        self.skill.unlink()
+        self.assertNotIn("(skill)", self.ok("install").stdout)
+        for ids in (("cleanest-ask",), ("cleanest-ask-impl",)):
+            with self.subTest(ids=ids):
+                self.enable(ids=ids)
+                self.assertIn(f"left {self.skill} (skill)\n  not installed, and {ids[0]} sends /cleanest; run npx "
+                              "skills add", self.cli("install").stdout)
+        self.skill.symlink_to(SKILLS["cleanest"])
+        self.assertNotIn("(skill)", self.ok("install").stdout)
+
+    def test_dry_run_previews_the_removal_and_writes_nothing(self):
+        self.link.parent.mkdir(parents=True)
+        self.link.symlink_to(KIT / "commands/cleanest.md")
         before = self.snapshot()
         self.assertIn(f"would change {self.link} (command)", self.ok("install", "--dry-run").stdout)
         self.assertEqual(self.snapshot(), before)

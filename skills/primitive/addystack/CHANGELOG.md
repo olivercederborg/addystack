@@ -8,6 +8,13 @@ you had.
 
 - **post-in-the-matrix removed**: its Slack channel, `#plug-into-the-matrix`, is archived.
   An installed copy stays until you remove it.
+- **`/cleanest` is a skill**: the optional `cleanest` skill asks "is this the cleanest,
+  best and most idiomatic long-term solution?" when you type `/cleanest`, in any thread,
+  and only then: Claude Code and Codex never run it on their own. It replaces the command
+  `addystack install` linked into `~/.claude/commands/` while a `cleanest-ask` hook was
+  on, and install removes that link. A fresh install has it; to add it to an earlier one,
+  run `npx skills add <the addystack repo> -g -y --skill cleanest`, or link it from your
+  checkout. While a `cleanest-ask` hook is on, install reports it when it's missing.
 - **Check queue** (macOS, in the agent memory guard): at most `checkQueue.maxChecks` (4)
   heavy checks, such as tsc, eslint, oxlint, and vitest, run at once across every Claude
   and Codex agent, and a new one also waits while running checks use
