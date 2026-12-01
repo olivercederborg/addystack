@@ -17,8 +17,9 @@ decision to the closest case by what it changes, not by the files it touches.
 
 - Moving payment-dispatch code onto a new task runner, with the same behavior.
 - Removing an integration whose account is already closed.
-- A rule for when an imported file becomes a draft bill: a draft moves no money, so it isn't
-  money movement, it's easy to change, and nothing leaves the system.
+- A rule for when an imported file becomes a draft bill: a draft moves no money and sets no
+  amount, payee, or timing, so it isn't money movement, it's easy to change, and nothing
+  leaves the system.
 
 ## Pattern
 
