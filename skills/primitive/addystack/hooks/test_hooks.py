@@ -5282,7 +5282,7 @@ class PushGate(unittest.TestCase):
             f"**Next**:\n\n{line}\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n\n")), "A")
         for line, option in [(f"- **a)** {text}", text), (f"- `a`: {text}", text), (f"- **a**: {text}", text),
                              (f"- **a**: {steps}", steps), (f"- **a:** {text}", text), (f"- **`a`**: {text}", text),
-                             (f"- a) {text}", text), (f"- `a` → {text}", text)]:
+                             (f"- a) {text}", text), (f"- **a**) {text}", text), (f"- `a` → {text}", text)]:
             with self.subTest(line=line):
                 self.assertIsNone(self.reason("gh stack push", said=card(line, option)))
         # Still no line of its own: no key, no separator, more than the text, or not a list item.
