@@ -93,14 +93,8 @@ the reviewer.
   one (a clean `review-code` pass approves with no body), or one whose body or first new
   inline comment opens with the agent disclosure, as `review-code`'s and the App's do.
   Another bot's review isn't one. A review made only of replies, the author's answers or
-  this skill's, isn't a code review:
-
-  ```sh
-  gh api "repos/{owner}/{repo}/pulls/<PR>/reviews" --paginate \
-    --jq '.[] | select(.commit_id == "<head>") | {id, user: .user.login, app: (.user.type == "Bot"), state, body}'
-  gh api "repos/{owner}/{repo}/pulls/<PR>/reviews/<id>/comments" \
-    --jq '[.[] | select(.in_reply_to_id == null)][0].body'   # for an empty body
-  ```
+  this skill's, isn't a code review. Read them with the
+  [reviews query](references/handoff.md).
 
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
