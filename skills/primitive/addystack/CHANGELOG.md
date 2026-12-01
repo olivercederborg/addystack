@@ -6,6 +6,8 @@ you had.
 
 ## Unreleased
 
+- **post-in-the-matrix removed**: its Slack channel, `#plug-into-the-matrix`, is archived.
+  An installed copy stays until you remove it.
 - **Check queue** (macOS, in the agent memory guard): at most `checkQueue.maxChecks` (4)
   heavy checks, such as tsc, eslint, oxlint, and vitest, run at once across every Claude
   and Codex agent, and a new one also waits while running checks use

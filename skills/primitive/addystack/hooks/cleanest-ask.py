@@ -5,7 +5,7 @@ user's "is this the cleanest, best and most idiomatic long-term solution?" befor
 it. Two hook ids run it, each enabled on its own (`"hooks": {"enable": [...]}`), so each
 scope is trialled and measured apart:
 - `cleanest-ask`: review-code threads, titled `◎ #<number>`, which review-code
-  sets first, and which post-in-the-matrix's review_thread.py and the trial's baseline count by;
+  sets first, and which the trial's baseline counts by;
 - `cleanest-ask-impl` (`--scope implementation`): every other top-level thread, such as an
   implementation or coordinator thread. Its cards are many, and the user asked on about 1 in
   20 of each shape in the week to Nov 25, 2026, so it fires only where option `a` decides,
