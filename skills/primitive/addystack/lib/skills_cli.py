@@ -70,6 +70,19 @@ def from_source(lock: Dict[str, Dict[str, Any]], kit_source: str) -> List[str]:
     return sorted(name for name, entry in lock.items() if entry.get("source") == kit_source)
 
 
+# The skills CLI's name for each host, as `add -a` takes it.
+AGENTS = {"claude": "claude-code", "codex": "codex"}
+
+
+def add_hint(names: List[str], hosts: List[str]) -> str:
+    """The `npx skills add` line a fix names, to add names from the kit's source to hosts'
+    skill folders, its source shell-quoted (a skill's name needs no quoting). It names the hosts, since the CLI otherwise
+    picks the agent it runs under, such as Codex for a fix Claude Code needs."""
+    kit = add_source(locked())
+    return " ".join(["npx skills add", shlex.quote(kit) if kit else "<the addystack repo>", "-g -y -a",
+                     *(AGENTS[host] for host in hosts), "--skill", *names])
+
+
 def add(kit_source: str, names: List[str]) -> List[str]:
     return [*command(), "add", kit_source, "-g", "-y", "--skill", *names]
 

@@ -76,7 +76,7 @@ class SkillLinks(Doctor):
         line, fix = self.check("skill links")
         count = len(self.core())
         self.assertEqual(line, f"ok    skill links: ~/.claude/skills has {count - 2} of {count} core skills; not installed: "
-                               "address-review, architect (npx skills add acme/addystack -g -y --skill "
+                               "address-review, architect (npx skills add acme/addystack -g -y -a claude-code --skill "
                                "address-review architect adds them)")
         self.assertIsNone(fix)
 
@@ -86,7 +86,7 @@ class SkillLinks(Doctor):
         self.write(self.home / ".claude/skills/build/references/format.md", "left over\n")
         line, fix = self.check("skill links")
         self.assertEqual(line, "FAIL  skill links: ~/.claude/skills/build has no SKILL.md")
-        self.assertEqual(fix, "fix: run npx skills add acme/addystack -g -y --skill build, or link each from your "
+        self.assertEqual(fix, "fix: run npx skills add acme/addystack -g -y -a claude-code --skill build, or link each from your "
                               "checkout")
 
     def test_a_dangling_link_fails(self):
@@ -98,9 +98,20 @@ class SkillLinks(Doctor):
         (self.home / ".claude/skills/build").symlink_to(self.home / "gone")
         line, fix = self.check("skill links")
         self.assertEqual(line, "FAIL  skill links: ~/.claude/skills/build is a dangling link")
-        self.assertEqual(fix, "fix: remove each dangling link, then run npx skills add <the addystack repo> -g -y "
-                              "--skill build, or link each from your checkout")
+        self.assertEqual(fix, "fix: remove each dangling link, then run npx skills add <the addystack repo> -g -y -a "
+                              "claude-code --skill build, or link each from your checkout")
 
+
+    def test_a_dangling_optional_skill_is_in_the_fix(self):
+        for folder in (".claude/skills", ".agents/skills"):
+            (self.home / folder).mkdir(parents=True)
+            for name in self.core():
+                (self.home / folder / name).symlink_to(SKILLS[name])
+        (self.home / ".claude/skills/cleanest").symlink_to(self.home / "gone")
+        line, fix = self.check("skill links")
+        self.assertEqual(line, "FAIL  skill links: ~/.claude/skills/cleanest is a dangling link")
+        self.assertEqual(fix, "fix: remove each dangling link, then run npx skills add <the addystack repo> -g -y -a "
+                              "claude-code --skill cleanest, or link each from your checkout")
 
 class Agent(Doctor):
     def setUp(self):
@@ -147,7 +158,7 @@ class Agent(Doctor):
     def test_a_verify_work_without_the_agent_fails_with_its_install_command(self):
         (self.home / ".claude/skills/verify-work").unlink()
         self.write(self.home / ".claude/skills/verify-work/SKILL.md", (SKILLS["verify-work"] / "SKILL.md").read_text())
-        self.assertEqual(self.check("agent")[1], "fix: run npx skills add <the addystack repo> -g -y --skill "
+        self.assertEqual(self.check("agent")[1], "fix: run npx skills add <the addystack repo> -g -y -a claude-code --skill "
                                                  "verify-work, then addystack install")
 
     def test_a_link_to_verify_works_missing_copy_says_the_copy_is_missing(self):
@@ -157,7 +168,7 @@ class Agent(Doctor):
         self.assertEqual(self.check("agent"),
                          ("FAIL  agent: ~/.claude/agents/work-verifier.md links to ~/.claude/skills/verify-work/agents/"
                           "work-verifier.md, which is missing; verify-work's fork needs it to record a Done verdict",
-                          "fix: run npx skills add <the addystack repo> -g -y --skill verify-work, then addystack "
+                          "fix: run npx skills add <the addystack repo> -g -y -a claude-code --skill verify-work, then addystack "
                           "install"))
 
     def test_a_link_to_verify_works_corrupt_copy_says_to_reinstall_verify_work(self):
@@ -169,7 +180,7 @@ class Agent(Doctor):
                          ("FAIL  agent: ~/.claude/agents/work-verifier.md links to ~/.claude/skills/verify-work/agents/"
                           "work-verifier.md, which isn't the work-verifier agent; verify-work's fork needs it to "
                           "record a Done verdict",
-                          "fix: run npx skills add <the addystack repo> -g -y --skill verify-work, then addystack "
+                          "fix: run npx skills add <the addystack repo> -g -y -a claude-code --skill verify-work, then addystack "
                           "install"))
 
     def test_a_file_that_differs_from_verify_works_copy_fails(self):
@@ -185,7 +196,7 @@ class Agent(Doctor):
         (self.home / ".claude/skills/verify-work").unlink()
         self.write(self.home / ".claude/skills/verify-work/SKILL.md", (SKILLS["verify-work"] / "SKILL.md").read_text())
         self.assertEqual(self.check("agent")[1], "fix: move ~/.claude/agents/work-verifier.md aside, then run npx "
-                                                 "skills add <the addystack repo> -g -y --skill verify-work, then "
+                                                 "skills add <the addystack repo> -g -y -a claude-code --skill verify-work, then "
                                                  "addystack install")
 
     def test_a_copy_of_the_agent_without_verify_work_needs_nothing(self):

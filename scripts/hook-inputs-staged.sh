@@ -14,7 +14,7 @@ set -euo pipefail
 inputs=(skills/primitive/addystack/hooks skills/optional/reply-shape/SKILL.md replies.md
         skills/primitive/addystack/scripts/stack.sh skills/primitive/addystack/lib
         skills/primitive/addystack/addystack.defaults.jsonc skills/primitive/addystack/schema
-        skills/primitive/addystack/bin skills/primitive/addystack/core skills/primitive/addystack/commands
+        skills/primitive/addystack/bin skills/primitive/addystack/core skills/optional/cleanest/SKILL.md
         skills/primitive/review-loop/scripts/verdicts.py scripts/test_install.py scripts/addystack_home.py
         skills/orchestrator/coordinator/scripts)
 cd "$(git rev-parse --show-toplevel)"

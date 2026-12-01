@@ -8,6 +8,7 @@
     "blast-radius": "primitive",
     "bro": "optional",
     "build": "primitive",
+    "cleanest": "optional",
     "coordinator": "orchestrator",
     "correct": "primitive",
     "domain-modeling": "primitive",

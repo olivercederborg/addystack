@@ -22,8 +22,8 @@ HOOK_INPUTS = [f"{TOOL}/hooks", "skills/optional/reply-shape/SKILL.md", "replies
                f"{TOOL}/lib", f"{TOOL}/addystack.defaults.jsonc", f"{TOOL}/schema",
                # StaleBuildCheck builds a copy of the kit.
                f"{TOOL}/bin", f"{TOOL}/core",
-               # CleanestAsk compares the installed command with the kit's.
-               f"{TOOL}/commands",
+               # CleanestAsk compares the installed cleanest skill with the kit's.
+               "skills/optional/cleanest/SKILL.md",
                # ReadyGate records through review-loop's copy.
                "skills/primitive/review-loop/scripts/verdicts.py",
                # pre-push also runs scripts/' macOS-only tests on the Mac when these change;

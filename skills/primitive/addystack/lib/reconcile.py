@@ -56,10 +56,15 @@ status page's launchd plist and starts it, and records it in the ledger as `"sta
 true`; once it's off, it stops only an agent the ledger records (status_page.py). Its
 stops, restarts, and starts run in the guard's order.
 
-Commands: the hooks in COMMANDS send a Claude Code command, so while hookset selects any of
-them for Claude Code, install links that command in Claude's commands/ folder to the kit's
-copy, as it links the agent, and once none is selected, removes a link to the kit's copy, or
-to the copy in the kit path the last build recorded, when the checkout has moved.
+Sent skills: the hooks in sent_skills.SKILLS send a user-only skill as a slash command, such
+as cleanest-ask's /cleanest. The skill installs as every skill does, so while hookset selects
+any of them for Claude Code and Claude's copy isn't the kit's (sent_skills.problem, the check
+the hook makes), install reports it, with the command that adds it, and changes nothing. Until Dec 2026 the kit shipped /cleanest as a command, which
+install linked into Claude's commands/ folder, so install removes a link there to the kit's
+commands/cleanest.md, or to the one in the kit path the last build recorded, when the
+checkout has moved. A file there, or a link anywhere else, is the user's and stays, as does a
+link into a checkout that moved and was built again before this install, since that build
+recorded the new path.
 """
 from __future__ import annotations
 
@@ -77,13 +82,14 @@ import hookset
 import render
 import resolved as _resolved
 import skill_layer
+import sent_skills
 import skills_cli
 import status_page
 from config import Resolved
 
 LEDGER = _resolved.STATE.parent / "installed.json"
-# Each command file in the kit's commands/ folder, and the hooks that send it.
-COMMANDS = {"cleanest.md": ("cleanest-ask", "cleanest-ask-impl")}
+# The command the kit shipped in its commands/ folder before the cleanest skill.
+OLD_COMMAND = Path("commands") / "cleanest.md"
 
 
 def agent() -> Path:
@@ -106,13 +112,12 @@ _GLOBAL = config.GLOBAL
 class Change:
     """One change run() makes, or plan() would make; with left, a path it reports but
     won't touch."""
-    kind: Literal["hooks", "adopt-instructions", "agent", "command", "skill-link", "renamed-skill", "guard",
-                  "shell-limit", "status-page"]
+    kind: Literal["hooks", "adopt-instructions", "agent", "command", "skill", "skill-link", "renamed-skill",
+                  "guard", "shell-limit", "status-page"]
     target: Path
     detail: str
     left: bool = False
-    # For a command: what install links target to, or None to remove the link. For a
-    # renamed skill: its new folder, which a link of its new name points at. For the
+    # For a renamed skill: its new folder, which a link of its new name points at. For the
     # guard or the status page: its plist to start the agent from, or None to stop it and
     # remove the plist.
     source: Optional[Path] = None
@@ -142,8 +147,6 @@ def run(resolved: Resolved) -> List[Change]:
     for change in changes:
         if change.kind == "agent" and not change.left:
             _link(change.target, agent_source())
-        elif change.kind == "command" and not change.left and change.source:
-            _link(change.target, change.source)
         elif change.kind in ("command", "skill-link") and not change.left:
             os.unlink(change.target)
         elif change.kind == "renamed-skill" and not change.left:
@@ -180,7 +183,7 @@ def plan(resolved: Resolved) -> Tuple[List[Change], Dict[Path, Union[str, bytes]
     agent = _agent(resolved)
     machine = [Change(kind, target, detail, source=target if start else None)
                for kind, target, detail, start in guard_changes + page_changes]
-    return changes + ([agent] if agent else []) + _commands(resolved) + _renamed_skills(resolved) + _skill_links(resolved) + machine, writes
+    return changes + ([agent] if agent else []) + _old_command(resolved) + _sent_skills(resolved) + _renamed_skills(resolved) + _skill_links(resolved) + machine, writes
 
 
 def _skill_links(resolved: Resolved) -> List[Change]:
@@ -224,25 +227,29 @@ def _place(path: str) -> Any:
     return info.st_dev, info.st_ino
 
 
-def _commands(resolved: Resolved) -> List[Change]:
-    """The command links' changes: a link for each command a selected hook sends, and the
-    removal of a link to the kit's copy once none of its hooks is selected."""
+def _old_command(resolved: Resolved) -> List[Change]:
+    """The removal of Claude Code's link to the kit's old /cleanest command; see Sent skills
+    above."""
+    link = config.claude_home() / OLD_COMMAND
+    ours = {str(Path(resolved["kit"]) / OLD_COMMAND),
+            *(os.path.join(os.path.expanduser(kit), OLD_COMMAND) for kit in _moved_kits(resolved))}
+    if link.is_symlink() and os.readlink(link) in ours:
+        return [Change("command", link, "removes it: /cleanest is the cleanest skill now")]
+    return []
+
+
+def _sent_skills(resolved: Resolved) -> List[Change]:
+    """A report of each skill a hook selected for Claude Code sends whose copy in Claude's skill
+    folder isn't the kit's."""
     selected = {entry.id for entry in hookset.select(resolved, "claude")} if resolved["hosts"].get("claude") else set()
     changes = []
-    for name, hooks in COMMANDS.items():
+    for name, (hooks, _) in sent_skills.SKILLS.items():
         on = [hook for hook in hooks if hook in selected]
-        link, source = config.claude_home() / "commands" / name, Path(resolved["kit"]) / "commands" / name
-        earlier = os.readlink(link) if link.is_symlink() else None
-        ours = {str(source), *(os.path.join(os.path.expanduser(kit), "commands", name) for kit in _moved_kits(resolved))}
-        if not on:
-            if earlier in ours:
-                changes.append(Change("command", link, f"removes it: {' and '.join(hooks)} are off"))
-        elif earlier is None and os.path.lexists(link):
-            changes.append(Change("command", link, f"a file addystack didn't link, left as is; {' and '.join(on)} needs it to "
-                                  f"link {render._home(source)}", left=True))
-        elif earlier != str(source):
-            changes.append(Change("command", link, f"links it to {render._home(source)}"
-                                  + (f", not {earlier}" if earlier else ""), source=source))
+        wrong = sent_skills.problem(config.claude_home(), name) if on else None
+        if wrong:
+            changes.append(Change("skill", skills_cli.folder("claude") / name,
+                                  f"{wrong}, and {' and '.join(on)} sends /{name} only to the kit's; run "
+                                  f"{skills_cli.add_hint([name], ['claude'])}, or link it from your checkout", left=True))
     return changes
 
 
@@ -287,9 +294,8 @@ def _agent(resolved: Resolved) -> Optional[Change]:
         return Change("agent", link, f"a file addystack didn't link, left as is; move it aside, then run addystack "
                       f"install to link {render._home(source)}", left=True)
     if not source.is_file():
-        kit = skills_cli.add_source(skills_cli.locked()) or "<the addystack repo>"
-        return Change("agent", link, f"not linked: verify-work has no {render._home(source)}; run npx skills add "
-                      f"{kit} -g -y --skill verify-work, then addystack install", left=True)
+        return Change("agent", link, f"not linked: verify-work has no {render._home(source)}; run "
+                      f"{skills_cli.add_hint(['verify-work'], ['claude'])}, then addystack install", left=True)
     if link.is_symlink():
         earlier = os.readlink(link)
         if earlier == str(source):
