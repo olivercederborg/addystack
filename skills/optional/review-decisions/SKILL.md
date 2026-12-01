@@ -69,7 +69,7 @@ the reviewer.
      `head` are the own diff it judged. A comment whose
      block doesn't parse is skipped, never the whole scan.
   2. **The App's review**: the latest review by an App whose body lists **Needs a
-     human**; each item there is a decision, except **Second opinion** below.
+     human**; each item there is a decision, **Second opinion** below included.
   3. **Neither**: find them yourself with `request-human-review`'s four gates (its **The
      gates** section, whose definitions and examples are the only source). Read the
      Decisions table first, then the diff and the issue.
@@ -92,16 +92,22 @@ the reviewer.
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
   moved since (step 1's last bullet), its coverage is unknown and the decisions come from
-  source 3 on the current diff as well. An App's review counts only when its code review
-  ran whole: a **Second opinion** item
-  (in its **Needs a human** list, or a handoff decision with no `code`) says the other
-  provider's pass didn't run, so the code still lacks a review. Treat it as no review, and
-  never as a decision to walk.
+  source 3 on the current diff as well. A **Second opinion** item (in an App review's
+  **Needs a human** list, or a handoff decision with no `code`) says the other provider's
+  pass didn't run. Walk it as a decision whose ask is to review the whole PR in its place:
+  is anything here wrong or risky? By hand, the reviewer may answer it by running
+  `review-code`.
 
-  With none, offer these before step 2, and go on only on `C`:
-  - `A` stop here and run `review-code` on the PR first (recommended). With `--slack`,
-    `A` ends the run with a reply saying to run `review-code` by hand, since it posts.
-  - `C` skip it and review the decisions anyway.
+  By hand, with none, ask before step 2: stop and run `review-code` on the PR first
+  (recommended), or review the decisions without a code review. Go on only on the second.
+
+  With `--slack`, the host may hold your start until the App's review at the head is in.
+  Its first message then names the code review: the App's review at the head with its link
+  and outcome, an approval of the App's that a push kept (its review sits on an earlier
+  commit: read the App's latest APPROVED review), or that none came within its wait.
+  Without such a line, look the App's review up as above. Whatever it decided, that review
+  is the code review, and its **Second opinion** item, if any, is walked as above; with
+  none, review the decisions without one. Go straight on to step 2 either way.
 - **The PR's own diff** is its merge base with the base branch, and its head: `git fetch
   origin <base SHA> <head>`, then `git merge-base <base SHA> <head>`. Fetch every commit
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
@@ -110,7 +116,7 @@ the reviewer.
   `base` and `head`), read the delta between the two, find the decisions in it as in source
   3, walk each new or changed one, and mark each decision it touched.
 
-**Done when:** the head, every decision with its `code`, the artifacts, and the code
+**Done when:** the head, every decision with its `code` if it has one, the artifacts, and the code
 review's state are known.
 
 ## 2. Overview
@@ -124,7 +130,8 @@ One turn shows:
   those decisions come first, and the rest say whom they went to.
 - **Time**: an estimate as a range, from the decision count and how much code and
   artifact each needs read.
-- The code review at the head, or the `A`/`C` offer.
+- The code review at the head and its outcome; with none, the code-review question by
+  hand, or with `--slack` that none came.
 
 **Done when:** the reviewer has seen every decision and the estimate.
 
@@ -151,7 +158,8 @@ decision or settle the rest at once ("agree with the rest").
 Draft from the reviewer's calls, following the [comment style](references/comment-writing.md):
 
 - A **change** or **question** on a decision becomes an inline comment at its `code`
-  line, or a reply when a thread on that decision exists (its `replyTo`).
+  line, or a reply when a thread on that decision exists (its `replyTo`). One with no
+  `code`, such as **Second opinion**, goes in the summary.
 - The **summary** names each decision and its call, so the author knows what's settled:
   `D1, D3: agreed. D2: see the comment.` It ends with `<!-- review-decisions -->`, which
   tells a later run this review isn't a code review.
