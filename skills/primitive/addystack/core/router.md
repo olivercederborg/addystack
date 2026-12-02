@@ -63,8 +63,8 @@ Stop before the next action when it is one of these:
 - **A message to a person**: Slack, a comment on someone else's PR, approving or
   requesting changes on it, a reply to a human reviewer, a reviewer request, or a new
   issue or ticket. Draft it and stop. Replies to bots go out, and so does one request:
-  the owner's review, when {{user}}'s PR is marked ready in a `gate` repo another
-  person owns.
+  the kit owner's review, when {{user}}'s PR to the kit's own repo is marked ready at
+  `gate`.
 - **A push to a branch someone else owns**, or one that would dismiss someone's
   approval.
 - **A missing credential**, account, or secret you can't create, once the next action

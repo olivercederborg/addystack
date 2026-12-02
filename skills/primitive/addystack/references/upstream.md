@@ -5,7 +5,7 @@ fact, a hook gap. It becomes a draft PR to the kit's repo for its maintainer to 
 This job opens the draft and stops. A fork's draft is the maintainer's to mark ready and
 merge. With push rights, the draft then follows the repo's trust: at `gate`, the agent
 marks it ready once it's verified and the default branch requires an approving review,
-and requests the owner's review, whose approval GitHub then needs for the merge.
+and requests the owner's review; GitHub then holds the merge for an approving review.
 
 ## 1. Check it belongs upstream
 

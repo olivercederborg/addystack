@@ -28,7 +28,8 @@ you had.
   (after review-loop, if it has no result from it) and keeps it watched until checks,
   instead of unwatching it and offering the ready. The unwatch gate denies dropping such
   a draft's watch. In a repo another person owns, it waits until the default branch
-  requires an approving review, then requests the owner's review too. Forks and the
+  requires an approving review; in the kit's own repo it then requests the owner's review
+  too, and elsewhere offers you that request. Forks and the
   `draft` and `merge-on-go` trust values are unchanged.
 - **Fallback reviewer** (T3 Code): `"reviewers": { "fallback": <target> }` names a
   `delegate_task` target, such as `{ "driverKind": "antigravity", "model":
