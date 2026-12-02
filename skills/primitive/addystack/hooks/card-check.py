@@ -163,7 +163,7 @@ def remote_workers(thread, known):
     a thread end, so nothing here wakes on it. known(id) says whether T3 here has a thread."""
     import project_md
     found = []
-    for environment, lines in project_md.coordinated(thread):
+    for _, environment, lines in project_md.coordinated(thread):
         start = next((at for at, line in enumerate(lines) if line.strip() == "## Workers"), len(lines))
         stop = next((at for at in range(start + 1, len(lines)) if lines[at].startswith("## ")), len(lines))
         for row in project_md.workers(lines, start, stop)[0]:  # an odd row is the tick's to flag

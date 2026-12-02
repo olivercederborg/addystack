@@ -32,7 +32,7 @@ def reason(tool_input, thread):
     role, isolation = tool_input.get("role"), tool_input.get("isolation")
     if role not in WRITERS or isolation == "worktree" or not thread:
         return None
-    environments = {environment for environment, _ in project_md.coordinated(thread)}
+    environments = {environment for _, environment, _ in project_md.coordinated(thread)}
     target = tool_input.get("target")
     elsewhere = target.get("environmentId") if isinstance(target, dict) else None
     elsewhere = elsewhere.strip() if isinstance(elsewhere, str) else elsewhere  # T3 trims it too

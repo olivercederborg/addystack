@@ -1101,12 +1101,6 @@ def _coordinator_link(path: Path) -> str | None:
     return link.group(0) if link else None
 
 
-def _coordinator(path: Path) -> str | None:
-    """The thread id the Coordinator line of the project.md at path links, or None."""
-    link = _coordinator_link(path)
-    return LINK.match(link).group(2) if link else None
-
-
 def _repos(lines: list[str], origin: str) -> set[str]:
     """Each repo project.md names in full, as an `owner/repo#N` ref or a GitHub link, and
     the checkout's origin, lowercased, as GitHub matches them."""
@@ -1348,8 +1342,7 @@ def main(argv: list[str]) -> int:
         if not args.thread:
             showing.error("--this-thread needs T3CODE_THREAD_ID, which T3 sets in its threads")
     if args.command == "status" and args.thread:
-        coordinated = [found.parent for found in sorted(args.dir.glob("*/project.md"))
-                       if _coordinator(found) == args.thread]
+        coordinated = [found.parent for found, _, _ in project_md.coordinated(args.thread, args.dir)]
         if len(coordinated) > 1:  # a thread that closed one project and started the next: the open one
             coordinated = [folder for folder in coordinated
                            if "## Result" not in (folder / "project.md").read_text().split("\n")]

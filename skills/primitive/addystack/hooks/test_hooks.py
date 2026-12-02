@@ -453,6 +453,15 @@ class WorkerWorktreeGate(unittest.TestCase):
                 self.assertIn("don't fall back to shared", out["permissionDecisionReason"])
         self.assertIn('no `isolation`, which T3 runs as "shared"', self.run_on(missing)["permissionDecisionReason"])
 
+    def test_an_unreadable_project_md_leaves_the_others_read(self):
+        # Another project's file it can't read used to raise, and the gate then let every call through.
+        other = pathlib.Path(self.env["ADDYSTACK_ORCHESTRATE"]) / "a-locked"
+        other.mkdir()
+        (other / "project.md").write_text("Coordinator: <t3-thread://v2/env-laptop/thread-other>\n")
+        (other / "project.md").chmod(0)
+        self.addCleanup((other / "project.md").chmod, 0o644)
+        self.assertEqual(self.run_on(self.SHARED)["permissionDecision"], "deny")
+
     def test_passes_a_worktree_another_role_or_another_machine(self):
         for name, tool_input in (("worktree", {**self.SHARED, "isolation": "worktree"}),
                                  ("review", {**self.SHARED, "role": "review"}),
