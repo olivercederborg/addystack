@@ -304,6 +304,18 @@ class Areas(unittest.TestCase):
     setUp, base = Lockfiles.setUp, Lockfiles.base
     REVIEWERS = 'priority: 3 2 1\n\n## billing\n/billing/ @alice\n\n## auth\n/auth/ @bob\n\n## unowned\n/docs/adr/\n'
 
+    def move_pin(self, base, path):
+        """Pins a submodule at path to base, then moves the pin: (pinned, head)."""
+        def git(*arguments):
+            return subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c', 'user.email=t@example.com',
+                                   *arguments], capture_output=True, text=True, check=True).stdout.strip()
+        git('update-index', '--add', '--cacheinfo', f'160000,{base},{path}')
+        git('commit', '-q', '-m', 'pin')
+        pinned = git('rev-parse', 'HEAD')
+        git('update-index', '--cacheinfo', f'160000,{pinned},{path}')
+        git('commit', '-q', '-m', 'move pin')
+        return pinned, git('rev-parse', 'HEAD')
+
     def test_areas_map_the_pr_s_own_changed_files_by_reviewers_at_base(self):
         base = self.base({'.github/REVIEWERS': self.REVIEWERS, 'billing/a.ts': '1\n', 'auth/b.ts': '1\n'})
         head = self.base({'billing/a.ts': '2\n', 'billing/c.ts': '1\n', 'auth/b.ts': '2\n', 'docs/adr/1.md': 'x\n',
@@ -316,57 +328,24 @@ class Areas(unittest.TestCase):
         base = self.base({'.github/REVIEWERS': self.REVIEWERS + '\n## payments\n/payments/ @carol\n',
                           '.gitmodules': '[submodule "payments/sdk"]\n\tpath = payments/sdk\n\turl = ../sdk\n'
                                          '\tignore = all\n'})
-        run = lambda *arguments: subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c',
-                                                 'user.email=t@example.com', *arguments], check=True)
-        run('update-index', '--add', '--cacheinfo', f'160000,{base},payments/sdk')
-        run('commit', '-q', '-m', 'pin')
-        pinned = subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True, text=True,
-                                check=True).stdout.strip()
-        run('update-index', '--cacheinfo', f'160000,{pinned},payments/sdk')
-        run('commit', '-q', '-m', 'move pin')
-        head = subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True, text=True,
-                              check=True).stdout.strip()
+        pinned, head = self.move_pin(base, 'payments/sdk')
         self.assertEqual(gates.areas(pinned, head, str(self.repo)), {'payments': ['payments/sdk']})
 
     def test_a_submodule_at_an_area_s_root_counts_as_that_area(self):
         base = self.base({'.github/REVIEWERS': self.REVIEWERS + '\n## payments\n/payments/ @carol\n'})
-        run = lambda *arguments: subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c',
-                                                 'user.email=t@example.com', *arguments], check=True)
-        rev = lambda: subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True,
-                                     text=True, check=True).stdout.strip()
-        run('update-index', '--add', '--cacheinfo', f'160000,{base},payments')
-        run('commit', '-q', '-m', 'pin')
-        pinned = rev()
-        run('update-index', '--cacheinfo', f'160000,{pinned},payments')
-        run('commit', '-q', '-m', 'move pin')
-        self.assertEqual(gates.areas(pinned, rev(), str(self.repo)), {'payments': ['payments']})
+        pinned, head = self.move_pin(base, 'payments')
+        self.assertEqual(gates.areas(pinned, head, str(self.repo)), {'payments': ['payments']})
 
     def test_a_submodule_inside_a_folder_rule_with_a_star_still_counts(self):
         base = self.base({'.github/REVIEWERS': self.REVIEWERS + '\n## payments\n/payments/* @carol\n'})
-        run = lambda *arguments: subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c',
-                                                 'user.email=t@example.com', *arguments], check=True)
-        rev = lambda: subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True,
-                                     text=True, check=True).stdout.strip()
-        run('update-index', '--add', '--cacheinfo', f'160000,{base},payments/sdk')
-        run('commit', '-q', '-m', 'pin')
-        pinned = rev()
-        run('update-index', '--cacheinfo', f'160000,{pinned},payments/sdk')
-        run('commit', '-q', '-m', 'move pin')
-        self.assertEqual(gates.areas(pinned, rev(), str(self.repo)), {'payments': ['payments/sdk']})
+        pinned, head = self.move_pin(base, 'payments/sdk')
+        self.assertEqual(gates.areas(pinned, head, str(self.repo)), {'payments': ['payments/sdk']})
 
     def test_a_submodule_an_unowned_rule_excludes_stays_out(self):
         base = self.base({'.github/REVIEWERS': self.REVIEWERS + '\n## payments\n/payments/ @carol\n\n'
                                                                 '## unowned\n/payments/vendor/\n'})
-        run = lambda *arguments: subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c',
-                                                 'user.email=t@example.com', *arguments], check=True)
-        rev = lambda: subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True,
-                                     text=True, check=True).stdout.strip()
-        run('update-index', '--add', '--cacheinfo', f'160000,{base},payments/vendor')
-        run('commit', '-q', '-m', 'pin')
-        pinned = rev()
-        run('update-index', '--cacheinfo', f'160000,{pinned},payments/vendor')
-        run('commit', '-q', '-m', 'move pin')
-        self.assertEqual(gates.areas(pinned, rev(), str(self.repo)), {})
+        pinned, head = self.move_pin(base, 'payments/vendor')
+        self.assertEqual(gates.areas(pinned, head, str(self.repo)), {})
 
     def test_no_reviewers_at_base_is_no_areas(self):
         base = self.base({'billing/a.ts': '1\n'})
