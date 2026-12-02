@@ -5815,6 +5815,12 @@ class CardCheck(unittest.TestCase):
         # review-loop r1 on #183: a session that never wrote a turn block, as a reply style
         # or a T3 child without one, isn't asked for one.
         self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n"))
+        # review-loop r2 on #183: nor is one whose earlier reply only quoted a marker in prose.
+        quoted = pathlib.Path(folder.name, "quoted.jsonl")
+        quoted.write_text("".join(json.dumps(entry) + "\n" for entry in (
+            claude_said("what's a turn block?"), claude_wrote("It looks like <!-- turn {} --> in logs."),
+            claude_said("push it"))))
+        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n", transcript=str(quoted)))
         # review-loop r1 on #183: a block that lacks the key a line offers a merge by.
         lacking = head + "- `a` → merge #12\n\n" + block(
             {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "merge the fix"}], "options": []})

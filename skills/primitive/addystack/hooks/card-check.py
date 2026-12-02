@@ -112,8 +112,15 @@ def writes_blocks(transcript_path):
     format: the rules that ask for one may be a rules file or the user's own instructions,
     and a T3 delegated child skips them unless its brief opts in."""
     import transcripts, turn_block
-    return any(turn_block.block_starts(turn_block.lines_ended(exchange.reply))
-               for exchange in transcripts.exchanges(transcript_path) if exchange.reply)
+
+    def ends_on_block(reply):  # where parse looks for it, so a marker quoted in prose isn't one
+        try:
+            turn_block.block_body(reply)
+        except turn_block.Malformed:
+            return False
+        return True
+
+    return any(ends_on_block(exchange.reply) for exchange in transcripts.exchanges(transcript_path) if exchange.reply)
 
 
 def unpickable(reply, transcript_path=None):
