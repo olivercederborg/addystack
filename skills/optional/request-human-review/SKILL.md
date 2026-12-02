@@ -52,10 +52,12 @@ the code, or both):
   input: critical for customers (their money or data, who can see or do what, or a known
   regression in a main flow), wide (a main flow for many customers), hard to take back
   once customers have seen or relied on it, or setting direction that later product work
-  builds on or that reaches another team's area. A choice inside one screen that's easy to
-  change next week, or the wording of an error or loading message, is the author's to
-  take. Only someone other than the PR's author settles a product decision: their earlier
-  review of this PR, or a spec, ADR, or design already merged; an issue or plan doesn't.
+  builds on or that reaches another team's area. A choice inside one screen or an
+  app-wide look that's easy to change next week, a tightening that follows a decision
+  already made in this PR or a merged one, or the wording of an error or loading message,
+  is the author's to take. Only someone other than the PR's author settles a product
+  decision: their earlier review of this PR, or a spec, ADR, or design already merged; an
+  issue or plan doesn't.
   For a borderline case, read [its examples](references/gate-examples.md#product).
 - **feature-flag**: a feature flag created, even one that starts out reaching nobody, moved
   to a wider stage (such as internal to beta), added to the flags every new account starts

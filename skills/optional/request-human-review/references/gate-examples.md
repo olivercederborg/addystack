@@ -77,6 +77,7 @@ decision to the closest case by what it changes, not by the files it touches.
 - A password reset signs users out everywhere.
 - Onboarding counts as done only once a partner approves.
 - Shipping a known regression in a main flow.
+- Every email change needs a code.
 
 **Doesn't ask**
 
@@ -84,6 +85,9 @@ decision to the closest case by what it changes, not by the files it touches.
 - Where a date sits, or which filters show.
 - The wording of an error or loading message.
 - Settings users never meet.
+- Sending the email-change code to the new address, once a decision already says every
+  email change needs a code.
+- One background for every form input across the app.
 
 ## Feature flag
 
