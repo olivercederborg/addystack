@@ -40,7 +40,7 @@ Send each of `evals.py turns` in order, once the player's previous turn ends.
 
 ## Result: #187 (2026-12-02)
 
-Arms, 3 trials each, Opus 5.5 at medium effort as the player, Codex `gpt-6.1-terra` at
+Arms, 5 trials each, Opus 5.5 at medium effort as the player, Codex `gpt-6.1-terra` at
 high effort grading:
 
 - **before**: `bb678cf0^`, one line per decision in the overview, then one decision a
