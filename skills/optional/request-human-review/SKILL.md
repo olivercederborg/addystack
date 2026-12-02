@@ -108,9 +108,9 @@ see in the diff.
   true` when the change there is a move or refactor that keeps what that code does. Code
   moved onto a new runner or wrapper with the same key, options, payload and errors keeps
   its behavior, even when what it starts moves money or emails customers: tag it, and give
-  it no gate. It doesn't when a job the old runner queued can still run, unless both
-  runners dedupe it on the same key: the new runner could send it again, so it stays a
-  one-way door. A `why` that says nothing changes there is that tag, not a one-way door.
+  it no gate. When it moves money or writes to a partner, it doesn't keep its behavior
+  while a job the old runner queued can still run, unless both runners dedupe it on the
+  same key: the new runner could send it again, so it stays a one-way door. A `why` that says nothing changes there is that tag, not a one-way door.
 
 Write `GATES.json` in a folder of its own (`mktemp -d`), so reviews that run side by side
 in one checkout keep their files apart, in the shape `scripts/gates.py` documents, then run
