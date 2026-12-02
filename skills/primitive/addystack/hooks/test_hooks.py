@@ -856,6 +856,17 @@ class UnwatchGateDue(unittest.TestCase):
         self.reviewed()
         self.assertIsNone(self.reason(said=("stop watching #12",)))
 
+    def test_a_dry_run_as_no_session_checks_a_childs_draft(self):
+        # babysit runs the dry run with `--session none`, since a coordinator's worker or a
+        # delegated child passes its own unwatch before any check.
+        self.done()
+        self.reviewed()
+        env = {**self.env, "T3_STATE_DB": state_db(self.dir, "thread:delegated-task:abc", "Fix it.")}
+        run = lambda session: subprocess.run([sys.executable, str(HOOKS / self.HOOK), "--dry-run", self.URL, "--session",
+                                              session], cwd=self.repo, env=env, capture_output=True, text=True).stdout
+        self.assertTrue(run("s").startswith("would pass: a delegated child's watch is its own"), run("s"))
+        self.assertIn("so it's due for ready", run("none"))
+
     def test_dry_run_prints_each_reason(self):
         self.done()
         self.reviewed()

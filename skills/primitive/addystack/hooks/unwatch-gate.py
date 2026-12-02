@@ -20,8 +20,10 @@ it's due only once the default branch's rules require an approving review, so a 
 waits on that owner, and the denial names requesting them. The denial names `gh pr ready
 <N>` and a re-watch with `until: "checks"`, since ready starts CI and any review App, with
 review-loop first when the diff has no result from it, since ready-gate.py denies a ready
-without one. babysit runs the dry run below before it unwatches a draft and does what a
-denial names, so the rule lives only here. On Dec 2, 2026, 10 verified drafts of the user's
+without one. At its Done step, babysit runs the dry run below with `--session none` on
+each draft of the user's and does what a denial names, so the rule lives only here; `none`
+is no session, so a T3 child's or worker's run, which would pass as its own, still checks
+the draft. On Dec 2, 2026, 10 verified drafts of the user's
 sat in `gate` repos, since babysit's Done step unwatched every draft and only offered the
 ready. Any error, unreadable evidence, or a check past 20 s from the hook's start passes a
 draft, as every draft passed before, so missing evidence never traps a watch.
@@ -170,7 +172,7 @@ def due(pr, me):
     text. It's due in a checkout of its repo whose policy resolves `trust: gate`, when it
     isn't a fork's, its repo belongs to an organization, the user, or a person whose default
     branch requires an approving review, and its current diff has a Done verdict."""
-    from shell_dirs import origin, same_repo
+    from shell_dirs import origin, same_repo  # here, so a broken module only passes a draft
     n, home = pr["number"], re.sub(r"/pull/\d+/?$", "", pr["url"])
     checkout = payload.get("cwd") or os.getcwd()
     if not same_repo(origin(checkout), home):
