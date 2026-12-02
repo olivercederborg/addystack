@@ -105,7 +105,10 @@ see in the diff.
   totals be a public RPC?". When unsure, look for a sibling at the base, then the gate's
   examples; still unsure is a gate.
 - List each sensitive area the diff touches with its `path:line`, and `"keeps_behavior":
-  true` when the change there is a move or refactor that keeps what that code does.
+  true` when the change there is a move or refactor that keeps what that code does. Code
+  moved onto a new runner or wrapper with the same key, options, payload and errors keeps
+  its behavior, even when what it starts moves money or emails customers: tag it, and give
+  it no gate. A `why` that says nothing changes there is that tag, not a one-way door.
 
 Write `GATES.json` in a folder of its own (`mktemp -d`), so reviews that run side by side
 in one checkout keep their files apart, in the shape `scripts/gates.py` documents, then run

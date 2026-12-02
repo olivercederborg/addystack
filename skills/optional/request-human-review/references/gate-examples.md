@@ -17,7 +17,8 @@ decision to the closest case by what it changes, not by the files it touches.
 
 **Doesn't ask**
 
-- Moving payment-dispatch code onto a new task runner, with the same behavior.
+- Moving payment-dispatch code onto a new task runner, with the same key, options and errors:
+  its money-movement entry says `keeps_behavior: true`, even though the task moves money.
 - Removing an integration whose account is already closed.
 - A confirmation link or code a user asks for, mailed to their own or new address.
 - Retrying a failed email every 5 minutes, keyed by an idempotency key so it sends once.
