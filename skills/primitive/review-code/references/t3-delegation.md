@@ -61,8 +61,9 @@ another role.
 at a time cap the user or the calling skill set, read `reviewers.fallback` from
 `<kit>/bin/addystack print-config`. To cut one off, `task_cancel` it first: when that
 returns `completed`, use its review and run no fallback. `cancel_requested` sends no
-completion wake, so call `t3_thread_wait` on its `childThreadId`, with its
-`environmentId` on another machine, until it ends, then settle it the same way.
+completion wake, so call `t3_thread_wait` on its `childThreadId`, or on another machine
+on `remoteChild.threadId` with its `environmentId`, until it ends, then settle it the
+same way.
 When the setting names a target, run the fallback on it with the same `task`, `role`,
 `interactionMode`, and `timeoutMs`, its model in the title. Label the round or pass
 **fallback: <model>** with the reason, as in **fallback: gemini-4-neon**, Codex cut off
