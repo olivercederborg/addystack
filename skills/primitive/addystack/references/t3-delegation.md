@@ -14,9 +14,10 @@ one.
   `claudeAgent` and `reasoningEffort` on `codex`, with values `low`, `medium`, `high`,
   `xhigh`, and `max`. A wrong model or option value fails before the child starts, and
   a wrong option's error lists the valid values.
-- After `delegate_task` returns a failure for an optional review, say so. For the rest
-  of the session, run the Reviewers **Fallback** in place of the other provider's
-  reviewer, or without one, continue without the second model, as the skill says.
+- After `delegate_task` returns a failure for an optional review, say so. When it was
+  the other provider's reviewer, run the Reviewers **Fallback** in its place for the
+  rest of the session, or without one, continue without the second model, as the skill
+  says.
 
 ## Roles
 
@@ -60,7 +61,7 @@ another role.
 at a time cap the user or the calling skill set, read `reviewers.fallback` from
 `<kit>/bin/addystack print-config`. To cut one off, `task_cancel` it first: when that
 returns `completed`, use its review and run no fallback, and after `cancel_requested`,
-read `task_status` on each wake until it settles the same way. When the setting names a
+wait for it to end as The call or On another machine says, and settle it the same way. When the setting names a
 target, run the fallback on it with the same `task`, `role`, `interactionMode`, and
 `timeoutMs`, its model in the title. Label the round or pass **fallback: <model>** with
 the reason, as in **fallback: gemini-4-neon**, Codex cut off at 15 minutes. When it's
