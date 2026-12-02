@@ -14,11 +14,14 @@ decision to the closest case by what it changes, not by the files it touches.
 - A retry rule for a money transfer whose outcome is unknown, or one that can send a
   partner the same write twice.
 - Writing a user's new email to a partner, in every company they belong to.
+- Moving a payment's dispatch onto a new task runner while jobs the old runner queued can
+  still run, and the new runner's key doesn't dedupe against them: a payment can go out twice.
 
 **Doesn't ask**
 
-- Moving payment-dispatch code onto a new task runner, with the same key, options and errors:
-  its money-movement entry says `keeps_behavior: true`, even though the task moves money.
+- Moving payment-dispatch code onto a new task runner, with the same key, options and errors,
+  when no job the old runner queued can still run, or both dedupe on that key: its
+  money-movement entry says `keeps_behavior: true`, even though the task moves money.
 - Removing an integration whose account is already closed.
 - A confirmation link or code a user asks for, mailed to their own or new address.
 - Retrying a failed email every 5 minutes, keyed by an idempotency key so it sends once.

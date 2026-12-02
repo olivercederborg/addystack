@@ -140,8 +140,8 @@ class Decide(unittest.TestCase):
 
 def money_door(code):
     return (f'money-movement at {code} is a one-way door: it needs a one-way-door decision at that code, never '
-            'folded into another; if the change there only moves the code and keeps what it does, set keeps_behavior '
-            'to true instead')
+            'folded into another; if the change there only moves the code and keeps what it does, with no job the old '
+            'code queued left to run again, set keeps_behavior to true instead')
 
 
 class MoneyMovement(unittest.TestCase):
