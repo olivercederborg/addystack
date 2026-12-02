@@ -110,9 +110,10 @@ def _matcher(pattern: str):
     return re.compile(('' if anchored else '(?:.*/)?') + expression + tail).fullmatch
 
 
-def domain(rules: list, path: str) -> str | None:
-    """The domain of the last rule matching path, or None when none matches or it's unowned."""
-    found = next((rule['domain'] for rule in reversed(rules) if rule['match'](path.lstrip('/'))), None)
+def domain(rules: list, *paths: str) -> str | None:
+    """The domain of the last rule matching any of paths, or None when none matches or it's unowned."""
+    found = next((rule['domain'] for rule in reversed(rules)
+                  if any(rule['match'](path.lstrip('/')) for path in paths)), None)
     return None if found == UNOWNED else found
 
 

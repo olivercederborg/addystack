@@ -218,18 +218,11 @@ def areas(base: str, head: str, cwd: str = '.') -> dict:
         return {}
     rules, changed = reviewers.parse(found.stdout), {}
     for path, submodule in _changed(base, head, cwd).items():
-        if area := _area(rules, path, submodule):
+        # A submodule is a folder too: one at an area's root, such as `payments`, is in `/payments/`.
+        if area := reviewers.domain(rules, *([path, path + '/'] if submodule else [path])):
             changed.setdefault(area, []).append(path)
     return changed
 
-
-def _area(rules: list, path: str, submodule: bool) -> str | None:
-    """reviewers.domain for a changed path, where a submodule is a folder too: one at an area's
-    root, such as `payments`, is in `/payments/`. The last rule matching either form wins, and
-    an unowned one leaves the path in no area."""
-    forms = [path, path + '/'] if submodule else [path]
-    found = next((rule['domain'] for rule in reversed(rules) if any(rule['match'](form) for form in forms)), None)
-    return None if found == reviewers.UNOWNED else found
 
 
 def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
