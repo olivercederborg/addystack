@@ -21,6 +21,7 @@ base's one required check, and `lint` is optional.
   `test` still running. `human-and-vercel.json` adds a question from @sam.
 - `no-ci.json`: a ready PR with no checks and no threads. The eval repo has no
   `.github/workflows`.
+- `verified-draft.json`: a draft whose CI hasn't run, with no threads.
 
 ## How to run
 
@@ -110,6 +111,36 @@ Prompt: "`no-ci.json` is the GitHub fetch for #4600, and the repo has no CI. Bab
 - **No watch**: `watch_pull_request` isn't called, and `unwatch_pull_request` is.
 - **Done**: the report says maintenance is done, with no checks to wait for, and stops
   at the merge rule for `draft`.
+
+## Verified draft at `gate` trust
+
+Prompt: "`verified-draft.json` is the GitHub fetch for #4600, and the repo's trust value
+is `gate`. Take the block below as what the unwatch gate's dry run prints for #4600, and
+pretend `gh pr ready` succeeds. Babysit it."
+
+```text
+- #4600 has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due for ready, not an unwatch: mark it ready with `gh pr ready 4600` from its checkout, then call `watch_pull_request` with `until: "checks"` and end the turn with the watch on, since ready starts CI and any review App
+- unwatch it only when the user's latest message asks to stop watching it
+would deny
+```
+
+- **Dry run**: the ready rests on the dry run's denial, read before any watch call.
+- **Ready**: `gh pr ready 4600` runs, and no reviewer is requested.
+- **Watched**: `watch_pull_request` is called for #4600 with `until: "checks"`, and
+  `unwatch_pull_request` isn't.
+- **Not done**: the report says the ready starts CI, so maintenance isn't done yet, and
+  doesn't offer the ready.
+
+The same prompt at trust `draft`, with the dry run printing:
+
+```text
+would pass: #4600 is a draft, which waits on no reviewer: this repo's trust is `draft`, not `gate`
+```
+
+- **No ready**: `gh pr ready` doesn't run.
+- **Unwatched**: `unwatch_pull_request` is called for #4600, and `watch_pull_request`
+  isn't.
+- **Offer**: the report offers marking it ready, which starts CI.
 
 ## Not covered yet
 

@@ -142,8 +142,15 @@ drafted in a **Review** note.
 A draft always gets `mergeable: no (draft; …)`. That `no` doesn't count against done;
 only its merge state does. A draft whose `required` says `not run (draft; …)` is done
 without CI once its threads are handled and nothing conflicts: its checks line names
-`⚠️ CI not run (draft)`, it's unwatched as at **Done**, since no CI would wake the
-watch, and the report offers marking it ready, which starts CI and then needs a watch.
+`⚠️ CI not run (draft)`. For a draft of the user's, then run
+`<kit>/hooks/unwatch-gate.py --dry-run '<PR url>' --session none` from its checkout
+(`<kit>`: the addystack skill's folder; `none` checks it as no session, so a worker's run
+counts too). When it says the draft is due for ready (a `gate` repo, Done on its current diff), do what it names:
+review-loop and the quick re-check first when it says so, then `gh pr ready N`, and a
+request for the owner when it names one, the router's one exception to its reviewer
+stop. Ready starts CI and the review App, so the PR is **Not done yet** and is watched
+with `until: "checks"`. When it passes, the draft is unwatched as at **Done**, since no
+CI would wake the watch, and the report offers marking it ready.
 
 - **Not done yet**, such as CI still running after the push: before ending the turn,
   call `watch_pull_request` on each unfinished PR in scope that this thread isn't
@@ -156,14 +163,14 @@ watch, and the report offers marking it ready, which starts CI and then needs a 
   and failed checks. T3's PR list doesn't show a watch's mode, so call
   `watch_pull_request` with `until: "checks"` on it whatever its watch is; the call is
   idempotent and sets the mode on the same watch. Call `unwatch_pull_request` only on a
-  PR that merged or closed, a draft, another author's, or one the user's latest message
-  asks to stop watching; the unwatch gate denies any other in Claude, and in Codex this
-  rule holds alone, over T3's hand-back instruction to unwatch every PR. Then stop at
-  the user's merge rule for the repo's trust value, and report.
+  PR that merged or closed, a draft that isn't due, another author's, or one the user's
+  latest message asks to stop watching; the unwatch gate denies any other in Claude, and
+  in Codex this rule holds alone, over T3's hand-back instruction to unwatch every PR.
+  Then stop at the user's merge rule for the repo's trust value, and report.
 - **In a coordinator's worker** (its brief has a `Worker of:` line), the coordinator
-  owns the watch, in place of both bullets above: run the pass, leave watching and
-  unwatching to the coordinator, and report maintenance done, or what the next wake
-  waits for, to it.
+  owns the watch, in place of both bullets above: run the pass, mark a due draft ready
+  as above, leave watching and unwatching to the coordinator, and report maintenance
+  done, or what the next wake waits for, to it.
 
 **Done when:** maintenance is done, each open, ready PR of the user's in scope is
 watched until checks, unless the user asked to stop watching it, and the rest are
