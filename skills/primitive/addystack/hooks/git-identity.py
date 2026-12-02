@@ -100,7 +100,9 @@ def origin(role: str, email: str) -> str:
     if variable in os.environ:
         # git commit hands its hooks the author it records in GIT_AUTHOR_*, so the variable is
         # the source only when git would read another email without it.
-        rest = {key: value for key, value in os.environ.items() if key not in (variable, f"GIT_{role.upper()}_NAME")}
+        # The name stays: without it a git that can't guess one, as for a user with no full
+        # name, fails before it reads an email.
+        rest = {key: value for key, value in os.environ.items() if key != variable}
         if email_of(ident(role, env=rest, check=False)) != email:
             if role == "author":
                 return (f"from `{variable}` in the environment, `--author`, or the commit an `--amend` or `-C` "
