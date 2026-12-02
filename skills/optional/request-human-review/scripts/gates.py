@@ -94,12 +94,18 @@ def doors(verdict: dict) -> list:
     that code does is a one-way door in every repository, even when it follows a pattern, so it
     needs a one-way-door decision at its code. A move or refactor that keeps its behavior gets the
     deeper review only. Which code moves money is the agent's tag, never a list of words. A
-    decision there folded into another row (`gate: null`) leaves it uncovered."""
+    decision there folded into another row (`why: part of <label>`) is refused, even when the row it
+    joins is a one-way door at the same code."""
     covered = {decision['code'] for decision in verdict['decisions'] if decision['gate'] == 'one-way-door'}
-    return [f'money-movement at {entry["code"]} is a one-way door: it needs a one-way-door decision at that code, '
-            'never folded into another'
-            for entry in verdict['sensitive']
-            if entry['area'] == 'money-movement' and entry['code'] not in covered and not entry.get('keeps_behavior')]
+    changed = [entry['code'] for entry in verdict['sensitive']
+               if entry['area'] == 'money-movement' and not entry.get('keeps_behavior')]
+    folded = [decision for decision in verdict['decisions']
+              if not decision['gate'] and str(decision.get('why') or '').startswith('part of ')
+              and decision['code'] in changed]
+    return [f'money-movement at {code} is a one-way door: it needs a one-way-door decision at that code, '
+            'never folded into another' for code in dict.fromkeys(changed) if code not in covered] + \
+        [f'{decision["id"] or decision["decision"]} is folded into another row at money-movement {decision["code"]}: '
+         'a money one-way door is never folded, so give it its own one-way-door entry' for decision in folded]
 
 
 def _kept_doors(verdict: dict) -> list:

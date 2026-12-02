@@ -174,7 +174,19 @@ class MoneyMovement(unittest.TestCase):
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
             self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
                              ['money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision at that '
-                              'code, never folded into another'])
+                              'code, never folded into another',
+                              'D2 is folded into another row at money-movement pay.ts:3: a money one-way door is never '
+                              'folded, so give it its own one-way-door entry'])
+
+    def test_a_money_decision_folded_into_a_one_way_door_at_the_same_code_fails_check(self):
+        folded = {**decision('D2', code='pay.ts:3'), 'why': 'part of D1'}
+        judged = verdict(decision('D1', 'one-way-door', 'pay.ts:3'), folded,
+                         sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
+        self.assertEqual(gates.doors(judged), ['D2 is folded into another row at money-movement pay.ts:3: a money '
+                                               'one-way door is never folded, so give it its own one-way-door entry'])
+        # The same row with a precedent of its own, not folded, is left to the door at that code.
+        self.assertEqual(gates.doors(verdict(decision('D1', 'one-way-door', 'pay.ts:3'), decision('D2', code='pay.ts:3'),
+                                             sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])), [])
 
     def test_a_one_way_door_on_code_that_keeps_its_behavior_fails_check(self):
         def current(sensitive):
