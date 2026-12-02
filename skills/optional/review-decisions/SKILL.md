@@ -49,10 +49,12 @@ the reviewer.
     decisions from that review (step 1). Reply, in 60 words at most, only about the
     reviewer's decisions that changed or are new; when drafts were shown and none of
     theirs changed, in one line and a new block of the same drafts, each comment moved to
-    its decision's line at the new head and merge base, not quoted again. With nothing to
-    say, the whole final message is exactly `<!-- review-decisions:quiet -->`, which the
-    host drops. To a message saying new commits are being reviewed, answer and write no
-    drafts.
+    its decision's line at the new head and merge base, not quoted again. Say which of
+    theirs left the list (step 1's **After a push**), and for a kept one, a new block of
+    every draft; when that leaves none of theirs and none kept, send step 2's no-decision
+    message instead. With nothing to say, the whole final message is exactly
+    `<!-- review-decisions:quiet -->`, which the host drops. To a message saying new
+    commits are being reviewed, answer and write no drafts.
 
 ## 1. Load the PR
 
@@ -88,19 +90,17 @@ the reviewer.
   decision a person agreed to in an earlier review by this skill only on a sure match: its
   summary names the ID as agreed, the ask is the same, and its code is untouched since.
   Any doubt keeps it.
+- **After a push**: a decision of the reviewer's that the App's review at the new head no
+  longer lists needs no call now. Keep a `change` or `question` they gave on it unless they
+  drop it, as a comment at its line mapped to the new head, or in the summary when it
+  doesn't map. With no App review at the new head, the decisions stay as they were.
 - **A current code review**: a submitted review at the head, never one this skill posted
   (its summary ends with `<!-- review-decisions -->`), that is the reviewer's own APPROVED
   one (a clean `review-code` pass approves with no body), or one whose body or first new
   inline comment opens with the agent disclosure, as `review-code`'s and the App's do.
   Another bot's review isn't one. A review made only of replies, the author's answers or
-  this skill's, isn't a code review:
-
-  ```sh
-  gh api "repos/{owner}/{repo}/pulls/<PR>/reviews" --paginate \
-    --jq '.[] | select(.commit_id == "<head>") | {id, user: .user.login, app: (.user.type == "Bot"), state, body}'
-  gh api "repos/{owner}/{repo}/pulls/<PR>/reviews/<id>/comments" \
-    --jq '[.[] | select(.in_reply_to_id == null)][0].body'   # for an empty body
-  ```
+  this skill's, isn't a code review. Read them with the
+  [reviews query](references/handoff.md).
 
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
@@ -132,14 +132,16 @@ the code review's state are known.
 
 ## 2. Overview
 
-One turn shows only these, in order:
+One turn shows only these, in order, opening with the first: no line before it, such as
+one about loading the PR, and none after the reply line.
 
 - What the PR does for a user or caller, not its title, in 1–2 sentences naming its
   author; by hand, with its size and head.
 - The code review at the head in one line: outcome and link; with none, the code-review
   question by hand, or that none came.
 - One line per decision of the reviewer's, `D2 · interface · Should totals be a public
-  RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to.
+  RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to; with
+  none, no line.
 - By hand, a time estimate as a range, from the decision count and the reading each
   needs; with `--slack`, one reply line.
 
@@ -213,13 +215,10 @@ By hand only; with `--slack` the run ends at step 4.
 - Re-check the PR's own diff: `gh pr view <PR> --json headRefOid,baseRefOid`, then fetch
   and compute its merge base as in step 1. When the head or the merge base differs from the
   one the drafts were shown at, find the decisions in the delta, walk each new or changed
-  one as in step 3, redo the drafts, and post only after the reviewer agrees to them again.
-- After the reviewer's explicit go on the drafts as shown, post its verdict's event only:
-  - **comment**: when it has comments or a summary, `scripts/github.sh review <PR> <head>
-    drafts.json COMMENT summary.md`, with `drafts.json` holding `[]` for a summary alone;
-    then `scripts/github.sh reply <PR> <replyTo> reply.md` for each reply;
-  - **approve**, only on a go that says approve: `scripts/github.sh approve <PR> <head>
-    drafts.json summary.md`, with `drafts.json` holding `[]`.
+  one as in step 3, apply step 1's **After a push**, redo the drafts, and post only after
+  the reviewer agrees to them again.
+- After the reviewer's explicit go on the drafts as shown, post its verdict's event only,
+  with the [posting commands](references/posting.md).
 - Requesting changes and merging stay with the reviewer.
 
 **Done when:** each draft is visible at its target, and the links are shared.

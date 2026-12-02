@@ -1,4 +1,4 @@
-# Handoff query
+# Handoff and reviews queries
 
 `review-decisions` reads every handoff on the PR with this, from the repository's
 checkout:
@@ -16,3 +16,15 @@ A handoff's `decisions` each hold `id` (`D<n>` or null), `gate`, `decision`, `as
 question the person answers), `why`, `code` (`path:line`), and `domain`. Its `reviewers`
 lists who was asked, each with the `domains` they cover, and `base` and `head` are the own
 diff it judged. A block that doesn't parse is skipped, not the whole scan.
+
+## Reviews at the head
+
+The reviews at the PR's head, and for a review with an empty body, its first new inline
+comment:
+
+```sh
+gh api "repos/{owner}/{repo}/pulls/<PR>/reviews" --paginate \
+  --jq '.[] | select(.commit_id == "<head>") | {id, user: .user.login, app: (.user.type == "Bot"), state, body}'
+gh api "repos/{owner}/{repo}/pulls/<PR>/reviews/<id>/comments" \
+  --jq '[.[] | select(.in_reply_to_id == null)][0].body'
+```
