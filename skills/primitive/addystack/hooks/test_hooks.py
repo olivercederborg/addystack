@@ -5865,6 +5865,9 @@ class CardCheck(unittest.TestCase):
                       # PR review on #183: a push or merge option whose text no gate takes as a go.
                       offered("- **a**: push the fix", "push abc123 to #12"),
                       offered("- **a**: ready it", "mark #12 ready", "stop:merge"),
+                      # verify-work on #183: a line the gate reads as the option's, with a code span or ’.
+                      offered("- `a` → merge #12 into `main`", "merge #12 into `main`", "stop:merge"),
+                      offered("- `a` → push #12 (dismisses Sam’s approval)", "push #12 (dismisses Sam's approval)"),
                       head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
                       # review-loop r1 on #183: a push it declines is no push a gate takes.
                       head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",

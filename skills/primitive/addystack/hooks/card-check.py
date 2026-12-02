@@ -101,8 +101,8 @@ KEYED = re.compile(rf"(?: {{0,3}}> ?)* {{0,3}}(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?
 
 
 def keyed(reply):
-    """(key, text) for each line the user sees that offers an option by its key, in order, its
-    text without the markup around it; none when raw HTML may hide lines (turn_block.scan)."""
+    """(key, text, line) for each line the user sees that offers an option by its key, in order,
+    its text without the markup around it; none when raw HTML may hide lines (turn_block.scan)."""
     import turn_block
     offers = re.compile(turn_block.key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
     lines, found = turn_block.lines_ended(reply).split("\n"), []
@@ -113,7 +113,7 @@ def keyed(reply):
         if match:
             groups = match.groupdict()
             key = groups.get("key") or groups.get("bold") or groups.get("code") or groups.get("plain")
-            found.append((key.lower(), groups["text"].strip("`* ")))
+            found.append((key.lower(), groups["text"].strip("`* "), line))
     return found
 
 
@@ -153,14 +153,16 @@ def unpickable(reply, event):
         block = turn_block.options(reply)
     except turn_block.Malformed:
         block = None
-    lines = [(key, text) for key, text in keyed(reply) if gate_go(text)]
+    lines = [(key, text, line) for key, text, line in keyed(reply) if gate_go(text)]
     if block is None and lines and not writes_blocks(exchanges):
         lines = []
     missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in block or ()
               if option.cls in ("stop:push", "stop:merge") and gate_go(option.text) and turn_block.picked(reply, option.key) is None]
-    for key, text in lines:
+    same = lambda text: turn_block.lines_ended(text).replace("’", "'")  # as turn_block.shows compares them
+    for key, text, line in lines:
         option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
-        if key in {miss[0] for miss in missed} or option is not None and option.cls == needs and option.text == text:
+        if key in {miss[0] for miss in missed} or option is not None and option.cls == needs \
+                and turn_block.key_line(key, same(option.text)).fullmatch(same(line)):
             continue
         missed.append((key, text, user_turn.letter_miss(reply, key, "this reply") if option is None else
                        f'this reply\'s turn block gives key {key} to the {option.cls} option "{option.text}", and '
