@@ -5849,6 +5849,11 @@ class CardCheck(unittest.TestCase):
         self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: this '
                       'reply offers key a for "merge #13" too, which its turn block gives it to: give each option its own key',
                       checked(twice))
+        # PR review on #183: the same, with the line the block doesn't name first.
+        push = "push #12 (dismisses the teammate's approval)"
+        self.assertIn(f'option a, "merge #13", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                      f'this reply\'s turn block gives key a to the stop:push option "{push}"',
+                      checked(offered(f"- **a**: merge #13\n- `a` → {push}", push)))
         # And a push that says it dismisses an approval in another class: push-gate takes it only from stop:push.
         post = "push #6091 and post the reply, which dismisses the approval"
         self.assertIn(f'gives key a to the stop:post option "{post}", and a gate takes the user\'s key as that go only '

@@ -153,12 +153,12 @@ def unpickable(reply, event):
         block = turn_block.options(reply)
     except turn_block.Malformed:
         block = None
-    lines = {key: text for key, text in keyed(reply) if gate_go(text)}  # one line per key, past lines offering something else
+    lines = [(key, text) for key, text in keyed(reply) if gate_go(text)]
     if block is None and lines and not writes_blocks(exchanges):
-        lines = {}
+        lines = []
     missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in block or ()
               if option.cls in ("stop:push", "stop:merge") and gate_go(option.text) and turn_block.picked(reply, option.key) is None]
-    for key, text in lines.items():
+    for key, text in lines:
         option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
         if key in {miss[0] for miss in missed} or option is not None and option.cls == needs and option.text == text:
             continue
