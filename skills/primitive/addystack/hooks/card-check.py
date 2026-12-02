@@ -445,7 +445,7 @@ def unanswerable(reply):
                             or LABEL.fullmatch(before) and SHUT.match(line, found.end()))
             if previous:
                 defined.add(letter)
-    defined.update(key for key, _, _ in keyed(reply))  # a line the gates read as offering that key
+    defined.update(key for key, _, _ in keyed(shown))  # a shown line the gates read as offering that key
     reasons = []
     if missing := [letter for letter in asked if letter not in defined]:
         does = "it does" if len(missing) == 1 else "each does"

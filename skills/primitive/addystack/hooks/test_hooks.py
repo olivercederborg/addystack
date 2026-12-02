@@ -6145,6 +6145,9 @@ class CardCheckUnanswerable(unittest.TestCase):
         self.assertIn("asks for `b`", self.reason("Merged #12. Still open: your revert call, `b`.\n", options=None))
         self.assertIn("asks for `b`", self.reason(self.CARD.replace("- `b` → no: hold it until the release\n", "") +
                                                   "Or say **b**.\n"))
+        # review-loop r2 on the restack: a key line in a malformed turn block shows nothing.
+        self.assertIn("asks for `a`", self.reason("Choose **a** or **b**.\n\n- **b** Hold off.\n\n"
+                                                  "<!-- turn\n- a) Approve the change\n-->\n", options=None))
 
     def test_joins_a_refused_push_into_one_send_back(self):
         push = "push #12 (this will dismiss the reviewer's approval)"
