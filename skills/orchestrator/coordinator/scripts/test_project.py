@@ -231,6 +231,16 @@ class OpenWork(unittest.TestCase):
             with self.subTest(waits):
                 self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
 
+    def test_a_review_wait_in_any_form_is_refused_on_a_draft(self):
+        for waits in ("ready for the maintainer's review", "waiting to be reviewed by the maintainer"):
+            with self.subTest(waits):
+                said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits, code=1)
+                self.assertIn("acme/kit#183 is a draft", said)
+
+    def test_a_blocker_pr_is_no_review_whatever_its_repo_is_called(self):
+        self.prs["acme/app#12"] = {"state": "OPEN", "isDraft": True}
+        self.worker("narrow-paths", "--pr", "#12", "--state", "waiting", "--waits", "#12 ← acme/code-review#5")
+
     def test_passes_what_it_cant_read_and_writes_that_set_neither(self):
         self.worker("fix-picks", "--pr", "acme/kit#999", "--state", "done")  # gh can't read it
         self.worker("narrow-paths", "--last", "pushed 1a761bd")  # an earlier done row stands until state or waits change
