@@ -86,7 +86,7 @@ see in the diff.
   (`git diff <base>...<head>`), even on a re-review: a gate judges the PR, not a delta.
 - Read the repo's own list of one-way doors at the base, in its PR template and its docs
   on PRs or reviews, when it has one: each change of a listed kind that alters what that
-  code does gets a one-way-door entry, but for the emails and retries the gate exempts. In
+  code does gets a one-way-door entry, except the emails and retries the gate exempts. In
   every repo, so does a money-movement change that alters what its code does.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
   entry under its `D<n>`, and a person makes each call once: a row that only scopes,
