@@ -61,9 +61,9 @@ another role.
 at a time cap the user or the calling skill set, read `reviewers.fallback` from
 `<kit>/bin/addystack print-config`. To cut one off, `task_cancel` it first: when that
 returns `completed`, use its review and run no fallback, and after `cancel_requested`,
-wait for it to end as The call or On another machine says, and settle it the same way. When the setting names a
-target, run the fallback on it with the same `task`, `role`, `interactionMode`, and
-`timeoutMs`, its model in the title. Label the round or pass **fallback: <model>** with
+wait for it to end as The call or On another machine says, and settle it the same way.
+When the setting names a target, run the fallback on it with the same `task`, `role`,
+`interactionMode`, and `timeoutMs`, its model in the title. Label the round or pass **fallback: <model>** with
 the reason, as in **fallback: gemini-4-neon**, Codex cut off at 15 minutes. When it's
 `null`, or the fallback fails too, go on as the calling skill says for a failed
 reviewer. The fallback stands in only for the other provider's reviewer that didn't
