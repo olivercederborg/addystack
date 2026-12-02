@@ -147,6 +147,20 @@ def place(rules: list, decisions: list, changed: list) -> list:
             for decision in decisions]
 
 
+def main_area(rules: list, placed: list, author: str) -> str | None:
+    """The PR's main area, the one pick() serves first: the area with the most decisions among
+    those listing a P1 or P2 other than the author, else the one with the most decisions, ties
+    going by name; None with no placed decision in an area."""
+    raise NotImplementedError
+
+
+def share(rules: list, decisions: list, engaged: list, main_reviewer: str | None) -> dict:
+    """{decision key: [login]}: who walks each handoff decision. An area's engaged P1, else its
+    engaged P2; a decision no engaged person owns goes to main_reviewer while they're engaged,
+    else to everyone engaged. With no main_reviewer, everyone engaged walks every decision."""
+    raise NotImplementedError
+
+
 def has(logins, login: str) -> bool:
     """Whether login is among logins: GitHub logins ignore case, and REVIEWERS is typed by hand."""
     return login.lower() in {other.lower() for other in logins}

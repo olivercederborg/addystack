@@ -78,6 +78,13 @@ def key(decision: dict) -> str:
     return f'{decision.get("id") or reviewers.file_of(decision["code"])}:{decision["gate"]}'
 
 
+def mine(number: int, login: str) -> list:
+    """The handoff decisions login walks, from reads only: the App's last handoff block, REVIEWERS
+    at its base, and who is engaged now (requested, or with a review of the head standing), shared
+    by reviewers.share with the block's `main`. A login not engaged gets every decision."""
+    raise NotImplementedError
+
+
 def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | None = None,
          chosen: tuple = (), with_suggested: bool = False) -> dict:
     """What a handoff would post, from reads only:
