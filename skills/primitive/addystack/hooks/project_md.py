@@ -15,12 +15,12 @@ THREAD_ROW = re.compile(r"(running|overdue|unknown)\b")  # a row whose thread sh
 def coordinated(thread, root=None):
     """(path, environment id, lines) of each project.md in root, else the orchestrate folder
     (ADDYSTACK_ORCHESTRATE, else ~/.local/state/orchestrate), whose `Coordinator:` line
-    links to thread: the projects that thread coordinates. One it can't read is skipped."""
+    links to thread: the projects that thread coordinates. One it can't read or decode is skipped."""
     root = pathlib.Path(root or os.environ.get("ADDYSTACK_ORCHESTRATE", "~/.local/state/orchestrate")).expanduser()
     for path in sorted(root.glob("*/project.md")):
         try:
             lines = path.read_text().splitlines()
-        except OSError:
+        except (OSError, UnicodeError):
             continue
         head = next((LINK.search(line) for line in lines if line.startswith("Coordinator:")), None)
         if head and head.group(2) == thread:

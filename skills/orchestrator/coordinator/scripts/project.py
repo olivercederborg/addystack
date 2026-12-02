@@ -1095,7 +1095,7 @@ def _coordinator_link(path: Path) -> str | None:
     """The thread link the Coordinator line of the project.md at path holds, or None."""
     try:
         line = next((text for text in path.read_text().split("\n") if text.startswith("Coordinator:")), "")
-    except OSError:
+    except (OSError, UnicodeError):
         return None
     link = LINK.search(line)
     return link.group(0) if link else None

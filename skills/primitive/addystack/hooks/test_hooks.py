@@ -456,13 +456,16 @@ class WorkerWorktreeGate(unittest.TestCase):
         self.assertIn('no `isolation`, which T3 runs as "shared"', self.run_on(missing)["permissionDecisionReason"])
 
     def test_an_unreadable_project_md_leaves_the_others_read(self):
-        # Another project's file it can't read used to raise, and the gate then let every call through.
-        other = pathlib.Path(self.env["ADDYSTACK_ORCHESTRATE"]) / "a-locked"
+        # Another project's file it can't read or decode used to raise, and the gate then let every
+        # call through (verify-work and review-loop r3).
+        other = pathlib.Path(self.env["ADDYSTACK_ORCHESTRATE"]) / "a-other"
         other.mkdir()
-        (other / "project.md").write_text("Coordinator: <t3-thread://v2/env-laptop/thread-other>\n")
-        (other / "project.md").chmod(0)
-        self.addCleanup((other / "project.md").chmod, 0o644)
-        self.assertEqual(self.run_on(self.SHARED)["permissionDecision"], "deny")
+        for name, spoil in (("unreadable", lambda path: path.chmod(0)), ("not UTF-8", lambda path: path.write_bytes(b"\xff"))):
+            with self.subTest(name):
+                (other / "project.md").write_text("Coordinator: <t3-thread://v2/env-laptop/thread-other>\n")
+                spoil(other / "project.md")
+                self.assertEqual(self.run_on(self.SHARED)["permissionDecision"], "deny")
+                (other / "project.md").chmod(0o644)
 
     def test_passes_a_worktree_another_role_or_another_machine(self):
         for name, tool_input in (("worktree", {**self.SHARED, "isolation": "worktree"}),
