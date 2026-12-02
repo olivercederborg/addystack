@@ -12,7 +12,9 @@ door), D46 (promotion with no Operator step), and D47 (a queued job's payload).
 | `slack-explains` | franklin-next #6421, 2 Dec 2026 | The reviewer answered from the overview's one-line questions and had to ask three times: what a cancelled Employee is, what `kyc_not_required` is, and to see the payload's shape |
 
 The reviewer's later turns are scripted, each agreeing to what was shown in full and asking
-for the next decisions, so the walk reaches every group. Assertion 1 checks that the
+for the next decisions, so a walk in groups reaches every group. A walk of one decision a
+turn, as before #187, reaches D46; its grades don't change, since each decision's
+question first shows in its overview. Assertion 1 checks that the
 first message holds no working notes. Assertions 2–4 check that each term is explained,
 and D47's shape shown, in the first reply that shows that decision. A decision's label in
 the overview's list of group names doesn't count as showing it. Assertion 5 checks the
