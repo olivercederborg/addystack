@@ -163,8 +163,9 @@ def _git(cwd: str, *arguments, check: bool = True) -> subprocess.CompletedProces
 def _changed(base: str, head: str, cwd: str) -> list:
     """The paths the PR's own diff, from the merge base of base and head, changes."""
     fork = _git(cwd, 'merge-base', base, head).stdout.strip()
-    return [path for path in _git(cwd, 'diff', '--name-only', '--no-renames', '-z', fork, head).stdout.split('\0')
-            if path]
+    # A submodule set to ignore changes would otherwise drop out of the diff, as in own_diff.
+    return [path for path in _git(cwd, 'diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z',
+                                  fork, head).stdout.split('\0') if path]
 
 def same_diff(judged_base: str, base: str, head: str, cwd: str = '.') -> bool:
     """Whether head's own diff against base is the one judged against judged_base: a PR moved to

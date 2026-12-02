@@ -312,6 +312,22 @@ class Areas(unittest.TestCase):
                          {'billing': ['billing/a.ts', 'billing/c.ts'], 'auth': ['auth/b.ts']})
         self.assertEqual(gates.areas(head, head, str(self.repo)), {})
 
+    def test_a_submodule_set_to_ignore_changes_still_counts(self):
+        base = self.base({'.github/REVIEWERS': self.REVIEWERS + '\n## payments\n/payments/ @carol\n',
+                          '.gitmodules': '[submodule "payments/sdk"]\n\tpath = payments/sdk\n\turl = ../sdk\n'
+                                         '\tignore = all\n'})
+        run = lambda *arguments: subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c',
+                                                 'user.email=t@example.com', *arguments], check=True)
+        run('update-index', '--add', '--cacheinfo', f'160000,{base},payments/sdk')
+        run('commit', '-q', '-m', 'pin')
+        pinned = subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+                                check=True).stdout.strip()
+        run('update-index', '--cacheinfo', f'160000,{pinned},payments/sdk')
+        run('commit', '-q', '-m', 'move pin')
+        head = subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+                              check=True).stdout.strip()
+        self.assertEqual(gates.areas(pinned, head, str(self.repo)), {'payments': ['payments/sdk']})
+
     def test_no_reviewers_at_base_is_no_areas(self):
         base = self.base({'billing/a.ts': '1\n'})
         head = self.base({'billing/a.ts': '2\n', '.github/REVIEWERS': self.REVIEWERS})
