@@ -6059,8 +6059,10 @@ class CardCheckUnanswerable(unittest.TestCase):
         if options is not None:
             reply += block({"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "the App's comment access"}],
                             "options": [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]})
+        outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
-            {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active})).stdout
+            {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active}),
+            env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite"}).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_sends_back_the_real_re_asks_and_passes_them_written_out(self):
@@ -6110,8 +6112,11 @@ class CardCheckUnanswerable(unittest.TestCase):
                       # verify-work: a badge between the letter and what it does.
                       "Next:\n- **a** (recommended): approve #12.\n- **b**: hold it.\n",
                       "Next:\n- **a** *(my pick)*: approve #12.\n- **b**: hold it.\n"):
+            # A card whose Next line offers "merge #12" gives it the class merge-gate needs, or
+            # unpickable sends it back.
+            merges = reply.startswith(self.CARD.split("\n")[0])
             with self.subTest(reply=reply):
-                self.assertIsNone(self.reason(reply, options=(("decision", "merge #12"),)))
+                self.assertIsNone(self.reason(reply, options=(("stop:merge" if merges else "decision", "merge #12"),)))
 
     def test_sends_back_a_standing_call_named_by_letter(self):
         # Real shapes: an open call carried in later replies by its letters alone.
@@ -6137,10 +6142,17 @@ class CardCheckUnanswerable(unittest.TestCase):
 
     def test_joins_a_refused_push_into_one_send_back(self):
         push = "push #12 (this will dismiss the reviewer's approval)"
-        reason = self.reason("Push?\n\nSay **a** or **c**.\n", options=(("stop:push", push), ("decision", "no: hold it")))
-        self.assertIn("asks for `a` and `c`", reason)
+        options = (("stop:push", push), ("decision", "no: hold it"))
+        reason = self.reason(f"Push?\n\n- `a` → {push}\n\nOr say **c**.\n", options=options)
+        self.assertIn("asks for `c`", reason)
         self.assertIn(f'option a, "{push}", is stop:push', reason)
         self.assertIn("with what it asks for shown, and with only that option reworded", reason)
+        # With no Next line for a either, unpickable's reason joins too (#183).
+        reason = self.reason("Push?\n\nSay **a** or **c**.\n", options=options)
+        self.assertIn("asks for `a` and `c`", reason)
+        self.assertIn(f'option a, "{push}", is stop:push', reason)
+        self.assertIn(f'option a, "{push}", is one a gate takes as the user\'s go', reason)
+        self.assertIn("with what it asks for shown, and with the card's options and turn block fixed", reason)
 
 
 class CardCheckWakes(unittest.TestCase):
