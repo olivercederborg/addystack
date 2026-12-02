@@ -51,8 +51,10 @@ decision to the closest case by what it changes, not by the files it touches.
 
 **Asks a person**
 
-- A new database column or table.
-- A queued job's payload gains a required field.
+- A column that starts empty for every existing user and gates what they can do.
+- A new stored event.
+- A queued job's payload gains a required field, while jobs the old code queued can still
+  be waiting.
 - A public endpoint changes what it answers.
 - A published API spec changes.
 
@@ -61,6 +63,8 @@ decision to the closest case by what it changes, not by the files it touches.
 - A new internal package that two apps in the repo use.
 - An RPC between the repo's own browser and server code that ships with both.
 - A module's exports, or where a module lives for now.
+- A nullable rate-limit column that only this PR's code reads and writes.
+- A new queued job's payload that ships with its only consumer.
 
 ## Product
 

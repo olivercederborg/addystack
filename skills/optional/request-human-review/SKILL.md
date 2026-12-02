@@ -40,8 +40,12 @@ the code, or both):
 - **interface**: a contract that outlives one deploy or reaches beyond the repo: a public
   API or webhook, a published spec, a database column or table, a stored event, or a
   queued job's payload. Code that ships together with all its callers, such as a new
-  package, export, or internal RPC, is the author's call. For a borderline case, read
-  [its examples](references/gate-examples.md#interface).
+  package, export, or internal RPC, is the author's call, and so is a new nullable column
+  or table that only this PR's code reads and writes. A column that changes what existing
+  rows mean, such as one that starts empty for everyone and gates a feature, still asks,
+  as does a new stored event. A queued job's payload asks only when jobs queued by the old
+  code can still be waiting when the new code runs. For a borderline case, read [its
+  examples](references/gate-examples.md#interface).
 - **product**: a decision users meet that is important enough to need other people's
   input: critical for customers (their money or data, who can see or do what, or a known
   regression in a main flow), wide (a main flow for many customers), hard to take back
