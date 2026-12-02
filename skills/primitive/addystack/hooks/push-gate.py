@@ -364,12 +364,14 @@ def placeholders(where, tips):
     reasons += [f"this checkout commits as `{person}` ({' and '.join(roles)}), a placeholder email {source}: "
                 + ("ask the user for theirs to set as `user.email`" if source == GUESSED else
                    "unset it there, so the user's own identity applies") for (person, source), roles in own.items()]
+    # rev-list, since git log's output follows the user's display config, such as log.showSignature.
     # Without replacement refs or a grafts file, neither of which a push follows: a graft would hide
-    # the commits it sends. -z, since a name may hold a character Python reads as a line break.
-    log = run(where, "git", "--no-replace-objects", "log", "-z", "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips,
-              "--not", "--remotes", "--", env={**os.environ, "GIT_GRAFT_FILE": os.devnull}) if tips else ""
-    fields = log.split("\0")
-    for commit, *people in zip(fields[0::3], fields[1::3], fields[2::3]):
+    # the commits it sends. Split on "\n" alone, since a name may hold a character splitlines breaks at.
+    listed = run(where, "git", "--no-replace-objects", "rev-list", "--no-commit-header",
+                 "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips, "--not", "--remotes", "--",
+                 env={**os.environ, "GIT_GRAFT_FILE": os.devnull}) if tips else ""
+    for line in filter(None, listed.split("\n")):
+        commit, *people = line.split("\0")
         for role, person in zip(("author", "committer"), people):
             if placeholder(email_of(person)):
                 roles, commits = sent.setdefault(person, ({}, {}))  # dicts as ordered sets

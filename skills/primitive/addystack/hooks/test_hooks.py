@@ -5727,6 +5727,18 @@ class PushGate(unittest.TestCase):
         self.assertNotIn(hidden, self.git("log", "--format=%H", "HEAD", "--not", "--remotes"))
         self.assertIn(denied, self.reason("git push origin HEAD"))
 
+    @unittest.skipUnless(shutil.which("ssh-keygen"), "needs ssh-keygen to sign a commit")
+    def test_names_a_signed_commit_whose_signature_git_log_would_show(self):
+        key = os.path.join(self.dir, "signing-key")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+        for name, value in [("gpg.format", "ssh"), ("user.signingkey", key), ("commit.gpgsign", "true"),
+                            ("log.showSignature", "true")]:  # git log now opens each commit with its signature's status
+            self.git("config", name, value)
+        self.git("reset", "-q", "--hard", self.remote_head)
+        signed = self.commit_as("signed by v", **self.V)
+        self.scenario(reviews=())
+        self.assertIn(f"a placeholder email ({signed[:10]})", self.reason("gh stack push"))
+
     def test_reads_an_email_no_mail_reaches_as_a_placeholder(self):
         self.scenario(reviews=())
         for email, placeholder in [("v@x", True), ("t@example.com", True), ("t@mail.Example.ORG", True), ("t@example.net", True),
