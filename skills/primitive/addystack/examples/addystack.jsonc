@@ -23,5 +23,8 @@
   "hooks": { "preset": "recommended", "enable": [], "disable": [] },
 
   // macOS: how many busy heavy checks (tsc, eslint, vitest…) all agents run at once.
-  "checkQueue": { "enabled": true, "maxChecks": 4, "maxCores": 10 }
+  "checkQueue": { "enabled": true, "maxChecks": 4, "maxCores": 10 },
+
+  // T3 Code: who reviews when the other provider's reviewer fails, or null.
+  "reviewers": { "fallback": null }
 }

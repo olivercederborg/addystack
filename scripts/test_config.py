@@ -167,6 +167,12 @@ class Validate(unittest.TestCase):
             Issue("policy.repos.0.match", "needs at least 1 key"),
         ])
 
+    def test_a_fallback_reviewer_needs_a_driver_and_a_model(self):
+        self.assertEqual(self.issues({"reviewers": {"fallback": {"model": "gemini-4-neon", "effort": "high"}}}), [
+            Issue("reviewers.fallback.driverKind", "missing"),
+            Issue("reviewers.fallback.effort", "unknown key; expected one of driverKind, model, options"),
+        ])
+
     def test_a_remote_that_isnt_a_regex_is_an_issue(self):
         [issue] = self.issues({"policy": {"repos": [{"match": {"remote": "[:/]org("}}]}})
         self.assertEqual(issue.path, "policy.repos.0.match.remote")
@@ -263,6 +269,12 @@ class Merge(Workspace):
         self.assertEqual(self.merge()["coordinator"], {"statusPage": False})
         on = self.merge(Layer("user", self.dir, {"coordinator": {"statusPage": True}}))
         self.assertEqual(on["coordinator"], {"statusPage": True})
+
+    def test_the_fallback_reviewer_defaults_off_and_a_user_names_its_target(self):
+        self.assertEqual(self.merge()["reviewers"], {"fallback": None})
+        target = {"driverKind": "antigravity", "model": "gemini-4-neon", "options": {"thought_level": "high"}}
+        on = self.merge(Layer("user", self.dir, {"reviewers": {"fallback": target}}))
+        self.assertEqual(on["reviewers"], {"fallback": target})
 
     def test_repo_rules_concatenate_in_layer_order(self):
         rule = {"match": {"remote": "x"}, "trust": "gate"}
