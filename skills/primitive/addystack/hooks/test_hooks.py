@@ -5619,6 +5619,10 @@ class PushGate(unittest.TestCase):
                               f"committer, a placeholder email ({made[3][:10]}, {made[2][:10]}, {made[1][:10]} and 1 more): "
                               "rewrite their author and committer", reason)
                 self.assertNotIn("which dismisses", reason)  # no go overrides it, so no approval is read
+                asked = pathlib.Path(self.env["FAKE_GH"] + ".calls")
+                self.assertEqual([call for call in asked.read_text().splitlines() if not call.startswith("stack view")]
+                                 if asked.exists() else [], [])  # nor any PR, which a slow GitHub could hold past the time limit
+                asked.unlink(missing_ok=True)
         self.scenario(reviews=())
         pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text()),
                                                                  "prs": {}}))  # no PR at all

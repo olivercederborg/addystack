@@ -419,8 +419,8 @@ def approvals(pr):
 
 
 named = {}  # each reason placeholders gives for the pushes, which no go allows, as an ordered set
+reached = []  # (checkout, earlier, targets, repos) for each push
 try:
-    live, moved = {}, {}  # PR URL: (pr, branch, where it moves to, approvals); PR URL: each PR the push moves
     for kind, args, where, unknown, earlier in pushes:
         if unknown:
             raise RuntimeError(f"this command {unknown}, so the gate can't tell what it pushes: run the push "
@@ -429,6 +429,14 @@ try:
         # A deletion sends no commit; a rebased tip, or one an earlier command makes, is read as it stands.
         tips = [local or tip(where, f"refs/heads/{branch}") for branch, local, how in targets if how != "a deletion"]
         named.update(dict.fromkeys(placeholders(where, [each for each in tips if each]) if repos else []))
+        reached.append((where, earlier, targets, repos))
+except Exception as error:
+    deny(*named, f"couldn't check what this push would move ({error})")
+if named:  # before any PR is read from GitHub: a slow answer there can't outlast the hook's time limit
+    deny(*named)
+try:
+    live, moved = {}, {}  # PR URL: (pr, branch, where it moves to, approvals); PR URL: each PR the push moves
+    for where, earlier, targets, repos in reached:
         for branch, local, how in targets:
             if earlier:
                 local, how = None, "a tip an earlier command in this one makes"
@@ -445,9 +453,7 @@ try:
                 if approved:
                     live[pr["url"]] = (pr, branch, local[:10] if local else how, approved)
 except Exception as error:
-    deny(*named, f"couldn't check what this push would move ({error})")
-if named:
-    deny(*named)
+    deny(f"couldn't check what this push would move ({error})")
 if not live:
     passes("no PR this push moves has a live approval")
 
