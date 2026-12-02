@@ -141,7 +141,7 @@ def unpickable(reply, transcript_path=None):
     written one (writes_blocks), whose text a gate takes as a go (gate_go). A gate then refuses the user's key and they pick again. A quiet
     reply passes: a key typed next answers the card on screen (user_turn.answered), which the
     quiet check compares it with."""
-    import merge_go, push_go, turn_block, user_turn
+    import merge_go, turn_block, user_turn
     if turn_block.quiet(reply):
         return []
     try:
