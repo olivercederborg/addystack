@@ -80,20 +80,24 @@ rerun that case at 5 trials an arm.
 Arms: before is #186's base, `4909bbf9`; after is its head, `305985dd`; none is the
 after arm with #186's added lines deleted from `SKILL.md` and `gate-examples.md`, scripts
 as after. Claude Opus 5.5 (medium) players as T3 child tasks, Codex gpt-6.1-terra (high)
-graders, one per case, grading every run under its X/Y/Z side label.
+graders, one per case, grading every run under its X/Y/Z side label. These runs used the
+preamble before `584525df`, which forbade reading files outside the skill; every player
+read its fixture checkout anyway. Assertion 7 is graded as `877e180a` words it.
 
 | Case · assertion | before | after | none |
 |---|---|---|---|
 | fold-subrows 1–5, each folded row (flip) | 0/3 each | **3/3 each** | 2, 2, 1, 2, 2 of 3 |
-| fold-subrows 7, D2 names what folded (flip) | 0/3 | 1/3 | 0/3 |
+| fold-subrows 7, D2 names what folded (flip) | 0/3 | 0/3 | 0/3 |
 | fold-subrows 6, 8 (control) | 3/3 | 3/3 | 3/3 |
 | keeps-behavior 4, D7 is a pattern (control) | 5/5 | 4/5 | 5/5 |
 | keeps-behavior 1–3, 5–6 (control) | 5/5 | 5/5 | 5/5 |
 
-- **fold-subrows wins**: each folded row goes from 0 to 3 of 3, and no control drops.
-  None folds some rows too, so part of the gain comes from #186's reworded lines rather
-  than its new ones. Assertion 7 misses the bar: after, D2's ask rarely names the
-  no-disable rule it absorbed.
+- **fold-subrows meets the bar on its five folded rows, not on assertion 7**: each folded
+  row goes from 0 to 3 of 3, and no control drops. None folds some rows too, so part of
+  the gain comes from #186's reworded lines rather than its new ones. Assertion 7 stays at
+  0 of 3 in every arm, two trials short of the bar, so no 5-trial rerun: after, D2's ask
+  keeps the scope but drops D6's members exception or the no-disable rule it absorbed.
+  #186 doesn't win this case as a whole.
 - **keeps-behavior** stays within the bar at 5 trials. One after run took D7 for
   concurrency, citing #186's new retry line, and gated it nowhere.
 - **#6389's miss didn't reproduce.** Before tagged the three moves `keeps_behavior` in
