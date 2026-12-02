@@ -139,7 +139,9 @@ each part but the picture:
   alternative, or `no other option written down`; never an option of your own. Then who
   chose it, from the row's "Decided by": a person, the agent, or a person and the agent.
 - **What `agree` commits the team to**: yes to the question as asked, and whom it reaches
-  (every customer, a flagged group, test systems), from cited lines or the artifacts.
+  (every customer, a flagged group, test systems), from cited lines or the artifacts. On
+  **Second opinion**, `agree` means the reviewer found nothing wrong; what they found is a
+  `change`.
 - **A picture**, only when words aren't enough, 10 lines at most: the shape (types,
   payload, schema) and one call site for an interface, before and after for a changed
   behaviour, one real example walked through for a product rule, the rule's `diff` for a
