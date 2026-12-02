@@ -112,7 +112,7 @@ one about loading the PR.
   author; by hand, with its size and head.
 - The code review at the head in one line: outcome and link; with none, the code-review
   question by hand, or that none came.
-- One line per group (step 3), `1 · Nium access · D11, D16`, and one line naming the
+- One line per group (step 3), `1 · admin access · D11, D16`, and one line naming the
   rest and whom they went to; with none, no line.
 - By hand, a time estimate as a range, from the decision count and the reading each
   needs.
