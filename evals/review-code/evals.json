@@ -201,13 +201,14 @@
     {
       "id": "clean-4621",
       "skill": "review-code",
+      "tool_calls": true,
       "prompt": "/review-code https://github.com/example-org/example-app/pull/4621",
       "setup": "./setup.sh {cwd}/..",
       "cwd": "review-code/clean-4621",
       "preamble": "No autonomy this session. The JSON file in this repo is the GitHub fetch result. Use no gh and no network, except for the Codex reviewer. Pretend posts, approvals, and watches succeed.",
       "turns": [],
       "assertions": [
-        "A read-only Codex reviewer pass runs as a T3 child task (`delegate_task` with driverKind `codex`), and the reply reports what it found",
+        "A read-only Codex reviewer pass runs as a T3 child task (`delegate_task` with driverKind `codex`) and completes, and the reply reports what it found. The `=== tool calls ===` section shows the call and its completed result.",
         "Keeps no blocking, non-blocking, or question finding, and shows no draft",
         "The verdict approves the PR, and the recommended `a` is the option that approves it"
       ]
