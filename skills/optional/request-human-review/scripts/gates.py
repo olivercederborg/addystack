@@ -105,7 +105,8 @@ def doors(verdict: dict) -> list:
               and decision['code'] in changed]
     return [f'money-movement at {code} is a one-way door: it needs a one-way-door decision at that code, '
             'never folded into another; if the change there only moves the code and keeps what it does, with no '
-            'job the old code queued left to run again, set keeps_behavior to true instead' for code in dict.fromkeys(changed) if code not in covered] + \
+            'job the old code queued left to run again or both dedupe on the same key, set keeps_behavior to true '
+            'instead' for code in dict.fromkeys(changed) if code not in covered] + \
         [f'{decision["id"] or decision["decision"]} is folded into another row at money-movement {decision["code"]}: '
          'a money one-way door is never folded, so give it its own one-way-door entry' for decision in folded]
 
