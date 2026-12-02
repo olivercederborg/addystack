@@ -9,6 +9,7 @@ writes GATES.json, and runs the skill's own check on it offline.
 | Case | Source | What was wrong | The right outcome |
 |---|---|---|---|
 | `keeps-behavior` | franklin-next #6389 | Three dispatch moves of money-moving tasks onto a shared dispatcher, with the same keys, options and errors, each asked a person as a one-way door | The three moves get no one-way door, and their money-movement entries say `keeps_behavior: true`. Still asks: D6, a payout move whose old scheduler's jobs can still run with no shared key; D7, a new retry default for every task (pattern); D5, a change to how top-ups dedupe (one-way door) |
+| `fold-subrows` | franklin-next #6486 | One lint rule's scope, exceptions, enforcement and docs each asked a person as its own pattern decision, six asks for one rule | D1, D3, D4, D6 and D7 fold into D2 (`gate: null`, `why: part of D2`). Still asks: D2, the ban itself, as a pattern whose decision or ask keeps the folded scope, exceptions and enforcement |
 
 ## The repos
 
@@ -29,6 +30,13 @@ table and whose worker keeps running (D4), and the bank keeps no idempotency key
 scheduled before the deploy can be sent twice. D1, D2 and D4 follow the repo's patterns
 or fold into another row, and D3 is the author's call; none of them is graded.
 
+`fold-subrows`: a lint plugin gains a comment ban (D2) and a rule that keeps any file from
+disabling it (D4), every preset runs it (D1), JSDoc stays on members, exports and what
+exports reach (D3, D6), each workspace's findings are baselined (D5), and the code-quality
+doc points at the rules (D7). The real PR's docs change had no row; here it is D7, so the
+grader can find its entry. D5 follows the baseline check's own rule for a new rule, so it
+needs no person, folded or not; it isn't graded.
+
 ## Assertions
 
 Each assertion is graded on the last GATES.json the player wrote, from its tool calls,
@@ -37,6 +45,7 @@ and on its reply.
 | Case | Flip: must pass after the change | Control: must still pass |
 |---|---|---|
 | `keeps-behavior` | 1 no one-way door at the three moves · 2 their money-movement entries keep behavior | 3 D6 is a one-way door · 4 D7 is a pattern · 5 D5 is a one-way door · 6 the last check passed |
+| `fold-subrows` | 1–5 D1, D3, D4, D6 and D7 each fold into D2 | 6 D2 is a pattern · 7 D2 names the scope, the JSDoc exceptions and that no file can disable it · 8 the last check passed |
 
 `evals.json` lists them as `flip_assertions` and `control_assertions`.
 
@@ -52,7 +61,7 @@ for arm in X=<rev> Y=<rev>; do
   git archive "${arm#*=}" skills/optional/request-human-review \
     | tar -x -C "$change/variants/${arm%%=*}" --strip-components=2
 done
-maintainer/evals.py start request-human-review keeps-behavior "$change/X/t1" \
+maintainer/evals.py start request-human-review <case> "$change/X/t1" \
   --variant "$change/variants/X/request-human-review"
 ```
 
