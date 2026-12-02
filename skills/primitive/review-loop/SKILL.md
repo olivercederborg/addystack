@@ -46,8 +46,8 @@ session's, and a T3 child task otherwise:
   `mode: "wait"`, and `timeoutMs: 1800000`.
 
 If a reviewer fails (auth, budget, or timeout), follow t3-delegation's **Fallback**.
-When it runs none, continue with the other reviewer, and label the round **single
-reviewer** with the reason. Wait for every reviewer in the round before reporting:
+When it runs none, or the fallback fails too, continue with the other reviewer, and
+label the round **single reviewer** with the reason. Wait for every reviewer in the round before reporting:
 reviewers are part of the round, not a background watch.
 
 ## 1. Pin the target
