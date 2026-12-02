@@ -184,9 +184,10 @@ def push(lines: str) -> List[str]:
     elsewhere = [name for name, urls in remote_urls().items()
                  if urls and not any(map(on_this_machine, urls)) and not set(name) & set("*?[\\")]
     commits: Dict[str, Tuple[str, str, str]] = {}  # sha: (author, committer, subject), in the order read
-    if not re.fullmatch(f"(?s)(?:.*?{PUSHED.pattern})*", lines):
+    pushed = list(PUSHED.finditer(lines))
+    if lines and (not pushed or pushed[-1].end() != len(lines)):
         raise RuntimeError("git's pre-push input isn't `<local ref> <local sha> <remote ref> <remote sha>` lines")
-    for local, remote in PUSHED.findall(lines):
+    for local, remote in (line.groups() for line in pushed):
         if zero(local):  # a deletion sends no commit
             continue
         listed = git("--no-replace-objects", "rev-list", "--no-commit-header", "--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%s",
