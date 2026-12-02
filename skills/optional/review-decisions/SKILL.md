@@ -118,8 +118,8 @@ one about loading the PR.
   needs.
 - Group 1 in full, as step 3 shows a group, ending with its prompt.
 
-With none of theirs left, send one short message naming who holds the rest; `go` drafts
-the approval only when nobody does, else a comment.
+With none of theirs left, say in one short message who holds the rest; `go` drafts
+step 4's verdict.
 
 **Done when:** the reviewer has seen every group's name and group 1, and by hand the
 estimate.
@@ -187,10 +187,10 @@ Draft from the reviewer's calls, following the [comment style](references/commen
   tells a later run this review isn't a code review.
 - Every body opens with the [agent disclosure](references/disclosure.md); with `--slack`,
   its form without a name.
-- The **verdict** is one event: **approve** when the reviewer agreed to all of their decisions and
-  there's no comment or reply, with the summary as its body; **comment** otherwise, a
-  summary alone included, as when a pushback's line can't take an inline comment. A pushback
-  is never an approval.
+- The **verdict** is one event: **approve** when the reviewer agreed to all of their
+  decisions, `--for` gives no other requested reviewer one, and there's no comment or
+  reply, the summary as its body; **comment** otherwise, a summary alone included,
+  as when a pushback's line can't take an inline comment. A pushback is never an approval.
 
 Write the drafts in a `mktemp -d` folder:
 
