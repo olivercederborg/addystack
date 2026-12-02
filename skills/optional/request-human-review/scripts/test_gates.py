@@ -138,15 +138,19 @@ class Decide(unittest.TestCase):
         self.assertNotIn('D2', text)
 
 
+def money_door(code):
+    return (f'money-movement at {code} is a one-way door: it needs a one-way-door decision at that code, never '
+            'folded into another; if the change there only moves the code and keeps what it does, set keeps_behavior '
+            'to true instead')
+
+
 class MoneyMovement(unittest.TestCase):
     """Money movement whose change alters what that code does is a one-way door in every
     repository, even when it follows a pattern: no PR template or list of words decides it."""
 
     def test_money_movement_that_follows_a_pattern_needs_a_one_way_door(self):
         paying = verdict(decision(None, code='pay.ts:3'), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
-        self.assertEqual(gates.doors(paying),
-                         ['money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision at that code, '
-                          'never folded into another'])
+        self.assertEqual(gates.doors(paying), [money_door('pay.ts:3')])
         # Only a one-way-door decision at that code covers it.
         for gate, code in (('pattern', 'pay.ts:3'), ('one-way-door', 'pay.ts:4')):
             with self.subTest(gate=gate, code=code):
@@ -160,11 +164,7 @@ class MoneyMovement(unittest.TestCase):
             {'area': 'money-movement', 'code': 'pay.ts:3', 'keeps_behavior': True},
             {'area': 'money-movement', 'code': 'refund.ts:8', 'keeps_behavior': False},
             {'area': 'money-movement', 'code': 'payout.ts:2'}])
-        self.assertEqual(gates.doors(moved),
-                         ['money-movement at refund.ts:8 is a one-way door: it needs a one-way-door decision at that code, '
-                          'never folded into another',
-                          'money-movement at payout.ts:2 is a one-way door: it needs a one-way-door decision at that code, '
-                          'never folded into another'])
+        self.assertEqual(gates.doors(moved), [money_door('refund.ts:8'), money_door('payout.ts:2')])
 
     def test_a_money_one_way_door_folded_into_another_row_fails_check(self):
         folded = {**decision('D2', code='pay.ts:3'), 'why': 'part of D1'}
@@ -173,8 +173,7 @@ class MoneyMovement(unittest.TestCase):
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
             self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
-                             ['money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision at that '
-                              'code, never folded into another',
+                             [money_door('pay.ts:3'),
                               'D2 is folded into another row at money-movement pay.ts:3: a money one-way door is never '
                               'folded, so give it its own one-way-door entry'])
 
