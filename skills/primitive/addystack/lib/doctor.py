@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import config
+import githooks
 import guard
 import hookset
 import notes
@@ -243,6 +244,29 @@ def _hooks(value: Optional[Resolved]) -> Check:
     return Check("hooks", True, "match the selection" if _enabled(value) else "no host enabled", None)
 
 
+def _git_hooks(value: Optional[Resolved]) -> Check:
+    if value is None:
+        return Check("git hooks", True, _SKIPPED, None)
+    selected = hookset.git_hooks(value)
+    try:
+        lines = githooks.drift(value)
+    except ValueError as error:
+        return Check("git hooks", False, str(error), f"fix {githooks.config_file()}, then run addystack install")
+    if not selected and not lines:
+        return Check("git hooks", True, "not needed: no git hook is selected", None)
+    events: Dict[str, List[str]] = {}
+    for hook in selected:
+        events.setdefault(hook.id, []).append(hook.event)
+    reason = githooks.unsupported() if selected else None
+    if reason:
+        ids = list(events)
+        return Check("git hooks", False, f"{' and '.join(ids)} {'is' if len(ids) == 1 else 'are'} selected but off, "
+                     f"since {reason}", f"upgrade git, or add {' and '.join(ids)} to hooks.disable in {config.CONFIG}")
+    if lines:
+        return Check("git hooks", False, "; ".join(lines), "addystack install")
+    return Check("git hooks", True, "; ".join(f"{id_} on {' and '.join(on)}" for id_, on in events.items()), None)
+
+
 _CODEX_FIX = ("trust and enable each in codex's /hooks; for one that isn't loaded, check "
               "`[features] hooks` in its config.toml and that hooks.json parses")
 
@@ -327,4 +351,5 @@ def run(resolved: Optional[Resolved]) -> List[Check]:
     """Every check. With resolved None, the config didn't resolve, so the config check
     fails with its issues and the checks that need a resolved config are skipped."""
     return [_config(resolved), _fresh(resolved), _notes(resolved), _hosts(resolved), _skill_links(resolved),
-            _agent(resolved), _hooks(resolved), _guard(resolved), _status_page(resolved), _policy_tools(resolved)]
+            _agent(resolved), _hooks(resolved), _git_hooks(resolved), _guard(resolved), _status_page(resolved),
+            _policy_tools(resolved)]
