@@ -26,6 +26,9 @@ the rest:
   saw it. The first look at a PR only records it.
 - **Watch left on**: a PR under Watches that's merged or closed, even at the first look,
   since its watch should go.
+- **Unwatched worker PR**: a PR a worker's thread lists, in a repo project.md names, open on
+  GitHub, and neither under Watches nor on a row: a worker can't watch it, so its reviews
+  wake no one. Sent each tick, not hourly, until it's watched and listed under Watches.
 - **Idle draft**: an open draft `gh`'s user opened, on an open row, at one head for 30
   minutes, that no Waits on entry on any row names as `<PR> ← <blocker>`; a one-PR row's
   Waits on names its PR whatever it says, unless it's empty or `none`. Mark it ready, or

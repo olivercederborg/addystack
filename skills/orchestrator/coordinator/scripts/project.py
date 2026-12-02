@@ -867,6 +867,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     watched: set[str] = set()
     _pr_refs(_listened(lines, "Watches"), origin, watched)
     refs, unwaited, waits, named = set(watched), set(), [], set()
+    listed: dict[str, str] = {}  # each PR a worker's thread lists, as owner/repo#N, and the worker
+    on_rows: set[str] = set()  # each PR any row's cell names
     rows, odd = _workers(lines)
     for line in odd:
         if any(re.match(r"(running|overdue|unknown|waiting)\b", cell) for cell in _cells(line)):  # a cell that opens with a state
@@ -875,6 +877,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                                           "can't read it"))
     for row in rows:
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
+        _pr_refs(row.get(COLUMNS["pr"], ""), origin, on_rows)
+        on_rows |= _runs(row.get(COLUMNS["pr"], ""))
         if PR_ROW.match(row_state):
             mine: set[str] = set()
             _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
@@ -885,6 +889,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             if len(mine) == 1 and row.get(COLUMNS["waits"], "").strip(" —–-").lower() not in ("", "none"):
                 named |= {ref.lower() for ref in mine}  # a one-PR row's free-text wait is that PR's
         link = LINK.search(row.get(COLUMNS["thread"], ""))
+        if PR_ROW.match(row_state) and not THREAD_ROW.match(row_state) and link and link.group(1) == coordinator.group(1):
+            listed |= dict.fromkeys(_linked(show(link.group(2))), slug)  # a waiting or stuck row's thread, for its PRs
         if not THREAD_ROW.match(row_state):
             continue
         if not link:
@@ -902,6 +908,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                 threads[thread] = seen[thread]  # keep its last look, so a stall stays timed
             found.append((f"unread:{thread}", f"{slug}: `t3 thread show` can't read its thread"))
             continue
+        listed |= dict.fromkeys(_linked(now_seen), slug)
         before = seen.get(thread, {})
         status, runs, items = now_seen.get("status"), now_seen.get("runCount"), now_seen.get("itemCount")
         asked = now_seen.get("pendingRequestCount") or 0
@@ -969,9 +976,17 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             unread.add(key)
         elif waiting == "OPEN" and blocker in ("MERGED", "CLOSED"):
             found.append((key, f"{wait.pull} waits on {wait.blocker_pull}, which {blocker.lower()}"))
+    # A worker's PR nobody watches: a child task can't watch, so reviews on it wake no one. Sent
+    # each tick, not hourly, until it's under Watches or on a row; T3's own state can be stale.
+    repos = _repos(lines, origin)
+    shown = {ref.lower() for ref in watched | on_rows | _runs(_listened(lines, "Watches"))}
+    for ref, slug in sorted(listed.items()):
+        if ref.split("#")[0] in repos and ref not in shown and state_of(ref) == "OPEN":
+            events.append((f"unwatched:{ref}", f"{slug}: its thread lists {ref}, which is open and isn't under Watches "
+                                               "or on a row: call `watch_pull_request` on it, then list it under Watches"))
     sent = {key: at for key, at in state.get("sent", {}).items() if key in {k for k, _ in found} | unread}
     due = [(key, line) for key, line in found if now - sent.get(key, 0) >= REPEAT] + events
-    sent.update({key: now for key, _ in due if not key.startswith("pr:")})
+    sent.update({key: now for key, _ in due if not key.startswith(("pr:", "unwatched:"))})
     kept = {**state.get("prs", {}), **{k: v for k, v in prs.items() if v}}  # a PR that leaves and returns isn't new
     return due, {"threads": threads, "prs": kept, "prsAt": {ref: at for ref, at in read_at.items() if ref in kept},
                  "drafts": drafts, "sent": sent}
@@ -1309,6 +1324,23 @@ def _pr_data(ref: str, origin: str) -> dict:
             "url": f"https://github.com/{repo}/pull/{number}"}
 
 
+
+
+RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*(?:[·,&+→/]|\band\b)?\s*#\d+)+)")  # owner/repo#186 · #189 · #191
+
+
+def _runs(text: str) -> set[str]:
+    """Each bare `#N` in a run after a full `owner/repo#N`, as that repo's `owner/repo#N`, so a
+    Watches line written `acme/kit#186 · #189` names acme/kit#189. Only the unwatched-PR
+    finding reads it; _pr_refs reads a bare `#N` as the checkout's own repo."""
+    return {f"{match[1]}#{number}".lower() for match in RUN.finditer(text) for number in re.findall(r"#(\d+)", match[2])}
+
+def _linked(seen: dict | None) -> list[str]:
+    """Each PR T3 links to a thread `t3 thread show` read, as a lowercase `owner/repo#N`."""
+    refs = [f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
+            for linked in (seen or {}).get("pullRequests") or []]
+    return [ref for ref in refs if PR_REF.fullmatch(ref)]
+
 def _read_live(units: list[dict], origin: str, repos: set[str]) -> None:
     """Adds the live fields to each unit, reading each thread and PR once, in parallel.
     Every linked thread on this machine gets `thread_title`; a row not FINAL also gets
@@ -1328,10 +1360,9 @@ def _read_live(units: list[dict], origin: str, repos: set[str]) -> None:
             unit["thread_title"] = seen["title"]
         if unit["thread"] and not FINAL.match(unit["state"]):
             unit["thread_status"] = (seen.get("status") or "unread") if seen else "unread"
-        links = [f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
-                 for linked in (seen or {}).get("pullRequests") or []]
+        links = _linked(seen)
         for ref in links:
-            if not PR_REF.fullmatch(ref) or any(pr["ref"] == ref for pr in unit["prs"]):
+            if any(pr["ref"] == ref for pr in unit["prs"]):
                 continue
             unit["prs"] = [pr for pr in unit["prs"] if pr["ref"] in links  # never drop a PR T3 links
                            or not (pr["ref"].split("#")[0] not in repos and pr["ref"].endswith(f"#{ref.split('#')[1]}"))]

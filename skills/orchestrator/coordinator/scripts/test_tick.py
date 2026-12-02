@@ -382,6 +382,47 @@ class Tick(unittest.TestCase):
         self.tick("--send")
         self.assertIn("- acme/app#21 waits on acme/tools#9, which closed", "".join(m["message"] for m in self.sent()))
 
+    def test_an_open_pr_a_workers_thread_lists_that_nobody_watches_is_flagged_every_tick(self):
+        # Dec 2, 2026: a worker opened #186, #189, and #191 between reports, and review comments on them woke
+        # nobody for two hours; Nov 27, 2026: four PRs got reviews while Watches said none.
+        def linked(repository, number, source="created"):
+            return {"repository": repository, "number": number, "state": "open", "source": source}
+        self.threads["w1"] = thread(pullRequests=[linked("acme/app", 30), linked("acme/app", 12),
+                                                  linked("acme/app", 31, "agent"), linked("acme/app-sandbox", 5)])
+        self.prs["acme/app#30"] = {"state": "OPEN", "isDraft": True}
+        self.prs["acme/app#31"] = {"state": "MERGED", "isDraft": False}  # T3's state can be stale
+        self.prs["acme/app-sandbox#5"] = {"state": "OPEN", "isDraft": False}
+        self.tick("--send")
+        [sent] = self.sent()
+        self.assertIn("- build: its thread lists acme/app#30, which is open and isn't under Watches or on a row: "
+                      "call `watch_pull_request` on it, then list it under Watches\n", sent["message"])
+        for other in ("acme/app#12", "acme/app#31", "acme/app-sandbox#5"):  # watched, merged, a repo the project doesn't name
+            self.assertNotIn(f"lists {other}", sent["message"])
+        self.tick("--send")
+        self.assertIn("lists acme/app#30", self.sent()[0]["message"], "it repeats each tick until watched")
+        self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)": "- Watches: #12 (build), acme/app#7, #30"})
+        self.tick("--send")
+        self.assertEqual(self.sent(), [])
+
+    def test_a_watch_written_as_a_run_after_a_full_ref_counts(self):
+        # Dec 2, 2026's real Watches line: `olivercederborg/addystack#186 · #189 · #191 (gate-load)`.
+        self.threads["w1"] = thread(pullRequests=[{"repository": "acme/kit", "number": n, "state": "open",
+                                                   "source": "created"} for n in (186, 189, 191)])
+        for n in (186, 189, 191):
+            self.prs[f"acme/kit#{n}"] = {"state": "OPEN", "isDraft": False}
+        self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)":
+                                 "- Watches: #12 (build), acme/kit#186 · #189 · #191 (gate-load)"})
+        self.tick("--send")
+        self.assertEqual(self.sent(), [])
+
+    def test_a_waiting_rows_thread_is_read_for_its_prs(self):
+        self.write_project(rows={"| running | #12 ← review |": "| waiting | #12 ← review |"})
+        self.threads["w1"] = thread("completed", pullRequests=[{"repository": "acme/app", "number": 30, "state": "open",
+                                                                "source": "created"}])
+        self.prs["acme/app#30"] = {"state": "OPEN", "isDraft": False}
+        self.tick("--send")
+        self.assertIn("- build: its thread lists acme/app#30", self.sent()[0]["message"])
+
     def test_a_finished_pr_left_under_watches_repeats_until_unwatched(self):
         self.prs["acme/app#7"] = {"state": "MERGED", "isDraft": False}
         self.tick("--send")
