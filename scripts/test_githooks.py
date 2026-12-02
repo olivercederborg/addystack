@@ -14,6 +14,9 @@ sys.path[:0] = [str(KIT / "lib")]
 import githooks  # noqa: E402
 
 GIT = shutil.which("git")
+# Whether the git on PATH runs hooks from config; Debian 13's 2.47, which the kit's Dagger
+# suites run, doesn't, so the checks of a commit git runs the hook on are left out there.
+RUNS_CONFIG_HOOKS = githooks.unsupported() is None
 SCRIPT = KIT / "hooks" / "git-identity.py"
 # A user's own global config: an identity, a hook of their own, and a comment, which every
 # sync keeps byte for byte.
@@ -115,6 +118,8 @@ class GitHooks(Home):
         self.assertIn(("hook.addystack-git-identity-pre-commit.command",
                        f"test -x {script} || exit 0; {script} pre-commit"), self.listed())
         self.assertEqual(githooks.drift(quoted), [])
+        if not RUNS_CONFIG_HOOKS:
+            return
         repo = self.home / "repo"
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
@@ -124,7 +129,8 @@ class GitHooks(Home):
         self.assertIn("git-identity: refused this commit", done.stderr)
 
     def test_unsupported_reads_git_help_config(self):
-        self.assertIsNone(githooks.unsupported())
+        if RUNS_CONFIG_HOOKS:
+            self.assertIsNone(githooks.unsupported())
         self.old_git()
         version = subprocess.run([GIT, "--version"], capture_output=True, text=True).stdout.split()[-1]
         self.assertEqual(githooks.unsupported(), f"git {version} doesn't run hooks from config")
