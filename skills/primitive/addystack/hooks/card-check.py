@@ -128,7 +128,7 @@ def unpickable(reply, transcript_path=None):
     """(key, text, why) for each option of the reply that a gate takes as the user's go,
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
     each stop:push or stop:merge option, and each line offering by its key, unless the key
-    picks an option of the class its gate needs, or with no block in a session that has
+    picks that line's option in the class its gate needs, or with no block in a session that has
     written one (writes_blocks), a push or merge request, one a gate would take typed
     (push_go.literal_go, merge_go.literal_go) or a push it doesn't decline that says it
     dismisses an approval. A gate then refuses the user's key and they pick again. A quiet
@@ -149,11 +149,13 @@ def unpickable(reply, transcript_path=None):
               if option.cls in ("stop:push", "stop:merge") and turn_block.picked(reply, option.key) is None]
     for key, text in lines.items():
         option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
-        if key in {miss[0] for miss in missed} or option is not None and option.cls == needs:
+        if key in {miss[0] for miss in missed} or option is not None and option.cls == needs and option.text == text:
             continue
         missed.append((key, text, user_turn.letter_miss(reply, key, "this reply") if option is None else
                        f'this reply\'s turn block gives key {key} to the {option.cls} option "{option.text}", and '
-                       f"a gate takes the user's key as that go only from a {needs} option"))
+                       f"a gate takes the user's key as that go only from a {needs} option" if option.cls != needs else
+                       f'this reply offers key {key} for "{option.text}" too, which its turn block gives it to: '
+                       "give each option its own key"))
     return missed
 
 
