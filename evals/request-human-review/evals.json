@@ -1,15 +1,13 @@
 {
  "flip_assertions": {
-  "keeps-behavior": [
-   1,
-   2
-  ],
+  "keeps-behavior": [],
   "fold-subrows": [
    1,
    2,
    3,
    4,
-   5
+   5,
+   7
   ],
   "keeps-behavior-check": [
    1,
@@ -18,6 +16,8 @@
  },
  "control_assertions": {
   "keeps-behavior": [
+   1,
+   2,
    3,
    4,
    5,
@@ -25,7 +25,6 @@
   ],
   "fold-subrows": [
    6,
-   7,
    8
   ],
   "keeps-behavior-check": [
