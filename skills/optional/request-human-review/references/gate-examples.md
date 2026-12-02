@@ -113,3 +113,16 @@ decision to the closest case by what it changes, not by the files it touches.
 - New code behind an existing flag that leaves its stage as it is.
 - Whether the company's own account gets an internal flag automatically or only once it is
   stored on it: no customer gets it either way.
+
+## Split
+
+**Suggests a split**
+
+- 16 decisions still needing a person, across partner writes to Nium and the rules for who
+  can see or do what: split the Nium writes apart from the access rules.
+- One PR changing what billing, auth and exports do together.
+
+**Doesn't**
+
+- A 293-file rename touching every review area: one sweeping change, whatever its spread.
+- 4 decisions needing a person, all in one area.
