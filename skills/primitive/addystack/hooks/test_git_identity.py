@@ -218,6 +218,22 @@ class PrePush(Repo):
         done = self.push("origin", "main")
         self.assertEqual((done.returncode, done.stderr), (0, ""))
 
+    def test_a_branch_rebased_onto_someone_elses_placeholder_commit_reads_only_its_own(self):
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit_as("feature")
+        self.assertEqual(self.push("origin", "feature").returncode, 0)
+        other = self.dir / "other"  # someone else's clone, whose push the remote's main already holds
+        self.git("clone", "-q", str(self.origin), str(other), cwd=self.dir)
+        self.assertEqual(self.commit("theirs by v", "--no-verify", cwd=other, **V).returncode, 0)
+        self.assertEqual(self.push("--no-verify", "origin", "main", cwd=other).returncode, 0)
+        self.git("fetch", "-q", "origin")
+        self.git("rebase", "-q", "origin/main")
+        done = self.push("--force", "origin", "feature")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        mine = self.commit_as("mine by v", **V)
+        said = self.refused(self.push("origin", "feature"))
+        self.assertIn(f"- `v <v@x>` as author and committer, in 1 commit:\n    {mine[:10]} mine by v\n", said)
+
     def test_a_new_branch_reads_only_commits_no_remote_tracking_ref_holds(self):
         self.commit_as("pushed by v", **V)
         self.assertEqual(self.push("--no-verify", "origin", "main").returncode, 0)

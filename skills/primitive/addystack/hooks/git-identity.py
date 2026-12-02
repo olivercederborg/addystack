@@ -23,10 +23,10 @@ another email without it.
 
 `pre-push` reads git's stdin, one `<local ref> <local sha> <remote ref> <remote sha>`
 line per ref, and refuses when a commit the push sends has a placeholder author or
-committer: the commits in `<remote sha>..<local sha>`, or for a ref the remote doesn't
-have, or whose remote tip this repository lacks (a force push over commits it never
-fetched), those reachable from `<local sha>` and from no remote-tracking ref. A deletion
-sends none. The reason lists each commit under the role it holds a placeholder in. It
+committer: for every ref, those reachable from `<local sha>` and from neither `<remote sha>`,
+when this repository has it, nor any remote-tracking ref. So a branch rebased onto one a
+remote already holds reads only its own commits, and a force push over commits this
+repository never fetched still reads every commit it sends. A deletion sends none. The reason lists each commit under the role it holds a placeholder in. It
 reads commits as they are, past replace refs and a grafts file.
 
 A placeholder email has no `@`, a single-label domain (`v@x`), or a domain that is or
@@ -155,11 +155,14 @@ def zero(sha: str) -> bool:
 
 
 def sent(local: str, remote: str) -> List[str]:
-    """rev-list's arguments for the commits a push of local over remote sends."""
-    if zero(remote) or subprocess.run(["git", "--no-replace-objects", "cat-file", "-e", f"{remote}^{{commit}}"],
-                                      capture_output=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL).returncode:
-        return [local, "--not", "--remotes"]
-    return [local, f"^{remote}"]
+    """rev-list's arguments for the commits a push of local over remote sends: those
+    reachable from local and from neither remote, when this repository has it, nor any
+    remote-tracking ref."""
+    known = not zero(remote) and not subprocess.run(
+        ["git", "--no-replace-objects", "cat-file", "-e", f"{remote}^{{commit}}"],
+        capture_output=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL).returncode
+    # ^remote before --not, which would otherwise turn it into a commit to read.
+    return [local, *([f"^{remote}"] if known else []), "--not", "--remotes"]
 
 
 def push(lines: str) -> List[str]:
