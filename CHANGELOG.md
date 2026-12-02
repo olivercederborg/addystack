@@ -6,20 +6,21 @@ you had.
 ## Unreleased
 
 - **A placeholder git identity stops at the commit and the push**: a `git-identity` hook,
-  on with the `recommended` preset, refuses a commit whose author or committer would carry
-  an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local` address git
-  builds from the hostname when no email is set, and a push that sends a commit carrying
-  one. A repository that pushes nowhere but this machine, such as a test's fixture or a
-  scratch clone, isn't checked. It runs as git's own `pre-commit` and `pre-push` hooks, beside each repository's
-  hooks, from `hook.addystack-git-identity-<event>` sections `addystack install` writes to
-  your global git config and removes once the hook is off. It needs a git that runs hooks
-  from config; `addystack doctor` says when yours doesn't. The refusal names the identity,
-  the config file or variable it comes from, and each commit. Where git builds your
-  address from the hostname, set `user.email`. `--no-verify` skips it, and a rebase makes
-  commits without `pre-commit`, so the push is what stops those. verify-work's parity and
-  mutants evidence now build their base in a `git clone --shared`, which has its own
-  config, so an identity a verifier sets there stays out of the reviewed repo, whose
-  linked worktrees all share one config.
+  on with the `recommended` preset, refuses a commit whose author or committer would
+  carry an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local` address
+  git builds from the hostname when no email is set, and a push that sends a commit
+  carrying one. A repository that pushes nowhere but this machine, such as a test's
+  fixture or a scratch clone, isn't checked. It runs as git's own `pre-commit` and
+  `pre-push` hooks, beside each repository's hooks, from
+  `hook.addystack-git-identity-<event>` sections `addystack install` writes to your
+  global git config and removes once the hook is off. It needs a git that runs hooks from
+  config; on an older git, `addystack doctor` passes and says the hook is off until you
+  upgrade git. The refusal names the identity, the config file or variable it comes from,
+  and each commit. Where git builds your address from the hostname, set `user.email`.
+  `--no-verify` skips it, and a rebase makes commits without `pre-commit`, so the push is
+  what stops those. verify-work's parity and mutants evidence now build their base in a
+  `git clone --shared`, which has its own config, so an identity a verifier sets there
+  stays out of the reviewed repo, whose linked worktrees all share one config.
 - **Fallback reviewer** (T3 Code): `"reviewers": { "fallback": <target> }` names a
   `delegate_task` target, such as `{ "driverKind": "antigravity", "model":
   "gemini-4-neon", "options": { "thought_level": "high" } }`, that reviews in place of

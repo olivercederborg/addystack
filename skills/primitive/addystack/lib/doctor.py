@@ -12,9 +12,10 @@ agents/work-verifier.md in Claude Code's folder is the work-verifier agent, as i
 it (reconcile.agent()), or a file holding verify-work's copy's text; the installed hooks match the selection
 (hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
 enables each kit hook in its hooks.json (_codex_skips); the global git config holds a
-section for each selected git hook and no other kit section, each selected hook's script
-is there to run, and the git on PATH runs hooks from config (githooks.drift,
-githooks.unsupported); on macOS, while its hook is
+section for each selected git hook and no other kit section, and each selected hook's
+script is there to run (githooks.drift), while a git on PATH that doesn't run hooks from
+config passes, saying the hooks are off and what turns them on (githooks.unsupported),
+since install exits with doctor's code; on macOS, while its hook is
 selected, the agent memory guard's plist matches the kit's and is loaded, and a new agent
 shell gets a process limit of 3,000 or less (guard.problems); on macOS, while
 `coordinator.statusPage` is on, the status page's plist matches the kit's, is loaded, and
@@ -257,16 +258,16 @@ def _git_hooks(value: Optional[Resolved]) -> Check:
         return Check("git hooks", False, str(error), f"fix {githooks.config_file()}, then run addystack install")
     if not selected and not lines:
         return Check("git hooks", True, "not needed: no git hook is selected", None)
+    if lines:
+        return Check("git hooks", False, "; ".join(lines), "addystack install")
     events: Dict[str, List[str]] = {}
     for hook in selected:
         events.setdefault(hook.id, []).append(hook.event)
-    reason = githooks.unsupported() if selected else None
+    reason = githooks.unsupported()
     if reason:
-        ids = list(events)
-        return Check("git hooks", False, f"{' and '.join(ids)} {'is' if len(ids) == 1 else 'are'} selected but off, "
-                     f"since {reason}", f"upgrade git, or add {' and '.join(ids)} to hooks.disable in {config.CONFIG}")
-    if lines:
-        return Check("git hooks", False, "; ".join(lines), "addystack install")
+        # Not a failure: the wiring is in place, and git runs it once it can.
+        get = "install" if shutil.which("git") is None else "upgrade"
+        return Check("git hooks", True, f"off: {reason}; {get} git to turn {' and '.join(events)} on", None)
     return Check("git hooks", True, "; ".join(f"{id_} on {' and '.join(on)}" for id_, on in events.items()), None)
 
 

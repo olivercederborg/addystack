@@ -282,7 +282,7 @@ for line in sys.stdin:
                  "`[features] hooks` in its config.toml and that hooks.json parses")
 
 
-# Whether the git on PATH runs hooks from config; doctor fails one that doesn't for any other reason.
+# Whether the git on PATH runs hooks from config; doctor reports one that doesn't as off.
 RUNS_CONFIG_HOOKS = githooks.unsupported() is None
 
 
@@ -326,14 +326,18 @@ class GitHooks(Doctor):
                                f"pre-push: {kit}/hooks/git-identity.py doesn't exist")
         self.assertEqual(lines[lines.index(line) + 1].strip(), "fix: addystack install")
 
-    def test_a_git_without_config_hooks_fails_naming_the_hooks_it_turns_off(self):
+    def test_a_git_without_config_hooks_passes_saying_the_hooks_are_off_and_drift_still_fails(self):
         self.old_git()
-        self.cli("install")
+        line, fix = self.check("git hooks")
+        self.assertTrue(line.startswith("FAIL  git hooks: + hook.addystack-git-identity-pre-commit.event pre-commit; "),
+                        line)
+        self.assertEqual(fix, "fix: addystack install")
+        self.ok("install")  # install exits with doctor's code
         version = subprocess.run([shutil.which("git"), "--version"], capture_output=True, text=True,
                                  env=self.env).stdout.split()[-1]
         self.assertEqual(self.check("git hooks"), (
-            f"FAIL  git hooks: git-identity is selected but off, since git {version} doesn't run hooks from config",
-            "fix: upgrade git, or add git-identity to hooks.disable in ~/.config/addystack/addystack.jsonc"))
+            f"ok    git hooks: off: git {version} doesn't run hooks from config; upgrade git to turn git-identity on",
+            None))
 
 
 class PolicyTools(Doctor):
