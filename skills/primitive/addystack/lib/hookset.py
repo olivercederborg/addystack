@@ -91,6 +91,24 @@ def select(resolved: Resolved, runtime: Runtime, host: str = "auto") -> List[Hoo
     return _select(_manifest(MANIFEST)[runtime], resolved, host)
 
 
+@dataclass(frozen=True)
+class GitHook:
+    """One selected git hook: git runs command on event."""
+    id: str
+    # A githooks(5) event, such as `pre-commit`.
+    event: str
+    # With `{{kit}}` filled in, as a HookEntry's.
+    command: str
+
+
+def git_hooks(resolved: Resolved, host: str = "auto") -> List[GitHook]:
+    """The manifest's `git` rows to install on this host, in manifest order: each has an
+    `id`, `tags`, an `event`, and a `command`, with `requires` and `hosts` optional, and is
+    selected as a host's hook is, whichever hosts are enabled. One id may hold several
+    events, which `hooks.disable` then turns off together."""
+    raise NotImplementedError
+
+
 def render(entries: List[HookEntry]) -> Dict[str, Any]:
     """The host settings' `hooks` value for entries, grouped by event and matcher.
 
