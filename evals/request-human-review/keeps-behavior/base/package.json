@@ -1,0 +1,5 @@
+{
+  "name": "example-app",
+  "private": true,
+  "scripts": { "lint": "lint-dispatch src", "test": "vitest run" }
+}

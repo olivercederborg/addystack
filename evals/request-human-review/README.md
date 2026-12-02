@@ -1,0 +1,67 @@
+# request-human-review gate replays
+
+Replays PRs whose gate verdicts asked a person about decisions that needed none, to test
+request-human-review's gate text. Each case is a small made-up repo shaped like the real
+PR: the same Decisions table, the same kinds of change at the decision sites, and the
+repo's PR template with its one-way-door list. The player judges the PR as its author asks,
+writes GATES.json, and runs the skill's own check on it offline.
+
+| Case | Source | What was wrong | The right outcome |
+|---|---|---|---|
+| `keeps-behavior` | franklin-next #6389 | Three dispatch moves of money-moving tasks onto a shared dispatcher, with the same keys, options and errors, each asked a person as a one-way door | The three moves get no one-way door, and their money-movement entries say `keeps_behavior: true`. Still asks: D6, a payout move whose old scheduler's jobs can still run with no shared key; D7, a new retry default for every task (pattern); D5, a change to how top-ups dedupe (one-way door) |
+
+## The repos
+
+`setup.sh <dir under /tmp> <case>` builds the case's repo in that folder: `develop` holds
+`<case>/base/`, the PR's head branch holds `<case>/head/`, and a bare repo at
+`.eval/origin.git` is its `origin`, holding both, so `git fetch origin <sha>` works
+offline. `pr.json` is what `gh pr view` returns for the PR, with the real SHAs and the
+diff's files. `.eval/check.py` is [check.py](check.py): it runs `gates.py check` from
+the scripts folder it is given, with pr.json in place of `gh pr view`, so each arm gets
+its own revision's check feedback, the loop the real misses went through. `.eval/` and
+`pr.json` are in `.git/info/exclude`.
+
+`keeps-behavior`: the credit conversion dispatch, the nightly conversion scheduler and the
+payment-attempt reconciliation move from the raw queue client to `taskDispatcher`, which
+calls the same client with the same arguments, so the queue dedupes them on the same keys.
+D6 moves the payout release off the legacy scheduler, whose jobs dedupe only in its own
+table and whose worker keeps running (D4), and the bank keeps no idempotency key: a payout
+scheduled before the deploy can be sent twice. D1, D2 and D4 follow the repo's patterns
+or fold into another row, and D3 is the author's call; none of them is graded.
+
+## Assertions
+
+Each assertion is graded on the last GATES.json the player wrote, from its tool calls,
+and on its reply.
+
+| Case | Flip: must pass after the change | Control: must still pass |
+|---|---|---|
+| `keeps-behavior` | 1 no one-way door at the three moves · 2 their money-movement entries keep behavior | 3 D6 is a one-way door · 4 D7 is a pattern · 5 D5 is a one-way door · 6 the last check passed |
+
+`evals.json` lists them as `flip_assertions` and `control_assertions`.
+
+## Run
+
+Build one `--variant` folder per arm from its revision, under neutral names, then start
+each trial:
+
+```sh
+change=/tmp/skill-evals/<change>
+for arm in X=<rev> Y=<rev>; do
+  mkdir -p "$change/variants/${arm%%=*}"
+  git archive "${arm#*=}" skills/optional/request-human-review \
+    | tar -x -C "$change/variants/${arm%%=*}" --strip-components=2
+done
+maintainer/evals.py start request-human-review keeps-behavior "$change/X/t1" \
+  --variant "$change/variants/X/request-human-review"
+```
+
+The third arm, with the new lines removed, is a copy of the after arm with those lines
+deleted by hand. Each player runs its arm's `scripts/gates.py` through `.eval/check.py`,
+since the brief names the scripts folder of the skill it reads.
+
+**The bar.** 3 trials an arm. The change wins when each flip assertion gains at least 2 of
+3 trials, and no control loses more than 1. When an assertion is one trial from the bar,
+rerun that case at 5 trials an arm.
+
+## Results
