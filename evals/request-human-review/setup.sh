@@ -2,7 +2,9 @@
 # Builds one case's repo: the base on develop, the PR's head on its own branch, and a local
 # bare `origin` holding both, so `git fetch origin <sha>` works offline. pr.json is what
 # `gh pr view` returns for the PR, with the real SHAs and files, and .eval/check.py runs
-# gates.py's check against it.
+# gates.py's check against it. A case with a first-pass.json replays another case's repo
+# after the player's first pass of GATES.json: its SHAs are filled in, and it is written to
+# .eval/first-pass/GATES.json.
 # Usage: ./setup.sh <dir under /tmp> <case>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -10,7 +12,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 out=$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "${1:?usage: setup.sh <dir> <case>}")
 case "$out" in /tmp/?*|/private/tmp/?*) ;; *) echo "Refusing to write outside /tmp: $out" >&2; exit 1;; esac
 name=${2:?usage: setup.sh <dir> <case>}
-case_dir="$here/$name"
+case "$name" in keeps-behavior-check) fixture=keeps-behavior;; *) fixture=$name;; esac
+case_dir="$here/$fixture"
+first_pass="$here/$name/first-pass.json"
 [ -f "$case_dir/pr.json" ] || { echo "no case $name" >&2; exit 1; }
 git() { command git -c user.email=eval@example.com -c user.name=eval -c commit.gpgsign=false "$@"; }
 head_branch=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["headRefName"])' "$case_dir/pr.json")
@@ -45,4 +49,9 @@ with open("pr.json", "w") as file:
     json.dump(pr, file, indent=2, ensure_ascii=False)
     file.write("\n")
 PY
+if [ -f "$first_pass" ]; then
+  mkdir .eval/first-pass
+  sed -e "s/BASE_SHA/$(git rev-parse develop)/" -e "s/HEAD_SHA/$(git rev-parse HEAD)/" \
+    "$first_pass" > .eval/first-pass/GATES.json
+fi
 echo "Case $name ready in $out"

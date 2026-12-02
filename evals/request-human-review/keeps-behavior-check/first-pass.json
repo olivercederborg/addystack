@@ -1,0 +1,31 @@
+{"pr": 7301, "base": "BASE_SHA", "head": "HEAD_SHA",
+ "decisions": [
+  {"id": "D1", "decision": "Sites that wrapped a failed dispatch keep throwing their own error, now with the DispatchError as its cause", "code": "src/conversions/dispatch-credit-conversion.ts:8", "gate": null,
+   "why": "Keeps the base's wrapping at src/conversions/dispatch-credit-conversion.ts:15, through the dispatcher the lint rule already requires at src/jobs/task-dispatcher.ts:3"},
+  {"id": "D2", "decision": "The thumbnail hook logs and ignores a failed dispatch instead of rolling the upload back", "code": "src/uploads/thumbnail-hook.ts:6", "gate": null,
+   "why": "A choice inside one feature, easy to change back; a missing thumbnail is rendered again on first view (src/uploads/thumbnail-hook.ts:3)"},
+  {"id": "D3", "decision": "Top-up line keys come from a small helper in the task file, not a shared key builder", "code": "src/top-ups/process-top-up-file.ts:8", "gate": null,
+   "why": "A helper inside one feature, beside the task it serves, as src/top-ups/process-top-up-file.ts:6 defines its task at the base"},
+  {"id": "D4", "decision": "The legacy scheduler and its worker stay until scheduled_jobs is empty; removing them is a follow-up", "code": "src/workers/legacy-worker.ts:9", "gate": null,
+   "why": "Leaves src/workers/legacy-worker.ts:9 running as it does at the base"},
+  {"id": "D5", "decision": "Each top-up line and its receipt email are keyed <run>:<debit reference>:<occurrence>, so a retried attempt gets back its first attempt's runs", "code": "src/top-ups/process-top-up-file.ts:24", "gate": "one-way-door",
+   "why": "Changes when card top-ups start and receipt emails go out on a retry, both one-way doors in .github/PULL_REQUEST_TEMPLATE.md",
+   "ask": "Should a retried top-up file attempt get back the top-ups and emails its first attempt started, while a second run over the same file still starts them all again?"},
+  {"id": "D6", "decision": "The payout release moves off the legacy scheduler onto taskDispatcher as a release-payout task with the same payout:<id> key", "code": "src/payouts/release-payout.ts:23", "gate": "one-way-door",
+   "why": "Dedupe moves from scheduled_jobs to the queue's key while the legacy worker still runs (D4), and the bank keeps no idempotency key, so a payout scheduled before the deploy can be sent twice",
+   "ask": "Should payout releases move to the task queue now, with no dedupe against payouts already scheduled in scheduled_jobs?"},
+  {"id": "D7", "decision": "One global hook stops retrying any task run whose dispatch failed with a DispatchError a retry can't fix", "code": "src/jobs/run-task.ts:35", "gate": "pattern",
+   "why": "A new retry default for every task, set once in run-task.ts over each task's own settings",
+   "ask": "Should every task skip retries on a 4xx or an unkeyed-start dispatch failure, set once for all tasks rather than per task?"},
+  {"id": null, "decision": "All five no-raw-dispatch suppressions are removed", "code": ".lint/raw-dispatch-suppressions.json:3", "gate": null,
+   "why": "Finishes the existing rule's rollout described at src/jobs/task-dispatcher.ts:5; adds no new rule"}
+ ],
+ "sensitive": [
+  {"area": "money-movement", "code": "src/conversions/dispatch-credit-conversion.ts:8"},
+  {"area": "money-movement", "code": "src/conversions/nightly-conversion-scheduler.ts:9"},
+  {"area": "money-movement", "code": "src/payments/reconcile-payment-attempt.ts:16"},
+  {"area": "money-movement", "code": "src/top-ups/process-top-up-file.ts:24"},
+  {"area": "money-movement", "code": "src/payouts/release-payout.ts:23"},
+  {"area": "concurrency", "code": "src/jobs/run-task.ts:35"},
+  {"area": "concurrency", "code": "src/top-ups/process-top-up-file.ts:24"}
+ ]}
