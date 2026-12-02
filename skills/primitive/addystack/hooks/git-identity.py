@@ -37,7 +37,9 @@ ends in a reserved name: example.com, example.net, example.org, .example, .test,
 guesses from a hostname). Case and a trailing dot don't matter.
 
 Limits: `--no-verify` skips both events, and a merge, `git am`, rebase, or cherry-pick
-makes commits without `pre-commit`, so `pre-push` is what stops those.
+makes commits without `pre-commit`, so `pre-push` is what stops those. A remote whose URL
+moves from this machine to another keeps the tracking refs its earlier pushes left, so a
+commit pushed only there before the move isn't read.
 """
 from __future__ import annotations
 
