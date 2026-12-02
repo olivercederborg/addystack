@@ -35,8 +35,10 @@ the code, or both):
   and agent instructions count the same way. A choice inside one feature or file, a
   wording fix, one more item in an existing list that adds no rule anyone must follow, or
   a tool setting that's easy to change back and changes nobody's work follows the repo's
-  patterns. For a borderline case, read [its
-  examples](references/gate-examples.md#pattern).
+  patterns. A rule inside one feature that no lint, doc or shared code makes others follow
+  is a choice inside one feature. Code that breaks an existing convention is a review
+  finding for the author to fix or justify, not a pattern decision. For a borderline case,
+  read [its examples](references/gate-examples.md#pattern).
 - **interface**: a contract that outlives one deploy or reaches beyond the repo: a public
   API or webhook, a published spec, a database column or table, a stored event, or a
   queued job's payload. Code that ships together with all its callers, such as a new
