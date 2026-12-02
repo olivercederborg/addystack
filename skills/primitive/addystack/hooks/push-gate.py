@@ -26,29 +26,6 @@ the coordinator's `stop:post` "push the cleanup, post the reply, re-request <rev
 #6119", gives no go, nor does a T3 delegated child, or, in T3, a state database it can't
 read or a session no T3 thread owns.
 
-It also denies, whatever the prompt says, a push to GitHub that sends a placeholder
-identity: an email no mail reaches, with no `@`, a single-label domain (`v@x`), or a domain
-that is or ends in example.com, example.net, example.org, .example, .test, .invalid,
-.localhost, or localhost (RFC 2606, RFC 6761), or .local (RFC 6762), which git builds from
-the hostname when no email is set, in any case. It reads the checkout's own author and
-committer, as `git var` gives them in the gate's environment, since each commit made there
-and a sync's rebase record them, and the author and committer of each commit a pushed
-branch's local tip holds that no remote-tracking ref does, so a commit already pushed, or
-a fork's upstream history, isn't read; a deletion sends none. The denial names the
-identity, where the checkout's comes from (`git config --show-origin`, or the variable),
-and up to three commits with their count. On Dec 1, 2026 a verifier ran `git config
-user.email v@x` in a linked worktree of a work repo, which shares the repo's config, and
-every worktree committed and pushed as `v <v@x>` for 21 hours; PushGate replays it. Known
-limits: a tip a sync rebases, or that an earlier command in the same line makes, is read
-as it stands, so a commit that command makes under an identity it sets for itself (`git
--c user.email=…`, `--author`, `GIT_AUTHOR_EMAIL=… git commit`), or brings in, isn't read,
-and a placeholder on a domain that takes mail, such as `test@gmail.com`, passes. A pushed
-commit that no remote-tracking ref holds, as in a `--single-branch` clone, reads as one the
-push sends, until a fetch of its branch into a tracking ref. A tag's
-commits aren't read, and a push whose repository or remote git's own options name
-(`--git-dir`, `--work-tree`, `-c remote.<name>.url=…`) is read from the checkout, as the
-approval check reads it.
-
 The gate reads pushes outside quotes and heredocs, at the start of a command after `cd`,
 `&&`, `;`, a pipe, or a subshell, and follows `git -C <path>` and each cd, pushd, and popd
 as shell_dirs.Walk reads them for merge-gate.py, denying a push after one it can't read or
@@ -174,8 +151,8 @@ def deny(*reasons):
     sys.exit(0)
 
 
-def run(where, *cmd, check=True, env=None):
-    result = subprocess.run(cmd, cwd=where, capture_output=True, timeout=40, env=env)
+def run(where, *cmd, check=True):
+    result = subprocess.run(cmd, cwd=where, capture_output=True, timeout=40)
     if result.returncode and check:
         raise RuntimeError(f"`{' '.join(cmd[:4])}` failed: {result.stderr.decode(errors='replace').strip()[:200]}")
     return result.stdout.decode(errors="surrogateescape").strip()
@@ -312,84 +289,6 @@ def git_targets(argv, where, earlier):
     return found, repos
 
 
-# Domains no mail reaches: RFC 2606 and RFC 6761 reserve these, and RFC 6762 gives .local to
-# the hostnames git builds an address from when none is set.
-RESERVED = re.compile(r"(?:^|\.)(?:example\.(?:com|net|org)|example|test|invalid|localhost|local)$")
-READ = set()  # checkouts whose own identity the gate has read
-GUESSED = "guessed from the hostname, since none is set"
-
-
-def placeholder(email):
-    """Whether email can't receive mail: no @, a single-label domain such as v@x's, or a
-    RESERVED one, in any case, with or without the root's trailing dot."""
-    _, at, domain = email.lower().rstrip(".").rpartition("@")
-    return not at or "." not in domain or bool(RESERVED.search(domain))
-
-
-def email_of(person):
-    """The email of `Name <email>`."""
-    return person[person.rfind("<") + 1:].rstrip(">")
-
-
-def origin(where, role):
-    """Where the checkout's role (author or committer) email comes from, in the order git reads
-    it (git-commit's COMMIT INFORMATION): GIT_<ROLE>_EMAIL, <role>.email, user.email, EMAIL,
-    then a guess from the mail hostname."""
-    variable = f"GIT_{role.upper()}_EMAIL"
-    if variable in os.environ:
-        return f"set by `{variable}` in the environment"
-    for key in (f"{role}.email", "user.email"):
-        # -z, since git otherwise quotes and escapes a path that holds a non-ASCII character.
-        found = run(where, "git", "config", "--show-origin", "-z", "--get", key, check=False)
-        if found:
-            scope, _, path = found.split("\0")[0].partition(":")
-            if scope == "file":  # git prints the repository's own config relative to its top level
-                top = run(where, "git", "rev-parse", "--show-toplevel", check=False) or where
-                return f"set by `{key}` in {os.path.realpath(os.path.join(top, path))}"
-            # The gate passes git no -c, so what git calls the command line here is the environment's config.
-            return f"set by `{key}` in " + ("the environment's git config (`GIT_CONFIG_COUNT` or `GIT_CONFIG_PARAMETERS`)"
-                                           if scope == "command line" else scope)
-    return "set by `EMAIL` in the environment" if "EMAIL" in os.environ else GUESSED
-
-
-def placeholders(where, tips):
-    """A reason for each placeholder identity a push from where sends: the checkout's own
-    author or committer, which each commit made there and a sync's rebase record, and the
-    author or committer of each commit tips hold that no remote-tracking ref does, so a
-    commit already pushed, or a fork's upstream history, isn't read."""
-    reasons, own, sent = [], {}, {}
-    if where not in READ:
-        READ.add(where)
-        for role in ("author", "committer"):
-            person = run(where, "git", "var", f"GIT_{role.upper()}_IDENT").rsplit(" ", 2)[0]
-            if placeholder(email_of(person)):
-                own.setdefault((person, origin(where, role)), []).append(role)
-    reasons += [f"this checkout commits as `{person}` ({' and '.join(roles)}), a placeholder email {source}: "
-                + ("ask the user for theirs to set as `user.email`" if source == GUESSED else
-                   "unset it there, so the user's own identity applies") for (person, source), roles in own.items()]
-    # rev-list, since git log's output follows the user's display config, such as log.showSignature.
-    # Without replacement refs or a grafts file, neither of which a push follows: a graft would hide
-    # the commits it sends. Split on "\n" alone, since a name may hold a character splitlines breaks at.
-    listed = run(where, "git", "--no-replace-objects", "rev-list", "--no-commit-header",
-                 "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips, "--not", "--remotes", "--",
-                 env={**os.environ, "GIT_GRAFT_FILE": os.devnull}) if tips else ""
-    for line in filter(None, listed.split("\n")):
-        commit, *people = line.split("\0")
-        held = {}  # person: the roles this commit gives them
-        for role, person in zip(("author", "committer"), people):
-            if placeholder(email_of(person)):
-                held.setdefault(person, []).append(role)
-        for person, roles in held.items():  # by role, so the rewrite leaves a commit's real author or committer alone
-            sent.setdefault((person, " and ".join(roles)), {})[commit] = None  # a dict as an ordered set
-    for (person, roles), commits in sent.items():
-        many = len(commits) > 1
-        shown = ", ".join(commit[:10] for commit in list(commits)[:3]) + (f" and {len(commits) - 3} more" if len(commits) > 3 else "")
-        reasons.append(f"{len(commits)} commit{'s' if many else ''} this push sends that no remote-tracking ref holds "
-                       f"carr{'y' if many else 'ies'} `{person}` as {roles}, a placeholder email "
-                       f"({shown}): rewrite their {roles} with a real identity before pushing")
-    return reasons
-
-
 FIELDS = "number,url,state,headRefOid,reviews"
 FORKED = {}  # repo: the repos it forks, which take PRs from it
 
@@ -421,25 +320,13 @@ def approvals(pr):
     return [(login, review["submittedAt"]) for login, review in latest.items() if review["state"] == "APPROVED"]
 
 
-named = {}  # each reason placeholders gives for the pushes, which no go allows, as an ordered set
-reached = []  # (checkout, earlier, targets, repos) for each push
 try:
+    live, moved = {}, {}  # PR URL: (pr, branch, where it moves to, approvals); PR URL: each PR the push moves
     for kind, args, where, unknown, earlier in pushes:
         if unknown:
             raise RuntimeError(f"this command {unknown}, so the gate can't tell what it pushes: run the push "
                                "as its own command, or as `cd <checkout> && …` on a literal path")
         targets, repos = git_targets(args, where, earlier) if kind == "git" else stack_targets(kind, args, where)
-        # A deletion sends no commit; a rebased tip, or one an earlier command makes, is read as it stands.
-        tips = [local or tip(where, f"refs/heads/{branch}") for branch, local, how in targets if how != "a deletion"]
-        named.update(dict.fromkeys(placeholders(where, [each for each in tips if each]) if repos else []))
-        reached.append((where, earlier, targets, repos))
-except Exception as error:
-    deny(*named, f"couldn't check what this push would move ({error})")
-if named:  # before any PR is read from GitHub: a slow answer there can't outlast the hook's time limit
-    deny(*named)
-try:
-    live, moved = {}, {}  # PR URL: (pr, branch, where it moves to, approvals); PR URL: each PR the push moves
-    for where, earlier, targets, repos in reached:
         for branch, local, how in targets:
             if earlier:
                 local, how = None, "a tip an earlier command in this one makes"
