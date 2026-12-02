@@ -1,0 +1,160 @@
+"""Tests for lib/githooks.py in a scratch HOME whose global git config is a scratch file
+(GIT_CONFIG_GLOBAL): sync() writes one `hook.addystack-<id>-<event>` section per selected
+git hook and removes the kit's others, keeping every other key in the file; drift() names
+each difference and a missing script; unsupported() reads `git help --config`; and an old
+git is a stub on PATH that lists no `hook.` keys there."""
+from __future__ import annotations
+
+import os, pathlib, re, shlex, shutil, subprocess, sys, unittest, unittest.mock
+
+from addystack_home import KIT, Home
+from test_hookset import resolve
+
+sys.path[:0] = [str(KIT / "lib")]
+import githooks  # noqa: E402
+
+GIT = shutil.which("git")
+SCRIPT = KIT / "hooks" / "git-identity.py"
+# A user's own global config: an identity, a hook of their own, and a comment, which every
+# sync keeps byte for byte.
+THEIRS = "# mine\n[user]\n\tname = t\n\temail = t@acme.com\n[hook \"lint\"]\n\tevent = pre-commit\n" \
+         "\tcommand = ~/bin/lint\n[alias]\n\tst = status\n"
+
+
+def section(event, kit=KIT):
+    """The kit's section for git-identity on event, as `git config --get-regexp` lists it."""
+    name = f"hook.addystack-git-identity-{event}"
+    script = f"{kit}/hooks/git-identity.py"
+    return [(f"{name}.event", event), (f"{name}.command", f"test -x {script} || exit 0; {script} {event}")]
+
+
+class GitHooks(Home):
+    def setUp(self):
+        super().setUp()
+        # In this process too, so githooks' git reads the scratch global config.
+        patch = unittest.mock.patch.dict(os.environ, self.env, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.gitconfig = pathlib.Path(self.env["GIT_CONFIG_GLOBAL"])
+        self.resolved = resolve("{}")
+
+    def listed(self):
+        """Every key and value in the scratch global config, in order."""
+        done = subprocess.run(["git", "config", "--global", "-z", "--list"], capture_output=True, text=True, check=True)
+        return [tuple(record.split("\n", 1)) for record in done.stdout.split("\0") if record]
+
+    def old_git(self):
+        """A git first on PATH whose `help --config` lists no `hook.` keys, as one from before
+        config hooks; everything else runs the real git."""
+        self.stub("git", f'if [ "$1 $2" = "help --config" ]; then {shlex.quote(GIT)} help --config | grep -v "^hook\\."; '
+                         f'exit 0; fi\nexec {shlex.quote(GIT)} "$@"')
+
+    def test_a_fresh_sync_writes_each_selected_section_and_a_second_changes_nothing(self):
+        wanted = section("pre-commit") + section("pre-push")
+        self.assertEqual(githooks.drift(self.resolved), [f"+ {key} {value}" for key, value in wanted])
+        githooks.sync(self.resolved)
+        self.assertEqual(self.listed(), wanted)
+        self.assertEqual(githooks.drift(self.resolved), [])
+        before = self.gitconfig.read_bytes()
+        githooks.sync(self.resolved)
+        self.assertEqual(self.gitconfig.read_bytes(), before)
+
+    def test_disable_removes_the_sections_and_leaves_the_users_config_as_it_was(self):
+        self.write(self.gitconfig, THEIRS)
+        githooks.sync(self.resolved)
+        self.assertEqual(self.listed()[:7], [("user.name", "t"), ("user.email", "t@acme.com"),
+                                             ("hook.lint.event", "pre-commit"), ("hook.lint.command", "~/bin/lint"),
+                                             ("alias.st", "status"), *section("pre-commit")])
+        off = resolve('{ "hooks": { "disable": ["git-identity"] } }')
+        self.assertEqual(githooks.drift(off), [f"- {key} {value}" for key, value in section("pre-commit") + section("pre-push")])
+        githooks.sync(off)
+        self.assertEqual(self.gitconfig.read_text(), THEIRS)
+        self.assertEqual(githooks.drift(off), [])
+
+    def test_replaces_a_section_that_differs_and_removes_one_no_longer_selected(self):
+        moved = section("pre-commit", kit="/old/kit")
+        self.write(self.gitconfig, THEIRS + "[hook \"addystack-git-identity-pre-commit\"]\n"
+                   f"\tevent = pre-commit\n\tcommand = \"{moved[1][1]}\"\n\tenabled = false\n\tparallel\n"
+                   "[hook \"addystack-retired-post-commit\"]\n\tevent = post-commit\n\tcommand = /old/kit/hooks/r.py\n")
+        self.assertEqual(githooks.drift(self.resolved), [
+            f"+ {section('pre-commit')[1][0]} {section('pre-commit')[1][1]}",
+            *(f"+ {key} {value}" for key, value in section("pre-push")),
+            f"- {moved[1][0]} {moved[1][1]}",
+            "- hook.addystack-git-identity-pre-commit.enabled false",
+            "- hook.addystack-git-identity-pre-commit.parallel",
+            "- hook.addystack-retired-post-commit.event post-commit",
+            "- hook.addystack-retired-post-commit.command /old/kit/hooks/r.py"])
+        githooks.sync(self.resolved)
+        self.assertEqual(githooks.drift(self.resolved), [])
+        self.assertTrue(self.gitconfig.read_text().startswith(THEIRS))
+        self.assertNotIn("retired", self.gitconfig.read_text())
+
+    def test_a_missing_script_is_drift_and_its_command_passes(self):
+        kit = self.home / "kit"  # a kit checkout from before the hook, without the script
+        (kit / "hooks").mkdir(parents=True)
+        gone = resolve("{}", kit=kit)
+        githooks.sync(gone)
+        # The kit is under HOME, so the command names it as `~/kit`, which the shell expands.
+        self.assertEqual(githooks.drift(gone), [
+            f"pre-commit ~/kit/hooks/git-identity.py pre-commit: {kit}/hooks/git-identity.py doesn't exist",
+            f"pre-push ~/kit/hooks/git-identity.py pre-push: {kit}/hooks/git-identity.py doesn't exist"])
+        repo = self.home / "repo"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
+                              text=True, env={**os.environ, "GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x",
+                                              "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"})
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+
+    def test_a_kit_path_the_shell_must_quote_stays_one_word(self):
+        kit = self.home / "my kit"
+        (kit / "hooks").mkdir(parents=True)
+        shutil.copy(SCRIPT, kit / "hooks" / "git-identity.py")
+        quoted = resolve("{}", kit=kit)
+        githooks.sync(quoted)
+        script = f"{shlex.quote(str(kit))}/hooks/git-identity.py"
+        self.assertIn(("hook.addystack-git-identity-pre-commit.command",
+                       f"test -x {script} || exit 0; {script} pre-commit"), self.listed())
+        self.assertEqual(githooks.drift(quoted), [])
+        repo = self.home / "repo"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
+                              text=True, env={**os.environ, "GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x",
+                                              "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("git-identity: refused this commit", done.stderr)
+
+    def test_unsupported_reads_git_help_config(self):
+        self.assertIsNone(githooks.unsupported())
+        self.old_git()
+        version = subprocess.run([GIT, "--version"], capture_output=True, text=True).stdout.split()[-1]
+        self.assertEqual(githooks.unsupported(), f"git {version} doesn't run hooks from config")
+        # An old git still gets the sections, which it ignores until an upgrade.
+        githooks.sync(self.resolved)
+        self.assertEqual(githooks.drift(self.resolved), [])
+        os.environ["PATH"] = str(self.stubs.parent / "empty")
+        self.assertEqual(githooks.unsupported(), "git isn't on PATH")
+        self.assertEqual(githooks.drift(self.resolved), [])
+        githooks.sync(self.resolved)  # nothing to run, so nothing to do
+
+    def test_a_config_git_cant_read_or_write_raises(self):
+        self.write(self.gitconfig, "[bad\n")
+        with self.assertRaisesRegex(ValueError, f"git can't read {re.escape(str(self.gitconfig))}: .*bad config line 1"):
+            githooks.drift(self.resolved)
+        os.environ["GIT_CONFIG_GLOBAL"] = str(self.home / "no-such-folder" / "gitconfig")
+        with self.assertRaisesRegex(OSError, "git couldn't write .*no-such-folder/gitconfig"):
+            githooks.sync(self.resolved)
+
+    def test_config_file_is_the_one_git_writes(self):
+        self.assertEqual(githooks.config_file(), self.gitconfig)
+        del os.environ["GIT_CONFIG_GLOBAL"]
+        xdg = self.write(self.home / ".config" / "git" / "config", THEIRS)
+        self.assertEqual(githooks.config_file(), xdg)  # with no ~/.gitconfig, git writes the XDG file
+        githooks.sync(self.resolved)
+        self.assertIn("addystack-git-identity-pre-commit", xdg.read_text())
+        self.assertFalse((self.home / ".gitconfig").exists())
+        self.write(self.home / ".gitconfig", "")
+        self.assertEqual(githooks.config_file(), self.home / ".gitconfig")
+
+
+if __name__ == "__main__":
+    unittest.main()

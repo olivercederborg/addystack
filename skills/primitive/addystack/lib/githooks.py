@@ -27,18 +27,37 @@ it and an upgrade turns the hooks on with no install; unsupported() is doctor's 
 """
 from __future__ import annotations
 
+import os
+import re
+import shutil
+import subprocess
+from collections import Counter
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
+import hookset
 from config import Resolved
 
 # Every `hook.<PREFIX>*` section in git's global scope is the kit's.
 PREFIX = "addystack-"
+# Seconds for each git command.
+_TIMEOUT = 30
+# What `git help --config` lists when git runs hooks from config.
+_CONFIG_HOOKS = re.compile(r"^hook\.<[^>]+>\.command$", re.M)
+
+# A (key, value) pair of git's config; a key written without `=` has the value None.
+Pair = Tuple[str, Optional[str]]
 
 
 def config_file() -> Path:
     """The file `git config --global` edits, for a Change's target; edits go through git."""
-    raise NotImplementedError
+    # Git's own choice: GIT_CONFIG_GLOBAL as given, else ~/.gitconfig, unless only the XDG file
+    # can be read.
+    if "GIT_CONFIG_GLOBAL" in os.environ:
+        return Path(os.environ["GIT_CONFIG_GLOBAL"])
+    home = Path.home() / ".gitconfig"
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "git" / "config"
+    return xdg if not os.access(home, os.R_OK) and os.access(xdg, os.R_OK) else home
 
 
 def unsupported() -> Optional[str]:
@@ -47,7 +66,18 @@ def unsupported() -> Optional[str]:
 
     Supported means `git help --config` lists `hook.<friendly-name>.command`, which needs
     no repository and no version table."""
-    raise NotImplementedError
+    if shutil.which("git") is None:
+        return "git isn't on PATH"
+    try:
+        listed = _git("help", "--config")
+        if listed.returncode:
+            return f"`git help --config` failed: {listed.stderr.strip()[:200] or f'exit {listed.returncode}'}"
+        if _CONFIG_HOOKS.search(listed.stdout):
+            return None
+        version = _git("--version").stdout.strip().replace("git version ", "git ", 1)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"`git help --config` failed: {error}"
+    return f"{version or 'the git on PATH'} doesn't run hooks from config"
 
 
 def drift(resolved: Resolved) -> List[str]:
@@ -56,10 +86,107 @@ def drift(resolved: Resolved) -> List[str]:
     hook whose script doesn't exist; none without git on PATH.
 
     Raises ValueError when git can't read the global config."""
-    raise NotImplementedError
+    if shutil.which("git") is None:
+        return []
+    have = _current()
+    want = [pair for pairs in _sections(resolved).values() for pair in pairs]
+    lines = [f"+ {key} {value}" for key, value in _less(want, have)]
+    lines += [f"- {key}" + ("" if value is None else f" {value}") for key, value in _less(have, want)]
+    for hook in hookset.git_hooks(resolved):
+        script = hookset._script(hook.command)
+        # As the command's `test -x` reads it, since a script it can't run passes everything.
+        if not os.access(script, os.X_OK):
+            lines.append(f"{hook.event} {hook.command}: {script} "
+                         + ("isn't executable" if os.path.exists(script) else "doesn't exist"))
+    return lines
 
 
 def sync(resolved: Resolved) -> None:
     """Makes the kit's sections in the global scope equal the selection, leaving every
     other key in the file as it is. Raises OSError when git won't write."""
-    raise NotImplementedError
+    if shutil.which("git") is None:
+        return
+    want = _sections(resolved)
+    have: Dict[str, List[Pair]] = {}
+    for key, value in _current():
+        have.setdefault(key.rsplit(".", 1)[0], []).append((key, value))
+    for section, pairs in have.items():
+        if Counter(pairs) != Counter(want.get(section, [])):
+            _write("--remove-section", section)
+    for section, pairs in want.items():
+        if Counter(have.get(section, [])) != Counter(pairs):
+            for key, value in pairs:
+                _write(key, value)
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, text=True, timeout=_TIMEOUT, stdin=subprocess.DEVNULL)
+
+
+def _write(*args: str) -> None:
+    """Runs `git config --global` with args, raising OSError when it fails."""
+    try:
+        done = _git("config", "--global", *args)
+    except subprocess.SubprocessError as error:
+        raise OSError(f"git couldn't write {config_file()}: {error}") from error
+    if done.returncode:
+        raise OSError(f"git couldn't write {config_file()}: {done.stderr.strip()[:200] or f'exit {done.returncode}'}")
+
+
+def _current() -> List[Pair]:
+    """Each key and value of the kit's sections in the global scope, in the file's order.
+    Raises ValueError when git can't read the file."""
+    try:
+        done = subprocess.run(["git", "config", "--global", "-z", "--get-regexp", f"^hook\\.{PREFIX}"],
+                              capture_output=True, timeout=_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError(f"git can't read {config_file()}: {error}") from error
+    if done.returncode == 1:  # no such key, or no file yet
+        return []
+    if done.returncode:
+        raise ValueError(f"git can't read {config_file()}: "
+                         f"{done.stderr.decode(errors='replace').strip()[:200] or f'exit {done.returncode}'}")
+    pairs: List[Pair] = []
+    # -z: each `key\nvalue` ends in NUL, so a value can hold any other character; a key with
+    # no `=` comes without the newline.
+    for record in filter(None, done.stdout.decode(errors="surrogateescape").split("\0")):
+        key, newline, value = record.partition("\n")
+        if key.startswith(f"hook.{PREFIX}"):
+            pairs.append((key, value if newline else None))
+    return pairs
+
+
+def _sections(resolved: Resolved) -> Dict[str, List[Pair]]:
+    """The keys and values of each selected hook's section, by section name."""
+    sections: Dict[str, List[Pair]] = {}
+    for hook in hookset.git_hooks(resolved):
+        name = f"hook.{PREFIX}{hook.id}-{hook.event}"
+        command = f"test -x {_first_word(hook.command)} || exit 0; {hook.command}"
+        sections[name] = [(f"{name}.event", hook.event), (f"{name}.command", command)]
+    return sections
+
+
+def _first_word(command: str) -> str:
+    """The command's first shell word as it's written, quotes included, so `~/…` still
+    expands and a quoted kit path stays one word."""
+    quote = None
+    for at, char in enumerate(command):
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char.isspace():
+            return command[:at]
+    return command
+
+
+def _less(pairs: List[Pair], other: List[Pair]) -> List[Pair]:
+    """pairs without other's, counting repeats, in pairs' order."""
+    left = Counter(other)
+    kept = []
+    for pair in pairs:
+        if left[pair]:
+            left[pair] -= 1
+        else:
+            kept.append(pair)
+    return kept
