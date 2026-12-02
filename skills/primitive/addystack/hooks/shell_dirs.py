@@ -1,8 +1,8 @@
 """Where a shell command's working directory stands as bash runs it, piece by piece, for the
 gates that check what a command reaches from where it runs (ready-gate.py, merge-gate.py,
 push-gate.py), and the parts of a command that are data, which those gates and
-watch-reminder.py take out the same way, and gh's flags as ready-gate.py and posted_text.py
-read them.
+watch-reminder.py take out the same way, gh's flags as ready-gate.py and posted_text.py
+read them, and whether a checkout's origin is a PR's repo (`same_repo`), as ready-gate.py checks it.
 `Walk` follows cd, pushd, and popd, and records in `unknown` why it can't tell once a change
 it can't read may have run: inside a subshell, pipeline, or block, after `||`, in an `&&`
 chain past its end, to where only the shell knows (a variable, ~+, a dir-stack entry, CDPATH,
@@ -11,6 +11,7 @@ reading for another setting, such as GH_REPO."""
 import os
 import re
 import shutil
+import subprocess
 
 # Shell words that lead a command. A block opens at the first set and closes at CLOSES, and a
 # cd or GH_REPO inside one may not run.
@@ -212,3 +213,22 @@ def gh_switch(args, *names):
 def gh_flag(args, *names):
     """The value of the last of names in args (`-R x`, `--repo x`, `--repo=x`, `-Rx`), or None."""
     return next((value for name, value in reversed(gh_options(args)[0]) if name in names), None)
+
+
+def same_repo(one, other):
+    """Whether two remote URLs or paths name the same repo: the same host, port, and path, so
+    `git@github.com:o/r.git` and `https://github.com/o/r` match, or the same local path. A
+    default port (22, 80, 443) counts as none."""
+    def place(url):
+        url = url.strip().rstrip("/").removesuffix(".git")
+        found = re.fullmatch(r"(?:[a-z][\w+.-]*://)?(?:[^@/]+@)?([^/:]+)(?::(\d+))?[:/](.+)", url)
+        if not found:
+            return None, None, os.path.normpath(url)
+        host, port, path = found.groups()
+        return host.lower(), None if port in (None, "22", "80", "443") else port, path.lower()
+    return place(one) == place(other)
+
+
+def origin(cwd):
+    """The checkout's origin URL, or "" outside a checkout or without one."""
+    return subprocess.run(["git", "remote", "get-url", "origin"], cwd=cwd, capture_output=True, text=True).stdout
