@@ -372,16 +372,18 @@ def placeholders(where, tips):
                  env={**os.environ, "GIT_GRAFT_FILE": os.devnull}) if tips else ""
     for line in filter(None, listed.split("\n")):
         commit, *people = line.split("\0")
+        held = {}  # person: the roles this commit gives them
         for role, person in zip(("author", "committer"), people):
             if placeholder(email_of(person)):
-                roles, commits = sent.setdefault(person, ({}, {}))  # dicts as ordered sets
-                roles[role] = commits[commit] = None
-    for person, (roles, commits) in sent.items():
+                held.setdefault(person, []).append(role)
+        for person, roles in held.items():  # by role, so the rewrite leaves a commit's real author or committer alone
+            sent.setdefault((person, " and ".join(roles)), {})[commit] = None  # a dict as an ordered set
+    for (person, roles), commits in sent.items():
         many = len(commits) > 1
         shown = ", ".join(commit[:10] for commit in list(commits)[:3]) + (f" and {len(commits) - 3} more" if len(commits) > 3 else "")
         reasons.append(f"{len(commits)} commit{'s' if many else ''} this push sends that no remote-tracking ref holds "
-                       f"carr{'y' if many else 'ies'} `{person}` as {' and '.join(sorted(roles))}, a placeholder email "
-                       f"({shown}): rewrite their author and committer with a real identity before pushing")
+                       f"carr{'y' if many else 'ies'} `{person}` as {roles}, a placeholder email "
+                       f"({shown}): rewrite their {roles} with a real identity before pushing")
     return reasons
 
 

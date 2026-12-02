@@ -5634,6 +5634,12 @@ class PushGate(unittest.TestCase):
         committed = self.commit_as("committed by v", GIT_COMMITTER_NAME="v", GIT_COMMITTER_EMAIL="v@x")
         self.assertIn(f"1 commit this push sends that no remote-tracking ref holds carries `v <v@x>` as committer, a "
                       f"placeholder email ({committed[:10]})", self.reason("gh stack push"))
+        # Each commit under the role it holds, so the rewrite keeps the other.
+        authored = self.commit_as("authored by v", GIT_AUTHOR_NAME="v", GIT_AUTHOR_EMAIL="v@x")
+        reason = self.reason("gh stack push")
+        self.assertIn(f"carries `v <v@x>` as author, a placeholder email ({authored[:10]}): rewrite their author with", reason)
+        self.assertIn(f"carries `v <v@x>` as committer, a placeholder email ({committed[:10]}): rewrite their committer with", reason)
+        self.git("reset", "-q", "--hard", committed)
         # A sync reads the tips it rebases as they stand.
         writer = os.path.join(self.dir, "writer")
         subprocess.run(["git", "clone", "-q", os.path.join(self.dir, "origin"), writer], check=True, env=self.env)
