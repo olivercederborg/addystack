@@ -84,9 +84,10 @@ def refused(offered):
 
 # A line that offers an option by its key, what the user answers with a key: in a spelling
 # the gates take (turn_block.key_pattern), or one cards use that they refuse, as in
-# "**Next**: `a` merge #12", "2. a. merge #12", or "- `a`. merge #12". Either key's case.
+# "**Next**: `a` merge #12", "2. a. merge #12", or "- `a`. merge #12", in a quote or not. Either
+# key's case.
 KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]| →))"
-KEYED = re.compile(rf" {{0,3}}(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
+KEYED = re.compile(rf"(?: {{0,3}}> ?)* {{0,3}}(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
                    r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>.+?)(?:\*\*)?(?: · \*recommended\*)?[ \t]*", re.I)
 
 
