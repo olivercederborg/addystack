@@ -115,7 +115,7 @@ def _kept_doors(verdict: dict) -> list:
     changed = {entry['code'] for entry in verdict['sensitive'] if not entry.get('keeps_behavior')}
     kept = {entry['code'] for entry in verdict['sensitive'] if entry.get('keeps_behavior')} - changed
     return [f'{decision["id"] or decision["decision"]} is a one-way door at {decision["code"]}, but the change there '
-            'keeps its behavior: drop the gate, or set keeps_behavior to false if it alters what that code does'
+            'keeps its behavior: if it alters what that code does, set keeps_behavior to false; else drop the gate'
             for decision in verdict['decisions'] if decision['gate'] == 'one-way-door' and decision['code'] in kept]
 
 
