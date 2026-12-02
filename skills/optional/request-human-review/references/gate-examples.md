@@ -118,8 +118,8 @@ decision to the closest case by what it changes, not by the files it touches.
 
 **Suggests a split**
 
-- 16 decisions still needing a person, across partner writes to Nium and the rules for who
-  can see or do what: split the Nium writes apart from the access rules.
+- 16 decisions still needing a person, across writes to a partner and the rules for who
+  can see or do what: split the partner writes apart from the access rules.
 - One PR changing what billing, auth and exports do together.
 
 **Doesn't**

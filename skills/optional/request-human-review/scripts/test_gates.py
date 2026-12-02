@@ -64,7 +64,7 @@ class Load(unittest.TestCase):
             self.assertIn('sensitive is not a list; use [] for none', str(raised.exception))
 
     def test_split_is_text_of_one_or_two_lines_or_null(self):
-        for split in (None, 'Nium writes (D4, D5) apart from the access rules (D6, D21)', 'billing apart\nfrom auth'):
+        for split in (None, 'partner writes (D4, D5) apart from the access rules (D6, D21)', 'billing apart\nfrom auth'):
             with self.subTest(split):
                 data = {**verdict(), 'split': split}
                 self.assertEqual(gates.load(self.write(data)), data)
@@ -160,14 +160,14 @@ class Decide(unittest.TestCase):
         self.assertEqual(gates.section({**verdict(decision('D2')), 'split': None}), '')
 
     def test_a_split_is_its_own_paragraph_after_any_needs_a_human_block(self):
-        split = 'Nium writes (D4, D5) apart from\n- the access rules (D6, D21)'
+        split = 'partner writes (D4, D5) apart from\n- the access rules (D6, D21)'
         self.assertEqual(gates.section({**verdict(decision('D2')), 'split': split}),
-                         '**Consider splitting.** Nium writes (D4, D5) apart from - the access rules (D6, D21)\n')
+                         '**Consider splitting.** partner writes (D4, D5) apart from - the access rules (D6, D21)\n')
         text = gates.section({**verdict(decision('D1', 'interface')), 'split': split})
         block, paragraph = text.split('\n\n**Consider splitting.** ')
         self.assertTrue(block.startswith('**Needs a human.** These decisions'))
         self.assertTrue(block.endswith('- **D1** · architectural or interface decision: D1 call · `a.ts:1` · adds a column'))
-        self.assertEqual(paragraph, 'Nium writes (D4, D5) apart from - the access rules (D6, D21)\n')
+        self.assertEqual(paragraph, 'partner writes (D4, D5) apart from - the access rules (D6, D21)\n')
 
 
 class Crowded(unittest.TestCase):

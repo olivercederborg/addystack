@@ -118,7 +118,7 @@ see in the diff.
 - Suggest a **split** when more than 5 decisions still need a person, or the PR changes
   behavior in 3 or more review areas and isn't one sweeping rename or codemod: write
   `split` as one or two lines naming a direction by topic or area, in the review's own
-  labels, such as "Nium writes (D4, D5, D40) apart from the access rules (D6, D21, D26,
+  labels, such as "partner writes (D4, D5, D40) apart from the access rules (D6, D21, D26,
   D31, D34, D41)". `gates.py check` fails on the first with no `split`, and once it passes
   it names the review areas the diff touches when there are 3 or more. A split is a
   suggestion: an unattended reviewer acts the same with or without it. For a borderline
