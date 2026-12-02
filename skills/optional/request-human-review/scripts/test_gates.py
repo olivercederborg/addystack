@@ -464,6 +464,9 @@ class Cli(unittest.TestCase):
                 'exports': ['e1.ts', 'e2.ts']}
         for changed, hint in ((four, 'files changed in 4 review areas (billing 12, auth 3, exports 2, web 1): suggest a '
                                      'split in `split` if 3 or more change behavior and it isn\'t one rename\n'),
+                              ({'billing': ['b.ts'], 'auth': ['a.ts'], 'web': ['w.ts']},
+                               'files changed in 3 review areas (billing 1, auth 1, web 1): suggest a split in `split` if 3 '
+                               'or more change behavior and it isn\'t one rename\n'),
                               ({'billing': ['b.ts'], 'auth': ['a.ts']}, ''),
                               (ValueError('REVIEWERS: line 4: x is not an @login'),
                                'no review-area hint: REVIEWERS: line 4: x is not an @login\n')):
