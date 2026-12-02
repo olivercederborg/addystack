@@ -16,7 +16,7 @@ Every row of the PR's Decisions table has an entry under its `D<n>` id; a decisi
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
 established pattern, or is folded into a gated one (`why: part of <label>`), so it needs no
 human of its own, unless the repository's own one-way doors name its
-kind or it is money movement. A sensitive area gets a deeper review, and money movement also needs
+kind, or it is money movement or a feature-flag change, which never fold. A sensitive area gets a deeper review, and money movement also needs
 a one-way-door decision at its code, in every repository, when the change there alters what that
 code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
 one-way-door decision at code whose entries all keep their behavior fails check.
