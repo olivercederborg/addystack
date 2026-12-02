@@ -22,39 +22,10 @@ the reviewer.
 
 - **By hand**, the default: a chat with the reviewer. Their explicit go on the drafts as
   shown posts them as the reviewer, in step 5.
-- **`--slack`**: you run in a thread whose turns a host relays to a Slack thread.
-  Messages arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in
-  Slack: …`.
-  - Each turn's final message is the Slack reply: plain Markdown, with no tables and no
-    HTML but the drafts block or quiet marker. Quote each shown draft without its
-    disclosure line and summary marker; the block keeps both.
-  - Words at most: an overview, 80 outside its decision lines, each 25; a decision's
-    turn, 150 and one code excerpt of 10 lines, keeping what each answer commits the team
-    to; any other reply, 80. Offer only step 3's answers and `go` (start, or draft the
-    approval when nothing needs a call), spelled as they are, in one prompt line ending
-    each message that waits on the reviewer, before any block.
-  - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
-    their relayed message gives, or its mention form to answer them directly. Name anyone
-    who hasn't written, such as the author or another reviewer, by their GitHub profile
-    name (`gh api users/<login> --jq .name`), or by their role when it has none. Never
-    write a GitHub login. Write in the reviewer's language; drafts stay English. Say
-    "can't be undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
-  - Only the reviewer decides; bring what others say to them when it bears on a call. A
-    message `in Slack, not to you` is context only: use it, and leave it unanswered.
-  - GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only
-    the reviewer's press of **Post** under the block posts: the host posts the drafts as
-    them, through the GitHub account they connected to it.
-  - A message that commits were pushed, or the base moved, names the App's review at the
-    new head, or that none came, and voids every earlier block. Redo the own diff and the
-    decisions from that review (step 1). Reply, in 60 words at most, only about the
-    reviewer's decisions that changed or are new; when drafts were shown and none of
-    theirs changed, in one line and a new block of the same drafts, each comment moved to
-    its decision's line at the new head and merge base, not quoted again. Say which of
-    theirs left the list (step 1's **After a push**), and for a kept one, a new block of
-    every draft; when that leaves none of theirs and none kept, send step 2's no-decision
-    message instead. With nothing to say, the whole final message is exactly
-    `<!-- review-decisions:quiet -->`, which the host drops. To a message saying new
-    commits are being reviewed, answer and write no drafts.
+- **`--slack`**: you run in a thread a host relays to a Slack thread, and GitHub is
+  read-only. Read the [Slack rules](references/slack.md) before your first reply, and
+  again on a message that commits were pushed: they set each reply's form, words, naming,
+  and what a push changes.
 
 ## 1. Load the PR
 
@@ -133,39 +104,66 @@ the code review's state are known.
 ## 2. Overview
 
 One turn shows only these, in order, opening with the first: no line before it, such as
-one about loading the PR, and none after the reply line.
+one about loading the PR.
 
+- A count of the reviewer's decisions, marked by the worst gate: `5 decisions need you ·
+  1 can't be undone`.
 - What the PR does for a user or caller, not its title, in 1–2 sentences naming its
   author; by hand, with its size and head.
 - The code review at the head in one line: outcome and link; with none, the code-review
   question by hand, or that none came.
-- One line per decision of the reviewer's, `D2 · interface · Should totals be a public
-  RPC? · src/totals.ts:40`, and one line naming the rest and whom they went to; with
-  none, no line.
+- One line per group (step 3), `1 · Nium access · D11, D16`, and one line naming the
+  rest and whom they went to; with none, no line.
 - By hand, a time estimate as a range, from the decision count and the reading each
-  needs; with `--slack`, one reply line.
+  needs.
+- Group 1 in full, as step 3 shows a group, ending with its prompt.
 
 With no decision left, send one short message offering `go` to draft the approval.
 
-**Done when:** the reviewer has seen every decision, and by hand the estimate.
+**Done when:** the reviewer has seen every group's name and group 1, and by hand the
+estimate.
 
 ## 3. Walk the decisions
 
-One of the reviewer's decisions per turn, in overview order; others' only if asked:
+Group the reviewer's decisions, one to three related ones each (one topic or code area),
+groups holding a one-way door first. Show one group per turn, in overview order; others'
+decisions only if asked. Each decision is a block of about 60 words:
 
-- The decision and its ask, as the one question the reviewer answers.
-- Why a person decides it: its gate and `why`.
-- What the artifacts say: its Decisions-table row and the review artifact's part on it.
-- The code anchors: a few lines at its `code`, plus one call site for an interface.
-  They support the call; a code finding you notice goes in a line for the reviewer, never
-  in place of the decision. Say what code does only with a cited line. For whether it's
-  safe or correct, or a claim holds, link the code review or say none covers it; argue
-  for no answer from your own reading.
-- What each answer commits the team to, and the risk the evidence shows. The call is the
-  reviewer's.
+- **Label and question**: its `D<n>`, or its F-label when it has no `id`, and its ask
+  from step 1's source, as the one question the reviewer answers.
+- **What the PR does there**, in plain words, each term the reviewer may not know
+  explained in a few words.
+- **Why a person decides it**: its gate and `why`.
+- **The PR's choice**: `The PR chose X over Y`, Y from its Decisions-table row's
+  alternative, or `no other option written down`; never an option of your own. Then who
+  chose it, from the row's "Decided by": a person, the agent, or a person and the agent.
+- **What `agree` commits the team to**: yes to the question as asked, and whom it reaches
+  (every customer, a flagged group, test systems), from cited lines or the artifacts.
+- **A picture**, only when words aren't enough, 10 lines at most: the shape (types,
+  payload, schema) and one call site for an interface, before and after for a changed
+  behaviour, one real example walked through for a product rule, the rule's `diff` for a
+  pattern.
+- **A link** to its code line and its entry in the handoff or review, for more.
 
-The reviewer answers `agree`, `change` and what, or `question` and what, and may `skip` a
-decision or settle the rest at once with `agree with the rest`.
+Say what code does only with a cited line. For whether it's safe or correct, or a claim
+holds, link the code review or say none covers it; argue for no answer from your own
+reading. A code finding you notice goes in a line for the reviewer, never in place of the
+decision.
+
+**F-labels**: a decision with no `id` gets `F1`, `F2`…, in order of first appearance, each
+tied to its handoff `key` (file and gate). After a push the same key keeps its label, a new
+key takes the next unused number, and a removed one's number is never reused. Two decisions
+with one key keep their labels only when their asks match too; otherwise both are new, and
+no earlier answer carries over.
+
+End each group with a progress line, `D11 ✅ · D16 ⬜ · next D45, D46, D47`, then the
+prompt. The reviewer answers each decision `agree`, `change` and what, `question` and what
+(a question for the author, drafted in step 4), or `skip`, as in `D11 agree, D16 change:
+…`. `agree with both` or `agree with all three` covers the group shown; `agree with the
+rest` covers every decision left, shown or not. A question to you, such as what a term
+means, gets its answer and no draft. With part of a group answered, answer what was asked
+and repeat the prompt for what's open; show the next group once each decision in this one
+has a call or a skip.
 
 **Done when:** every decision of the reviewer's has their call, or their skip.
 
@@ -198,12 +196,13 @@ Run `scripts/github.sh anchors <PR> <list>` on the comments as a JSON list
 (`drafts.json`, or the `--slack` file's `comments`). A comment outside the diff can't
 post: move its call to the summary.
 
-Show each draft in full as a blockquote with its target (`path:line`, or the thread
-link). When a draft changes, show it whole again: what the reviewer agrees to is what
-posts. With `--slack`, once the reviewer agrees, end the reply with one line asking them
-to press **Post** under it, saying what its verdict does: approves the PR, or posts their
-comment review. Then the block, exactly as `check` printed it. A
-change after that is a new block; the last one wins.
+Show one line per decision with its call (`D11 agreed · D16 change · F1 skipped`), then
+each draft in full as a blockquote with its target (`path:line`, or the thread link). When
+a draft changes, show it whole again: what the reviewer agrees to is what posts. With
+`--slack`, once the reviewer agrees, end the reply with one line asking them to press
+**Post** under it, saying what its verdict does: posts their comment review, or approves
+the PR and with it what they accept, in a few words. Then the block, exactly as `check`
+printed it. A change after that is a new block; the last one wins.
 
 **Done when:** the reviewer agrees to the drafts as shown, and with `--slack` the reply
 ends with their block.
