@@ -6111,7 +6111,13 @@ class CardCheckUnanswerable(unittest.TestCase):
                       "The phrase `follow the earlier App steps` was removed from the prompt.\n",
                       # verify-work: a badge between the letter and what it does.
                       "Next:\n- **a** (recommended): approve #12.\n- **b**: hold it.\n",
-                      "Next:\n- **a** *(my pick)*: approve #12.\n- **b**: hold it.\n"):
+                      "Next:\n- **a** *(my pick)*: approve #12.\n- **b**: hold it.\n",
+                      # review-loop on the restack onto #183: a key line in a spelling the gates read
+                      # (keyed), asked for elsewhere or not.
+                      "- **a**) approve #12\n- **b**) hold it\n",
+                      "Choose **a** or **b**.\n\n- **a)** approve #12\n- **b)** hold it\n",
+                      "Choose **a** or **b**.\n\n- a) approve #12\n- b) hold it\n",
+                      "Choose **a** or **b**.\n\n- a: approve #12\n- b: hold it\n"):
             # A card whose Next line offers "merge #12" gives it the class merge-gate needs, or
             # unpickable sends it back.
             merges = reply.startswith(self.CARD.split("\n")[0])

@@ -59,7 +59,7 @@ that asks for an option letter, marked as **a**, `a`, or **`a`**, that no line o
 it shows opens or labels (a line, a sentence, a `·` or `→` item, "Reply `a` and I'll …",
 "(**a**)"), or that points to steps or options in an earlier reply. A pick it reports as made
 ("you picked `a`") and a quote ask nothing. Replayed on the last reply of each of 5,930 T3 runs from
-Nov 20 to 27, 2026, it sends back 102; most carry an open call by its letters alone ("still
+Nov 20 to 27, 2026, it sends back 100; most carry an open call by its letters alone ("still
 waits on your **a** or **b**") or point to an earlier reply's steps, and about 10 are
 one-letter code names in review findings or a call the reply calls moot. Known limits: a letter written plain ("say
 a or b") isn't read, nor any letter in a reply with a fence a list item may hold, one card's options also answer another call's letters, and a report
@@ -445,6 +445,7 @@ def unanswerable(reply):
                             or LABEL.fullmatch(before) and SHUT.match(line, found.end()))
             if previous:
                 defined.add(letter)
+    defined.update(key for key, _, _ in keyed(reply))  # a line the gates read as offering that key
     reasons = []
     if missing := [letter for letter in asked if letter not in defined]:
         does = "it does" if len(missing) == 1 else "each does"
