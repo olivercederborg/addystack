@@ -2,7 +2,8 @@
 gates that check what a command reaches from where it runs (ready-gate.py, merge-gate.py,
 push-gate.py), and the parts of a command that are data, which those gates and
 watch-reminder.py take out the same way, gh's flags as ready-gate.py and posted_text.py
-read them, and whether a checkout's origin is a PR's repo (`same_repo`), as ready-gate.py checks it.
+read them, and whether a checkout's origin is a PR's repo (`same_repo`), as ready-gate.py and
+unwatch-gate.py check it.
 `Walk` follows cd, pushd, and popd, and records in `unknown` why it can't tell once a change
 it can't read may have run: inside a subshell, pipeline, or block, after `||`, in an `&&`
 chain past its end, to where only the shell knows (a variable, ~+, a dir-stack entry, CDPATH,

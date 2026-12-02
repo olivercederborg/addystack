@@ -12,10 +12,25 @@ Nov 25, 2026 hold 771 unwatch calls; 283 of them, on 86 PRs in 36 sessions, drop
 watch on an open, ready PR the user wrote, read against each PR's ready and draft events,
 and none followed a prompt of the user's that asked to stop watching.
 
+An open draft the user wrote is denied too once it's due for ready: the hook's checkout
+(the payload's `cwd`) is a clone of the PR's repo, by its origin, whose policy resolves
+`trust: gate`, the PR isn't a fork's, and its current diff (`git diff base...head`, fetched
+from origin) has a verify-work Done verdict. In a repo a person other than the user owns,
+it's due only once the default branch's rules require an approving review, so a ready PR
+waits on that owner, and the denial names requesting them. The denial names `gh pr ready
+<N>` and a re-watch with `until: "checks"`, since ready starts CI and any review App, with
+review-loop first when the diff has no result from it, since ready-gate.py denies a ready
+without one. babysit runs the dry run below before it unwatches a draft and does what a
+denial names, so the rule lives only here. On Dec 2, 2026, 10 verified drafts of the user's
+sat in `gate` repos, since babysit's Done step unwatched every draft and only offered the
+ready. Any error, unreadable evidence, or a check past 20 s from the hook's start passes a
+draft, as every draft passed before, so missing evidence never traps a watch.
+
 The PR comes from `url`, or `number` with `repository` (and `host`), and its state, draft
-flag, and author from `gh pr view`; the user is `gh api user`. A merged or closed PR, a
-draft, or another author's PR passes, as does a T3 delegated child, whose watches are its
-own: the thread it reports to keeps the user's. A go is the user's own latest prompt
+flag, author, fork flag, and base and head from `gh pr view`; the user is `gh api user`. A
+merged or closed PR, a draft that isn't due, or another author's PR passes, as does a T3
+delegated child, whose watches are its own: the thread it reports to keeps the user's. A
+go, which passes a due draft too, is the user's own latest prompt
 (user_turn.py) that asks to stop watching or unwatch, typed or as the text of the option
 its key picks, which the reply shows (turn_block.picked): at most 200 characters, and the whole text a request to stop watching
 (unwatch, stop watching, don't watch) with its PRs, naming this one or none, as
@@ -23,14 +38,15 @@ push-gate.py reads a push go; a URL names it on its host, owner, repo, and numbe
 owner/repo#N on its owner, repo, and number.
 "stop watching #6226", "can you unwatch PR #6226?", or "don't watch it" is one, and
 "why did you unwatch it?", "don’t unwatch it", or "the unwatch was a bug" isn't, nor is
-a URL past its number, such as `/files`, `/`, or a query. Fails closed: when a check
-can't run, such as `gh` failing or a call that names no PR, the unwatch is
-denied, which leaves a watch on and costs a wake at most.
+a URL past its number, such as `/files`, `/`, or a query. Outside a draft's check it fails
+closed: when a check can't run, such as `gh` failing or a call that names no PR, the unwatch
+is denied, which leaves a watch on and costs a wake at most.
 
 `unwatch-gate.py --dry-run '<PR url>' [--transcript PATH] [--session ID]` runs the same
-checks and prints each reason or `would pass` (exit 1 or 0)."""
-import json, pathlib, re, subprocess, sys
+checks from the current directory and prints each reason or `would pass` (exit 1 or 0)."""
+import json, os, pathlib, re, signal, subprocess, sys, time
 
+STARTED = time.monotonic()
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 DRY_RUN = sys.argv[1:2] == ["--dry-run"]
@@ -59,6 +75,9 @@ GO = re.compile(rf"{merge_go.OPENER}(?:{STOP}[.!]?|{merge_go.ASK}{STOP}\??)", re
 ASK = ('call `watch_pull_request` with `until: "checks"` before ending the turn, whatever its watch is set to, '
        "and end the turn with the watch on: the thread returns to the user's inbox once checks finish and "
        "still wakes on reviews, comments, and failed checks")
+# How long the gate may take before a draft's check gives up and passes: under the manifest's
+# 30 s, past which onFailure denies; tests shorten it.
+SECONDS = int(os.environ.get("UNWATCH_GATE_SECONDS", "20"))
 
 
 def passes(why):
@@ -142,6 +161,58 @@ def user_go(pr):
         return False
 
 
+def out_of_time(*_):
+    raise TimeoutError(f"took over {SECONDS} s")
+
+
+def due(pr, me):
+    """Why the user's open draft pr is due for ready, as deny reasons, or why it isn't, as
+    text. It's due in a checkout of its repo whose policy resolves `trust: gate`, when it
+    isn't a fork's, its repo belongs to an organization, the user, or a person whose default
+    branch requires an approving review, and its current diff has a Done verdict."""
+    from shell_dirs import origin, same_repo
+    n, home = pr["number"], re.sub(r"/pull/\d+/?$", "", pr["url"])
+    checkout = payload.get("cwd") or os.getcwd()
+    if not same_repo(origin(checkout), home):
+        return f"`{checkout}` isn't a checkout of {home}, so the gate can't read its policy or verdicts"
+    import resolved, verdicts
+    policy = resolved.policy(checkout)  # an unresolved policy can still read gate, so it never counts
+    if "unresolved" in policy.matched:
+        return "this repo's policy is unresolved, so its trust can't count as `gate`"
+    if policy.trust != "gate":
+        return f"this repo's trust is `{policy.trust}`, not `gate`"
+    if pr.get("isCrossRepository"):
+        return "it comes from a fork, whose maintainer marks it ready"
+    host, owner, name, _ = url_key(pr["url"])
+    kind, login, default = gh("api", f"repos/{owner}/{name}", "--hostname", host,
+                              "--jq", "[.owner.type, .owner.login, .default_branch] | @tsv").split("\t")
+    reviewer = None
+    if kind == "User" and login.lower() != me.lower():
+        # A person's repo takes a ready draft only once its owner's approval is required, so
+        # a ready PR waits for them; GitHub's ruleset, not the gate, enforces it at merge.
+        rules = json.loads(gh("api", f"repos/{owner}/{name}/rules/branches/{default}", "--hostname", host))
+        counts = [(rule.get("parameters") or {}).get("required_approving_review_count") for rule in rules
+                  if rule.get("type") == "pull_request"]
+        if not any(isinstance(count, int) and count >= 1 for count in counts):
+            return f"{login} owns {owner}/{name}, whose `{default}` requires no approving review, so {login} marks it ready"
+        reviewer = login
+    subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", pr["baseRefName"], f"pull/{n}/head"],
+                   cwd=checkout, capture_output=True, check=True)
+    diff = verdicts.diff(checkout, pr["baseRefOid"], pr["headRefOid"])
+    if not verdicts.find_done(checkout, diff):
+        return "its current diff has no Done verdict"
+    ready = (f"mark it ready with `gh pr ready {n}` from its checkout, then call `watch_pull_request` with "
+             '`until: "checks"` and end the turn with the watch on, since ready starts CI and any review App')
+    ask = ([f"request {reviewer}'s review with `gh pr edit {n} --add-reviewer {reviewer}`, since "
+            f"{owner}/{name}'s `{default}` requires an approval"] if reviewer else [])
+    if verdicts.find_review(checkout, diff) is None:
+        return [f"#{n} has a Done verdict for its current diff in a `gate` repo, so it's due for ready, not an unwatch, "
+                "but no review-loop result: run review-loop on it first, since the ready gate denies a ready without "
+                "one, and verify-work's quick re-check if review-loop changes the diff", f"then {ready}", *ask]
+    return [f"#{n} has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due "
+            f"for ready, not an unwatch: {ready}", *ask]
+
+
 import t3_child  # noqa: E402
 
 if t3_child.delegated_brief(payload.get("session_id")) is not None:
@@ -151,18 +222,29 @@ if pr_ref is None:
     deny("the call names no PR the gate can check; pass its `url`")
 args, host = pr_ref
 try:
-    pr = json.loads(gh("pr", "view", *args, "--json", "number,url,state,isDraft,author"))
+    pr = json.loads(gh("pr", "view", *args, "--json", "number,url,state,isDraft,author,isCrossRepository,"
+                                                      "baseRefName,baseRefOid,headRefOid"))
     me = gh("api", "user", "--hostname", host, "--jq", ".login")
 except Exception as error:  # noqa: BLE001: any failure leaves the watch on
     deny(f"the gate couldn't read the PR's state ({error}), so the watch stays on")
 if pr.get("state") != "OPEN":
     passes(f"#{pr.get('number')} is {str(pr.get('state')).lower()}")
-if pr.get("isDraft"):
-    passes(f"#{pr['number']} is a draft, which waits on no reviewer")
 if (pr.get("author") or {}).get("login") != me:
     passes(f"#{pr['number']} is {(pr.get('author') or {}).get('login')}'s, not {me}'s")
 if user_go(pr):
     passes("the user's latest prompt asks to stop watching")
+if pr.get("isDraft"):
+    signal.signal(signal.SIGALRM, out_of_time)
+    signal.alarm(max(1, round(SECONDS - (time.monotonic() - STARTED))))
+    try:
+        reasons = due(pr, me)
+    except Exception as error:  # noqa: BLE001: missing evidence never traps a watch
+        reasons = f"the gate couldn't tell whether it's due for ready ({str(error).strip()[:200]})"
+    finally:
+        signal.alarm(0)
+    if isinstance(reasons, str):
+        passes(f"#{pr['number']} is a draft, which waits on no reviewer: {reasons}")
+    deny(*reasons, "unwatch it only when the user's latest message asks to stop watching it")
 deny(f"#{pr['number']} is open and ready for review, so its watch stays on until it merges or closes",
      f"to hand the thread back while it waits, {ASK}",
      "unwatch it only when the user's latest message asks to stop watching it")
