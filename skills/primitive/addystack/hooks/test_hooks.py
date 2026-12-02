@@ -6136,7 +6136,9 @@ class CardCheckUnanswerable(unittest.TestCase):
     def test_sends_back_steps_and_options_left_in_an_earlier_reply(self):
         for reply in ("Follow the 5 steps I sent you earlier, then say done.\n",
                       "Next:\n- **a**: same as before.\n- **b**: same as before.\n",
-                      "Next:\n- **a** Follow the steps in my last reply:\n- **b** Hold off.\n"):
+                      "Next:\n- **a** Follow the steps in my last reply:\n- **b** Hold off.\n",
+                      # review-loop r3 on the restack: in a key spelling the gates read (keyed).
+                      "Choose **a** or **b**.\n\n- a: same as before.\n- b: same as before.\n"):
             with self.subTest(reply=reply):
                 self.assertIn("which the reader may no longer see", self.reason(reply, options=None))
 
@@ -6145,6 +6147,9 @@ class CardCheckUnanswerable(unittest.TestCase):
         self.assertIn("asks for `b`", self.reason("Merged #12. Still open: your revert call, `b`.\n", options=None))
         self.assertIn("asks for `b`", self.reason(self.CARD.replace("- `b` → no: hold it until the release\n", "") +
                                                   "Or say **b**.\n"))
+        # review-loop r3 on the restack: a key line with only a badge says nothing the option does.
+        self.assertIn("asks for `a` and `b`", self.reason("Choose **a** or **b**.\n\n- **a** (recommended)\n"
+                                                          "- **b** (alternative)\n", options=None))
         # review-loop r2 on the restack: a key line in a malformed turn block shows nothing.
         self.assertIn("asks for `a`", self.reason("Choose **a** or **b**.\n\n- **b** Hold off.\n\n"
                                                   "<!-- turn\n- a) Approve the change\n-->\n", options=None))

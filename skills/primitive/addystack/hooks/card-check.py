@@ -408,6 +408,8 @@ def unquoted(text, keep):
     """text with each quote of words, and each code span of words, replaced by keep(span)."""
     text = re.sub(r"`[^`\n]+`", lambda span: keep(span.group(0)) if " " in span.group(0) else span.group(0), text)
     return QUOTED.sub(lambda quote: keep(quote.group(0)), text)
+# An option's text that is only badges, as "(recommended)" or "*(my pick)*".
+BADGE = re.compile(r"[*_ \t]*(?:\([^()\n]*\)[*_ \t]*)*")
 # Steps or options the reply says live in an earlier one, as in "the 5 steps in my last reply"
 # or "the earlier App steps". Not "earlier" alone: "I got b wrong earlier" points nowhere.
 EARLIER = re.compile(r"\b(?:steps?|options?|instructions?)\b[^.\n]{0,40}?\b(?:in|from|of)\s+(?:my|the|your|our)\s+"
@@ -445,7 +447,10 @@ def unanswerable(reply):
                             or LABEL.fullmatch(before) and SHUT.match(line, found.end()))
             if previous:
                 defined.add(letter)
-    defined.update(key for key, _, _ in keyed(shown))  # a shown line the gates read as offering that key
+    # A shown line the gates read as offering a key defines it when it says what the option does:
+    # not a badge alone, as "- **a** (recommended)", nor a pointer back, as "- a: same as before".
+    offered = keyed(shown)
+    defined.update(key for key, text, _ in offered if not BADGE.fullmatch(text) and not EARLIER.search(text))
     reasons = []
     if missing := [letter for letter in asked if letter not in defined]:
         does = "it does" if len(missing) == 1 else "each does"
@@ -456,7 +461,8 @@ def unanswerable(reply):
     pointer = next((found for at, line in enumerate(visible) for found in [EARLIER.search(line)]
                     if found and not (line.rstrip().endswith(":")
                                       and STEP.match(next((after for after in visible[at + 1:] if after.strip()), "")))
-                    and (LETTER.search(line) or not found.group(0).lower().startswith("same as"))), None)
+                    and (LETTER.search(line) or line in {line for _, _, line in offered}
+                         or not found.group(0).lower().startswith("same as"))), None)
     if pointer:
         reasons.append(f"this reply points to \"{pointer.group(0)}\", which the reader may no longer see. Write those "
                        "steps or options out in this reply")
