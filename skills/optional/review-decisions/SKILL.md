@@ -165,7 +165,9 @@ End each group with a progress line, `D11 ✅ · D16 ⬜ · next D45, D46, D47`,
 prompt. The reviewer answers each decision `agree`, `change` and what, `question` and what
 (a question for the author, drafted in step 4), or `skip`, as in `D11 agree, D16 change:
 …`. `agree with both` or `agree with all three` covers the group shown; `agree with the
-rest` covers every decision left, shown or not. A question to you, such as what a term
+rest` covers every decision left once each was read: first list any not shown yet, its
+label and question on one line each, and take it when the reviewer says it again. A
+question to you, such as what a term
 means, gets its answer and no draft. With part of a group answered, answer what was asked
 and repeat the prompt for what's open; show the next group once each decision in this one
 has a call or a skip.
