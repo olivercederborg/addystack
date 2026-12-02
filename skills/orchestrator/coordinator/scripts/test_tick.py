@@ -428,6 +428,28 @@ class Tick(unittest.TestCase):
                 message = "".join(m["message"] for m in self.sent())
                 self.assertEqual(sorted(re.findall(r"lists (\S+),", message)), flagged)
 
+    def test_watches_and_rows_read_as_the_tick_reads_them(self):
+        def lists(*refs):
+            self.threads["w1"] = thread(pullRequests=[{"repository": ref.split("#")[0], "number": int(ref.split("#")[1]),
+                                                       "state": "open", "source": "created"} for ref in refs])
+            for ref in refs:
+                self.prs[ref] = {"state": "OPEN", "isDraft": False}
+        cases = [  # (Watches, the build row's PR cell, PRs the thread lists, the ones flagged)
+            ("#12, acme/kit#5", "kit #30", ["acme/kit#30", "acme/app#30"], ["acme/app#30"]),  # a repo's short name
+            ("#12, acme/kit#186, #189", "#12", ["acme/kit#189", "acme/app#189"], ["acme/kit#189"]),  # a comma isn't a run
+            ("#12, acme/kit#186 · #189–#191", "#12", ["acme/kit#189", "acme/kit#190", "acme/kit#191"], []),  # a range in a run
+        ]
+        for watches, cell, listed, flagged in cases:
+            with self.subTest(watches=watches, cell=cell):
+                lists(*listed)
+                self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)": f"- Watches: {watches}",
+                                         "| `export` · #12 | running |": f"| {cell} | running |"})
+                self.tick("--send")
+                message = "".join(m["message"] for m in self.sent())
+                self.assertEqual(sorted(re.findall(r"lists (\S+),", message)), sorted(flagged))
+                if flagged:
+                    self.assertIn("or the tick repeats it.", message, "it repeats each tick, not hourly")
+
     def test_a_waiting_rows_thread_is_read_for_its_prs(self):
         self.write_project(rows={"| running | #12 ← review |": "| waiting | #12 ← review |"})
         self.threads["w1"] = thread("completed", pullRequests=[{"repository": "acme/app", "number": 30, "state": "open",

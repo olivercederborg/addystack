@@ -868,7 +868,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     _pr_refs(_listened(lines, "Watches"), origin, watched)
     refs, unwaited, waits, named = set(watched), set(), [], set()
     listed: dict[str, str] = {}  # each PR a worker's thread lists, as owner/repo#N, and the worker
-    on_rows: set[str] = set()  # each PR any row's cell names, a run's numbers as its repo's
+    on_rows: list[str] = []  # each row's PR cell, read for the unwatched-PR finding
     rows, odd = _workers(lines)
     for line in odd:
         if any(re.match(r"(running|overdue|unknown|waiting)\b", cell) for cell in _cells(line)):  # a cell that opens with a state
@@ -877,7 +877,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                                           "can't read it"))
     for row in rows:
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
-        _pr_refs(_runs(row.get(COLUMNS["pr"], "")), origin, on_rows)
+        on_rows.append(row.get(COLUMNS["pr"], ""))
         if PR_ROW.match(row_state):
             mine: set[str] = set()
             _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
@@ -977,9 +977,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((key, f"{wait.pull} waits on {wait.blocker_pull}, which {blocker.lower()}"))
     # A worker's PR nobody watches: a child task can't watch, so reviews on it wake no one. Sent
     # each tick, not hourly, until it's under Watches or on a row; T3's own state can be stale.
-    repos, listened = _repos(lines, origin), set()
-    _pr_refs(_runs(_listened(lines, "Watches")), origin, listened)
-    shown = {ref.lower() for ref in listened | on_rows}
+    repos = _repos(lines, origin)
+    shown = {ref for text in [_listened(lines, "Watches"), *on_rows] for ref in _shown(text, repos, origin)}
     for ref, slug in sorted(listed.items()):
         if ref.split("#")[0] in repos and ref not in shown and state_of(ref) == "OPEN":
             events.append((f"unwatched:{ref}", f"{slug}: its thread lists {ref}, which is open and isn't under Watches "
@@ -1326,15 +1325,19 @@ def _pr_data(ref: str, origin: str) -> dict:
 
 
 
-RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*(?:[·,&+→/]|\band\b)?\s*#\d+)+)")  # owner/repo#186 · #189 · #191
+RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?)+)")  # owner/repo#186 · #189–#191
 
 
-def _runs(text: str) -> str:
-    """text with each bare `#N` in a run after a full `owner/repo#N` written as that repo's, so
-    a Watches line written `acme/kit#186 · #189` names acme/kit#189. Only the unwatched-PR
-    finding reads it; elsewhere _pr_refs reads a bare `#N` as the checkout's own repo."""
-    return RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
-        r"(?<![\w/])#(\d+)", lambda n: f"{match[1]}#{n[1]}", match[2]), text)
+def _shown(text: str, repos: set[str], origin: str) -> set[str]:
+    """Each PR a Watches value or a row's PR cell names, lowercase, for the unwatched-PR
+    finding: as _pr_refs reads it, a repo's short name as _named places it, and each `#N` in a
+    run written `acme/kit#186 · #189–#191` as that run's repo's. Elsewhere the tick reads a
+    bare `#N` as the checkout's own repo."""
+    text = RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
+        r"(?<![\w/])#(\d+)", lambda n: f" {match[1]}#{n[1]}", project_md.ranges(match[2])), text)
+    refs: set[str] = set()
+    _pr_refs(_named(text, repos, origin)[0], origin, refs)
+    return {ref.lower() for ref in refs}
 
 def _linked(seen: dict | None) -> list[str]:
     """Each PR T3 links to a thread `t3 thread show` read, as a lowercase `owner/repo#N`."""
@@ -1391,7 +1394,7 @@ def tick_message(lines: list[str], due: list[tuple[str, str]], path: Path) -> st
     return "\n".join([f'<coordinator-tick project="{project}">', *(f"- {line}" for _, line in due),
                       "</coordinator-tick>",
                       f"Read {path} and handle each line with step 4 of the coordinator skill, loading it only "
-                      "if it isn't in your context. Fix the line's row in project.md, or the tick repeats it hourly."])
+                      "if it isn't in your context. Fix the line's row in project.md, or the tick repeats it."])
 
 
 def _held(folder: Path) -> Priority | None:
