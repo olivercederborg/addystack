@@ -5657,7 +5657,7 @@ class PushGate(unittest.TestCase):
 class CardCheck(unittest.TestCase):
     """card-check.py on the stop:push options of real cards."""
 
-    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None):
+    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None, timeout=None):
         """card-check's send-back for a card offering options, each on its Next line, or for reply,
         outside T3 unless env says otherwise."""
         offered = [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]
@@ -5668,7 +5668,7 @@ class CardCheck(unittest.TestCase):
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
              **({"transcript_path": transcript} if transcript else {}), **({"session_id": session} if session else {})}),
-            env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite", **(env or {})}).stdout
+            env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite", **(env or {})}, timeout=timeout).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_checks_a_card_written_again_after_another_hooks_block(self):
@@ -5876,6 +5876,18 @@ class CardCheck(unittest.TestCase):
                       "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
             with self.subTest(reply=reply[-120:]):
                 self.assertIsNone(checked(reply))
+
+    def test_reads_no_transcript_for_a_card_with_no_go(self):
+        # verify-work on #183: reading a 74 MB transcript took 0.8 s on every Stop. A FIFO
+        # with no writer blocks whoever opens it, so the hook returns only if it never reads it.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        fifo = os.path.join(folder.name, "s.jsonl")
+        os.mkfifo(fifo)
+        reply = "Done.\n\n- `a` → post the reply\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "post"}],
+             "options": [{"key": "a", "class": "stop:post", "text": "post the reply"}]})
+        self.assertIsNone(self.run_hook(reply=reply, transcript=fifo, timeout=20))
 
     def test_reads_the_options_of_a_block_parse_rejects(self):
         # Nov 23, 2026: a card's standing name over 80 characters failed parse, so card-check

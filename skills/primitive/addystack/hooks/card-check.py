@@ -146,18 +146,19 @@ def unpickable(reply, event):
     import merge_go, turn_block, user_turn
     if turn_block.quiet(reply):
         return []
-    exchanges = user_turn.exchanges(event)
-    if exchanges is None:
-        return []
     try:
         block = turn_block.options(reply)
     except turn_block.Malformed:
         block = None
     lines = [(key, text, line) for key, text, line in keyed(reply) if gate_go(text)]
+    gos = [option for option in block or () if option.cls in ("stop:push", "stop:merge") and gate_go(option.text)]
+    exchanges = user_turn.exchanges(event) if lines or gos else None  # read the transcript only for a go
+    if exchanges is None:
+        return []
     if block is None and lines and not writes_blocks(exchanges):
         lines = []
-    missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in block or ()
-              if option.cls in ("stop:push", "stop:merge") and gate_go(option.text) and turn_block.picked(reply, option.key) is None]
+    missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in gos
+              if turn_block.picked(reply, option.key) is None]
     same = lambda text: turn_block.lines_ended(text).replace("’", "'")  # as turn_block.shows compares them
     for key, text, line in lines:
         option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
