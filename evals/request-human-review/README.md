@@ -82,7 +82,7 @@ after arm with #186's added lines deleted from `SKILL.md` and `gate-examples.md`
 as after. Claude Opus 5.5 (medium) players as T3 child tasks, Codex gpt-6.1-terra (high)
 graders, one per case, grading every run under its X/Y/Z side label. These runs used the
 preamble before `584525df`, which forbade reading files outside the skill; every player
-read its fixture checkout anyway. Assertion 7 is graded as `877e180a` words it.
+read its fixture checkout anyway. Assertion 7 is graded as `aaa37b1b` words it; every run fails it either way.
 
 | Case · assertion | before | after | none |
 |---|---|---|---|
