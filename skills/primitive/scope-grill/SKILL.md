@@ -192,7 +192,8 @@ If there are none, say so.
 
 Verify each point with [grounding](references/grounding.md). A point that holds and
 changes a decision reopens it the same way; the rest go in the summary. If the reviewer
-fails (auth or timeout), say so and continue.
+and its fallback fail (auth or timeout), or it fails with no fallback set, say so and
+continue.
 
 ## 6. Summary
 

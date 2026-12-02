@@ -13,9 +13,9 @@ one.
   `claudeAgent` and `reasoningEffort` on `codex`, with values `low`, `medium`, `high`,
   `xhigh`, and `max`. A wrong model or option value fails before the child starts, and
   a wrong option's error lists the valid values.
-- After `delegate_task` returns a failure for an optional review, say so, and for the
-  rest of the session run the Reviewers **Fallback** in its place, or without one,
-  continue without the second model, as the skill says.
+- After `delegate_task` returns a failure for an optional review, say so. For the rest
+  of the session, run the Reviewers **Fallback** in place of the other provider's
+  reviewer, or without one, continue without the second model, as the skill says.
 
 ## Roles
 
