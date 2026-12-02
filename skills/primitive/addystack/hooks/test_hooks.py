@@ -4925,8 +4925,8 @@ class PushGate(unittest.TestCase):
         os.chmod(os.path.join(bin_dir, "gh"), 0o755)
         outside_t3 = {k: v for k, v in os.environ.items() if not k.startswith("T3CODE_") and k not in ("GIT_DIR", "GIT_INDEX_FILE")}
         self.env = dict(outside_t3, PATH=f"{bin_dir}:{os.environ['PATH']}", FAKE_GH=os.path.join(self.dir, "scenario.json"),
-                        T3_STATE_DB="/nonexistent", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+                        T3_STATE_DB="/nonexistent", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@acme.com",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@acme.com")  # t@t is a placeholder the gate denies
         origin, self.repo = os.path.join(self.dir, "origin"), os.path.join(self.dir, "repo")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
         subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
@@ -5596,6 +5596,119 @@ class PushGate(unittest.TestCase):
                                                             "would pass: no PR this push moves has a live approval\n"))
         self.assertEqual(self.dry_run("gh pr view 6119"), (0, "would pass: no `gh stack push`, `submit`, or `sync`, or "
                                                               "`git push`, outside quotes for the gate to check\n"))
+
+    # Dec 1, 2026: a verifier ran `git config user.email v@x` in a linked worktree of a work
+    # repo, which shares the repo's config, and every worktree then committed and pushed as v.
+    V = {"GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x", "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"}
+
+    def commit_as(self, message, **identity):
+        """A commit on the checked-out branch, its author or committer replaced by identity."""
+        pathlib.Path(self.repo, "f").write_text(message + "\n")
+        self.git("add", ".")
+        subprocess.run(["git", "commit", "-qm", message], cwd=self.repo, env={**self.env, **identity}, check=True)
+        return self.git("rev-parse", "HEAD")
+
+    def test_denies_a_push_that_sends_a_placeholder_commit(self):
+        made = [self.commit_as(f"v{n}", **self.V) for n in range(4)]
+        go = ("push #6119 (dismisses teammate's approval)",)
+        for command, said in [("gh stack push", ()), ("gh stack push", go), ("git push origin HEAD", go),
+                              ("git commit --allow-empty -qm more && gh stack push", go)]:
+            with self.subTest(command=command, said=said):
+                reason = self.reason(command, said=said)
+                self.assertIn(f"4 commits this push sends that no remote-tracking ref holds carry `v <v@x>` as author and "
+                              f"committer, a placeholder email ({made[3][:10]}, {made[2][:10]}, {made[1][:10]} and 1 more): "
+                              "rewrite their author and committer", reason)
+                self.assertNotIn("which dismisses", reason)  # no go overrides it, so no approval is read
+        self.scenario(reviews=())
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text()),
+                                                                 "prs": {}}))  # no PR at all
+        self.assertIn("carry `v <v@x>`", self.reason("gh stack push"))
+        status, out = self.dry_run("gh stack push")
+        self.assertEqual(status, 1)
+        self.assertTrue(out.endswith(f"- 4 commits this push sends that no remote-tracking ref holds carry `v <v@x>` as "
+                                     f"author and committer, a placeholder email ({made[3][:10]}, {made[2][:10]}, "
+                                     f"{made[1][:10]} and 1 more): rewrite their author and committer with a real identity "
+                                     "before pushing\nwould deny\n"), out)
+        # Only the committer.
+        self.git("reset", "-q", "--hard", self.remote_head)
+        committed = self.commit_as("committed by v", GIT_COMMITTER_NAME="v", GIT_COMMITTER_EMAIL="v@x")
+        self.assertIn(f"1 commit this push sends that no remote-tracking ref holds carries `v <v@x>` as committer, a "
+                      f"placeholder email ({committed[:10]})", self.reason("gh stack push"))
+        # A sync reads the tips it rebases as they stand.
+        writer = os.path.join(self.dir, "writer")
+        subprocess.run(["git", "clone", "-q", os.path.join(self.dir, "origin"), writer], check=True, env=self.env)
+        pathlib.Path(writer, "g").write_text("main moved\n")
+        self.git("add", ".", cwd=writer)
+        self.git("commit", "-qm", "main moved", cwd=writer)
+        self.git("push", "-q", "origin", "main", cwd=writer)
+        self.assertIn(f"carries `v <v@x>` as committer, a placeholder email ({committed[:10]})", self.reason("gh stack sync"))
+
+    def test_denies_a_push_from_a_checkout_whose_identity_is_a_placeholder(self):
+        self.git("push", "-q", "origin", self.BRANCH)  # nothing left to send
+        self.scenario(head=self.local)
+        self.assertIsNone(self.reason("gh stack push"))
+        for variable in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+            del self.env[variable]
+        # The incident: the verifier's worktree set it, in the config every worktree shares.
+        worktree = os.path.join(self.dir, "verifier")
+        self.git("worktree", "add", "-q", "--detach", worktree, "main")
+        self.git("config", "user.email", "v@x", cwd=worktree)
+        config = os.path.join(os.path.realpath(self.repo), ".git", "config")
+        for command in ("gh stack push", "git push origin HEAD", "gh stack sync"):
+            with self.subTest(command=command):
+                self.assertIn(f"this checkout commits as `t <v@x>` (author and committer), a placeholder email set by "
+                              f"`user.email` in {config}: unset it there, so the user's own identity applies", self.reason(command))
+        self.env["GIT_COMMITTER_EMAIL"] = "t@acme.com"  # the environment wins over config, as git reads it
+        self.assertIn("commits as `t <v@x>` (author), a placeholder email set by `user.email` in",
+                      self.reason("gh stack push"))
+        self.env["GIT_AUTHOR_EMAIL"] = "t@example.com"
+        self.assertIn("commits as `t <t@example.com>` (author), a placeholder email set by `GIT_AUTHOR_EMAIL` in the "
+                      "environment", self.reason("gh stack push"))
+        del self.env["GIT_AUTHOR_EMAIL"]
+        self.git("config", "user.email", "t@acme.com")
+        self.assertIsNone(self.reason("gh stack push"))
+        # It fails closed: git can't tell the identity when no email is set and guessing is off.
+        self.git("config", "--unset", "user.email")
+        self.git("config", "user.useConfigOnly", "true")
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull)
+        self.env.pop("EMAIL", None)
+        self.assertIn("couldn't check what this push would move (`git var GIT_AUTHOR_IDENT` failed",
+                      self.reason("gh stack push"))
+
+    def test_passes_a_push_whose_placeholder_commits_are_already_pushed(self):
+        self.commit_as("pushed by v", **self.V)
+        self.git("push", "-q", "origin", self.BRANCH)  # origin's tracking ref holds it now
+        self.git("push", "-q", "origin", f"{self.BRANCH}:obsolete")
+        self.git("checkout", "-q", "-b", "obsolete")  # a deletion sends none of the local branch's commits
+        self.commit_as("unpushed by v", **self.V)
+        self.git("checkout", "-q", self.BRANCH)
+        made = self.commit("fix on top")
+        self.scenario(reviews=())
+        for command in ("gh stack push", "git push origin HEAD", "git push origin --delete obsolete"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.reason(command))
+        # A remote off GitHub reaches no PR, so the gate reads none of it.
+        self.commit_as("local by v", **self.V)
+        self.git("remote", "add", "mirror", "ssh://mirror.example/~/repo.git")
+        self.assertIsNone(self.reason(f"git push mirror {self.BRANCH}"))
+        self.assertIn("1 commit this push sends", self.reason("git push origin HEAD"))
+        self.assertNotIn(made[:10], self.reason("git push origin HEAD"))
+
+    def test_reads_an_email_no_mail_reaches_as_a_placeholder(self):
+        self.scenario(reviews=())
+        for email, placeholder in [("v@x", True), ("t@example.com", True), ("t@mail.Example.ORG", True), ("t@example.net", True),
+                                   ("t@docs.example", True), ("t@app.test", True), ("t@x.invalid", True), ("t@LOCALHOST", True),
+                                   ("t@dev.localhost", True), ("t@Box.local", True), ("no-at-sign", True), ("V@X", True),
+                                   ("1+t@users.noreply.github.com", False), ("t@acme.com", False), ("t@mytest.com", False),
+                                   ("t@notexample.com", False), ("t@local.acme.dev", False)]:
+            with self.subTest(email=email):
+                self.git("reset", "-q", "--hard", self.remote_head)
+                self.commit_as(email, GIT_AUTHOR_EMAIL=email)
+                reason = self.reason("git push -f origin HEAD")
+                if placeholder:
+                    self.assertIn(f"carries `t <{email}>` as author, a placeholder email", reason)
+                else:
+                    self.assertIsNone(reason)
 
 
     def test_a_pick_reads_a_block_that_fails_only_on_fields_the_gate_doesnt_read(self):
