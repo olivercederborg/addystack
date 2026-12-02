@@ -126,13 +126,13 @@ def writes_blocks(transcript_path):
 def unpickable(reply, transcript_path=None):
     """(key, text, why) for each option of the reply that a gate takes as the user's go,
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
-    each stop:push or stop:merge option, and each line offering by its key, one the block
-    lacks, or with no block in a session that has written one (writes_blocks), a push or
-    merge request, one a gate would take typed (push_go.literal_go,
-    merge_go.literal_go) or a push it doesn't decline that says it dismisses an approval. A
-    gate then refuses the user's key and they pick again. A quiet reply passes: a key typed
-    next answers the card on screen (user_turn.answered), which the quiet check compares it
-    with."""
+    each stop:push or stop:merge option, and each line offering by its key, unless the key
+    picks an option of the class its gate needs, or with no block in a session that has
+    written one (writes_blocks), a push or merge request, one a gate would take typed
+    (push_go.literal_go, merge_go.literal_go) or a push it doesn't decline that says it
+    dismisses an approval. A gate then refuses the user's key and they pick again. A quiet
+    reply passes: a key typed next answers the card on screen (user_turn.answered), which the
+    quiet check compares it with."""
     import merge_go, push_go, turn_block, user_turn
     if turn_block.quiet(reply):
         return []
@@ -144,10 +144,16 @@ def unpickable(reply, transcript_path=None):
              if push_go.literal_go(text) or merge_go.literal_go(text) or DISMISS.search(text) and asks_push(text)}
     if block is None and lines and not writes_blocks(transcript_path):
         lines = {}
-    offered = [(option.key, option.text) for option in block or () if option.cls in ("stop:push", "stop:merge")]
-    offered += [(key, text) for key, text in lines.items() if key not in {option.key for option in block or ()}]
-    return [(key, text, user_turn.letter_miss(reply, key, "this reply")) for key, text in offered
-            if turn_block.picked(reply, key) is None]
+    missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in block or ()
+              if option.cls in ("stop:push", "stop:merge") and turn_block.picked(reply, option.key) is None]
+    for key, text in lines.items():
+        option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
+        if key in {miss[0] for miss in missed} or option is not None and option.cls == needs:
+            continue
+        missed.append((key, text, user_turn.letter_miss(reply, key, "this reply") if option is None else
+                       f'this reply\'s turn block gives key {key} to the {option.cls} option "{option.text}", and '
+                       f"a gate takes the user's key as that go only from a {needs} option"))
+    return missed
 
 
 # T3's work that outlives the run and wakes the thread when it ends (pendingBackgroundTurnItems).
@@ -404,7 +410,7 @@ def main():
                                      f"it if the user picked it" for option in found) + f". Write it as {SHAPE}")
         if unpicked:
             reasons.append("; ".join(f'option {key}, "{text}", is one a gate takes as the user\'s go, but their key '
-                                     f"would pick nothing: {why}" for key, text, why in unpicked)
+                                     f"wouldn't pick it: {why}" for key, text, why in unpicked)
                            + ". End the reply with its turn block, and show each option's text, as the block writes "
                            'it, on its own Next line, as "- `a` → <text>"')
         reason = ". Also, ".join(reasons)

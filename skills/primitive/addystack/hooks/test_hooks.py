@@ -5758,8 +5758,7 @@ class CardCheck(unittest.TestCase):
                           ("stop:push", "skip the push on #6119 because it dismisses the approval"),
                           ("stop:push", "report the pushback on dismissing the approval"),
                           # merge-gate reads a merge go only for a PR with no checks, which a reply can't see.
-                          ("stop:merge", "merge only #6080"), ("stop:merge", "mark #12 ready, but do not merge"),
-                          ("stop:post", "push #6091 and post the reply, which dismisses the approval")]:
+                          ("stop:merge", "merge only #6080"), ("stop:merge", "mark #12 ready, but do not merge")]:
             with self.subTest(text=text):
                 self.assertIsNone(self.run_hook((cls, text)))
         for payload in ("", "not json", json.dumps({"last_assistant_message": "no block"})):
@@ -5792,7 +5791,7 @@ class CardCheck(unittest.TestCase):
         for line, text in unblocked:
             with self.subTest(line=line):
                 reason = checked(head + line + "\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n")
-                self.assertIn(f'option a, "{text}", is one a gate takes as the user\'s go, but their key would pick nothing: '
+                self.assertIn(f'option a, "{text}", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
                               "this reply has no valid turn block (no turn block at the end of the reply)", reason)
                 self.assertIn('on its own Next line, as "- `a` → <text>"', reason)
                 self.assertIn("with the card's options and turn block fixed", reason)
@@ -5809,7 +5808,7 @@ class CardCheck(unittest.TestCase):
              "options": [{"key": "a", "class": cls, "text": text}]})
         restack = "restack #123 (dismisses the teammate's approval)"
         reason = checked(offered(f"- `a`: {restack}, then merge it.", restack))
-        self.assertIn(f'option a, "{restack}", is one a gate takes as the user\'s go, but their key would pick nothing: '
+        self.assertIn(f'option a, "{restack}", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
                       f'this reply doesn\'t show option a\'s text "{restack}" on its own line', reason)
         self.assertIn(f'option a, "merge #125", is one a gate takes',
                       checked(offered("- **a** Merge #125. Then I pull your `main`.", "merge #125", "stop:merge")))
@@ -5825,8 +5824,20 @@ class CardCheck(unittest.TestCase):
         # review-loop r1 on #183: a block that lacks the key a line offers a merge by.
         lacking = head + "- `a` → merge #12\n\n" + block(
             {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "merge the fix"}], "options": []})
-        self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key would pick nothing: '
+        self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
                       "this reply offers no option a", checked(lacking))
+        # review-loop r2 on #183: a block that gives the key to another option, or to the line's
+        # text in a class no gate takes as its go.
+        for cls, text in (("routine", "merge #12"), ("stop:push", "merge #12"), ("routine", "inspect checks")):
+            with self.subTest(cls=cls, text=text):
+                reason = checked(offered("- `a` → merge #12" + ("" if text == "merge #12" else f"\n- `a` → {text}"), text, cls))
+                self.assertIn(f'option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                              f'this reply\'s turn block gives key a to the {cls} option "{text}", and a gate takes the '
+                              "user's key as that go only from a stop:merge option", reason)
+        # And a push that says it dismisses an approval in another class: push-gate takes it only from stop:push.
+        post = "push #6091 and post the reply, which dismisses the approval"
+        self.assertIn(f'gives key a to the stop:post option "{post}", and a gate takes the user\'s key as that go only '
+                      "from a stop:push option", checked(offered(f"- `a` → {post}", post, "stop:post")))
         # Passes: a line a key picks, as the gate reads it; an option no gate reads; no keyed push or merge.
         text = "push #6119 (dismisses the teammate's approval)"
         for reply in (offered(f"- `a` → {text}", text), offered(f"- **a)** {text}", text),
