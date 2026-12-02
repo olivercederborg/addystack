@@ -97,6 +97,8 @@ decision to the closest case by what it changes, not by the files it touches.
 - Moving a flag from internal testing to beta.
 - Removing a flag, so every account gets the feature.
 - Adding a flag to the flags every new account starts with.
+- A new flag that a gated row on the same feature already mentions: the flag keeps its own
+  row, never folded into the other, so its area's reviewer is asked too.
 
 **Doesn't ask**
 
