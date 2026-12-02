@@ -155,6 +155,20 @@ class Decide(unittest.TestCase):
         self.assertIn('- **D3** · feature flag change: D3 call · `flags.ts:9`', text)
         self.assertNotIn('D2', text)
 
+    def test_section_is_empty_with_nothing_gated_and_no_split(self):
+        self.assertEqual(gates.section(verdict(decision('D2'))), '')
+        self.assertEqual(gates.section({**verdict(decision('D2')), 'split': None}), '')
+
+    def test_a_split_is_its_own_paragraph_after_any_needs_a_human_block(self):
+        split = 'Nium writes (D4, D5) apart from\n- the access rules (D6, D21)'
+        self.assertEqual(gates.section({**verdict(decision('D2')), 'split': split}),
+                         '**Consider splitting.** Nium writes (D4, D5) apart from - the access rules (D6, D21)\n')
+        text = gates.section({**verdict(decision('D1', 'interface')), 'split': split})
+        block, paragraph = text.split('\n\n**Consider splitting.** ')
+        self.assertTrue(block.startswith('**Needs a human.** These decisions'))
+        self.assertTrue(block.endswith('- **D1** · architectural or interface decision: D1 call · `a.ts:1` · adds a column'))
+        self.assertEqual(paragraph, 'Nium writes (D4, D5) apart from - the access rules (D6, D21)\n')
+
 
 class Crowded(unittest.TestCase):
     def test_more_than_split_over_gated_decisions_need_a_split(self):

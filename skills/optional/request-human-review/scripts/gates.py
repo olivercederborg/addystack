@@ -248,15 +248,22 @@ def line(decision: dict) -> str:
 
 
 def section(verdict: dict, no_second_opinion: str | None = None) -> str:
-    """The review's "Needs a human" Markdown, naming each gated decision, and, given why, that
-    the review's second opinion didn't run."""
-    lines = ['**Needs a human.** ' + ("These decisions need a person's approval; the rest of the PR follows "
-                                     'established patterns:' if gated(verdict) else 'A person approves this PR:'), '']
-    lines += [line(decision) for decision in gated(verdict)]
-    if no_second_opinion is not None:
-        lines.append(f"- **Second opinion** · the other provider's review didn't run ({no_second_opinion}), "
-                     'so a person reviews in its place')
-    return '\n'.join(lines) + '\n'
+    """The review's Markdown for a person: the "Needs a human" list, naming each gated decision
+    and, given why, that the review's second opinion didn't run, when either applies; then the
+    split, as a paragraph of its own so no reader takes it for a decision. '' when none applies."""
+    parts = []
+    if gated(verdict) or no_second_opinion is not None:
+        lines = ['**Needs a human.** ' + ("These decisions need a person's approval; the rest of the PR follows "
+                                         'established patterns:' if gated(verdict) else 'A person approves this PR:'), '']
+        lines += [line(decision) for decision in gated(verdict)]
+        if no_second_opinion is not None:
+            lines.append(f"- **Second opinion** · the other provider's review didn't run ({no_second_opinion}), "
+                         'so a person reviews in its place')
+        parts.append('\n'.join(lines) + '\n')
+    # One line, so a second line can't start a list item.
+    if split := ' '.join(text.strip() for text in str(verdict.get('split') or '').splitlines() if text.strip()):
+        parts.append(f'**Consider splitting.** {split}\n')
+    return '\n'.join(parts)
 
 
 def _area_hint(base: str, head: str):
