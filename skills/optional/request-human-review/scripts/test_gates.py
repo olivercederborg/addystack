@@ -63,6 +63,17 @@ class Load(unittest.TestCase):
                 gates.load(self.write(unlisted))
             self.assertIn('sensitive is not a list; use [] for none', str(raised.exception))
 
+    def test_split_is_text_of_one_or_two_lines_or_null(self):
+        for split in (None, 'Nium writes (D4, D5) apart from the access rules (D6, D21)', 'billing apart\nfrom auth'):
+            with self.subTest(split):
+                data = {**verdict(), 'split': split}
+                self.assertEqual(gates.load(self.write(data)), data)
+        self.assertEqual(gates.load(self.write(verdict())), verdict())
+        for split in (['billing', 'auth'], 3, {'by': 'area'}, 'one\ntwo\nthree'):
+            with self.subTest(split), self.assertRaises(ValueError) as raised:
+                gates.load(self.write({**verdict(), 'split': split}))
+            self.assertIn('split is one or two lines of text, or null', str(raised.exception))
+
 
 class Check(unittest.TestCase):
     def test_every_table_row_needs_an_entry_and_the_head_must_be_current(self):
@@ -93,6 +104,13 @@ class Check(unittest.TestCase):
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
             self.assertEqual(len(gates.current(sensitive, BODY, BASE, HEAD)), 1)
             self.assertIn('money-movement at pay.ts:3 is a one-way door', gates.current(sensitive, BODY, BASE, HEAD)[0])
+
+    def test_current_asks_a_crowded_verdict_for_a_split(self):
+        crowded = verdict(*(decision(f'D{n}', 'interface') for n in range(1, 7)))
+        with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
+                patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
+            self.assertEqual(gates.current(crowded, '', BASE, HEAD),
+                             ['6 decisions need a person: name a direction to split the PR in split'])
 
     def test_a_pr_without_a_table_needs_only_what_the_diff_shows(self):
         self.assertEqual(gates.check(verdict(), '**Decisions.** N/A', HEAD), [])
@@ -136,6 +154,16 @@ class Decide(unittest.TestCase):
         self.assertIn('- **Not in the Decisions table** · new or changed pattern: found call', text)
         self.assertIn('- **D3** · feature flag change: D3 call · `flags.ts:9`', text)
         self.assertNotIn('D2', text)
+
+
+class Crowded(unittest.TestCase):
+    def test_more_than_split_over_gated_decisions_need_a_split(self):
+        five = [decision(f'D{n}', 'pattern') for n in range(1, 6)]
+        self.assertEqual(gates.crowded(verdict(*five, decision('D9'))), [])
+        six = verdict(*five, decision('D6', 'product'))
+        self.assertEqual(gates.crowded(six), ['6 decisions need a person: name a direction to split the PR in split'])
+        self.assertEqual(gates.crowded({**six, 'split': '  '}), gates.crowded(six))
+        self.assertEqual(gates.crowded({**six, 'split': 'D1-D3 apart from D4-D6'}), [])
 
 
 def money_door(code):

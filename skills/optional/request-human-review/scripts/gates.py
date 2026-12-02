@@ -10,7 +10,8 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
                     "why": "what makes it a gate, the precedent it follows as path:line, or part of <label>",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
-                    "code": "path:line", "keeps_behavior": true | false}]}
+                    "code": "path:line", "keeps_behavior": true | false}],
+     "split": "one or two lines naming a direction to split the PR in" | null}
 
 Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
@@ -19,7 +20,9 @@ human of its own, unless the repository's own one-way doors name its
 kind, or it is money movement or a feature-flag change, which never fold. A sensitive area gets a deeper review, and money movement also needs
 a one-way-door decision at its code, in every repository, when the change there alters what that
 code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
-one-way-door decision at code whose entries all keep their behavior fails check.
+one-way-door decision at code whose entries all keep their behavior fails check. `split`
+(absent is null) is the review's suggestion to split the PR, by topic or area: check fails
+when more than SPLIT_OVER decisions are gated and it is empty.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head
     gates.py decide GATES.json    what an unattended reviewer would do with no held finding
@@ -74,6 +77,9 @@ def load(path) -> dict:
             problems.append(f'sensitive entry {entry} needs an area from {", ".join(AREAS)} and its code')
         if type(entry.get('keeps_behavior', False)) is not bool:
             problems.append(f'sensitive entry {entry}: keeps_behavior is true or false')
+    split = verdict.get('split')
+    if split is not None and (type(split) is not str or len(split.strip().splitlines()) > 2):
+        problems.append('split is one or two lines of text, or null')
     if problems:
         raise ValueError('GATES.json: ' + '; '.join(problems))
     return verdict
@@ -125,13 +131,14 @@ def current(verdict: dict, pr_body: str, base: str, head: str, number: int | Non
     """Every problem with acting on a loaded verdict now: check's, then, once those pass, a PR
     whose diff against its current base isn't the one judged from the verdict's base, as after
     a move to another base, then money movement with no one-way door, a one-way door on code that
-    keeps its behavior, and a lockfile the verdict lists no dependencies for. Each caller that acts
+    keeps its behavior, a lockfile the verdict lists no dependencies for, and too many gated
+    decisions with no split named. Each caller that acts
     on a verdict asks this, so they stay in step."""
     problems = check(verdict, pr_body, head, number)
     if not problems and not same_diff(verdict['base'], base, head):
         problems.append(f"the PR's diff against its base is not the one the gates judged from {verdict['base']}; "
                         'review it again')
-    return problems or doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head)
+    return problems or doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head) + crowded(verdict)
 
 
 def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
@@ -186,7 +193,10 @@ SPLIT_OVER = 5
 def crowded(verdict: dict) -> list:
     """Problems with a verdict that gates more than SPLIT_OVER decisions and names no direction
     in its `split`, the one or two lines the review suggests splitting the PR along."""
-    raise NotImplementedError
+    count = len(gated(verdict))
+    if count <= SPLIT_OVER or str(verdict.get('split') or '').strip():
+        return []
+    return [f'{count} decisions need a person: name a direction to split the PR in split']
 
 
 def areas(base: str, head: str, cwd: str = '.') -> dict:
