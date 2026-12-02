@@ -356,7 +356,9 @@ def placeholders(where, tips):
     reasons += [f"this checkout commits as `{person}` ({' and '.join(roles)}), a placeholder email {source}: "
                 + ("ask the user for theirs to set as `user.email`" if source == GUESSED else
                    "unset it there, so the user's own identity applies") for (person, source), roles in own.items()]
-    log = run(where, "git", "log", "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips, "--not", "--remotes", "--") if tips else ""
+    # Without replacement refs, which a push doesn't follow: a graft would hide the commits it sends.
+    log = run(where, "git", "--no-replace-objects", "log", "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips,
+              "--not", "--remotes", "--") if tips else ""
     for line in log.splitlines():
         commit, *people = line.split("\0")
         for role, person in zip(("author", "committer"), people):
