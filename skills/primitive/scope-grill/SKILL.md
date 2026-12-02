@@ -176,8 +176,9 @@ When the frontier is empty, first check each decision against the **Lenses**, an
 against the vendor's docs for any third-party API it uses. A conflict reopens that
 question as a new round. Then have the other model (Codex from Claude, Claude from
 Codex) review the plan as a T3 child task on the **Reviewers** target in
-[t3-delegation](references/t3-delegation.md), with the prompt below as `task`,
-`role: "review"`, `interactionMode: "plan"`, and `mode: "wait"`.
+[t3-delegation](references/t3-delegation.md), or its **Fallback** when that one fails,
+with the prompt below as `task`, `role: "review"`, `interactionMode: "plan"`, and
+`mode: "wait"`.
 
 ```text
 Review this plan before it is built. Read-only: do not edit, commit, push, or comment.
