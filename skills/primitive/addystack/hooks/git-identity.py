@@ -3,18 +3,22 @@
 identity, one whose email no mail reaches.
 
 Git runs it from its global config (lib/githooks.py) as `git-identity.py <event>`, beside
-a repository's own hooks. Exit 0 passes; exit 1 refuses, with the reason on stderr.
+a repository's own hooks. Exit 0 passes; exit 1 refuses, with the reason on stderr. An
+error while checking refuses too, saying the check couldn't run and why.
 
 `pre-commit` refuses when the author or committer git would record (`git var
 GIT_AUTHOR_IDENT`, `GIT_COMMITTER_IDENT`) is a placeholder. The reason names where the
 email comes from, so the reader can remove it: the environment variable, or the config
 key and its file (`git config --show-origin -z`, a relative path from the repository's
-top level), or the environment's own git config.
+top level), or the environment's own git config. git commit hands the hook the author it
+will record in `GIT_AUTHOR_EMAIL`, so that variable is named only when git would read
+another email without it.
 
 `pre-push` reads git's stdin, one `<local ref> <local sha> <remote ref> <remote sha>`
 line per ref, and refuses when a commit the push sends has a placeholder author or
 committer: the commits in `<remote sha>..<local sha>`, or for a ref the remote doesn't
-have, those reachable from `<local sha>` and from no remote-tracking ref. A deletion
+have, or whose remote tip this repository lacks (a force push over commits it never
+fetched), those reachable from `<local sha>` and from no remote-tracking ref. A deletion
 sends none. The reason lists each commit under the role it holds a placeholder in. It
 reads commits as they are, past replace refs and a grafts file.
 
@@ -28,12 +32,162 @@ without `pre-commit`, so `pre-push` is what stops those.
 """
 from __future__ import annotations
 
+import os
+import re
+import subprocess
 import sys
+from typing import Dict, List, Optional, Tuple
+
+# Domains no mail reaches: RFC 2606 and RFC 6761 reserve these, and RFC 6762 gives .local to
+# the hostnames git builds an address from when none is set.
+RESERVED = re.compile(r"(?:^|\.)(?:example\.(?:com|net|org)|example|test|invalid|localhost|local)$")
+ROLES = ("author", "committer")
+# Seconds for each git command; git waits on the hook, so a stuck one would hold the commit.
+TIMEOUT = 60
+
+
+def placeholder(email: str) -> bool:
+    """Whether email can't receive mail: no @, a single-label domain such as v@x's, or a
+    RESERVED one, in any case, with or without the root's trailing dot."""
+    _, at, domain = email.lower().rstrip(".").rpartition("@")
+    return not at or "." not in domain or bool(RESERVED.search(domain))
+
+
+def git(*args: str, env: Optional[Dict[str, str]] = None, check: bool = True) -> str:
+    """git's output; with check, raises RuntimeError when it fails."""
+    done = subprocess.run(["git", *args], capture_output=True, timeout=TIMEOUT, env=env, stdin=subprocess.DEVNULL)
+    if done.returncode and check:
+        said = done.stderr.decode(errors="replace").strip()[:300]
+        raise RuntimeError(f"`git {' '.join(args[:3])}` failed: {said or f'exit {done.returncode}'}")
+    return done.stdout.decode(errors="surrogateescape")
+
+
+def person(ident: str) -> str:
+    """`Name <email>` from git var's `Name <email> <time> <zone>`."""
+    return ident.strip().rsplit(" ", 2)[0]
+
+
+def email_of(someone: str) -> str:
+    """The email of `Name <email>`."""
+    return someone[someone.rfind("<") + 1:].rstrip(">")
+
+
+def ident(role: str, env: Optional[Dict[str, str]] = None, check: bool = True) -> str:
+    """The `Name <email>` git records as role in this repository."""
+    return person(git("var", f"GIT_{role.upper()}_IDENT", env=env, check=check))
+
+
+def origin(role: str, email: str) -> str:
+    """Where role's email comes from, as a clause that ends in its fix, in the order git
+    reads it (git-commit's COMMIT INFORMATION): GIT_<ROLE>_EMAIL, <role>.email, user.email,
+    EMAIL, then a guess from the hostname."""
+    variable = f"GIT_{role.upper()}_EMAIL"
+    if variable in os.environ:
+        # git commit hands its hooks the author it records in GIT_AUTHOR_*, so the variable is
+        # the source only when git would read another email without it.
+        rest = {key: value for key, value in os.environ.items() if key not in (variable, f"GIT_{role.upper()}_NAME")}
+        if email_of(ident(role, env=rest, check=False)) != email:
+            if role == "author":
+                return (f"from `{variable}` in the environment, `--author`, or the commit an `--amend` or `-C` "
+                        "reuses: commit with your own address instead")
+            return f"from `{variable}` in the environment: unset it, or set your own address in it"
+    for key in (f"{role}.email", "user.email"):
+        # -z, since git otherwise quotes and escapes a path that holds a non-ASCII character.
+        found = git("config", "--show-origin", "-z", "--get", key, check=False)
+        if not found:
+            continue
+        scope, _, path = found.split("\0")[0].partition(":")
+        if scope == "file":  # git prints the repository's own config relative to its top level
+            top = git("rev-parse", "--show-toplevel", check=False).strip() or os.getcwd()
+            where = os.path.realpath(os.path.join(top, path))
+        elif scope == "command line":
+            where = "the command line's or the environment's git config (`git -c`, `GIT_CONFIG_COUNT`, or " \
+                    "`GIT_CONFIG_PARAMETERS`)"
+        else:
+            where = scope
+        return f"from `{key}` in {where}: unset it there, or set your own address in its place"
+    if "EMAIL" in os.environ:
+        return "from `EMAIL` in the environment: unset it, or set your own address in it"
+    return "which git guessed from the hostname, since none is set: set your own address as `user.email`"
+
+
+def commit() -> List[str]:
+    """A line for each placeholder identity the commit would record, by person and source."""
+    found: Dict[Tuple[str, str], List[str]] = {}
+    for role in ROLES:
+        someone = ident(role)
+        if placeholder(email_of(someone)):
+            found.setdefault((someone, origin(role, email_of(someone))), []).append(role)
+    return [f"`{someone}` as {' and '.join(roles)}, {source}" for (someone, source), roles in found.items()]
+
+
+def zero(sha: str) -> bool:
+    """Whether sha is git's all-zeros name for a ref that doesn't exist."""
+    return not sha.strip("0")
+
+
+def sent(local: str, remote: str) -> List[str]:
+    """rev-list's arguments for the commits a push of local over remote sends."""
+    if zero(remote) or subprocess.run(["git", "--no-replace-objects", "cat-file", "-e", f"{remote}^{{commit}}"],
+                                      capture_output=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL).returncode:
+        return [local, "--not", "--remotes"]
+    return [local, f"^{remote}"]
+
+
+def push(lines: str) -> List[str]:
+    """The refusal's lines for each placeholder identity in the commits git's pre-push lines
+    send: a heading per person and roles, then each commit."""
+    # Without replacement refs or a grafts file, neither of which a push follows: a graft would
+    # hide the commits it sends. rev-list, since git log's output follows display config such as
+    # log.showSignature.
+    env = {**os.environ, "GIT_GRAFT_FILE": os.devnull}
+    commits: Dict[str, Tuple[str, str, str]] = {}  # sha: (author, committer, subject), in the order read
+    # Split on "\n" alone, since a name may hold a character splitlines breaks at.
+    for line in filter(None, lines.split("\n")):
+        _, local, _, remote = line.split(" ")
+        if zero(local):  # a deletion sends no commit
+            continue
+        listed = git("--no-replace-objects", "rev-list", "--no-commit-header", "--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%s",
+                     *sent(local, remote), "--", env=env)
+        for record in filter(None, listed.split("\n")):
+            sha, author, committer, subject = record.split("\0", 3)
+            commits.setdefault(sha, (author, committer, subject))
+    held: Dict[Tuple[str, str], List[str]] = {}  # (person, roles): each commit, so a rewrite keeps its real role
+    for sha, (author, committer, subject) in commits.items():
+        roles: Dict[str, List[str]] = {}
+        for role, someone in zip(ROLES, (author, committer)):
+            if placeholder(email_of(someone)):
+                roles.setdefault(someone, []).append(role)
+        for someone, these in roles.items():
+            held.setdefault((someone, " and ".join(these)), []).append(f"    {sha[:10]} {subject}")
+    out = []
+    for (someone, roles), shown in held.items():
+        out += [f"`{someone}` as {roles}, in {len(shown)} commit{'' if len(shown) == 1 else 's'}:", *shown]
+    return out
 
 
 def main(argv: list) -> int:
     """Runs the event argv[1] names; 0 passes, 1 refuses, and an unknown event passes."""
-    raise NotImplementedError
+    event = argv[1] if len(argv) > 1 else ""
+    if event not in ("pre-commit", "pre-push"):
+        return 0
+    what = "this commit's identity" if event == "pre-commit" else "the commits this push sends"
+    try:
+        found = commit() if event == "pre-commit" else push(sys.stdin.buffer.read().decode(errors="surrogateescape"))
+    except Exception as error:  # fails closed: a check that can't run refuses
+        print(f"git-identity: refused, since it couldn't check {what} for a placeholder email: {error}",
+              file=sys.stderr)
+        return 1
+    if not found:
+        return 0
+    if event == "pre-commit":
+        print("git-identity: refused this commit, since it would record a placeholder email, one no mail reaches:",
+              *(f"- {line}" for line in found), sep="\n", file=sys.stderr)
+    else:
+        print("git-identity: refused this push, since it sends commits with a placeholder email, one no mail "
+              "reaches; rewrite each with your own address, then push again:",
+              *(line if line.startswith(" ") else f"- {line}" for line in found), sep="\n", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
