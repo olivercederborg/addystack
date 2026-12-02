@@ -538,12 +538,12 @@ def key_line(key, text):
     """The line that offers option key with text and nothing after it, as the views write
     it, "- **`a` → text** · *recommended*" or "- `b` → text", or with the key in the other
     spellings cards use, "- **a**: text", "- **a)** text", "- **a**) text", or "- `a`: text":
-    the key, plain, bold, or in code, then →, a colon, or a parenthesis. On Nov 30 and Dec 1, 2026 push-gate
-    refused four picks whose card showed the option's exact text after such a key. So the
-    line can't add a condition or a step the text lacks, as "merge #12 once CI passes" over
-    "merge #12". Its marker is one that always interrupts a paragraph, so a definition's
-    title above it can't swallow it: a bullet or 1., not 2. (CommonMark §5.2), indented
-    under 4 spaces, past which it's code."""
+    the key, plain, bold, or in code, then →, a colon, or a parenthesis. On Nov 30 and Dec 1,
+    2026 push-gate refused four picks whose card showed the option's exact text after such a
+    key. So the line can't add a condition or a step the text lacks, as "merge #12 once CI
+    passes" over "merge #12". Its marker is one that always interrupts a paragraph, so a
+    definition's title above it can't swallow it: a bullet or 1., not 2. (CommonMark §5.2),
+    indented under 4 spaces, past which it's code."""
     return re.compile(key_pattern(key, re.escape(text)), re.M)
 
 
