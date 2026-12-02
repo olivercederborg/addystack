@@ -407,7 +407,7 @@ class Facts(unittest.TestCase):
 
 
 class Mine(unittest.TestCase):
-    """mine() reads the App's last handoff, REVIEWERS at that handoff's base, and who is engaged now."""
+    """mine() reads the App's last handoff, REVIEWERS at that handoff's base, and who is requested now."""
     OLD_BASE = 'c' * 40
 
     def handoff_comment(self, main, *decisions):
@@ -446,12 +446,20 @@ class Mine(unittest.TestCase):
         comments = [('reviewer-app[bot]', self.handoff_comment('dave', decisions[0])),
                     ('carol', self.handoff_comment('carol', *decisions)),
                     ('reviewer-app[bot]', self.handoff_comment('alice', *decisions))]
-        # alice is billing's P1 and holds the main area; bob, billing's P2, reviewed: alice takes billing.
+        # alice is billing's P1 and holds the main area, so alice takes billing and the second opinion.
         self.assertEqual(self.mine('alice', comments), ['D1:interface', 'second-opinion'])
-        self.assertEqual(self.mine('bob', comments), [])
         self.assertEqual(self.mine('DAVE', comments), ['D2:interface'])
-        # Someone not engaged, such as erin whose review was dismissed, gets every decision.
+        # Only a live request counts: bob's earlier comment review prompts nobody to answer, so bob
+        # isn't requested and gets every decision, as does erin, whose review was dismissed.
+        self.assertEqual(self.mine('bob', comments), ['D1:interface', 'D2:interface', 'second-opinion'])
         self.assertEqual(self.mine('erin', comments), ['D1:interface', 'D2:interface', 'second-opinion'])
+
+    def test_two_entries_with_one_key_are_shared_each_on_its_own(self):
+        billing = self.entry('D1:interface', 'billing', 'packages/billing/rpc.ts:12')
+        auth = self.entry('D1:interface', 'auth', 'packages/auth/b.ts:3')
+        comments = [('reviewer-app[bot]', self.handoff_comment('alice', billing, auth))]
+        self.assertEqual([entry for entry in self.mine('alice', comments)], ['D1:interface'])
+        self.assertEqual([entry for entry in self.mine('dave', comments)], ['D1:interface'])
 
     def test_without_an_app_handoff_it_gives_nothing(self):
         self.assertEqual(self.mine('alice', [('carol', self.handoff_comment('alice', self.entry(

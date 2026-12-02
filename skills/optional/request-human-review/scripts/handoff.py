@@ -88,19 +88,21 @@ def key(decision: dict) -> str:
 
 def mine(number: int, login: str) -> list:
     """The handoff decisions login walks, from reads only: the App's last handoff block, REVIEWERS
-    at its base, and who is engaged now (requested, or with a review of the head standing), shared
-    by reviewers.share with the block's `main`. A login not engaged gets every decision."""
+    at its base, and who is requested now, shared by reviewers.share with the block's `main`. Only
+    a live request counts here: a review left before the handoff prompts nobody to answer a decision.
+    Each entry is shared on its own, so two entries with one key can go to different people. A
+    login not requested gets every decision."""
     repo = 'repos/{owner}/{repo}'
     blocks = [handoff['block'] for handoff in _handoffs(repo, number) if handoff['app']]
     if not blocks:
         return []
     block = blocks[-1]
-    engaged = _engaged(repo, number, json.loads(_gh('api', f'{repo}/pulls/{number}')))
-    if not reviewers.has(engaged, login):
+    requested = _requested(repo, number)
+    if not reviewers.has(requested, login):
         return block['decisions']
     rules = reviewers.parse(_reviewers_at(repo, block['base']) or '')
-    shared = reviewers.share(rules, block['decisions'], engaged, block.get('main'))
-    return [decision for decision in block['decisions'] if reviewers.has(shared[decision['key']], login)]
+    return [decision for decision in block['decisions']
+            if reviewers.has(reviewers.share(rules, [decision], requested, block.get('main'))[decision['key']], login)]
 
 
 def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | None = None,
@@ -354,7 +356,7 @@ def _reviewers_at(repo: str, ref: str) -> str | None:
 
 def _engaged(repo: str, number: int, pr: dict) -> list:
     """Each login requested on the PR or with a standing review of its head, but its author."""
-    requested = _lines(_gh('api', f'{repo}/pulls/{number}/requested_reviewers', '--jq', '.users[].login'))
+    requested = _requested(repo, number)
     # Only a person's review of this head counts: a push can dismiss an earlier one, and a decision
     # pushed since needs their eyes again.
     reviews = map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/pulls/{number}/reviews?per_page=100', '--jq',
@@ -362,6 +364,11 @@ def _engaged(repo: str, number: int, pr: dict) -> list:
     reviewed = [review['login'] for review in reviews if review['type'] == 'User' and review['commit_id'] == pr['head']['sha']
                 and review['state'] not in ('PENDING', 'DISMISSED')]
     return [login for login in dict.fromkeys(requested + reviewed) if login.lower() != pr['user']['login'].lower()]
+
+
+def _requested(repo: str, number: int) -> list:
+    """Each login with a live review request on the PR."""
+    return _lines(_gh('api', f'{repo}/pulls/{number}/requested_reviewers', '--jq', '.users[].login'))
 
 
 def _handoffs(repo: str, number: int) -> list:
