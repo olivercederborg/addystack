@@ -178,7 +178,8 @@ class GitHooks(Home):
         if RUNS_CONFIG_HOOKS:
             self.assertIsNone(githooks.unsupported())
         self.old_git()
-        version = subprocess.run([GIT, "--version"], capture_output=True, text=True).stdout.split()[-1]
+        version = subprocess.run([GIT, "--version"], capture_output=True, text=True).stdout.strip()
+        version = version.replace("git version ", "", 1)  # Apple's ends in `(Apple Git-157)`
         self.assertEqual(githooks.unsupported(), f"git {version} doesn't run hooks from config")
         # An old git still gets the sections, which it ignores until an upgrade.
         githooks.sync(self.resolved)

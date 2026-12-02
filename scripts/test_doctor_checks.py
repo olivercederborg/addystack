@@ -343,7 +343,7 @@ class GitHooks(Doctor):
         self.assertEqual(fix, "fix: addystack install")
         self.ok("install")  # install exits with doctor's code
         version = subprocess.run([shutil.which("git"), "--version"], capture_output=True, text=True,
-                                 env=self.env).stdout.split()[-1]
+                                 env=self.env).stdout.strip().replace("git version ", "", 1)
         self.assertEqual(self.check("git hooks"), (
             f"ok    git hooks: off: git {version} doesn't run hooks from config; upgrade git to turn git-identity on",
             None))
