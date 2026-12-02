@@ -438,6 +438,7 @@ class Tick(unittest.TestCase):
             ("#12, acme/kit#5", "kit #30", ["acme/kit#30", "acme/app#30"], ["acme/app#30"]),  # a repo's short name
             ("#12, acme/kit#186, #189", "#12", ["acme/kit#189", "acme/app#189"], ["acme/kit#189"]),  # a comma isn't a run
             ("#12, acme/kit#186 · #189–#191", "#12", ["acme/kit#189", "acme/kit#190", "acme/kit#191"], []),  # a range in a run
+            ("#12, acme/kit#5, other/kit#6, kit#30", "#12", ["acme/kit#30"], []),  # two kits: kit#30 is the owner's, as the tick reads it
         ]
         for watches, cell, listed, flagged in cases:
             with self.subTest(watches=watches, cell=cell):
@@ -447,6 +448,13 @@ class Tick(unittest.TestCase):
                 self.tick("--send")
                 message = "".join(m["message"] for m in self.sent())
                 self.assertEqual(sorted(re.findall(r"lists (\S+),", message)), sorted(flagged))
+                if watches.startswith("#12, acme/kit#5,"):  # and with the origin written in another case
+                    subprocess.run(["git", "-C", str(self.checkout), "remote", "set-url", "origin",
+                                    "git@github.com:Acme/App.git"], check=True)
+                    self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)": "- Watches: #12, acme/kit#5",
+                                             "| `export` · #12 | running |": "| kit #30 | running |"})
+                    self.tick("--send")
+                    self.assertNotIn("lists acme/kit#30", "".join(m["message"] for m in self.sent()))
                 if flagged:
                     self.assertIn("or the tick repeats it.", message, "it repeats each tick, not hourly")
 

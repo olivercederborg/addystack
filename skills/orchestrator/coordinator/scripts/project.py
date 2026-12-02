@@ -1331,13 +1331,16 @@ RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?
 def _shown(text: str, repos: set[str], origin: str) -> set[str]:
     """Each PR a Watches value or a row's PR cell names, lowercase, for the unwatched-PR
     finding: as _pr_refs reads it, a repo's short name as _named places it, and each `#N` in a
-    run written `acme/kit#186 · #189–#191` as that run's repo's. Elsewhere the tick reads a
-    bare `#N` as the checkout's own repo."""
+    run written `acme/kit#186 · #189–#191` as that run's repo's. A short name two named repos
+    share reads as the checkout owner's, as the tick reads `repo#N`. Elsewhere the tick reads
+    a bare `#N` as the checkout's own repo."""
     text = RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
         r"(?<![\w/])#(\d+)", lambda n: f" {match[1]}#{n[1]}", project_md.ranges(match[2])), text)
-    refs: set[str] = set()
-    _pr_refs(_named(text, repos, origin)[0], origin, refs)
-    return {ref.lower() for ref in refs}
+    origin, refs = origin.lower(), set()  # _named matches the lowercase repos _repos keeps
+    text, unknown = _named(text, repos, origin)
+    owner = origin.split("/")[0] if origin else "?"
+    _pr_refs(text, origin, refs)
+    return {ref.lower() for ref in refs} | {f"{owner}/{ref[2:]}" for ref in unknown}
 
 def _linked(seen: dict | None) -> list[str]:
     """Each PR T3 links to a thread `t3 thread show` read, as a lowercase `owner/repo#N`."""
