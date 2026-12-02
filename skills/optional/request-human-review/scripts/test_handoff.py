@@ -273,6 +273,26 @@ class Plan(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not the one the gates judged'):
             self.plan(judged, same_diff=False)
 
+    def test_the_block_names_who_holds_the_main_area(self):
+        def main(judged, facts=None, **options):
+            return handoff.read(self.plan(judged, facts, **options)['comment'])['main']
+        billing = verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/billing/a.ts:3'),
+                          decision('D3', 'packages/auth/b.ts:3'))
+        # The winner requested for it, or its P2 already asked, which the pick keeps.
+        self.assertEqual(main(billing), 'alice')
+        self.assertEqual(main(billing, self.facts(engaged=['bob'])), 'bob')
+        # Someone already asked who wins it, as a kept record.
+        self.assertEqual(main(verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/auth/b.ts:3')),
+                              self.facts(engaged=['bob'], standing=standing(away={'alice', 'dave'}))), 'bob')
+        # An earlier handoff's pick for it, still asked.
+        first = handoff.read(self.plan(billing, self.facts(standing=standing(alice=4, bob=4)))['comment'])
+        self.assertEqual(main(billing, self.facts(standing=standing(alice=4, bob=4), handoffs=[first], engaged=['dave'])), 'dave')
+        # The author's pick when it covers it, and nobody when it doesn't.
+        self.assertEqual(main(billing, self.facts(viewer='carol'), chosen=('bob',)), 'bob')
+        self.assertIsNone(main(billing, self.facts(viewer='carol'), chosen=('dave',)))
+        # No decision in an area: no main area.
+        self.assertIsNone(main(verdict(decision('D1', 'docs/adr/1.md:1')), self.facts(changed=['docs/adr/1.md'])))
+
     def test_no_text_in_a_decision_can_close_the_block(self):
         drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12', text='Stop at --> and <!-- here')))
         self.assertEqual(handoff.read(drafted['comment'])['decisions'][0]['decision'], 'Stop at --> and <!-- here')

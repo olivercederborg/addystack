@@ -25,8 +25,12 @@ is v2, and a reader takes the last block it trusts:
     <!-- addystack-handoff:v1
     {"pr", "base", "head", "by", "chosen_by": "rule" | "author", "second_opinion": why | null,
      "decisions": [{"key", "id", "gate", "decision", "ask", "why", "code", "domain"}],
-     "reviewers": [{"login", "role", "domains"}], "engaged": [login], "away": [{"login", "reason"}]}
+     "reviewers": [{"login", "role", "domains"}], "main": login | null, "engaged": [login],
+     "away": [{"login", "reason"}]}
     -->
+
+`main` holds the PR's main area (reviewers.main_area); reviewers.share gives them the decisions
+no engaged area owner takes.
 """
 from __future__ import annotations
 
@@ -162,11 +166,12 @@ def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | N
         why = 'new reviewer' if new else 'areas changed' if moved else 'nothing new'
     result = {'post': not same or bool(new) or bool(moved), 'why': why, 'head': facts['head'], 'decisions': placed,
               'request': request, 'suggested': suggested, 'uncovered': uncovered}
+    main = _holder(reviewers.main_area(facts['rules'], placed, author), request + kept, engaged, held, facts['rules'])
     block = {'pr': number, 'base': facts['base'], 'head': facts['head'], 'by': facts['viewer'],
              'chosen_by': 'author' if chosen else 'rule', 'second_opinion': no_second_opinion,
              'decisions': [{field: decision.get(field) for field in
                             ('key', 'id', 'gate', 'decision', 'ask', 'why', 'code', 'domain')} for decision in placed],
-             'reviewers': request + kept, 'engaged': engaged, 'away': away}
+             'reviewers': request + kept, 'main': main, 'engaged': engaged, 'away': away}
     free = bool(reviewers.available(facts['rules'], author, facts['standing']))
     return {**result, 'comment': _render(disclosure, block, facts['rules'], free, bool(others))}
 
@@ -182,6 +187,19 @@ def _held(handoffs: list, engaged: list) -> dict:
             if reviewers.has(engaged, reviewer['login']):
                 held.update({name: reviewer['login'] for name in reviewer.get('domains', []) if name})
     return held
+
+
+def _holder(area: str | None, records: list, engaged: list, held: dict, rules: list) -> str | None:
+    """Who holds the PR's main area once the pick is done: the reviewer whose record names it,
+    else whom an earlier handoff picked for it while still engaged, else its engaged P1, then P2;
+    None for none."""
+    if area is None:
+        return None
+    named = next((record['login'] for record in records if area in record['domains']), None)
+    kept = held.get(area) if reviewers.has(engaged, held.get(area, '')) else None
+    owner = next((login for name in reviewers.names(rules, area)[:2] for login in engaged
+                  if login.lower() == name.lower()), None)
+    return named or kept or owner
 
 
 def send(number: int, plan: dict, github=github) -> dict:
