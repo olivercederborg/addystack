@@ -291,6 +291,8 @@ def _check(value: Any, node: Dict[str, Any], path: List[Any], root: Dict[str, An
             elif node.get("additionalProperties") is False:
                 known = ", ".join(properties)
                 yield Issue(_dotted([*path, key]), f"unknown key; expected one of {known}")
+            elif isinstance(node.get("additionalProperties"), dict):
+                yield from _check(item, node["additionalProperties"], [*path, key], root)
     if isinstance(value, list) and "items" in node:
         for index, item in enumerate(value):
             yield from _check(item, node["items"], [*path, index], root)

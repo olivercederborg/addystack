@@ -240,16 +240,19 @@
           "properties": {
             "driverKind": {
               "type": "string",
+              "pattern": "^\\S+$(?!\\n)",
               "default": "",
               "markdownDescription": "The T3 provider's driver, such as `antigravity`."
             },
             "model": {
               "type": "string",
+              "pattern": "^\\S+$(?!\\n)",
               "default": "",
               "markdownDescription": "The model id, such as `gemini-4-neon`."
             },
             "options": {
               "type": "object",
+              "additionalProperties": { "type": ["string", "boolean"] },
               "default": {},
               "markdownDescription": "The provider's options as `delegate_task` takes them in `target.options`, such as `{ \"thought_level\": \"high\" }`."
             }

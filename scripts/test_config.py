@@ -173,6 +173,14 @@ class Validate(unittest.TestCase):
             Issue("reviewers.fallback.effort", "unknown key; expected one of driverKind, model, options"),
         ])
 
+    def test_a_fallback_reviewer_names_its_ids_and_options_as_delegate_task_takes_them(self):
+        target = {"driverKind": "antigravity\n", "model": 4, "options": {"thought_level": ["high"], "fast": True}}
+        self.assertEqual(self.issues({"reviewers": {"fallback": target}}), [
+            Issue("reviewers.fallback.driverKind", '"antigravity\\n" doesn\'t match ^\\S+$(?!\\n)'),
+            Issue("reviewers.fallback.model", "expected string, got integer"),
+            Issue("reviewers.fallback.options.thought_level", "expected string or boolean, got array"),
+        ])
+
     def test_a_remote_that_isnt_a_regex_is_an_issue(self):
         [issue] = self.issues({"policy": {"repos": [{"match": {"remote": "[:/]org("}}]}})
         self.assertEqual(issue.path, "policy.repos.0.match.remote")
