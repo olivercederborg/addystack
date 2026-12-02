@@ -5848,6 +5848,9 @@ class CardCheck(unittest.TestCase):
         text = "push #6119 (dismisses the teammate's approval)"
         for reply in (offered(f"- `a` → {text}", text), offered(f"- **a)** {text}", text),
                       offered("- **a**: post the reply, then re-request review", "post the reply", "stop:post"),
+                      # PR review on #183: a push or merge option whose text no gate takes as a go.
+                      offered("- **a**: push the fix", "push abc123 to #12"),
+                      offered("- **a**: ready it", "mark #12 ready", "stop:merge"),
                       head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
                       # review-loop r1 on #183: a push it declines is no push a gate takes.
                       head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",

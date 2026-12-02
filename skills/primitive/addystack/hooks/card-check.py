@@ -74,6 +74,15 @@ def asks_push(text):
     return bool(push_go.STEPS.search(declines.sub("", text.replace("’", "'"))))
 
 
+def gate_go(text):
+    """Whether a gate takes text as the user's go when their key picks it: a push or merge it
+    would take typed (push_go.literal_go, merge_go.literal_go), or a push it doesn't decline
+    that says it dismisses an approval. No gate reads a key for "mark #12 ready" or "push
+    abc123 to #12"."""
+    import merge_go, push_go
+    return bool(push_go.literal_go(text) or merge_go.literal_go(text) or DISMISS.search(text) and asks_push(text))
+
+
 def refused(offered):
     """Each of offered, a turn block's options, that asks for a push dismissing an approval
     that push-gate wouldn't take."""
@@ -129,9 +138,7 @@ def unpickable(reply, transcript_path=None):
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
     each stop:push or stop:merge option, and each line offering by its key, unless the key
     picks that line's option in the class its gate needs, or with no block in a session that has
-    written one (writes_blocks), a push or merge request, one a gate would take typed
-    (push_go.literal_go, merge_go.literal_go) or a push it doesn't decline that says it
-    dismisses an approval. A gate then refuses the user's key and they pick again. A quiet
+    written one (writes_blocks), whose text a gate takes as a go (gate_go). A gate then refuses the user's key and they pick again. A quiet
     reply passes: a key typed next answers the card on screen (user_turn.answered), which the
     quiet check compares it with."""
     import merge_go, push_go, turn_block, user_turn
@@ -141,12 +148,11 @@ def unpickable(reply, transcript_path=None):
         block = turn_block.options(reply)
     except turn_block.Malformed:
         block = None
-    lines = {key: text for key, text in keyed(reply)  # one line per key, past lines offering something else
-             if push_go.literal_go(text) or merge_go.literal_go(text) or DISMISS.search(text) and asks_push(text)}
+    lines = {key: text for key, text in keyed(reply) if gate_go(text)}  # one line per key, past lines offering something else
     if block is None and lines and not writes_blocks(transcript_path):
         lines = {}
     missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in block or ()
-              if option.cls in ("stop:push", "stop:merge") and turn_block.picked(reply, option.key) is None]
+              if option.cls in ("stop:push", "stop:merge") and gate_go(option.text) and turn_block.picked(reply, option.key) is None]
     for key, text in lines.items():
         option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
         if key in {miss[0] for miss in missed} or option is not None and option.cls == needs and option.text == text:
