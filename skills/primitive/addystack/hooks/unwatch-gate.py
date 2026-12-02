@@ -17,7 +17,10 @@ An open draft the user wrote is denied too once it's due for ready: the hook's c
 `trust: gate`, the PR isn't a fork's, and its current diff (`git diff base...head`, fetched
 from origin) has a verify-work Done verdict. In a repo a person other than the user owns,
 it's due only once the default branch's rules require an approving review, so a ready PR
-waits on that owner, and the denial names requesting them. The denial names `gh pr ready
+waits on an approval. In the kit's own repo (its checkout's origin, else the skills lock's
+source, as upstream.md finds it) the denial names requesting the owner's review, the
+router's one exception to its reviewer stop; in another person's repo it names offering
+the user that request. The denial names `gh pr ready
 <N>` and a re-watch with `until: "checks"`, since ready starts CI and any review App, with
 review-loop first when the diff has no result from it, since ready-gate.py denies a ready
 without one. At its Done step, babysit runs the dry run below with `--session none` on
@@ -167,6 +170,21 @@ def out_of_time(*_):
     raise TimeoutError(f"took over {SECONDS} s")
 
 
+def kit_repo():
+    """The kit's own repo, as upstream.md finds it: the origin of the checkout this hook runs
+    from, else the skills lock's source for the addystack skill; "" when neither reads."""
+    from shell_dirs import origin
+    kit = pathlib.Path(__file__).resolve().parent.parent
+    if (url := origin(str(kit)).strip()):
+        return url
+    sys.path.insert(0, str(kit / "lib"))
+    import skills_cli
+    entry = skills_cli.locked().get(skills_cli.KIT_SKILL, {})
+    url = entry.get("sourceUrl") or (f"https://github.com/{entry['source']}" if isinstance(entry.get("source"), str)
+                                     else "")
+    return url if isinstance(url, str) else ""
+
+
 def due(pr, me):
     """Why the user's open draft pr is due for ready, as deny reasons, or why it isn't, as
     text. It's due in a checkout of its repo whose policy resolves `trust: gate`, when it
@@ -188,7 +206,7 @@ def due(pr, me):
     host, owner, name, _ = url_key(pr["url"])
     kind, login, default = gh("api", f"repos/{owner}/{name}", "--hostname", host,
                               "--jq", "[.owner.type, .owner.login, .default_branch] | @tsv").split("\t")
-    reviewer = None
+    reviewer = person = None
     if kind == "User" and login.lower() != me.lower():
         # A person's repo takes a ready draft only once its owner's approval is required, so
         # a ready PR waits for them; GitHub's ruleset, not the gate, enforces it at merge.
@@ -197,7 +215,9 @@ def due(pr, me):
                   if rule.get("type") == "pull_request"]
         if not any(isinstance(count, int) and count >= 1 for count in counts):
             return f"{login} owns {owner}/{name}, whose `{default}` requires no approving review, so {login} marks it ready"
-        reviewer = login
+        # Only the kit's owner is requested without asking (the router's one exception);
+        # another person's repo gets the ready, and the request stays the user's call.
+        reviewer, person = (login, None) if same_repo(kit_repo(), home) else (None, login)
     subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", pr["baseRefName"], f"pull/{n}/head"],
                    cwd=checkout, capture_output=True, check=True)
     diff = verdicts.diff(checkout, pr["baseRefOid"], pr["headRefOid"])
@@ -206,7 +226,9 @@ def due(pr, me):
     ready = (f"mark it ready with `gh pr ready {n}` from its checkout, then call `watch_pull_request` with "
              '`until: "checks"` and end the turn with the watch on, since ready starts CI and any review App')
     ask = ([f"request {reviewer}'s review with `gh pr edit {n} --add-reviewer {reviewer}`, since "
-            f"{owner}/{name}'s `{default}` requires an approval"] if reviewer else [])
+            f"{owner}/{name}'s `{default}` requires an approval"] if reviewer else
+           [f"offer the user a request for {person}'s review, a message to a person, since {owner}/{name}'s "
+            f"`{default}` requires an approval"] if person else [])
     if verdicts.find_review(checkout, diff) is None:
         return [f"#{n} has a Done verdict for its current diff in a `gate` repo, so it's due for ready, not an unwatch, "
                 "but no review-loop result: run review-loop on it first, since the ready gate denies a ready without "

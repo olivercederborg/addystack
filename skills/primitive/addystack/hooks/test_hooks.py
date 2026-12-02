@@ -655,12 +655,25 @@ class UnwatchGate(unittest.TestCase):
         self.assertIsNone(self.reason(said=("fix it", card, "a")))
 
 
+def kit_slug():
+    """The kit's own owner/repo, from this checkout's origin as unwatch-gate's kit_repo reads
+    it, or None when it isn't a GitHub remote."""
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=HOOKS.parent, capture_output=True,
+                         text=True).stdout.strip()
+    found = re.fullmatch(r"(?:https://|git@)github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?", url)
+    return found.group(1) if found else None
+
+
 class UnwatchGateDue(unittest.TestCase):
     """unwatch-gate.py on the user's open draft in a `gate` repo, against a real origin and
     clone with gh faked: a draft whose current diff has a Done verdict is due for ready, so
     its unwatch is denied; on any gap in that evidence it passes, as every draft did."""
     HOOK = "unwatch-gate.py"
-    URL = "https://github.com/acme/app/pull/12"
+    SLUG = "acme/app"
+
+    @property
+    def URL(self):
+        return f"https://github.com/{self.SLUG}/pull/12"
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -678,10 +691,10 @@ class UnwatchGateDue(unittest.TestCase):
         # matches with the PR's URL, so the gate fetches the PR from a local repo.
         self.repo = os.path.join(self.dir, "repo")
         subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", os.path.join(self.repo, "github.com", "acme", "app")],
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", os.path.join(self.repo, "github.com", *self.SLUG.split("/"))],
                        check=True)
         pathlib.Path(self.repo, ".git", "info", "exclude").write_text("github.com/\n")
-        self.git("remote", "add", "origin", "github.com/acme/app")
+        self.git("remote", "add", "origin", f"github.com/{self.SLUG}")
         self.main = self.commit("f", "base")
         self.git("push", "-q", "origin", "HEAD:main")
         self.git("checkout", "-q", "-b", "feat")
@@ -806,13 +819,30 @@ class UnwatchGateDue(unittest.TestCase):
         self.scenario(repo="User\tmaintainer\tmain", rules=rule(1))
         reason = self.reason()
         self.assertIn("`gh pr ready 12`", reason)
-        self.assertIn("request maintainer's review with `gh pr edit 12 --add-reviewer maintainer`", reason)
+        # Only the kit's owner is requested without asking; another person's request is offered.
+        self.assertNotIn("--add-reviewer", reason)
+        self.assertIn("offer the user a request for maintainer's review, a message to a person", reason)
         self.assertIn("api repos/acme/app/rules/branches/main --hostname github.com", self.calls())
         # The user's own repo needs no one else's approval.
         pathlib.Path(self.gh + ".calls").unlink()
         self.scenario(repo="User\tAuthor\tmain")
         self.assertNotIn("--add-reviewer", self.reason())
         self.assertNotIn("rules/branches", self.calls())
+
+    @unittest.skipUnless(kit_slug(), "the kit's checkout has no GitHub origin")
+    def test_the_kits_owner_is_requested_without_asking(self):
+        # The same draft in the kit's own repo, by this checkout's origin as kit_repo reads it:
+        # its owner is requested, the router's one exception to its reviewer stop.
+        self.SLUG = kit_slug()
+        self.setUp()
+        self.done()
+        self.reviewed()
+        owner = self.SLUG.split("/")[0]
+        self.scenario(repo=f"User\t{owner}\tmain", rules=[{"type": "pull_request", "parameters": {
+            "required_approving_review_count": 1}}])
+        reason = self.reason()
+        self.assertIn("`gh pr ready 12`", reason)
+        self.assertIn(f"request {owner}'s review with `gh pr edit 12 --add-reviewer {owner}`", reason)
 
     def test_a_checkout_of_another_repo_passes(self):
         self.done()
