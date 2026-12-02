@@ -5667,6 +5667,12 @@ class PushGate(unittest.TestCase):
         del self.env["GIT_AUTHOR_EMAIL"]
         self.git("config", "user.email", "t@acme.com")
         self.assertIsNone(self.reason("gh stack push"))
+        override = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.email", "GIT_CONFIG_VALUE_0": "v@x"}
+        self.env.update(override)  # git calls this origin the command line
+        self.assertIn("a placeholder email set by `user.email` in the environment's git config (`GIT_CONFIG_COUNT` or "
+                      "`GIT_CONFIG_PARAMETERS`): unset it there", self.reason("gh stack push"))
+        for variable in override:
+            del self.env[variable]
         # It fails closed: git can't tell the identity when no email is set and guessing is off.
         self.git("config", "--unset", "user.email")
         self.git("config", "user.useConfigOnly", "true")
