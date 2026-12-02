@@ -196,8 +196,8 @@ class MoneyMovement(unittest.TestCase):
         self.assertEqual(gates.doors(judged), [])
 
     def test_a_one_way_door_on_code_that_keeps_its_behavior_fails_check(self):
-        def current(sensitive):
-            judged = verdict(decision('D1', 'one-way-door', 'pay.ts:3'), decision('D2'), sensitive=sensitive)
+        def current(sensitive, gate='one-way-door'):
+            judged = verdict(decision('D1', gate, 'pay.ts:3'), decision('D2'), sensitive=sensitive)
             with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                     patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
                 return gates.current(judged, BODY, BASE, HEAD)
@@ -206,9 +206,7 @@ class MoneyMovement(unittest.TestCase):
         self.assertIn('D1 is a one-way door at pay.ts:3, but the change there keeps its behavior', moved[0])
         self.assertEqual(current([{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': False}]), [])
         # Only a one-way door is refused there: another gate at kept code stands.
-        patterned = verdict(decision('D1', 'pattern', 'pay.ts:3'),
-                            sensitive=[{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': True}])
-        self.assertEqual(gates._kept_doors(patterned), [])
+        self.assertEqual(current([{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': True}], 'pattern'), [])
         # An entry there that changes what the code does leaves the door its due.
         self.assertEqual(current([{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': True},
                                   {'area': 'money-movement', 'code': 'pay.ts:3'}]), [])
