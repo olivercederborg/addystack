@@ -45,9 +45,10 @@ session's, and a T3 child task otherwise:
 - `title` and `role` from t3-delegation's Reviewers, `interactionMode: "plan"`,
   `mode: "wait"`, and `timeoutMs: 1800000`.
 
-If a reviewer fails (auth, budget, or timeout), continue with the other one, and label
-the round **single reviewer** with the reason. Wait for every reviewer in the round
-before reporting: reviewers are part of the round, not a background watch.
+If a reviewer fails (auth, budget, or timeout), follow t3-delegation's **Fallback**.
+When it runs none, or the fallback fails too, continue with the other reviewer, and
+label the round **single reviewer** with the reason. Wait for every reviewer in the round before reporting:
+reviewers are part of the round, not a background watch.
 
 ## 1. Pin the target
 
@@ -88,7 +89,7 @@ follow-up finding with why.
    [grounding](references/grounding.md). A convention finding whose only fix needs a cast
    or lint suppression is a follow-up; a cheaper fix is applied as usual.
 3. **Merge.** Group findings by root cause, note who raised each (Claude, Codex, or
-   both), and show severity disagreements as they are. The round's rating is the lowest
+   both, and a fallback by its model), and show severity disagreements as they are. The round's rating is the lowest
    a reviewer gave, re-banded when a finding it rests on was dropped.
 
 **Done when:** every finding is verified or dropped, and merged by root cause.

@@ -24,5 +24,6 @@
   "instructions": null,
   "hooks": { "preset": "recommended", "enable": [], "disable": [] },
   "checkQueue": { "enabled": true, "maxChecks": 4, "maxCores": 10 },
-  "coordinator": { "statusPage": false }
+  "coordinator": { "statusPage": false },
+  "reviewers": { "fallback": null }
 }

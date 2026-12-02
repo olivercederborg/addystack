@@ -75,7 +75,8 @@ read-only pass by the other provider in parallel, as a T3 child task on the
 **Reviewers** target in [t3-delegation](references/t3-delegation.md)
 (its `title` and `role`, `interactionMode: "plan"`, `mode: "wait"`). Skip it only when the
 diff changes no behavior, such as copy, formatting, or a version bump, and say so; a
-small diff that changes logic still gets it. Verify every sub-agent's and the pass's
+small diff that changes logic still gets it. When the pass fails or runs past your time
+cap, follow t3-delegation's **Fallback**. Verify every sub-agent's and the pass's
 findings yourself before keeping them, and wait for the pass before step 3: it's part
 of the review, not a watch to leave running. You and the pass, whose task carries the
 lenses' **Rating** section, each give a rating; re-band one that rests on a dropped

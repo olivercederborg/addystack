@@ -6,16 +6,18 @@ one.
 
 ## Once per session
 
-- Load `orchestrator_capabilities`, `delegate_task`, and `task_status` together. In
-  Claude Code that is one `ToolSearch` with `select:`. Call `orchestrator_capabilities`
-  once per thread, before the first `delegate_task`.
+- Load `orchestrator_capabilities`, `delegate_task`, `task_status`, and `task_cancel`
+  together. In Claude Code that is one `ToolSearch` with `select:`. Call
+  `orchestrator_capabilities` once per thread, before the first `delegate_task`.
 - Take each `target` from the Roles or Reviewers table, the calling skill, or, for
   Codex's model, `~/.codex/config.toml`. The effort option is `effort` on
   `claudeAgent` and `reasoningEffort` on `codex`, with values `low`, `medium`, `high`,
   `xhigh`, and `max`. A wrong model or option value fails before the child starts, and
   a wrong option's error lists the valid values.
-- After `delegate_task` returns a failure for an optional review, say so and continue
-  without the second model, as the skill says, for the rest of the session.
+- After `delegate_task` returns a failure for an optional review, say so. When it was
+  the other provider's reviewer, run the Reviewers **Fallback** in its place for the
+  rest of the session, or without one, continue without the second model, as the skill
+  says.
 
 ## Roles
 
@@ -54,6 +56,21 @@ Give a reviewer `role: "review"`, the title `◎ <PR #N or unit> r<round> · <re
 model>`, such as `◎ #312 r1 · gpt-6.1-terra`, and `timeoutMs: 1800000`, since `max`
 effort can run long. A child that reviews nothing, such as a grader or a sketcher, takes
 another role.
+
+**Fallback.** When the other provider's reviewer fails to start, fails, or is cut off
+at a time cap the user or the calling skill set, read `reviewers.fallback` from
+`<kit>/bin/addystack print-config`. To cut one off, `task_cancel` it first: when that
+returns `completed`, use its review and run no fallback. `cancel_requested` sends no
+completion wake, so call `t3_thread_wait` on its `childThreadId`, or on another machine
+on `remoteChild.threadId` with its `environmentId`, until it ends, then settle it the
+same way.
+When the setting names a target, run the fallback on it with the same `task`, `role`,
+`interactionMode`, and `timeoutMs`, its model in the title. Label the round or pass
+**fallback: <model>** with the reason, as in **fallback: gemini-4-neon**, Codex cut off
+at 15 minutes. When it's `null`, or the fallback fails too, go on as the calling skill
+says for a failed reviewer. The fallback stands in only for the other provider's reviewer that didn't
+finish: it never runs beside one that did, and never in place of this provider's own
+review.
 
 ## The call
 

@@ -224,6 +224,41 @@
           "markdownDescription": "On macOS, keep a local status page of every coordinator project running at `http://localhost:47130/`, which the coordinator opens as a tab in T3 Code. Run `addystack install` after changing it."
         }
       }
+    },
+    "reviewers": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": { "fallback": null },
+      "markdownDescription": "The reviewers that skills such as review-loop and review-code run as T3 child tasks.",
+      "properties": {
+        "fallback": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["driverKind", "model"],
+          "default": null,
+          "markdownDescription": "The T3 `delegate_task` target that reviews in place of the other provider's reviewer when that one fails to start, fails, or is cut off at a time cap, such as `{ \"driverKind\": \"antigravity\", \"model\": \"gemini-4-neon\", \"options\": { \"thought_level\": \"high\" } }`, or `null` to review without it. It never runs beside a reviewer that finished.",
+          "properties": {
+            "driverKind": {
+              "type": "string",
+              "pattern": "^\\S+$(?!\\n)",
+              "default": "",
+              "markdownDescription": "The T3 provider's driver, such as `antigravity`."
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^\\S+$(?!\\n)",
+              "default": "",
+              "markdownDescription": "The model id, such as `gemini-4-neon`."
+            },
+            "options": {
+              "type": "object",
+              "additionalProperties": { "type": ["string", "boolean"] },
+              "default": {},
+              "markdownDescription": "The provider's options as `delegate_task` takes them in `target.options`, such as `{ \"thought_level\": \"high\" }`."
+            }
+          }
+        }
+      }
     }
   },
   "definitions": {

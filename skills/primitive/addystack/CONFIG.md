@@ -59,6 +59,16 @@ in T3 Code. `addystack install` starts it as a launchd agent, and stops it once 
 setting is off. `addystack doctor` checks that it answers. The coordinator skill's
 `references/status-page.md` describes the page.
 
+## Fallback reviewer
+
+In T3 Code, review-loop, review-code, and the other skills that ask the other provider's
+model for a second opinion can run a fallback reviewer when that reviewer fails to start,
+fails, or is cut off at a time cap you or the skill set. Name its `delegate_task` target,
+such as
+`"reviewers": { "fallback": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } } }`.
+It's `null` by default, and the round then goes on with one reviewer. The fallback never
+runs beside a reviewer that finished.
+
 ## Notes
 
 To add a step to a core skill, write `notes/<skill>.md`, such as `notes/verify-work.md`
