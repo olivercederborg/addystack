@@ -159,11 +159,10 @@ def unpickable(reply, event):
         lines = []
     missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in gos
               if turn_block.picked(reply, option.key) is None]
-    same = lambda text: turn_block.lines_ended(text).replace("’", "'")  # as turn_block.shows compares them
     for key, text, line in lines:
         option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
         if key in {miss[0] for miss in missed} or option is not None and option.cls == needs \
-                and turn_block.key_line(key, same(option.text)).fullmatch(same(line)):
+                and turn_block.key_line(key, turn_block.as_shown(option.text)).fullmatch(turn_block.as_shown(line)):
             continue
         missed.append((key, text, user_turn.letter_miss(reply, key, "this reply") if option is None else
                        f'this reply\'s turn block gives key {key} to the {option.cls} option "{option.text}", and '

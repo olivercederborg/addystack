@@ -581,6 +581,11 @@ def shown_lines(lines):
     return out
 
 
+def as_shown(text):
+    """text as shows compares it: line endings as lines_ended writes them, and ’ as '."""
+    return lines_ended(text).replace("’", "'")
+
+
 def shows(reply: str, option: Option) -> bool:
     """Whether the reply above its turn block offers option on its own key's line
     (key_line), with ’ as ' and line endings as lines_ended writes them, and the user sees
@@ -589,11 +594,10 @@ def shows(reply: str, option: Option) -> bool:
     read beside that key. Markup inside the text, as "merge **#13**", or a key spelling
     key_line doesn't list isn't shown: a refused pick costs a re-ask, a wrong one a merge.
     Raises Malformed."""
-    same = lambda text: lines_ended(text).replace("’", "'")
-    text = same(before_block(reply))
+    text = as_shown(before_block(reply))
     seen = shown_lines(text.split("\n"))
     return any(all(seen[text.count("\n", 0, found.start()):text.count("\n", 0, found.end()) + 1])
-               for found in key_line(option.key, same(option.text)).finditer(text))
+               for found in key_line(option.key, as_shown(option.text)).finditer(text))
 
 
 def picked(reply: str | None, prompt: str) -> Option | None:
