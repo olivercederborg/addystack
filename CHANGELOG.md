@@ -5,6 +5,15 @@ you had.
 
 ## Unreleased
 
+- **A placeholder git identity stops at the push**: push-gate denies `gh stack push`,
+  `submit`, `sync`, and `git push` to GitHub when the checkout's own author or committer,
+  or a commit no remote-tracking ref holds yet, has an email no mail reaches, such as
+  `v@x`, `t@example.com`, or the `.local` address git builds from the hostname when no
+  email is set. No go allows it. The denial names the identity, the config file or
+  variable it comes from, and the commits. Where git builds your address from the
+  hostname, set `user.email`. verify-work's parity and mutants evidence now build their
+  base in a `git clone --shared`, which has its own config, so an identity a verifier
+  sets there stays out of the reviewed repo, whose linked worktrees all share one config.
 - **Fallback reviewer** (T3 Code): `"reviewers": { "fallback": <target> }` names a
   `delegate_task` target, such as `{ "driverKind": "antigravity", "model":
   "gemini-4-neon", "options": { "thought_level": "high" } }`, that reviews in place of
