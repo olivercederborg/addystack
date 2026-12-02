@@ -431,7 +431,7 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
 # A wait on a person's or an App's review. Self-checks run on a draft, and so does a wait to
 # mark it ready, such as the user's okay.
 REVIEW_WAIT = re.compile(r"\b(?:review(?:ers?|s|ed|ing)?|approv\w*)\b", re.I)
-SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work)(?:'s \w+)?"
+SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work)(?:'s)?(?: review(?:er)?s?| \w+)?"
                          r"|\b(?:okay|ok|go|approv\w*) to (?:mark|make) (?:it|\S+) ready\b", re.I)
 
 
@@ -447,9 +447,10 @@ def open_work(lines: list[str], slug: str, row: dict[str, str], view=None) -> No
     _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
     reviewed = set()
     for entry in _unlabel(row.get(COLUMNS["waits"], "")).split(";"):
-        _, arrow, blocker = entry.partition("←")
-        if REVIEW_WAIT.search(SELF_CHECKS.sub("", PR_REF.sub("", blocker if arrow else entry))):  # a PR names no review
-            reviewed |= {wait.pull for wait in _waits(entry, origin)} if arrow else refs
+        named = {wait.pull for wait in _waits(entry, origin)}  # an entry that names no PR is free text
+        text = entry.partition("←")[2] if named else entry
+        if REVIEW_WAIT.search(PR_REF.sub("", SELF_CHECKS.sub("", text))):  # a PR names no review
+            reviewed |= named or refs
     done = row.get(COLUMNS["state"], "").startswith("done")
     for ref in sorted(ref for ref in (refs if done else set()) | reviewed if not ref.startswith("?")):
         pull = (view or view_pr)(ref)

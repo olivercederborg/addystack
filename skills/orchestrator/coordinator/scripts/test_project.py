@@ -227,12 +227,14 @@ class OpenWork(unittest.TestCase):
 
     def test_a_wait_that_names_no_review_of_the_draft_passes(self):
         for waits in ("review-loop's reviewer", "the user's approval to mark it ready", "preview deployment",
-                      "Codex review round 2, then verify-work's verdict"):
+                      "Codex review round 2, then verify-work's verdict", "the user's approval to mark acme/kit#183 ready",
+                      "waiting for review-loop review round 2"):
             with self.subTest(waits):
                 self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
 
     def test_a_review_wait_in_any_form_is_refused_on_a_draft(self):
-        for waits in ("ready for the maintainer's review", "waiting to be reviewed by the maintainer"):
+        for waits in ("ready for the maintainer's review", "waiting to be reviewed by the maintainer",
+                      "web acme/kit#183 ← the maintainer's review"):  # an arrow with no PR before it is free text
             with self.subTest(waits):
                 said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits, code=1)
                 self.assertIn("acme/kit#183 is a draft", said)
