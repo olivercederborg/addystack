@@ -26,9 +26,10 @@ the code, or both):
   that code does; a move or refactor that keeps its behavior gets the deeper review below
   instead, and `gates.py check` refuses a one-way door at code whose sensitive entries all
   keep their behavior. An email a user asks for, sent to their own or new address (a confirmation
-  link or a code), isn't one. Neither is when or how often an existing send retries, unless
-  a retry can send money or a partner write twice: that is concurrency, for `blast-radius`.
-  Both hold even where the repo's own list names sent emails. For a borderline case, read
+  link or a code), isn't one. Neither is when or how often an existing send that moves no
+  money retries, unless a retry can send a partner write twice: that is concurrency, for
+  `blast-radius`. Both hold even where the repo's own list names sent emails; money movement
+  keeps its own rule below. For a borderline case, read
   [its examples](references/gate-examples.md#one-way-door).
 - **pattern**: a new rule or convention that other code, agents, or people must follow, or
   a change to how everyone works, such as CI, merging, reviewing, or the typechecker. Docs
