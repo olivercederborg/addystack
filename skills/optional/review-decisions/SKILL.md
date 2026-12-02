@@ -50,11 +50,11 @@ the reviewer.
     reviewer's decisions that changed or are new; when drafts were shown and none of
     theirs changed, in one line and a new block of the same drafts, each comment moved to
     its decision's line at the new head and merge base, not quoted again. Say which of
-    theirs left the list (step 1's **After a push**), with a new block for a kept one;
-    when that leaves none of theirs and none kept, send step 2's no-decision message
-    instead. With nothing to say, the whole
-    final message is exactly `<!-- review-decisions:quiet -->`, which the host drops. To a
-    message saying new commits are being reviewed, answer and write no drafts.
+    theirs left the list (step 1's **After a push**), and for a kept one, a new block of
+    every draft; when that leaves none of theirs and none kept, send step 2's no-decision
+    message instead. With nothing to say, the whole final message is exactly
+    `<!-- review-decisions:quiet -->`, which the host drops. To a message saying new
+    commits are being reviewed, answer and write no drafts.
 
 ## 1. Load the PR
 
