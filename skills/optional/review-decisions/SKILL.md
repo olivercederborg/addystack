@@ -156,7 +156,9 @@ reading. A code finding you notice goes in a line for the reviewer, never in pla
 decision.
 
 **F-labels**: a decision with no `id` gets `F1`, `F2`…, in order of first appearance, each
-tied to its handoff `key` (file and gate). After a push the same key keeps its label, a new
+tied to its key, `<file>:<gate>` from its `code` and gate, as the handoff's `key` is built,
+whether or not a handoff lists it; **Second opinion** keeps its name and gets none. After a
+push the same key keeps its label, a new
 key takes the next unused number, and a removed one's number is never reused. Two decisions
 with one key keep their labels only when their asks match too; otherwise both are new, and
 no earlier answer carries over.
