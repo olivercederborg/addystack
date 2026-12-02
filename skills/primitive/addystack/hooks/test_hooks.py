@@ -843,6 +843,8 @@ class UnwatchGateDue(unittest.TestCase):
         reason = self.reason()
         self.assertIn("`gh pr ready 12`", reason)
         self.assertIn(f"request {owner}'s review with `gh pr edit 12 --add-reviewer {owner}`", reason)
+        # The request comes before the ready and its "end the turn", so it isn't left undone.
+        self.assertLess(reason.index("--add-reviewer"), reason.index("`gh pr ready 12`"))
 
     def test_a_kit_copy_inside_another_repo_isnt_the_kit(self):
         # A kit installed inside acme/app reads acme/app's origin from its enclosing checkout;

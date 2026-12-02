@@ -236,9 +236,10 @@ def due(pr, me):
     if verdicts.find_review(checkout, diff) is None:
         return [f"#{n} has a Done verdict for its current diff in a `gate` repo, so it's due for ready, not an unwatch, "
                 "but no review-loop result: run review-loop on it first, since the ready gate denies a ready without "
-                "one, and verify-work's quick re-check if review-loop changes the diff", f"then {ready}", *ask]
+                "one, and verify-work's quick re-check if review-loop changes the diff; only once that says Done",
+                *ask, f"then {ready}"]
     return [f"#{n} has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due "
-            f"for ready, not an unwatch: {ready}", *ask]
+            "for ready, not an unwatch", *ask, f"then {ready}"]
 
 
 import t3_child  # noqa: E402
