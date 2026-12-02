@@ -7,14 +7,15 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
     {"pr": 412, "base": "<sha>", "head": "<sha>",
      "decisions": [{"id": "D2" | null, "decision": "one line", "code": "path:line",
                     "gate": "one-way-door" | "pattern" | "interface" | "product" | "feature-flag" | null,
-                    "why": "what makes it a gate, or the precedent it follows as path:line",
+                    "why": "what makes it a gate, the precedent it follows as path:line, or part of <label>",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
                     "code": "path:line", "keeps_behavior": true | false}]}
 
 Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
-established pattern, so it needs no human, unless the repository's own one-way doors name its
+established pattern, or is folded into a gated one (`why: part of <label>`), so it needs no
+human of its own, unless the repository's own one-way doors name its
 kind or it is money movement. A sensitive area gets a deeper review, and money movement also needs
 a one-way-door decision at its code, in every repository, when the change there alters what that
 code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
