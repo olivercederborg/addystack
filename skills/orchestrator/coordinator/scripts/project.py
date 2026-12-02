@@ -428,16 +428,16 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
     return dict(zip(header, cells))
 
 
-# A wait on a review or approval someone gives the PR: a person's, a human's, a teammate's, or
-# one asked of a reviewer. Checked against 139 real waits: the user's own calls ("the user:
-# approve plan"), names that hold the word (review-list, bot-review-label.yml), self-checks, and
-# a push that would dismiss an approval are not one.
-REVIEW_WAIT = re.compile(r"\b(?:(?!user's)\w+'s|human|code[- ]owner|maintainer|teammate)\s+(?:re-?)?(?:review|approval)s?\b"
-                         r"|\b(?:review|approval)s? (?:from|by)\b|\b(?:re-?)?reviewed by\b|\bready for (?:\w+'s )?review\b"
-                         r"|\brequested review\b|\b(?:review|approval) requested\b", re.I)
-SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work)(?:'s)?(?: review(?:er)?s?| \w+)?"
-                         r"|\b(?:okay|ok|go|approv\w*) to (?:mark|make) (?:it|\S+) ready\b|\bdismiss\w*[^;]*?approvals?\b",
+# A wait on a review or approval, matched broadly, since the PR's requested reviewers already say
+# whether one was asked for. Not one: a word joined into a name (review-list, bot-review-label.yml),
+# a self-check, an okay to mark it ready, a push that would dismiss an approval, the user's own
+# call, or an approved reply. Checked against 139 real waits: it finds every review wait the
+# earlier wording found, and refuses the user's call only when written with their name.
+REVIEW_WAIT = re.compile(r"(?<![\w.-])(?:re-?)?(?:review(?:ers?|s|ed|ing)?|approv(?:al|als|e|ed|es|ing)?)(?![\w.-])",
                          re.I)
+SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work)(?:'s)?(?: review(?:er)?s?| \w+)?"
+                         r"|\b(?:okay|ok|go|approv\w*) to (?:mark|make) (?:it|\S+) ready\b|\bdismiss\w*[^;]*?approvals?\b"
+                         r"|\bthe user\b[^;]*|\buser call\b[^;]*|\bapproved (?!by\b)\w+", re.I)
 
 
 def open_work(lines: list[str], slug: str, row: dict[str, str]) -> None:

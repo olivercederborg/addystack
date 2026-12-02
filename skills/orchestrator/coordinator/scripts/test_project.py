@@ -234,7 +234,9 @@ class OpenWork(unittest.TestCase):
 
     def test_a_review_wait_in_any_form_is_refused_on_a_draft(self):
         for waits in ("ready for the maintainer's review", "waiting to be reviewed by the maintainer",
-                      "web acme/kit#183 ← the maintainer's review"):  # an arrow with no PR before it is free text
+                      "web acme/kit#183 ← the maintainer's review",  # an arrow with no PR before it is free text
+                      "the maintainer review of draft #183", "a reviewer", "a human reviewer", "an approving review",
+                      "the maintainer re-review", "the maintainer’s review", "Frankie re-review at 6cc256b"):
             with self.subTest(waits):
                 said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits, code=1)
                 self.assertIn("acme/kit#183 is a draft", said)
@@ -256,7 +258,7 @@ class OpenWork(unittest.TestCase):
                       "the user: push #6504 dismissing both approvals (queue 12)",
                       "build slot; after review-list (DEV-4227) since both edit the inbox",
                       "restack onto develop: a modify/delete conflict on bot-review-label.yml",
-                      "worker: review #18, restack #16→#18→#20 on main", "the user's approval of the close drafts",
+                      "the user's approval of the close drafts", "user call: approve plan + 14 additions",
                       "user call: push 2 tests (dismisses the maintainer's approval) or merge a520f47"):
             with self.subTest(waits):
                 self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
