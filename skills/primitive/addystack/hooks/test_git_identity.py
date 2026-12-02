@@ -9,6 +9,11 @@ import os, pathlib, shlex, shutil, subprocess, sys, tempfile, unittest
 
 HOOKS = pathlib.Path(__file__).resolve().parent
 SCRIPT = HOOKS / "git-identity.py"
+# Whether this git runs hooks from config. One that doesn't, such as Debian 13's 2.47, runs the
+# script from a hooks folder the scratch global config names instead, with the same
+# arguments, stdin, and environment.
+CONFIG_HOOKS = "hook.<friendly-name>.command" in subprocess.run(
+    ["git", "help", "--config"], capture_output=True, text=True).stdout.split("\n")
 V = {"GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x", "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"}
 
 
@@ -34,11 +39,20 @@ class Repo(unittest.TestCase):
         self.git("push", "-q", "origin", "main")
 
     def configure(self, path, identity):
-        """Writes the hook sections, and with identity `t <t@acme.com>`, to the config at path."""
-        settings = [("hook.identity-commit.event", "pre-commit"),
-                    ("hook.identity-commit.command", f"{shlex.quote(str(SCRIPT))} pre-commit"),
-                    ("hook.identity-push.event", "pre-push"),
-                    ("hook.identity-push.command", f"{shlex.quote(str(SCRIPT))} pre-push")]
+        """Wires the script for both events, and with identity `t <t@acme.com>`, in the config
+        at path: as hook sections, or on a git without them, through core.hooksPath."""
+        if CONFIG_HOOKS:
+            settings = [("hook.identity-commit.event", "pre-commit"),
+                        ("hook.identity-commit.command", f"{shlex.quote(str(SCRIPT))} pre-commit"),
+                        ("hook.identity-push.event", "pre-push"),
+                        ("hook.identity-push.command", f"{shlex.quote(str(SCRIPT))} pre-push")]
+        else:
+            folder = self.dir / "hooks"
+            folder.mkdir(exist_ok=True)
+            for event in ("pre-commit", "pre-push"):
+                (folder / event).write_text(f'#!/bin/sh\nexec {shlex.quote(str(SCRIPT))} {event} "$@"\n')
+                (folder / event).chmod(0o755)
+            settings = [("core.hooksPath", str(folder))]
         if identity:
             settings += [("user.name", "t"), ("user.email", "t@acme.com")]
         for key, value in settings:
