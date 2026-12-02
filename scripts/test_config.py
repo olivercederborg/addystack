@@ -173,6 +173,12 @@ class Validate(unittest.TestCase):
             Issue("reviewers.fallback.effort", "unknown key; expected one of driverKind, model, options"),
         ])
 
+    def test_a_fallback_reviewer_needs_ids_that_arent_blank(self):
+        self.assertEqual(self.issues({"reviewers": {"fallback": {"driverKind": "antigravity", "model": ""}}}),
+                         [Issue("reviewers.fallback.model", '"" doesn\'t match ^\\S+$(?!\\n)')])
+        self.assertEqual(self.issues({"reviewers": {"fallback": {"driverKind": "antigravity",
+                                                                 "model": "gemini-4-neon"}}}), [])
+
     def test_a_fallback_reviewer_names_its_ids_and_options_as_delegate_task_takes_them(self):
         target = {"driverKind": "antigravity\n", "model": 4, "options": {"thought_level": ["high"], "fast": True}}
         self.assertEqual(self.issues({"reviewers": {"fallback": target}}), [
