@@ -36,8 +36,9 @@ A message that commits were pushed, or the base moved, names the App's review at
 head, or that none came, and voids every earlier block. Redo the own diff and the
 decisions from that review (step 1), keeping each F-label with its key (step 3).
 
-- Reply only about the reviewer's decisions that changed or are new: each one's block
-  again, led by what changed, in its group's place.
+- Reply only about the reviewer's decisions that changed or are new: their blocks again,
+  each led by what changed, grouped as step 3 groups them, one group now and the rest in
+  later turns.
 - When drafts were shown and none of theirs changed: one line and a new block of the same
   drafts, each comment moved to its decision's line at the new head and merge base, not
   quoted again.
