@@ -6,6 +6,13 @@ you had.
 
 ## Unreleased
 
+- **Fallback reviewer** (T3 Code): `"reviewers": { "fallback": <target> }` names a
+  `delegate_task` target, such as `{ "driverKind": "antigravity", "model":
+  "gemini-4-neon", "options": { "thought_level": "high" } }`, that reviews in place of
+  the other provider's reviewer when it fails to start, fails, or runs past the skill's
+  time cap. review-loop, review-code, and scope-grill run it with the same prompt and
+  label the round **fallback: <model>** with the reason. It's `null` by default, and a
+  round then goes on with one reviewer, as before.
 - **Money movement is a one-way door in every repo**: request-human-review's
   `gates.py check` fails on a money-movement change that alters what its code does until
   it has a one-way-door decision, whatever the repo's PR template says. A template can no
