@@ -5800,6 +5800,7 @@ class CardCheck(unittest.TestCase):
         # either case, and a later Next line whose key an earlier line used for something else.
         for line in ("- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
                      "- **a →** merge #12", "- **A)** merge #12", "**Next**: `a` merge #12", "2. a. merge #12",
+                     "- `a`. merge #12", "- **a**. merge #12",  # review-loop r2 on #183
                      "a) inspect the checks\n\n**Next**\n\n- `a` → merge #12"):
             with self.subTest(line=line):
                 self.assertIn('option a, "merge #12", is one a gate takes', checked(head + line + "\n"))
