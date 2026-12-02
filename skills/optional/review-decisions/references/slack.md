@@ -17,8 +17,8 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
   artifact rather than showing it. Text pictures (code, a `diff`, a walked example) stay
   inline.
 - End each message that waits on the reviewer with one prompt line, before the drafts block,
-  built from step 3's answers spelled as they are, and `go` only to draft the approval when
-  nothing needs a call.
+  built from step 3's answers spelled as they are, and `go` only to draft step 4's verdict
+  when nothing needs a call.
 - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
   their relayed message gives, or its mention form to answer them directly. Name anyone
   who hasn't written, such as the author or another reviewer, by their GitHub profile
