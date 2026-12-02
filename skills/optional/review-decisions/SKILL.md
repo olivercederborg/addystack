@@ -49,14 +49,14 @@ the reviewer.
      Decisions table first, then the diff and the issue.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
-- **The reviewer's decisions**: of the App's handoff decisions, exactly those
-  `request-human-review`'s `scripts/handoff.py <PR> --for <login>` prints, run in the
-  checkout; one that handoff lacks is theirs too.
+- **The reviewer's decisions**: of the App's handoff decisions, those
+  `request-human-review`'s `scripts/handoff.py <PR> --for <login>` prints; one the
+  handoff lacks is theirs too.
 - **Gated only**: once an App reviewed at the head, or a push kept its approval, its
   latest review's **Needs a human** list is the list, even when empty. Take each item's
   decision and `code` from the review and word its ask from them, since the App's handoff
-  can lag it under the same ID; `--for` only says whether an item is the reviewer's,
-  matched by ID or key; one the handoff lacks is theirs. Another person's handoff still
+  can lag it under the same ID; `--for` says, by ID or key, whether an item is theirs;
+  one it lacks is. Another person's handoff still
   adds its decisions. Take no Decisions-table rows and run no gates yourself. Drop a
   decision a person agreed to in an earlier review by this skill only on a sure match: its
   summary names the ID as agreed, the ask is the same, and its code is untouched since.
@@ -118,7 +118,8 @@ one about loading the PR.
   needs.
 - Group 1 in full, as step 3 shows a group, ending with its prompt.
 
-With no decision left, send one short message offering `go` to draft the approval.
+With none of theirs left, send one short message naming who holds the rest; `go` drafts
+the approval only when nobody does, else a comment.
 
 **Done when:** the reviewer has seen every group's name and group 1, and by hand the
 estimate.
