@@ -125,7 +125,7 @@ def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | N
     if no_second_opinion is not None:
         decisions.append({'key': SECOND_OPINION, 'id': None, 'gate': None, 'code': '', 'why': no_second_opinion,
                           'decision': "The other provider's review of the whole PR didn't run",
-                          'ask': 'Review the whole PR in its place: is anything here wrong or risky?'})
+                          'ask': 'Review the whole PR in its place: did you find nothing here wrong or risky?'})
     placed = reviewers.place(facts['rules'], decisions, facts['changed'])
     author, engaged = facts['author'], facts['engaged']
     weights, held = facts['settings']['weights'], _held(facts['handoffs'], engaged)

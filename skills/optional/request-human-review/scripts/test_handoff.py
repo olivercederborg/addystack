@@ -295,6 +295,12 @@ class Plan(unittest.TestCase):
         # No decision in an area: no main area.
         self.assertIsNone(main(verdict(decision('D1', 'docs/adr/1.md:1')), self.facts(changed=['docs/adr/1.md'])))
 
+    def test_a_second_opinion_that_did_not_run_asks_so_that_agree_means_nothing_is_wrong(self):
+        block = handoff.read(self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                                       no_second_opinion='timed out')['comment'])
+        self.assertEqual(block['decisions'][-1]['ask'],
+                         'Review the whole PR in its place: did you find nothing here wrong or risky?')
+
     def test_no_text_in_a_decision_can_close_the_block(self):
         drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12', text='Stop at --> and <!-- here')))
         self.assertEqual(handoff.read(drafted['comment'])['decisions'][0]['decision'], 'Stop at --> and <!-- here')
