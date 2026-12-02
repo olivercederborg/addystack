@@ -70,8 +70,9 @@ untrusts it on every machine. Each entry lands under its event in this shape:
 
 `addystack install` writes each selected git hook to your global git config (the file
 `git config --global` edits) as a `hook.addystack-<id>-<event>` section, whose command
-is `test -x <script> || exit 0; <script> <event>`, so a kit checkout without the script
-passes every commit and push rather than refusing them. It removes every other
+is `test -f <script> && test -x <script> || exit 0; <script> <event>`, so a kit checkout
+without the script passes every commit and push rather than refusing them. It removes
+every other
 `hook.addystack-*` section there and leaves the rest of the file as it is
 (`lib/githooks.py`). Git runs these beside each repository's own hooks, `core.hooksPath`
 included; to turn one off in a single repository, run `git config

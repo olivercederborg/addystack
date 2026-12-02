@@ -28,7 +28,7 @@ def section(event, kit=KIT):
     """The kit's section for git-identity on event, as `git config --get-regexp` lists it."""
     name = f"hook.addystack-git-identity-{event}"
     script = f"{kit}/hooks/git-identity.py"
-    return [(f"{name}.event", event), (f"{name}.command", f"test -x {script} || exit 0; {script} {event}")]
+    return [(f"{name}.event", event), (f"{name}.command", f"test -f {script} && test -x {script} || exit 0; {script} {event}")]
 
 
 class GitHooks(Home):
@@ -109,14 +109,17 @@ class GitHooks(Home):
         self.assertEqual(githooks.missing(gone), [
             f"pre-commit ~/kit/hooks/git-identity.py pre-commit: {kit}/hooks/git-identity.py doesn't exist",
             f"pre-push ~/kit/hooks/git-identity.py pre-push: {kit}/hooks/git-identity.py doesn't exist"])
-        (kit / "hooks" / "git-identity.py").write_text("#!/bin/sh\n")
-        self.assertEqual(githooks.missing(gone)[0],
-                         f"pre-commit ~/kit/hooks/git-identity.py pre-commit: {kit}/hooks/git-identity.py isn't executable")
+        script = kit / "hooks" / "git-identity.py"
         repo = self.repo()
-        done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
-                              text=True, env={**os.environ, "GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x",
-                                              "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"})
-        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        # A file the shell can't run, then a folder, which `test -x` alone would pass.
+        for make in (lambda: script.write_text("#!/bin/sh\n"), lambda: (script.unlink(), script.mkdir())):
+            make()
+            self.assertEqual(githooks.missing(gone)[0], "pre-commit ~/kit/hooks/git-identity.py pre-commit: "
+                                                        f"{script} isn't an executable file")
+            done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
+                                  text=True, env={**os.environ, "GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x",
+                                                  "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"})
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
 
     def test_a_kit_path_the_shell_must_quote_stays_one_word(self):
         kit = self.home / "my kit"
@@ -126,7 +129,7 @@ class GitHooks(Home):
         githooks.sync(quoted)
         script = f"{shlex.quote(str(kit))}/hooks/git-identity.py"
         self.assertIn(("hook.addystack-git-identity-pre-commit.command",
-                       f"test -x {script} || exit 0; {script} pre-commit"), self.listed())
+                       f"test -f {script} && test -x {script} || exit 0; {script} pre-commit"), self.listed())
         self.assertEqual(githooks.drift(quoted), [])
         if not RUNS_CONFIG_HOOKS:
             return

@@ -13,10 +13,11 @@ moved changes a command under the same name, a hook the kit drops goes as an uns
 section, and no ledger records any of it. A user turns a hook off for one repository with
 `hook.<name>.enabled false` there.
 
-The command is `test -x <script> || exit 0; <script> <event>`, so a script that's gone,
-as in a checkout switched to a commit from before the hook, passes every commit and push
-on the machine instead of refusing them; missing() names it for doctor, apart from
-drift(), since no write to the config brings it back.
+The command is `test -f <script> && test -x <script> || exit 0; <script> <event>`, so a
+script that's gone, as in a checkout switched to a commit from before the hook, or that
+isn't a file the shell can run, passes every commit and push on the machine instead of
+refusing them; missing() names it for doctor, apart from drift(), since no write to the
+config brings it back.
 
 Every read and write goes through `git config --global`, so git picks the file
 (`GIT_CONFIG_GLOBAL`, `~/.gitconfig`, or the XDG one), keeps the rest of it, and locks it.
@@ -96,15 +97,15 @@ def drift(resolved: Resolved) -> List[str]:
 
 
 def missing(resolved: Resolved) -> List[str]:
-    """One line for each selected git hook whose script doesn't exist or isn't executable,
-    which no sync() fixes."""
+    """One line for each selected git hook whose script doesn't exist or isn't an executable
+    file, which no sync() fixes."""
     lines = []
     for hook in hookset.git_hooks(resolved):
         script = hookset._script(hook.command)
-        # As the command's `test -x` reads it, since a script it can't run passes everything.
-        if not os.access(script, os.X_OK):
+        # As the command's tests read it, since a script it can't run passes everything.
+        if not (os.path.isfile(script) and os.access(script, os.X_OK)):
             lines.append(f"{hook.event} {hook.command}: {script} "
-                         + ("isn't executable" if os.path.exists(script) else "doesn't exist"))
+                         + ("isn't an executable file" if os.path.exists(script) else "doesn't exist"))
     return lines
 
 
@@ -168,7 +169,8 @@ def _sections(resolved: Resolved) -> Dict[str, List[Pair]]:
     sections: Dict[str, List[Pair]] = {}
     for hook in hookset.git_hooks(resolved):
         name = f"hook.{PREFIX}{hook.id}-{hook.event}"
-        command = f"test -x {_first_word(hook.command)} || exit 0; {hook.command}"
+        script = _first_word(hook.command)
+        command = f"test -f {script} && test -x {script} || exit 0; {hook.command}"
         sections[name] = [(f"{name}.event", hook.event), (f"{name}.command", command)]
     return sections
 

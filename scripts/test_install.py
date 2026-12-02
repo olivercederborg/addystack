@@ -740,9 +740,9 @@ class GitHooks(Home):
         script = f"{KIT}/hooks/git-identity.py"
         self.assertIn(f"changed {self.gitconfig} (git-hooks)\n"
                       "  + hook.addystack-git-identity-pre-commit.event pre-commit\n"
-                      f"  + hook.addystack-git-identity-pre-commit.command test -x {script} || exit 0; {script} pre-commit\n"
+                      f"  + hook.addystack-git-identity-pre-commit.command test -f {script} && test -x {script} || exit 0; {script} pre-commit\n"
                       "  + hook.addystack-git-identity-pre-push.event pre-push\n"
-                      f"  + hook.addystack-git-identity-pre-push.command test -x {script} || exit 0; {script} pre-push\n",
+                      f"  + hook.addystack-git-identity-pre-push.command test -f {script} && test -x {script} || exit 0; {script} pre-push\n",
                       out)
         self.assertEqual([key for key, _ in self.sections()], [
             "hook.addystack-git-identity-pre-commit.event", "hook.addystack-git-identity-pre-commit.command",
