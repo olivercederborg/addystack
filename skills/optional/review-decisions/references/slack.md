@@ -9,7 +9,7 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
   no tables and no HTML but the drafts block or quiet marker. Quote each shown draft
   without its disclosure line and summary marker; the block keeps both.
 - Lead with what a user or the reviewer meets, then the detail.
-- Words at most: the overview, 80 before group 1; each decision's block, 60 and one
+- Words at most: the overview, 80 before group 1; each decision's block, 80 and one
   picture of 10 lines; a message after a push, 60 outside the blocks it shows again; any
   other reply, 80.
 - An image ends the Slack message it's in, so link a screenshot from the PR or its review

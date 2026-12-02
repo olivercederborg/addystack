@@ -127,7 +127,8 @@ estimate.
 
 Group the reviewer's decisions, one to three related ones each (one topic or code area),
 groups holding a one-way door first. Show one group per turn, in overview order; others'
-decisions only if asked. Each decision is a block of about 60 words:
+decisions only if asked. Each decision is a block of about 80 words, one sentence for
+each part but the picture:
 
 - **Label and question**: its `D<n>`, or its F-label when it has no `id`, and its ask
   from step 1's source, as the one question the reviewer answers.
