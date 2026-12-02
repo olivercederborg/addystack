@@ -142,7 +142,8 @@ drafted in a **Review** note.
 A draft always gets `mergeable: no (draft; …)`. That `no` doesn't count against done;
 only its merge state does. A draft whose `required` says `not run (draft; …)` is done
 without CI once its threads are handled and nothing conflicts: its checks line names
-`⚠️ CI not run (draft)`. For a draft of the user's, then run
+`⚠️ CI not run (draft)`. For a draft of the user's that their latest message doesn't ask
+to stop watching, then run
 `<kit>/hooks/unwatch-gate.py --dry-run '<PR url>' --session none` from its checkout
 (`<kit>`: the addystack skill's folder; `none` checks it as no session, so a worker's run
 counts too). When it says the draft is due for ready (a `gate` repo, Done on its current diff), do what it names:
