@@ -254,6 +254,16 @@ class PrePush(Repo):
         said = self.refused(self.push("origin", "second"))
         self.assertIn(f"- `v <v@x>` as author and committer, in 1 commit:\n    {made[:10]} unpushed by v\n", said)
 
+    def test_reads_a_push_whose_refspec_names_a_commit_by_an_expression_with_spaces(self):
+        self.commit_as("fix bug")
+        self.commit_as("later\n\nits body")
+        for source in ("HEAD^{/fix bug}", "HEAD^{/later\n\nits}"):
+            with self.subTest(source=source):
+                done = self.push("origin", f"{source}:refs/heads/picked")
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+        made = self.commit_as("fix by v", **V)
+        self.assertIn(f"    {made[:10]} fix by v\n", self.refused(self.push("origin", "HEAD^{/fix by}:refs/heads/picked")))
+
     def test_a_deletion_passes(self):
         self.git("checkout", "-q", "-b", "obsolete")
         self.commit_as("by v", **V)

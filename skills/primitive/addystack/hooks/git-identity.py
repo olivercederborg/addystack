@@ -51,6 +51,10 @@ from typing import Dict, List, Optional, Tuple
 # the hostnames git builds an address from when none is set.
 RESERVED = re.compile(r"(?:^|\.)(?:example\.(?:com|net|org)|example|test|invalid|localhost|local)$")
 ROLES = ("author", "committer")
+# A pre-push line's `<local sha> <remote ref> <remote sha>`. The local ref before it is
+# what the push's refspec named, which may be an expression with spaces or newlines, such as
+# `HEAD^{/fix bug}`, so only the three fields after it are read.
+PUSHED = re.compile(r" ([0-9a-f]{40}|[0-9a-f]{64}) \S+ ([0-9a-f]{40}|[0-9a-f]{64})\n")
 # Seconds for each git command; git waits on the hook, so a stuck one would hold the commit.
 TIMEOUT = 60
 
@@ -178,13 +182,14 @@ def push(lines: str) -> List[str]:
     elsewhere = [name for name, urls in remote_urls().items()
                  if urls and not any(map(on_this_machine, urls)) and not set(name) & set("*?[\\")]
     commits: Dict[str, Tuple[str, str, str]] = {}  # sha: (author, committer, subject), in the order read
-    # Split on "\n" alone, since a name may hold a character splitlines breaks at.
-    for line in filter(None, lines.split("\n")):
-        _, local, _, remote = line.split(" ")
+    if not re.fullmatch(f"(?s)(?:.*?{PUSHED.pattern})*", lines):
+        raise RuntimeError("git's pre-push input isn't `<local ref> <local sha> <remote ref> <remote sha>` lines")
+    for local, remote in PUSHED.findall(lines):
         if zero(local):  # a deletion sends no commit
             continue
         listed = git("--no-replace-objects", "rev-list", "--no-commit-header", "--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%s",
                      *sent(local, remote, elsewhere), "--", env=env)
+        # Split on "\n" alone, since a name may hold a character splitlines breaks at.
         for record in filter(None, listed.split("\n")):
             sha, author, committer, subject = record.split("\0", 3)
             commits.setdefault(sha, (author, committer, subject))
