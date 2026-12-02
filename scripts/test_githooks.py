@@ -190,7 +190,8 @@ class GitHooks(Home):
 
     def test_a_config_git_cant_read_or_write_raises(self):
         self.write(self.gitconfig, "[bad\n")
-        with self.assertRaisesRegex(ValueError, f"git can't read {re.escape(str(self.gitconfig))}: .*bad config line 1"):
+        with self.assertRaisesRegex(ValueError, "git can't read the global git config: .*bad config line 1 in file "
+                                    + re.escape(str(self.gitconfig))):
             githooks.drift(self.resolved)
         os.environ["GIT_CONFIG_GLOBAL"] = str(self.home / "no-such-folder" / "gitconfig")
         with self.assertRaisesRegex(OSError, "git couldn't write .*no-such-folder/gitconfig"):

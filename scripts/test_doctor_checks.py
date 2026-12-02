@@ -2,7 +2,7 @@
 each passes on a working install and fails with a fix line naming what to run."""
 from __future__ import annotations
 
-import json, os, shlex, shutil, subprocess, sys, unittest
+import json, os, pathlib, shlex, shutil, subprocess, sys, unittest
 
 from addystack_home import KIT, SKILLS, Home
 
@@ -326,6 +326,14 @@ class GitHooks(Doctor):
                                f"pre-push: {kit}/hooks/git-identity.py doesn't exist")
         self.assertEqual(lines[lines.index(line) + 1].strip(), "fix: restore each script, executable, in the kit, or "
                          "add its hook to hooks.disable in ~/.config/addystack/addystack.jsonc")
+
+    def test_a_global_git_config_git_cant_read_fails_naming_the_file(self):
+        config = pathlib.Path(self.env["GIT_CONFIG_GLOBAL"])
+        config.write_text("[bad\n")
+        line, fix = self.check("git hooks")
+        self.assertTrue(line.startswith("FAIL  git hooks: git can't read the global git config: "), line)
+        self.assertIn(f"bad config line 1 in file {config}", line)
+        self.assertEqual(fix, "fix: fix the file git names, then run addystack install")
 
     def test_a_git_without_config_hooks_passes_saying_the_hooks_are_off_and_drift_still_fails(self):
         self.old_git()

@@ -255,7 +255,7 @@ def _git_hooks(value: Optional[Resolved]) -> Check:
     try:
         wiring = githooks.drift(value)
     except ValueError as error:
-        return Check("git hooks", False, str(error), f"fix {githooks.config_file()}, then run addystack install")
+        return Check("git hooks", False, str(error), "fix the file git names, then run addystack install")
     gone = githooks.missing(value)
     if not selected and not wiring:
         return Check("git hooks", True, "not needed: no git hook is selected", None)

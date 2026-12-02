@@ -180,16 +180,17 @@ def _write(*args: str, file: Optional[Path] = None) -> None:
 def _current(file: Optional[Path] = None) -> List[Pair]:
     """Each key and value of the kit's sections in file, or in the one `--global` edits, in
     the file's order. Raises ValueError when git can't read it."""
-    path = file or config_file()
+    # For `--global` git parses every global file first and names the one it can't read.
+    what = file or "the global git config"
     try:
         done = subprocess.run(["git", "config", *_scope(file), "-z", "--get-regexp", f"^hook\\.{PREFIX}"],
                               capture_output=True, timeout=_TIMEOUT, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as error:
-        raise ValueError(f"git can't read {path}: {error}") from error
+        raise ValueError(f"git can't read {what}: {error}") from error
     if done.returncode == 1:  # no such key, or no file yet
         return []
     if done.returncode:
-        raise ValueError(f"git can't read {path}: "
+        raise ValueError(f"git can't read {what}: "
                          f"{done.stderr.decode(errors='replace').strip()[:200] or f'exit {done.returncode}'}")
     pairs: List[Pair] = []
     # -z: each `key\nvalue` ends in NUL, so a value can hold any other character; a key with
