@@ -161,14 +161,22 @@ def unpickable(reply, event):
               if turn_block.picked(reply, option.key) is None]
     for key, text, line in lines:
         option, needs = turn_block.picked(reply, key), "stop:merge" if merge_go.literal_go(text) else "stop:push"
-        if key in {miss[0] for miss in missed} or option is not None and option.cls == needs \
-                and turn_block.key_line(key, turn_block.as_shown(option.text)).fullmatch(turn_block.as_shown(line)):
+        if key in {miss[0] for miss in missed}:
             continue
-        missed.append((key, text, user_turn.letter_miss(reply, key, "this reply") if option is None else
-                       f'this reply\'s turn block gives key {key} to the {option.cls} option "{option.text}", and '
-                       f"a gate takes the user's key as that go only from a {needs} option" if option.cls != needs else
-                       f'this reply offers key {key} for "{option.text}" too, which its turn block gives it to: '
-                       "give each option its own key"))
+        if option is None:
+            why = user_turn.letter_miss(reply, key, "this reply")
+        elif option.cls != needs:
+            why = (f'this reply\'s turn block gives key {key} to the {option.cls} option "{option.text}", and a gate '
+                   f"takes the user's key as that go only from a {needs} option")
+        elif not turn_block.key_line(key, turn_block.as_shown(option.text)).fullmatch(turn_block.as_shown(line)):
+            why = (f'this reply offers key {key} for "{option.text}" too, which its turn block gives it to: '
+                   "give each option its own key")
+        elif not gate_go(option.text):  # the line's markup in the block's text, as "merge #12 · *recommended*"
+            why = (f'this reply\'s turn block gives key {key} the text "{option.text}", which no gate takes as a go: '
+                   "write the option's text in the block without the line's markup")
+        else:
+            continue
+        missed.append((key, text, why))
     return missed
 
 
