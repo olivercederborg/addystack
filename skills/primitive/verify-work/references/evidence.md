@@ -35,6 +35,10 @@ it stays in it:
 git clone --shared --no-checkout <repo> /tmp/<name> && git -C /tmp/<name> checkout --detach <base-sha>
 ```
 
+A partial clone lacks files this clone can't fetch, and the checkout then names each as
+`unable to read`. There, use `git -C <repo> worktree add --detach /tmp/<name> <base-sha>`,
+and run no `git config` in it: a linked worktree writes the repo's own config.
+
 Compare outcomes: accept or reject, status, branch taken, rows written, outbound
 payloads. Changed message text, log format, and doc wording are notes, not breaks.
 
