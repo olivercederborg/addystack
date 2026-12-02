@@ -68,7 +68,7 @@ if args[1] == "checks":  # checks.json: {ref: [exit code, [{bucket}…]]}; with 
     sys.exit(checks[key][0])
 if key not in prs:
     sys.exit("no pull requests found")
-pr = {"headRefOid": "c0ffee1234", "author": {"login": "me"}, **prs[key]}  # a head that never moves, unless a test sets one
+pr = {"headRefOid": "c0ffee1234", "author": {"login": "me"}, "reviewRequests": [], **prs[key]}  # a head that never moves, unless a test sets one
 print(json.dumps({field: pr[field] for field in args[args.index("--json") + 1].split(",")}))
 """
 

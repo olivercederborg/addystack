@@ -428,17 +428,22 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
     return dict(zip(header, cells))
 
 
-# A wait on a person's or an App's review. Self-checks run on a draft, and so does a wait to
-# mark it ready, such as the user's okay.
-REVIEW_WAIT = re.compile(r"\b(?:review(?:ers?|s|ed|ing)?|approv\w*)\b", re.I)
+# A wait on a review or approval someone gives the PR: a person's, a human's, a teammate's, or
+# one asked of a reviewer. Checked against 139 real waits: the user's own calls ("the user:
+# approve plan"), names that hold the word (review-list, bot-review-label.yml), self-checks, and
+# a push that would dismiss an approval are not one.
+REVIEW_WAIT = re.compile(r"\b(?:(?!user's)\w+'s|human|code[- ]owner|maintainer|teammate)\s+(?:re-?)?(?:review|approval)s?\b"
+                         r"|\b(?:review|approval)s? (?:from|by)\b|\b(?:re-?)?reviewed by\b|\bready for (?:\w+'s )?review\b"
+                         r"|\brequested review\b|\b(?:review|approval) requested\b", re.I)
 SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work)(?:'s)?(?: review(?:er)?s?| \w+)?"
-                         r"|\b(?:okay|ok|go|approv\w*) to (?:mark|make) (?:it|\S+) ready\b", re.I)
+                         r"|\b(?:okay|ok|go|approv\w*) to (?:mark|make) (?:it|\S+) ready\b|\bdismiss\w*[^;]*?approvals?\b",
+                         re.I)
 
 
-def open_work(lines: list[str], slug: str, row: dict[str, str], view=None) -> None:
+def open_work(lines: list[str], slug: str, row: dict[str, str]) -> None:
     """Refuses a `worker` write whose row hides an open PR: `done` while the row's PR is open,
     since the tick reads a PR only on an open row and a phase end drops done rows, and a Waits
-    on naming a review of a PR that is a draft, which waits for no reviewer yet. A wait written
+    on naming a review of a draft no reviewer is requested on, which nobody is asked to give. A wait written
     `<PR> ← <blocker>` holds for its PR, free text for each of the row's PRs. A PR gh can't
     read passes. On Dec 1, 2026 a coordinator wrote `--state done --waits "<the maintainer>'s
     review of draft #183"`, and the draft sat 2.5 hours with no reviewer asked, until the
@@ -453,15 +458,16 @@ def open_work(lines: list[str], slug: str, row: dict[str, str], view=None) -> No
             reviewed |= named or refs
     done = row.get(COLUMNS["state"], "").startswith("done")
     for ref in sorted(ref for ref in (refs if done else set()) | reviewed if not ref.startswith("?")):
-        pull = (view or view_pr)(ref)
+        pull = view_pr(ref)
         if done and ref in refs and pull and pull.state == "OPEN":
             raise ProjectError(f"{ref} is still open, so {slug!r} isn't done: the tick reads a PR only on an open "
                                "row, and a phase end drops done rows. Set --state waiting, with --waits naming who "
                                "acts next, such as the user's merge go, the merge line, or a requested reviewer")
-        if ref in reviewed and pull and pull.state == "OPEN" and pull.draft:
-            raise ProjectError(f"{ref} is a draft, and a review waits until it's ready: mark it ready (`gh pr ready`) "
-                               "and request the reviewer, then write the wait, or write what comes before ready, such "
-                               "as review-loop or the user's okay")
+        if ref in reviewed and pull and pull.state == "OPEN" and pull.draft and not pull.reviewers:
+            raise ProjectError(f"{ref} is a draft with no reviewer requested, so nobody is asked for that review: "
+                               "request the reviewer (`gh pr edit --add-reviewer`), or mark it ready when the user's "
+                               "trust allows, then write the wait; or write what comes first, such as review-loop or "
+                               "the user's okay")
 
 
 def listen(lines: list[str], key: str, value: str) -> None:
@@ -658,17 +664,21 @@ class Pull(NamedTuple):
     draft: bool
     head: str  # the head commit's SHA
     author: str  # the login that opened it
+    reviewers: tuple[str, ...] = ()  # the logins and teams asked to review it
 
 
 def view_pr(ref: str) -> Pull | None:
-    """The state, draft flag, head, and author of `owner/repo#N`; None when unread."""
+    """The state, draft flag, head, author, and requested reviewers of `owner/repo#N`; None
+    when unread."""
     repo, number = ref.split("#")
-    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "state,isDraft,headRefOid,author"])
+    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json",
+                      "state,isDraft,headRefOid,author,reviewRequests"])
     if code:
         _warn(f"tick: `gh pr view {number} -R {repo}` exited {code}: {(out.strip().splitlines() or [''])[-1][:200]}")
     try:
         pr = json.loads(out) if code == 0 else None
-        return Pull(pr["state"], pr["isDraft"], pr["headRefOid"], pr["author"]["login"]) if pr else None
+        return Pull(pr["state"], pr["isDraft"], pr["headRefOid"], pr["author"]["login"],
+                    tuple(who.get("login") or who.get("name") or "" for who in pr["reviewRequests"])) if pr else None
     except (ValueError, KeyError, TypeError):
         return None
 

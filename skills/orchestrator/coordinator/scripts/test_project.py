@@ -204,7 +204,7 @@ class OpenWork(unittest.TestCase):
     def test_refuses_a_review_wait_on_a_draft(self):
         said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
                            "--waits", "the maintainer's review of draft #183", code=1)
-        self.assertIn("acme/kit#183 is a draft, and a review waits until it's ready: mark it ready (`gh pr ready`)", said)
+        self.assertIn("acme/kit#183 is a draft with no reviewer requested", said)
         self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
                     "--waits", "review-loop, then the user's okay to mark it ready")
         self.prs["acme/kit#183"]["isDraft"] = False
@@ -242,6 +242,24 @@ class OpenWork(unittest.TestCase):
     def test_a_blocker_pr_is_no_review_whatever_its_repo_is_called(self):
         self.prs["acme/app#12"] = {"state": "OPEN", "isDraft": True}
         self.worker("narrow-paths", "--pr", "#12", "--state", "waiting", "--waits", "#12 ← acme/code-review#5")
+
+    def test_a_review_wait_passes_on_a_draft_whose_reviewer_was_requested(self):
+        # Dec 2, 2026: the user asked for a teammate's review on three drafts, and their rows wait on it.
+        self.prs["acme/kit#183"]["reviewRequests"] = [{"login": "teammate"}]
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                    "--waits", "the maintainer's re-review (re-requested 2026-12-01)")
+
+    def test_only_a_review_someone_else_gives_counts_as_a_review_wait(self):
+        # Real waits written on drafts with no reviewer requested, none of them a review of the PR.
+        for waits in ("after review-loop + ready + request: the coordinator sends the approved reply in the thread",
+                      "the user: plan approval (queue 5) since 2026-12-01", "the user: approve 3 replies",
+                      "the user: push #6504 dismissing both approvals (queue 12)",
+                      "build slot; after review-list (DEV-4227) since both edit the inbox",
+                      "restack onto develop: a modify/delete conflict on bot-review-label.yml",
+                      "worker: review #18, restack #16→#18→#20 on main", "the user's approval of the close drafts",
+                      "user call: push 2 tests (dismisses the maintainer's approval) or merge a520f47"):
+            with self.subTest(waits):
+                self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
 
     def test_passes_what_it_cant_read_and_writes_that_set_neither(self):
         self.worker("fix-picks", "--pr", "acme/kit#999", "--state", "done")  # gh can't read it
