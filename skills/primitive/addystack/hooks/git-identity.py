@@ -23,11 +23,12 @@ another email without it.
 
 `pre-push` reads git's stdin, one `<local ref> <local sha> <remote ref> <remote sha>`
 line per ref, and refuses when a commit the push sends has a placeholder author or
-committer: for every ref, those reachable from `<local sha>` and from neither `<remote sha>`,
-when this repository has it, nor any remote-tracking ref. So a branch rebased onto one a
-remote already holds reads only its own commits, and a force push over commits this
-repository never fetched still reads every commit it sends. A deletion sends none. The reason lists each commit under the role it holds a placeholder in. It
-reads commits as they are, past replace refs and a grafts file.
+committer: for every ref, those reachable from `<local sha>` and from neither `<remote
+sha>`, when this repository has it, nor any remote-tracking ref. So a branch rebased onto
+one a remote already holds reads only its own commits, and a force push over commits this
+repository never fetched still reads every commit it sends. A deletion sends none. The
+reason lists each commit under the role it holds a placeholder in. It reads commits as
+they are, past replace refs and a grafts file.
 
 A placeholder email has no `@`, a single-label domain (`v@x`), or a domain that is or
 ends in a reserved name: example.com, example.net, example.org, .example, .test,
@@ -118,7 +119,7 @@ def origin(role: str, email: str) -> str:
     return "which git guessed from the hostname, since none is set: set your own address as `user.email`"
 
 
-def local(url: str) -> bool:
+def on_this_machine(url: str) -> bool:
     """Whether git reads url from this machine's disk: a `file://` URL, or a path. Git tells a
     path from an scp-style `host:path` by its first colon: a path has none, or a slash before
     it (url_is_local_not_ssh in git's connect.c). Any other URL, `https://`, `ssh://`, or a
@@ -129,12 +130,12 @@ def local(url: str) -> bool:
     return colon < 0 or 0 <= slash < colon
 
 
-def remote_elsewhere() -> bool:
+def has_remote_elsewhere() -> bool:
     """Whether a remote of this repository fetches from or pushes to a URL that isn't local,
     as git rewrites it."""
     for name in filter(None, git("remote").split("\n")):
         for push in ((), ("--push",)):
-            if not all(map(local, filter(None, git("remote", "get-url", *push, "--all", name).split("\n")))):
+            if not all(map(on_this_machine, filter(None, git("remote", "get-url", *push, "--all", name).split("\n")))):
                 return True
     return False
 
@@ -206,12 +207,12 @@ def main(argv: list) -> int:
     what = "this commit's identity" if event == "pre-commit" else "the commits this push sends"
     try:
         if event == "pre-commit":
-            found = commit() if remote_elsewhere() else []
+            found = commit() if has_remote_elsewhere() else []
         else:
             lines = sys.stdin.buffer.read().decode(errors="surrogateescape")
             # Git passes the remote's name and the URL it pushes to after the event; a push
             # without that URL is checked.
-            found = [] if len(argv) > 3 and local(argv[3]) else push(lines)
+            found = [] if len(argv) > 3 and on_this_machine(argv[3]) else push(lines)
     except Exception as error:  # fails closed: a check that can't run refuses
         print(f"git-identity: refused, since it couldn't check {what} for a placeholder email: {error}",
               file=sys.stderr)

@@ -13,9 +13,9 @@ it (reconcile.agent()), or a file holding verify-work's copy's text; the install
 (hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
 enables each kit hook in its hooks.json (_codex_skips); the global git config holds a
 section for each selected git hook and no other kit section (githooks.drift), and each
-selected hook's script is there to run (githooks.missing), while a git on PATH that doesn't run hooks from
-config passes, saying the hooks are off and what turns them on (githooks.unsupported),
-since install exits with doctor's code; on macOS, while its hook is
+selected hook's script is there to run (githooks.missing), while a git on PATH that
+doesn't run hooks from config passes, saying the hooks are off and what turns them on
+(githooks.unsupported), since install exits with doctor's code; on macOS, while its hook is
 selected, the agent memory guard's plist matches the kit's and is loaded, and a new agent
 shell gets a process limit of 3,000 or less (guard.problems); on macOS, while
 `coordinator.statusPage` is on, the status page's plist matches the kit's, is loaded, and
