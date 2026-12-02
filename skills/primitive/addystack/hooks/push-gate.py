@@ -42,7 +42,10 @@ every worktree committed and pushed as `v <v@x>` for 21 hours; PushGate replays 
 limits: a tip a sync rebases, or that an earlier command in the same line makes, is read
 as it stands, so a commit that command makes under an identity it sets for itself (`git
 -c user.email=…`, `--author`, `GIT_AUTHOR_EMAIL=… git commit`), or brings in, isn't read,
-and a placeholder on a domain that takes mail, such as `test@gmail.com`, passes.
+and a placeholder on a domain that takes mail, such as `test@gmail.com`, passes. A tag's
+commits aren't read, and a push whose repository or remote git's own options name
+(`--git-dir`, `--work-tree`, `-c remote.<name>.url=…`) is read from the checkout, as the
+approval check reads it.
 
 The gate reads pushes outside quotes and heredocs, at the start of a command after `cd`,
 `&&`, `;`, a pipe, or a subshell, and follows `git -C <path>` and each cd, pushd, and popd
