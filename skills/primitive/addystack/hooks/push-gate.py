@@ -334,9 +334,10 @@ def origin(where, role):
     if variable in os.environ:
         return f"set by `{variable}` in the environment"
     for key in (f"{role}.email", "user.email"):
-        found = run(where, "git", "config", "--show-origin", "--get", key, check=False)
+        # -z, since git otherwise quotes and escapes a path that holds a non-ASCII character.
+        found = run(where, "git", "config", "--show-origin", "-z", "--get", key, check=False)
         if found:
-            scope, _, path = found.partition("\t")[0].partition(":")
+            scope, _, path = found.split("\0")[0].partition(":")
             return f"set by `{key}` in " + (os.path.realpath(os.path.join(where, path)) if scope == "file" else scope)
     return "set by `EMAIL` in the environment" if "EMAIL" in os.environ else GUESSED
 

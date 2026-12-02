@@ -5675,6 +5675,17 @@ class PushGate(unittest.TestCase):
         self.assertIn("couldn't check what this push would move (`git var GIT_AUTHOR_IDENT` failed",
                       self.reason("gh stack push"))
 
+    def test_names_a_config_file_whose_path_git_would_quote(self):
+        self.git("push", "-q", "origin", self.BRANCH)  # nothing left to send
+        self.scenario(head=self.local)
+        for variable in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+            del self.env[variable]
+        config = os.path.join(os.path.realpath(self.dir), "é", "gitconfig")  # `--show-origin` prints it as "\303\251"
+        os.makedirs(os.path.dirname(config))
+        pathlib.Path(config).write_text("[user]\n\temail = v@x\n")
+        self.env.update(GIT_CONFIG_GLOBAL=config)
+        self.assertIn(f"a placeholder email set by `user.email` in {config}: unset it there", self.reason("gh stack push"))
+
     def test_passes_a_push_whose_placeholder_commits_are_already_pushed(self):
         self.commit_as("pushed by v", **self.V)
         self.git("push", "-q", "origin", self.BRANCH)  # origin's tracking ref holds it now
