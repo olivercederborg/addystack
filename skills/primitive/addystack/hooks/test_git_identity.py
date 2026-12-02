@@ -210,6 +210,15 @@ class PrePush(Repo):
             with self.subTest(url=url):
                 self.assertIn(f"    {made[:10]} by v\n", self.refused(self.run_script("pre-push", sends, url=url)))
 
+    def test_a_commit_pushed_only_to_a_remote_on_this_machine_is_still_read(self):
+        made = self.commit_as("by v", **V)
+        mirror = self.dir / "mirror"
+        self.git("init", "-q", "--bare", str(mirror), cwd=self.dir)
+        self.git("remote", "add", "mirror", str(mirror))
+        self.assertEqual(self.push("mirror", "main").returncode, 0)
+        self.assertEqual(self.git("rev-parse", "refs/remotes/mirror/main"), made)  # a tracking ref now holds it
+        self.assertIn(f"    {made[:10]} by v\n", self.refused(self.push("origin", "main")))
+
     def test_passes_a_clean_commit_on_an_already_pushed_placeholder_with_no_tracking_ref(self):
         self.commit_as("pushed by v", **V)
         self.assertEqual(self.push("--no-verify", "origin", "main").returncode, 0)

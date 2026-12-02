@@ -24,9 +24,10 @@ another email without it.
 `pre-push` reads git's stdin, one `<local ref> <local sha> <remote ref> <remote sha>`
 line per ref, and refuses when a commit the push sends has a placeholder author or
 committer: for every ref, those reachable from `<local sha>` and from neither `<remote
-sha>`, when this repository has it, nor any remote-tracking ref. So a branch rebased onto
-one a remote already holds reads only its own commits, and a force push over commits this
-repository never fetched still reads every commit it sends. A deletion sends none. The
+sha>`, when this repository has it, nor a tracking ref of a remote on another machine. So
+a branch rebased onto one such a remote already holds reads only its own commits, a force
+push over commits this repository never fetched still reads every commit it sends, and a
+commit pushed only to a remote on this machine is still read. A deletion sends none. The
 reason lists each commit under the role it holds a placeholder in. It reads commits as
 they are, past replace refs and a grafts file.
 
@@ -130,14 +131,11 @@ def on_this_machine(url: str) -> bool:
     return colon < 0 or 0 <= slash < colon
 
 
-def has_remote_elsewhere() -> bool:
-    """Whether a remote of this repository fetches from or pushes to a URL that isn't local,
-    as git rewrites it."""
-    for name in filter(None, git("remote").split("\n")):
-        for push in ((), ("--push",)):
-            if not all(map(on_this_machine, filter(None, git("remote", "get-url", *push, "--all", name).split("\n")))):
-                return True
-    return False
+def remote_urls() -> Dict[str, List[str]]:
+    """Each remote's fetch and push URLs, as git rewrites them."""
+    return {name: [url for push in ((), ("--push",))
+                   for url in filter(None, git("remote", "get-url", *push, "--all", name).split("\n"))]
+            for name in filter(None, git("remote").split("\n"))}
 
 
 def commit() -> List[str]:
@@ -155,15 +153,16 @@ def zero(sha: str) -> bool:
     return not sha.strip("0")
 
 
-def sent(local: str, remote: str) -> List[str]:
+def sent(local: str, remote: str, elsewhere: List[str]) -> List[str]:
     """rev-list's arguments for the commits a push of local over remote sends: those
-    reachable from local and from neither remote, when this repository has it, nor any
-    remote-tracking ref."""
+    reachable from local and from neither remote, when this repository has it, nor a
+    tracking ref of a remote in elsewhere."""
     known = not zero(remote) and not subprocess.run(
         ["git", "--no-replace-objects", "cat-file", "-e", f"{remote}^{{commit}}"],
         capture_output=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL).returncode
     # ^remote before --not, which would otherwise turn it into a commit to read.
-    return [local, *([f"^{remote}"] if known else []), "--not", "--remotes"]
+    return [local, *([f"^{remote}"] if known else []), *(["--not"] if elsewhere else []),
+            *(f"--remotes={name}" for name in elsewhere)]
 
 
 def push(lines: str) -> List[str]:
@@ -173,6 +172,11 @@ def push(lines: str) -> List[str]:
     # hide the commits it sends. rev-list, since git log's output follows display config such as
     # log.showSignature.
     env = {**os.environ, "GIT_GRAFT_FILE": os.devnull}
+    # Only a remote whose every URL is on another machine: a tracking ref of one on this
+    # machine's disk, which a push there passes unchecked, shows nothing has left. A name
+    # --remotes would read as a pattern excludes nothing.
+    elsewhere = [name for name, urls in remote_urls().items()
+                 if urls and not any(map(on_this_machine, urls)) and not set(name) & set("*?[\\")]
     commits: Dict[str, Tuple[str, str, str]] = {}  # sha: (author, committer, subject), in the order read
     # Split on "\n" alone, since a name may hold a character splitlines breaks at.
     for line in filter(None, lines.split("\n")):
@@ -180,7 +184,7 @@ def push(lines: str) -> List[str]:
         if zero(local):  # a deletion sends no commit
             continue
         listed = git("--no-replace-objects", "rev-list", "--no-commit-header", "--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%s",
-                     *sent(local, remote), "--", env=env)
+                     *sent(local, remote, elsewhere), "--", env=env)
         for record in filter(None, listed.split("\n")):
             sha, author, committer, subject = record.split("\0", 3)
             commits.setdefault(sha, (author, committer, subject))
@@ -207,7 +211,7 @@ def main(argv: list) -> int:
     what = "this commit's identity" if event == "pre-commit" else "the commits this push sends"
     try:
         if event == "pre-commit":
-            found = commit() if has_remote_elsewhere() else []
+            found = commit() if not all(map(on_this_machine, sum(remote_urls().values(), []))) else []
         else:
             lines = sys.stdin.buffer.read().decode(errors="surrogateescape")
             # Git passes the remote's name and the URL it pushes to after the event; a push
