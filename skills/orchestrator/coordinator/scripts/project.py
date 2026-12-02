@@ -432,7 +432,9 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
 # whether one was asked for. Not one: a word joined into a name (review-list, bot-review-label.yml),
 # a self-check, an okay to mark it ready, a push that would dismiss an approval, the user's own
 # call, or an approved reply. Checked against 139 real waits: it finds every review wait the
-# earlier wording found, and refuses the user's call only when written with their name.
+# earlier wording found, and on a draft with no reviewer requested it also refuses 17 that aren't
+# one: the user's calls written with their name ("Johan: approve plan") and passing mentions,
+# such as "reviewers join channel later", which the user's okay or `the user: …` rewrites.
 REVIEW_WAIT = re.compile(r"(?<![\w.-])(?:re-?)?(?:review(?:ers?|s|ed|ing)?|approv(?:al|als|e|ed|es|ing)?)(?![\w.-])",
                          re.I)
 SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work)(?:'s)?(?: review(?:er)?s?| \w+)?"
