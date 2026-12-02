@@ -147,10 +147,10 @@ inputs or one of Parallel by default's three reasons.
   PR's owner once step 3 lets its task start, telling it to run babysit's pass; you keep
   the watch. When the owner reports maintenance done, `unwatch_pull_request` that PR
   unless it's open, ready, and the user's.
-- **The tick**: while any worker is running, waiting, `overdue`, or `unknown`, or a PR
-  is under Watches, Listening's Heartbeat is `tick` (`scripts/project.py <folder> listen
-  Heartbeat tick`), and `none` once neither holds. A Heartbeat line that holds an older
-  scheduled task's id: `delete_scheduled_task` it first. This machine's
+- **The tick**: while any worker is running, waiting, stuck, `overdue`, or `unknown`, or
+  a PR is under Watches, Listening's Heartbeat is `tick` (`scripts/project.py <folder>
+  listen Heartbeat tick`), and `none` once neither holds. A Heartbeat line that holds an
+  older scheduled task's id: `delete_scheduled_task` it first. This machine's
   [tick](references/tick.md) timer then checks the project every 10 minutes, and
   messages this thread only with news T3 doesn't send. Its message opens
   `<coordinator-tick>`: handle each line as this step says and fix its row, or the line
