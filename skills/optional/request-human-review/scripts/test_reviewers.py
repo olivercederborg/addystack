@@ -193,6 +193,39 @@ class MainArea(unittest.TestCase):
             self.assertEqual(first['domains'][0], reviewers.main_area(RULES, placed, author), domains)
 
 
+class Share(unittest.TestCase):
+    BILLING = {'key': 'D1:interface', 'domain': 'billing', 'code': 'packages/billing/a.ts:1'}
+
+    def share(self, engaged, main, *decisions):
+        return reviewers.share(RULES, list(decisions or [self.BILLING]), engaged, main)
+
+    def test_an_areas_engaged_p1_takes_its_decisions_else_its_engaged_p2(self):
+        self.assertEqual(self.share(['alice', 'dave'], 'dave'), {'D1:interface': ['alice']})
+        self.assertEqual(self.share(['bob', 'alice', 'dave'], 'dave'), {'D1:interface': ['alice']})
+        self.assertEqual(self.share(['bob', 'dave'], 'dave'), {'D1:interface': ['bob']})
+
+    def test_a_decision_no_engaged_owner_takes_goes_to_the_main_reviewer_while_they_are_engaged(self):
+        self.assertEqual(self.share(['dave', 'carol'], 'dave'), {'D1:interface': ['dave']})
+        self.assertEqual(self.share(['carol', 'zoe'], 'dave'), {'D1:interface': ['carol', 'zoe']})
+
+    def test_with_no_main_reviewer_everyone_engaged_takes_every_decision(self):
+        self.assertEqual(self.share(['alice', 'bob'], None), {'D1:interface': ['alice', 'bob']})
+
+    def test_no_area_nobody_listed_and_the_second_opinion_go_to_the_main_reviewer(self):
+        nowhere = {'key': 'README.md:pattern', 'domain': None, 'code': 'README.md:1'}
+        unlisted = {'key': 'D2:product', 'domain': 'web', 'code': 'apps/web/a.ts:1'}
+        # place() gives the second opinion the main change's area, but it reviews the whole PR.
+        second = {'key': 'second-opinion', 'domain': 'billing', 'code': ''}
+        self.assertEqual(self.share(['alice', 'dave'], 'dave', nowhere, unlisted, second),
+                         {'README.md:pattern': ['dave'], 'D2:product': ['dave'], 'second-opinion': ['dave']})
+
+    def test_logins_match_whatever_their_case_and_keep_their_engaged_spelling(self):
+        auth = {'key': 'D3:interface', 'domain': 'auth', 'code': 'packages/auth/a.ts:1'}
+        web = {'key': 'D2:product', 'domain': 'web', 'code': 'apps/web/a.ts:1'}
+        self.assertEqual(self.share(['ALICE', 'erin', 'Zoe'], 'zoe', self.BILLING, auth, web),
+                         {'D1:interface': ['ALICE'], 'D3:interface': ['erin'], 'D2:product': ['Zoe']})
+
+
 class Score(unittest.TestCase):
     """The pick on a real repository's numbers from one day, renamed, on day 1 after `share
     since`: every share 0, and the open asks people hadn't started yet."""
