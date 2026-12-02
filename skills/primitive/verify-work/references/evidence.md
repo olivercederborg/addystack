@@ -28,8 +28,8 @@ first bytes match its type.
 
 For a refactor, migration, port, or upgrade that keeps behavior. Run the same tests or
 fixture inputs on base and head, with base in a throwaway clone, so the reviewed tree
-stays as it is. A clone has its own config, refs, and hooks, so an identity or setting
-you give it stays in it:
+stays as it is. A clone has its own config and refs, so an identity or setting you give
+it stays in it:
 
 ```sh
 git clone --shared --no-checkout <repo> /tmp/<name> && git -C /tmp/<name> checkout --detach <base-sha>
