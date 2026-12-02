@@ -9,8 +9,8 @@ metadata:
 
 # Review decisions
 
-A human reviews decisions, not code: only what `request-human-review`'s gates name
-needs a person. You guide one reviewer through the PR's gated decisions, with its artifacts and
+A human reviews decisions, not code: only what `request-human-review` names needs a
+person. You guide one reviewer through the PR's gated decisions, with its artifacts and
 code as support, then draft what they decided. Their call is the review; you make each
 call quick and well informed.
 
