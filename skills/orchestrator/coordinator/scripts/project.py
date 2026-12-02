@@ -868,7 +868,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     _pr_refs(_listened(lines, "Watches"), origin, watched)
     refs, unwaited, waits, named = set(watched), set(), [], set()
     listed: dict[str, str] = {}  # each PR a worker's thread lists, as owner/repo#N, and the worker
-    on_rows: set[str] = set()  # each PR any row's cell names
+    on_rows: set[str] = set()  # each PR any row's cell names, a run's numbers as its repo's
     rows, odd = _workers(lines)
     for line in odd:
         if any(re.match(r"(running|overdue|unknown|waiting)\b", cell) for cell in _cells(line)):  # a cell that opens with a state
@@ -877,8 +877,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                                           "can't read it"))
     for row in rows:
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
-        _pr_refs(row.get(COLUMNS["pr"], ""), origin, on_rows)
-        on_rows |= _runs(row.get(COLUMNS["pr"], ""))
+        _pr_refs(_runs(row.get(COLUMNS["pr"], "")), origin, on_rows)
         if PR_ROW.match(row_state):
             mine: set[str] = set()
             _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
@@ -978,8 +977,9 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((key, f"{wait.pull} waits on {wait.blocker_pull}, which {blocker.lower()}"))
     # A worker's PR nobody watches: a child task can't watch, so reviews on it wake no one. Sent
     # each tick, not hourly, until it's under Watches or on a row; T3's own state can be stale.
-    repos = _repos(lines, origin)
-    shown = {ref.lower() for ref in watched | on_rows | _runs(_listened(lines, "Watches"))}
+    repos, listened = _repos(lines, origin), set()
+    _pr_refs(_runs(_listened(lines, "Watches")), origin, listened)
+    shown = {ref.lower() for ref in listened | on_rows}
     for ref, slug in sorted(listed.items()):
         if ref.split("#")[0] in repos and ref not in shown and state_of(ref) == "OPEN":
             events.append((f"unwatched:{ref}", f"{slug}: its thread lists {ref}, which is open and isn't under Watches "
@@ -1329,11 +1329,12 @@ def _pr_data(ref: str, origin: str) -> dict:
 RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*(?:[·,&+→/]|\band\b)?\s*#\d+)+)")  # owner/repo#186 · #189 · #191
 
 
-def _runs(text: str) -> set[str]:
-    """Each bare `#N` in a run after a full `owner/repo#N`, as that repo's `owner/repo#N`, so a
-    Watches line written `acme/kit#186 · #189` names acme/kit#189. Only the unwatched-PR
-    finding reads it; _pr_refs reads a bare `#N` as the checkout's own repo."""
-    return {f"{match[1]}#{number}".lower() for match in RUN.finditer(text) for number in re.findall(r"#(\d+)", match[2])}
+def _runs(text: str) -> str:
+    """text with each bare `#N` in a run after a full `owner/repo#N` written as that repo's, so
+    a Watches line written `acme/kit#186 · #189` names acme/kit#189. Only the unwatched-PR
+    finding reads it; elsewhere _pr_refs reads a bare `#N` as the checkout's own repo."""
+    return RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
+        r"(?<![\w/])#(\d+)", lambda n: f"{match[1]}#{n[1]}", match[2]), text)
 
 def _linked(seen: dict | None) -> list[str]:
     """Each PR T3 links to a thread `t3 thread show` read, as a lowercase `owner/repo#N`."""

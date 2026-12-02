@@ -41,8 +41,8 @@ the rest:
 - **Unreadable**: a row with a cell that starts with a live state but whose cells don't
   match the Workers header, or a live row with no thread link.
 
-Each finding except a PR change repeats hourly while it holds, so fixing the row or
-Watches stops it.
+Each finding except a PR change repeats while it holds, hourly, or each tick for an
+unwatched worker PR, so fixing the row or Watches stops it.
 While the coordinator's own thread runs, the tick still times its workers but sends
 nothing and leaves PRs for later, so its turn settles first. `tick.json` beside
 `project.md` holds what it last saw, and when it last read each thread and PR (the

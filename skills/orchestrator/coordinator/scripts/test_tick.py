@@ -2,7 +2,7 @@
 state from JSON files and record each `t3 thread send`. The rule under test: a change T3
 doesn't tell the coordinator wakes it once, and an unchanged project wakes nothing.
 Run: python3 -m unittest discover -s coordinator/scripts"""
-import json, os, pathlib, subprocess, sys, tempfile, time, unittest
+import json, os, pathlib, re, subprocess, sys, tempfile, time, unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCRIPT = HERE / "project.py"
@@ -414,6 +414,19 @@ class Tick(unittest.TestCase):
                                  "- Watches: #12 (build), acme/kit#186 · #189 · #191 (gate-load)"})
         self.tick("--send")
         self.assertEqual(self.sent(), [])
+
+    def test_a_run_names_only_its_own_repos_prs_and_none_names_none(self):
+        self.threads["w1"] = thread(pullRequests=[{"repository": repository, "number": 189, "state": "open",
+                                                   "source": "created"} for repository in ("acme/app", "acme/kit")])
+        for ref in ("acme/app#189", "acme/kit#189"):
+            self.prs[ref] = {"state": "OPEN", "isDraft": False}
+        for watches, flagged in (("acme/kit#186 · #189", ["acme/app#189"]),  # the run is acme/kit's, not the checkout's
+                                 ("none (unwatched acme/kit#186 · #189)", ["acme/app#189", "acme/kit#189"])):
+            with self.subTest(watches):
+                self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)": f"- Watches: {watches}"})
+                self.tick("--send")
+                message = "".join(m["message"] for m in self.sent())
+                self.assertEqual(sorted(re.findall(r"lists (\S+),", message)), flagged)
 
     def test_a_waiting_rows_thread_is_read_for_its_prs(self):
         self.write_project(rows={"| running | #12 ← review |": "| waiting | #12 ← review |"})
