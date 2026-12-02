@@ -24,7 +24,8 @@ one-way-door decision at code whose entries all keep their behavior fails check.
 (absent is null) is the review's suggestion to split the PR, by topic or area: check fails
 when more than SPLIT_OVER decisions are gated and it is empty.
 
-    gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head
+    gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head;
+                                  once it passes, the review areas when 3 or more change, as a hint
     gates.py decide GATES.json    what an unattended reviewer would do with no held finding
     gates.py own-diff BASE HEAD   the PR's own-diff fingerprint, run in the repository's checkout
 """
@@ -37,6 +38,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import reviewers
 import verdicts
 
 GATES = {'one-way-door': 'one-way door', 'pattern': 'new or changed pattern',
@@ -151,12 +153,18 @@ def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
 
 def lockfiles(base: str, head: str, cwd: str = '.') -> list:
     """The lockfiles the PR's own diff, from the merge base of base and head, changes."""
-    def git(*arguments):
-        return subprocess.run(['git', '-C', cwd, *arguments], capture_output=True, text=True, check=True,
-                              timeout=120).stdout
-    fork = git('merge-base', base, head).strip()
-    return [path for path in git('diff', '--name-only', '--no-renames', '-z', fork, head).split('\0')
-            if path.rsplit('/', 1)[-1] in LOCKFILES]
+    return [path for path in _changed(base, head, cwd) if path.rsplit('/', 1)[-1] in LOCKFILES]
+
+
+def _git(cwd: str, *arguments, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(['git', '-C', cwd, *arguments], capture_output=True, text=True, check=check, timeout=120)
+
+
+def _changed(base: str, head: str, cwd: str) -> list:
+    """The paths the PR's own diff, from the merge base of base and head, changes."""
+    fork = _git(cwd, 'merge-base', base, head).stdout.strip()
+    return [path for path in _git(cwd, 'diff', '--name-only', '--no-renames', '-z', fork, head).stdout.split('\0')
+            if path]
 
 def same_diff(judged_base: str, base: str, head: str, cwd: str = '.') -> bool:
     """Whether head's own diff against base is the one judged against judged_base: a PR moved to
@@ -203,7 +211,14 @@ def areas(base: str, head: str, cwd: str = '.') -> dict:
     """{review area: changed files} for the PR's own diff, from REVIEWERS at base; {} without it.
     A hint for the split rule's 3+ areas, never a problem: paths can't tell a behavior change
     from a rename, a test or a doc."""
-    raise NotImplementedError
+    found = _git(cwd, 'show', f'{base}:{reviewers.PATH}', check=False)
+    if found.returncode:
+        return {}
+    rules, changed = reviewers.parse(found.stdout), {}
+    for path in _changed(base, head, cwd):
+        if area := reviewers.domain(rules, path):
+            changed.setdefault(area, []).append(path)
+    return changed
 
 
 def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
@@ -244,6 +259,19 @@ def section(verdict: dict, no_second_opinion: str | None = None) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def _area_hint(base: str, head: str):
+    """Prints the PR's review areas when 3 or more change, as a hint for the split rule; never a failure."""
+    try:
+        changed = areas(base, head)
+    except (ValueError, subprocess.SubprocessError) as error:
+        print(f'no review-area hint: {error}')
+        return
+    if len(changed) >= 3:
+        counts = ', '.join(f'{area} {len(files)}' for area, files in sorted(changed.items(), key=lambda item: -len(item[1])))
+        print(f'files changed in {len(changed)} review areas ({counts}): suggest a split in `split` if 3 or more change '
+              "behavior and it isn't one rename")
+
+
 def main(arguments):
     if len(arguments) == 3 and arguments[0] == 'check':
         verdict = load(arguments[2])
@@ -251,6 +279,8 @@ def main(arguments):
                                        capture_output=True, text=True, check=True, timeout=60).stdout)
         problems = current(verdict, pr['body'], pr['baseRefOid'], pr['headRefOid'], int(arguments[1]))
         print('\n'.join(problems) or f'{arguments[2]} covers the PR at {verdict["head"]}')
+        if not problems:
+            _area_hint(pr['baseRefOid'], pr['headRefOid'])
         return 1 if problems else 0
     if len(arguments) == 3 and arguments[0] == 'own-diff':
         print(own_diff(arguments[1], arguments[2]))

@@ -286,6 +286,24 @@ class Lockfiles(unittest.TestCase):
         self.assertEqual(gates.lockfiles(head, head, str(self.repo)), [])
 
 
+class Areas(unittest.TestCase):
+    setUp, base = Lockfiles.setUp, Lockfiles.base
+    REVIEWERS = 'priority: 3 2 1\n\n## billing\n/billing/ @alice\n\n## auth\n/auth/ @bob\n\n## unowned\n/docs/adr/\n'
+
+    def test_areas_map_the_pr_s_own_changed_files_by_reviewers_at_base(self):
+        base = self.base({'.github/REVIEWERS': self.REVIEWERS, 'billing/a.ts': '1\n', 'auth/b.ts': '1\n'})
+        head = self.base({'billing/a.ts': '2\n', 'billing/c.ts': '1\n', 'auth/b.ts': '2\n', 'docs/adr/1.md': 'x\n',
+                          'README.md': 'x\n'})
+        self.assertEqual(gates.areas(base, head, str(self.repo)),
+                         {'billing': ['billing/a.ts', 'billing/c.ts'], 'auth': ['auth/b.ts']})
+        self.assertEqual(gates.areas(head, head, str(self.repo)), {})
+
+    def test_no_reviewers_at_base_is_no_areas(self):
+        base = self.base({'billing/a.ts': '1\n'})
+        head = self.base({'billing/a.ts': '2\n', '.github/REVIEWERS': self.REVIEWERS})
+        self.assertEqual(gates.areas(base, head, str(self.repo)), {})
+
+
 class OwnDiff(unittest.TestCase):
     """The PR's own diff after a rebase: unchanged when only the base moved, changed by a mode or
     by a binary file's bytes."""
@@ -404,6 +422,31 @@ class Cli(unittest.TestCase):
             pr = json.dumps({'body': '', 'headRefOid': BASE, 'baseRefOid': BASE})
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
         self.assertIn('money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision', printed.getvalue())
+
+    def test_check_hints_at_a_split_after_it_passes_when_three_or_more_areas_change(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = pathlib.Path(folder.name) / 'GATES.json'
+        path.write_text(json.dumps(verdict()))
+        pr = json.dumps({'body': '', 'headRefOid': HEAD, 'baseRefOid': BASE})
+        gh = lambda *arguments, **options: subprocess.CompletedProcess(arguments, 0, stdout=pr)
+        four = {'web': ['w.ts'], 'auth': ['a1.ts', 'a2.ts', 'a3.ts'], 'billing': [f'b{n}.ts' for n in range(12)],
+                'exports': ['e1.ts', 'e2.ts']}
+        for changed, hint in ((four, 'files changed in 4 review areas (billing 12, auth 3, exports 2, web 1): suggest a '
+                                     'split in `split` if 3 or more change behavior and it isn\'t one rename\n'),
+                              ({'billing': ['b.ts'], 'auth': ['a.ts']}, ''),
+                              (ValueError('REVIEWERS: line 4: x is not an @login'),
+                               'no review-area hint: REVIEWERS: line 4: x is not an @login\n')):
+            def areas(base, head, cwd='.'):
+                if isinstance(changed, Exception):
+                    raise changed
+                return changed
+            with self.subTest(hint), patch.object(gates.subprocess, 'run', gh), \
+                    patch.object(gates, 'same_diff', lambda *arguments: True), \
+                    patch.object(gates, 'lockfiles', lambda *arguments: []), patch.object(gates, 'areas', areas), \
+                    patch('sys.stdout', new_callable=io.StringIO) as printed:
+                self.assertEqual(gates.main(['check', '7', str(path)]), 0)
+                self.assertEqual(printed.getvalue(), f'{path} covers the PR at {HEAD}\n' + hint)
 
 
 if __name__ == '__main__':
