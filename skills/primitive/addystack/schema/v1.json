@@ -236,7 +236,7 @@
           "additionalProperties": false,
           "required": ["driverKind", "model"],
           "default": null,
-          "markdownDescription": "The T3 `delegate_task` target that reviews in place of the other provider's reviewer when that one fails to start, fails, or runs past its caller's time cap, such as `{ \"driverKind\": \"antigravity\", \"model\": \"gemini-4-neon\", \"options\": { \"thought_level\": \"high\" } }`, or `null` to review without it. It never runs beside a reviewer that finished.",
+          "markdownDescription": "The T3 `delegate_task` target that reviews in place of the other provider's reviewer when that one fails to start, fails, or is cut off at a time cap, such as `{ \"driverKind\": \"antigravity\", \"model\": \"gemini-4-neon\", \"options\": { \"thought_level\": \"high\" } }`, or `null` to review without it. It never runs beside a reviewer that finished.",
           "properties": {
             "driverKind": {
               "type": "string",

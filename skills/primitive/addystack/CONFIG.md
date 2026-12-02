@@ -63,7 +63,7 @@ setting is off. `addystack doctor` checks that it answers. The coordinator skill
 
 In T3 Code, review-loop, review-code, and the other skills that ask the other provider's
 model for a second opinion can run a fallback reviewer when that reviewer fails to start,
-fails, or runs past the skill's time cap. Name its `delegate_task` target, such as
+fails, or is cut off at a time cap you or the skill set. Name its `delegate_task` target, such as
 `"reviewers": { "fallback": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } } }`.
 It's `null` by default, and the round then goes on with one reviewer. The fallback never
 runs beside a reviewer that finished.
