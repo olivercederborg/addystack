@@ -24,8 +24,8 @@ the code, or both):
   emails or money sent to customers or partners, or what a partner's system receives. A
   kind of change the repo itself calls a one-way door is one when the change alters what
   that code does; a move or refactor that keeps its behavior gets the deeper review below
-  instead, and `gates.py check` refuses a one-way door at code whose sensitive entry keeps
-  its behavior. An email a user asks for, sent to their own or new address (a confirmation
+  instead, and `gates.py check` refuses a one-way door at code whose sensitive entries all
+  keep their behavior. An email a user asks for, sent to their own or new address (a confirmation
   link or a code), isn't one. Neither is when or how often an existing send retries, unless
   a retry can send money or a partner write twice: that is concurrency, for `blast-radius`.
   Both hold even where the repo's own list names sent emails. For a borderline case, read
