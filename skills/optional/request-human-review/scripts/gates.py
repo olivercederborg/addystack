@@ -179,6 +179,23 @@ def gated(verdict: dict) -> list:
     return [decision for decision in verdict['decisions'] if decision['gate']]
 
 
+# More gated decisions than this, and the review suggests a split.
+SPLIT_OVER = 5
+
+
+def crowded(verdict: dict) -> list:
+    """Problems with a verdict that gates more than SPLIT_OVER decisions and names no direction
+    in its `split`, the one or two lines the review suggests splitting the PR along."""
+    raise NotImplementedError
+
+
+def areas(base: str, head: str, cwd: str = '.') -> dict:
+    """{review area: changed files} for the PR's own diff, from REVIEWERS at base; {} without it.
+    A hint for the split rule's 3+ areas, never a problem: paths can't tell a behavior change
+    from a rename, a test or a doc."""
+    raise NotImplementedError
+
+
 def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
     """Whether a second opinion that didn't run needs a person in its place: only on a PR that
     touches a sensitive area. Elsewhere the review names it and stands without it."""
