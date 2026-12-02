@@ -5731,6 +5731,10 @@ class PushGate(unittest.TestCase):
                     self.assertIn(f"carries `t <{email}>` as author, a placeholder email", reason)
                 else:
                     self.assertIsNone(reason)
+        self.git("reset", "-q", "--hard", self.remote_head)
+        self.commit_as("a name Python's splitlines breaks", GIT_AUTHOR_NAME="Ada\u2028Lovelace")
+        self.commit_as("and a second commit")
+        self.assertIsNone(self.reason("git push -f origin HEAD"))
 
 
     def test_a_pick_reads_a_block_that_fails_only_on_fields_the_gate_doesnt_read(self):

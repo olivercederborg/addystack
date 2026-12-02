@@ -361,10 +361,11 @@ def placeholders(where, tips):
                 + ("ask the user for theirs to set as `user.email`" if source == GUESSED else
                    "unset it there, so the user's own identity applies") for (person, source), roles in own.items()]
     # Without replacement refs, which a push doesn't follow: a graft would hide the commits it sends.
-    log = run(where, "git", "--no-replace-objects", "log", "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips,
+    # -z, since a name may hold a character Python reads as a line break.
+    log = run(where, "git", "--no-replace-objects", "log", "-z", "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips,
               "--not", "--remotes", "--") if tips else ""
-    for line in log.splitlines():
-        commit, *people = line.split("\0")
+    fields = log.split("\0")
+    for commit, *people in zip(fields[0::3], fields[1::3], fields[2::3]):
         for role, person in zip(("author", "committer"), people):
             if placeholder(email_of(person)):
                 roles, commits = sent.setdefault(person, ({}, {}))  # dicts as ordered sets
