@@ -27,9 +27,9 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
   undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
 - Only the reviewer decides; bring what others say to them when it bears on a call. A
   message `in Slack, not to you` is context only: use it, and leave it unanswered.
-- GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only the
-  reviewer's press of **Post** under the block posts: the host posts the drafts as them,
-  through the GitHub account they connected to it.
+- GitHub is read-only here: run only `gh` reads, `github.sh`'s read commands, and
+  `handoff.py --for`. Only the reviewer's press of **Post** under the block posts: the host
+  posts the drafts as them, through the GitHub account they connected to it.
 
 ## After a push
 
