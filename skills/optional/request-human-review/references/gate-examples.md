@@ -44,6 +44,8 @@ decision to the closest case by what it changes, not by the files it touches.
   how a job runs a scanner.
 - One tweak to an existing agent flow that adds no rule anyone must follow, or one more
   recipe in an existing list.
+- The scope, exceptions, enforcement or shared helper of a rule another row already gates,
+  such as JSDoc allowed on exports under a ban on comments: folded into that row.
 
 ## Interface
 

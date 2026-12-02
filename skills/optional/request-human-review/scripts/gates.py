@@ -93,9 +93,11 @@ def doors(verdict: dict) -> list:
     """Problems with a verdict's money movement: a money-movement area whose change alters what
     that code does is a one-way door in every repository, even when it follows a pattern, so it
     needs a one-way-door decision at its code. A move or refactor that keeps its behavior gets the
-    deeper review only. Which code moves money is the agent's tag, never a list of words."""
+    deeper review only. Which code moves money is the agent's tag, never a list of words. A
+    decision there folded into another row (`gate: null`) leaves it uncovered."""
     covered = {decision['code'] for decision in verdict['decisions'] if decision['gate'] == 'one-way-door'}
-    return [f'money-movement at {entry["code"]} is a one-way door: it needs a one-way-door decision at that code'
+    return [f'money-movement at {entry["code"]} is a one-way door: it needs a one-way-door decision at that code, '
+            'never folded into another'
             for entry in verdict['sensitive']
             if entry['area'] == 'money-movement' and entry['code'] not in covered and not entry.get('keeps_behavior')]
 

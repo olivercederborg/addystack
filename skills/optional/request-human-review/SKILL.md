@@ -81,7 +81,11 @@ see in the diff.
   code does gets a one-way-door entry, but for the emails and retries the gate exempts. In
   every repo, so does a money-movement change that alters what its code does.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
-  entry under its `D<n>`.
+  entry under its `D<n>`, and a person makes each call once: a row that only scopes,
+  enforces, helps or repeats another gated row gets `gate: null` with `why: part of
+  <label>`, the label being that row's `D<n>`, or the review's own label for a decision the
+  table lacks, and that row's `decision` names the folded one. A one-way door on money
+  movement is never folded.
 - Then read the diff and the issue for decisions the table lacks, and give each an entry
   with `"id": null`.
 - For each entry, name its gate, or `null` with the precedent it follows as `path:line`
