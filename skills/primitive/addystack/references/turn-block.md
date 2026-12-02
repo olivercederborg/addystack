@@ -8,7 +8,8 @@ the rest. `hooks/card-check.py` sends a reply back once when a `stop:push` optio
 that dismisses an approval in words push-gate won't take as a go. It also sends one back
 when a key can't pick its push or merge option: no turn block in a session that has
 written one, a block that lacks the key or gives it to another option or one of another
-class than the push or merge needs, or no Next line that shows the option's text. `replies.turnBlock` no longer changes anything.
+class than the push or merge needs, or no Next line that shows the option's text. A T3
+delegated child's reply passes, since no gate reads a key there. `replies.turnBlock` no longer changes anything.
 `turn_block.py`'s docstring holds the parser's exact limits: which code blocks and spans
 hide an example block, and which replies' picks count as a merge go.
 

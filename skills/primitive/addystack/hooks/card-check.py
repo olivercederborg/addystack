@@ -117,11 +117,11 @@ def keyed(reply):
     return found
 
 
-def writes_blocks(transcript_path):
-    """Whether an earlier reply in the transcript ends on a turn block, so the agent has the
-    format: the rules that ask for one may be a rules file or the user's own instructions,
-    and a T3 delegated child skips them unless its brief opts in."""
-    import transcripts, turn_block
+def writes_blocks(exchanges):
+    """Whether an earlier reply of the session's exchanges ends on a turn block, so the agent
+    has the format: the rules that ask for one may be a rules file or the user's own
+    instructions."""
+    import turn_block
 
     def ends_on_block(reply):  # where parse looks for it, so a marker quoted in prose isn't one
         try:
@@ -130,26 +130,31 @@ def writes_blocks(transcript_path):
             return False
         return True
 
-    return any(ends_on_block(exchange.reply) for exchange in transcripts.exchanges(transcript_path) if exchange.reply)
+    return any(ends_on_block(exchange.reply) for exchange in exchanges if exchange.reply)
 
 
-def unpickable(reply, transcript_path=None):
+def unpickable(reply, event):
     """(key, text, why) for each option of the reply that a gate takes as the user's go,
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
     each stop:push or stop:merge option, and each line offering by its key, unless the key
-    picks that line's option in the class its gate needs, or with no block in a session that has
-    written one (writes_blocks), whose text a gate takes as a go (gate_go). A gate then refuses the user's key and they pick again. A quiet
-    reply passes: a key typed next answers the card on screen (user_turn.answered), which the
-    quiet check compares it with."""
+    picks that line's option in the class its gate needs, or with no block in a session that
+    has written one (writes_blocks), whose text a gate takes as a go (gate_go). A gate then
+    refuses the user's key and they pick again. A quiet reply passes: a key typed next
+    answers the card on screen (user_turn.answered), which the quiet check compares it with.
+    So does a reply in a session where no key is a go (user_turn.exchanges), such as a T3
+    delegated child's, whose cards its parent reads."""
     import merge_go, turn_block, user_turn
     if turn_block.quiet(reply):
+        return []
+    exchanges = user_turn.exchanges(event)
+    if exchanges is None:
         return []
     try:
         block = turn_block.options(reply)
     except turn_block.Malformed:
         block = None
     lines = {key: text for key, text in keyed(reply) if gate_go(text)}  # one line per key, past lines offering something else
-    if block is None and lines and not writes_blocks(transcript_path):
+    if block is None and lines and not writes_blocks(exchanges):
         lines = {}
     missed = [(option.key, option.text, user_turn.letter_miss(reply, option.key, "this reply")) for option in block or ()
               if option.cls in ("stop:push", "stop:merge") and gate_go(option.text) and turn_block.picked(reply, option.key) is None]
@@ -387,7 +392,7 @@ def main():
     except Exception:  # Malformed included: no block, or no options to read
         found = []
     try:
-        unpicked = unpickable(reply, event.get("transcript_path"))
+        unpicked = unpickable(reply, event)
     except Exception:
         unpicked = []
     try:

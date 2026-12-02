@@ -5657,15 +5657,18 @@ class PushGate(unittest.TestCase):
 class CardCheck(unittest.TestCase):
     """card-check.py on the stop:push options of real cards."""
 
-    def run_hook(self, *options, active=False, transcript=None, reply=None):
-        """card-check's send-back for a card offering options, each on its Next line, or for reply."""
+    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None):
+        """card-check's send-back for a card offering options, each on its Next line, or for reply,
+        outside T3 unless env says otherwise."""
         offered = [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]
         if reply is None:
             reply = "Push?\n\n" + next_lines(offered) + block(
                 {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}], "options": offered})
+        outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
-             **({"transcript_path": transcript} if transcript else {})})).stdout
+             **({"transcript_path": transcript} if transcript else {}), **({"session_id": session} if session else {})}),
+            env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite", **(env or {})}).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_checks_a_card_written_again_after_another_hooks_block(self):
@@ -5816,6 +5819,12 @@ class CardCheck(unittest.TestCase):
         # review-loop r1 on #183: a session that never wrote a turn block, as a reply style
         # or a T3 child without one, isn't asked for one.
         self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n"))
+        # PR review on #183: nor is a T3 delegated child, where no gate reads a key.
+        child = {"T3CODE_THREAD_ID": "thread:delegated-task:abc",
+                 "T3_STATE_DB": state_db(folder.name, "thread:delegated-task:abc", "Fix it.")}
+        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n", transcript=str(wrote), env=child, session="s"))
+        self.assertIsNone(self.run_hook(reply=head + "- `a` → merge #12\n\n" + block({"state": "stop", "needs": [], "options": []}),
+                                        transcript=str(wrote), env=child, session="s"))
         # review-loop r2 on #183: nor is one whose earlier reply only quoted a marker in prose.
         quoted = pathlib.Path(folder.name, "quoted.jsonl")
         quoted.write_text("".join(json.dumps(entry) + "\n" for entry in (
