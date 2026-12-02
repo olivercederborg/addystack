@@ -204,11 +204,32 @@ class OpenWork(unittest.TestCase):
     def test_refuses_a_review_wait_on_a_draft(self):
         said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
                            "--waits", "the maintainer's review of draft #183", code=1)
-        self.assertIn("acme/kit#183 is a draft, so it asks no one to review it: mark it ready (`gh pr ready`)", said)
+        self.assertIn("acme/kit#183 is a draft, and a review waits until it's ready: mark it ready (`gh pr ready`)", said)
         self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
                     "--waits", "review-loop, then the user's okay to mark it ready")
         self.prs["acme/kit#183"]["isDraft"] = False
         self.worker("fix-picks", "--waits", "the maintainer's review, requested 17:47 CET")
+
+    def test_judges_the_row_it_writes_by_any_name_and_after_any_column(self):
+        self.prs["acme/app#12"] = {"state": "OPEN", "isDraft": True}
+        said = self.worker("review (pilot)", "--pr", "#12", code=1)  # done already, now with an open PR
+        self.assertIn("acme/app#12 is still open, so 'review (pilot)' isn't done", said)
+        self.worker("review", "--state", "waiting", "--waits", "the maintainer's review")  # no PR on the row yet
+        said = self.worker("review", "--pr", "#12", code=1)
+        self.assertIn("acme/app#12 is a draft", said)
+
+    def test_a_review_wait_holds_only_for_the_pr_it_names(self):
+        self.prs["acme/app#13"] = {"state": "OPEN", "isDraft": True}
+        self.worker("narrow-paths", "--pr", "#64 · #13", "--state", "waiting",
+                    "--waits", "#64 ← code-owner review; #13 ← sandbox tests")
+        said = self.worker("narrow-paths", "--waits", "#13 ← the maintainer's review", code=1)
+        self.assertIn("acme/app#13 is a draft", said)
+
+    def test_a_wait_that_names_no_review_of_the_draft_passes(self):
+        for waits in ("review-loop's reviewer", "the user's approval to mark it ready", "preview deployment",
+                      "Codex review round 2, then verify-work's verdict"):
+            with self.subTest(waits):
+                self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
 
     def test_passes_what_it_cant_read_and_writes_that_set_neither(self):
         self.worker("fix-picks", "--pr", "acme/kit#999", "--state", "done")  # gh can't read it
