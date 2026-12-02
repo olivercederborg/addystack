@@ -151,7 +151,13 @@ def _others() -> List[Path]:
     if "GIT_CONFIG_GLOBAL" in os.environ:
         return []
     xdg = _xdg()
-    return [xdg] if xdg != config_file() and xdg.is_file() else []
+    if not xdg.is_file():
+        return []
+    try:
+        # One file under both names, as a link from either to the other, is the one edited.
+        return [] if os.path.samefile(xdg, config_file()) else [xdg]
+    except OSError:  # no ~/.gitconfig, and an XDG file git can't read
+        return [xdg]
 
 
 def _scope(file: Optional[Path]) -> List[str]:

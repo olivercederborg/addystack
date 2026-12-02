@@ -102,6 +102,19 @@ class GitHooks(Home):
         githooks.sync(off)
         self.assertEqual((xdg.read_text(), home.read_text()), (THEIRS, "[alias]\n\tco = checkout\n"))
 
+    def test_one_global_file_under_both_names_is_synced_once(self):
+        del os.environ["GIT_CONFIG_GLOBAL"]
+        xdg, home = self.home / ".config/git/config", self.home / ".gitconfig"
+        for file, link in ((xdg, home), (home, xdg)):
+            with self.subTest(link=link):
+                for path in (xdg, home):
+                    path.unlink(missing_ok=True)
+                self.write(file, THEIRS)
+                link.symlink_to(file)
+                githooks.sync(self.resolved)
+                self.assertEqual(githooks.drift(self.resolved), [])
+                self.assertEqual(self.listed()[5:], section("pre-commit") + section("pre-push"))
+
     def test_replaces_a_section_that_differs_and_removes_one_no_longer_selected(self):
         moved = section("pre-commit", kit="/old/kit")
         self.write(self.gitconfig, THEIRS + "[hook \"addystack-git-identity-pre-commit\"]\n"
