@@ -55,7 +55,8 @@ Autopilot runs `babysit` once on its draft PRs: it restacks conflicts, handles r
 threads, and reruns or fixes CI, then pushes once and replies. PRs left unfinished after
 that pass get a watch, and each wake runs another pass. Maintenance done means the
 required checks are green (every check, when the base requires none), threads are
-handled, and nothing conflicts; babysit then watches only an open, ready PR of the
+handled, and nothing conflicts. At `gate`, babysit then marks a verified draft ready and
+keeps it watched, since ready starts CI. It watches only an open, ready PR of the
 user's, which still waits on reviewers, and stops at the repo's merge rule. Independent PRs each get
 an owner thread that watches its own PR, and an hourly check reports on the owners while
 any are open.
@@ -91,7 +92,7 @@ own `.agents/addystack.jsonc` can only make it stricter.
 - **`merge on go`** (`merge-on-go`): the agent marks ready and merges a verified stack
   when the user's go names merging ("merge it and start next"), whether that's their
   latest message or the go that started the run.
-- **`gate`**: the agent marks ready and merges a verified stack once the merge-gate
+- **`gate`**: the agent marks a verified stack ready, and merges it once the merge-gate
   hook allows it, which in a repo with no workflows needs no go for the merge line
   `scripts/stack.sh where` prints. Claude Code and Codex both run that hook, with four
   limits in Codex:

@@ -55,14 +55,16 @@ is off, and code work takes the gated flow.
 Stop before the next action when it is one of these:
 
 - **Merging or marking ready** beyond the policy's `trust`. `draft` ends at a draft stack.
-  `gate` marks ready and merges a verified stack once the merge-gate hook allows it.
-  `merge-on-go` does so when {{user}}'s go names merging, in the latest message or the go
-  that started the run; asking to merge covers marking ready.
+  `gate` marks a verified stack ready, and merges it once the merge-gate hook allows it.
+  `merge-on-go` marks ready and merges when {{user}}'s go names merging, in the latest
+  message or the go that started the run; asking to merge covers marking ready.
 - **A production write**, or a migration on shared data.
 - **A force-push** to a shared branch: the default branch, or one someone else pushed to.
 - **A message to a person**: Slack, a comment on someone else's PR, approving or
   requesting changes on it, a reply to a human reviewer, a reviewer request, or a new
-  issue or ticket. Draft it and stop. Replies to bots go out.
+  issue or ticket. Draft it and stop. Replies to bots go out, and so does one request:
+  the owner's review, when {{user}}'s PR is marked ready in a `gate` repo another
+  person owns.
 - **A push to a branch someone else owns**, or one that would dismiss someone's
   approval.
 - **A missing credential**, account, or secret you can't create, once the next action

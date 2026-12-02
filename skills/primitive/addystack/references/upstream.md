@@ -2,7 +2,10 @@
 
 A change to the kit that would help every user: a step a core skill misses, a wrong
 fact, a hook gap. It becomes a draft PR to the kit's repo for its maintainer to review.
-This job opens the draft and stops; marking it ready and merging are the maintainer's.
+This job opens the draft and stops. Merging is the maintainer's, and so is marking a
+fork's draft ready. With push rights, the draft then follows the repo's trust: at `gate`,
+the agent marks it ready once it's verified and the default branch requires an approving
+review, and requests the owner's review.
 
 ## 1. Check it belongs upstream
 
@@ -40,7 +43,9 @@ Opening a PR sends it to a person, so the user's okay on this preview is require
 
 Commit, push the branch the way the policy says, and open it as a draft:
 `gh pr create --draft --repo <repo>`, or `gh stack submit --auto` when the policy says
-gh stack, which pushes and opens drafts in one step.
+gh stack, which pushes and opens drafts in one step. At `gate`, the agent later marks the
+verified draft ready and requests the owner, once the default branch requires an
+approving review; until then it stays a draft.
 
 Without push rights, go through a fork:
 

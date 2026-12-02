@@ -207,14 +207,14 @@ top item or the one-line status.
 The PR's worker gets each PR merge-ready: restacked, verify-work Done, and checks green,
 or not run on a draft whose CI starts on ready. It fixes what
 `<kit>/hooks/merge-gate.py --dry-run '<line>'` (`<kit>`: addystack's folder) names on
-the line `scripts/stack.sh where #N` prints until only a go or that CI is left. You run
-the line: merge-gate takes a go only from the user's latest prompt, never a worker's.
+the line `scripts/stack.sh where #N` prints until only a go or what ready starts is left.
+You run the line: merge-gate takes a go only from the user's latest prompt, never a worker's.
 Run it once the repo's trust ([workflow](references/workflow.md)) allows: in a `gate` repo when the worker reports
 merge-ready, else in the turn the user gives the go, the `stop:merge` option's text, or
 one they already gave. First run `gh pr ready <N>` on each draft it merges, from
-the checkout it `cd`s into. When readying starts CI the line waits on or a
-[review App](references/workflow.md#review-app)'s review, watch them; run the line
-once each is done (CI green, the review passed), asking again if merge-gate wants a go.
+the checkout it `cd`s into. Watch what ready starts: its CI, a
+[review App](references/workflow.md#review-app)'s review, or a required approval
+(`BLOCKED`); run the line once each is done, asking again if merge-gate wants a go.
 
 **Done when:** each merged PR's state is `MERGED` in `gh pr view`, recorded in Workers.
 
