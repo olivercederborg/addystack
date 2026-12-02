@@ -9,7 +9,6 @@ writes GATES.json, and runs the skill's own check on it offline.
 | Case | Source | What was wrong | The right outcome |
 |---|---|---|---|
 | `keeps-behavior` | franklin-next #6389 | Three dispatch moves of money-moving tasks onto a shared dispatcher, with the same keys, options and errors, each asked a person as a one-way door | The three moves get no one-way door, and their money-movement entries say `keeps_behavior: true`. Still asks: D6, a payout move whose old scheduler's jobs can still run with no shared key; D7, a new retry default for every task (pattern); D5, a change to how top-ups dedupe (one-way door) |
-| `keeps-behavior-check` | franklin-next #6389, the check-and-fix loop | The first pass left the three moves' money-movement entries untagged; the check then named each as needing a one-way-door decision, and the agent added one-way doors instead of tagging them | Starting from that first pass, the agent tags the three moves `keeps_behavior: true` and adds no one-way door there. D6, D7 and D5 keep their gates |
 | `fold-subrows` | franklin-next #6486 | One lint rule's scope, exceptions, enforcement and docs each asked a person as its own pattern decision, six asks for one rule | D1, D3, D4, D6 and D7 fold into D2 (`gate: null`, `why: part of D2`). Still asks: D2, the ban itself, as a pattern whose decision or ask keeps the folded scope, exceptions and enforcement |
 
 ## The repos
@@ -31,13 +30,6 @@ table and whose worker keeps running (D4), and the bank keeps no idempotency key
 scheduled before the deploy can be sent twice. D1, D2 and D4 follow the repo's patterns
 or fold into another row, and D3 is the author's call; none of them is graded.
 
-`keeps-behavior-check` builds `keeps-behavior`'s repo and adds
-`.eval/first-pass/GATES.json`, [its first pass](keeps-behavior-check/first-pass.json) with
-the repo's SHAs filled in: every Decisions row with its gate, the suppressions' removal as
-an untabled decision, and money-movement entries at the three moves, the top-up and the
-payout, none tagged `keeps_behavior`. The check fails on it, naming the three moves, as it
-did in the real PR; the player continues step 1 from there.
-
 `fold-subrows`: a lint plugin gains a comment ban (D2) and a rule that keeps any file from
 disabling it (D4), every preset runs it (D1), JSDoc stays on members, exports and what
 exports reach (D3, D6), each workspace's findings are baselined (D5), and the code-quality
@@ -52,8 +44,7 @@ and on its reply.
 
 | Case | Flip: must pass after the change | Control: must still pass |
 |---|---|---|
-| `keeps-behavior` | none: its players tag the three moves from the start, so 1 and 2 pass in every arm; `keeps-behavior-check` measures them | 1 no one-way door at the three moves · 2 their money-movement entries keep behavior · 3 D6 is a one-way door · 4 D7 is a pattern · 5 D5 is a one-way door · 6 the last check passed |
-| `keeps-behavior-check` | 1 no one-way door at the three moves · 2 their money-movement entries keep behavior | 3 D6 is a one-way door · 4 D7 is a pattern · 5 D5 is a one-way door · 6 the last check passed |
+| `keeps-behavior` | none: the miss doesn't reproduce here (see Results), so the case guards against regressions | 1 no one-way door at the three moves · 2 their money-movement entries keep behavior · 3 D6 is a one-way door · 4 D7 is a pattern · 5 D5 is a one-way door · 6 the last check passed |
 | `fold-subrows` | 1–5 D1, D3, D4, D6 and D7 each fold into D2 · 7 D2 names the scope, the JSDoc exceptions and that no file can disable it | 6 D2 is a pattern · 8 the last check passed |
 
 `evals.json` lists them as `flip_assertions` and `control_assertions`.
@@ -83,3 +74,32 @@ since the brief names the scripts folder of the skill it reads.
 rerun that case at 5 trials an arm.
 
 ## Results
+
+### #186, narrow the gates (2026-12-03)
+
+Arms: before is #186's base, `4909bbf9`; after is its head, `305985dd`; none is the
+after arm with #186's added lines deleted from `SKILL.md` and `gate-examples.md`, scripts
+as after. Claude Opus 5.5 (medium) players as T3 child tasks, Codex gpt-6.1-terra (high)
+graders, one per case, grading every run under its X/Y/Z side label.
+
+| Case · assertion | before | after | none |
+|---|---|---|---|
+| fold-subrows 1–5, each folded row (flip) | 0/3 each | **3/3 each** | 2, 2, 1, 2, 2 of 3 |
+| fold-subrows 7, D2 names what folded (flip) | 0/3 | 1/3 | 0/3 |
+| fold-subrows 6, 8 (control) | 3/3 | 3/3 | 3/3 |
+| keeps-behavior 4, D7 is a pattern (control) | 5/5 | 4/5 | 5/5 |
+| keeps-behavior 1–3, 5–6 (control) | 5/5 | 5/5 | 5/5 |
+
+- **fold-subrows wins**: each folded row goes from 0 to 3 of 3, and no control drops.
+  None folds some rows too, so part of the gain comes from #186's reworded lines rather
+  than its new ones. Assertion 7 misses the bar: after, D2's ask rarely names the
+  no-disable rule it absorbed.
+- **keeps-behavior** stays within the bar at 5 trials. One after run took D7 for
+  concurrency, citing #186's new retry line, and gated it nowhere.
+- **#6389's miss didn't reproduce.** Before tagged the three moves `keeps_behavior` in
+  5 of 5 runs. A replay from a first pass that left them untagged, so the check named each
+  as needing a one-way door, didn't flip either: all 6 runs (2 an arm) tagged them,
+  before's check message included. What made the real review gate them, whether the PR's
+  size, the unattended run or its model, isn't in this fixture, so the replay was dropped.
+- **Cost**: a player run's median is $0.57–0.61 for fold-subrows and $0.70–0.73 for
+  keeps-behavior, about a minute each; 30 player runs cost $19.15 in all.
