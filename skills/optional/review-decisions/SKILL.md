@@ -147,7 +147,7 @@ each part but the picture:
   payload, schema) and one call site for an interface, before and after for a changed
   behaviour, one real example walked through for a product rule, the rule's `diff` for a
   pattern.
-- **A link** to its code line and its entry in the handoff or review, for more.
+- **A link** to its entry in the handoff or review, and to its code line when it has one.
 
 Say what code does only with a cited line. For whether it's safe or correct, or a claim
 holds, link the code review or say none covers it; argue for no answer from your own
