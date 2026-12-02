@@ -56,7 +56,7 @@ the reviewer.
   latest review's **Needs a human** list is the list, even when empty. Take each item's
   decision and `code` from the review and word its ask from them, since the App's handoff
   can lag it under the same ID; `--for` says, by ID or key, whether an item is theirs;
-  one it lacks is. Another person's handoff still
+  one the handoff lacks is. Another person's handoff still
   adds its decisions. Take no Decisions-table rows and run no gates yourself. Drop a
   decision a person agreed to in an earlier review by this skill only on a sure match: its
   summary names the ID as agreed, the ask is the same, and its code is untouched since.
