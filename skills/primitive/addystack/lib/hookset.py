@@ -14,7 +14,10 @@ this order and keeps manifest order, since Codex trusts a hook by its position:
 4. the entry's `hosts`.
 
 `{{kit}}` becomes the Resolved kit path, as `~/…` when it's under $HOME, the way the
-committed host settings write it. A host is a profile: `darwin`, `linux`, or `sandbox`
+committed host settings write it. The manifest's keys are the RUNTIMES, each a host's
+settings, and `git`, git's own hooks: a git row has an `event` from githooks(5) and no
+`matcher` or `timeout`, is selected the same way by git_hooks(), and githooks.py wires it
+into git's global config, whichever hosts are enabled. A host is a profile: `darwin`, `linux`, or `sandbox`
 (a Linux host, so `linux` entries apply there too), and `auto` picks this machine's.
 """
 from __future__ import annotations
@@ -106,7 +109,9 @@ def git_hooks(resolved: Resolved, host: str = "auto") -> List[GitHook]:
     `id`, `tags`, an `event`, and a `command`, with `requires` and `hosts` optional, and is
     selected as a host's hook is, whichever hosts are enabled. One id may hold several
     events, which `hooks.disable` then turns off together."""
-    raise NotImplementedError
+    profile, kit = host_profile(host), _kit(resolved)
+    return [GitHook(id=entry["id"], event=entry["event"], command=entry["command"].replace("{{kit}}", kit))
+            for entry in _manifest(MANIFEST)["git"] if _chosen(entry, resolved) and applies(entry, profile)]
 
 
 def render(entries: List[HookEntry]) -> Dict[str, Any]:
@@ -302,7 +307,7 @@ def _ours(command: str, manifest: Dict[str, List[Dict[str, Any]]], kit: str) -> 
     another script in the kit's hooks folder isn't, nor one elsewhere that shares a name,
     such as /opt/my-hooks/merge-gate.py. A RETIRED script in this kit's hooks folder is."""
     words = _words(command)
-    if any(words == _words(_entry(entry, kit).command) for rows in manifest.values() for entry in rows):
+    if any(words == _words(_entry(entry, kit).command) for runtime in RUNTIMES for entry in manifest.get(runtime, ())):
         return True
     script = _script(command)
     folder = os.path.dirname(script)
@@ -320,8 +325,10 @@ def _ours(command: str, manifest: Dict[str, List[Dict[str, Any]]], kit: str) -> 
 
 
 def _scripts(manifest: Dict[str, List[Dict[str, Any]]]) -> set:
-    """The names of the scripts addystack installs, or once did: the manifest's and RETIRED."""
-    return {os.path.basename(_script(entry["command"])) for rows in manifest.values() for entry in rows} | set(RETIRED)
+    """The names of the scripts addystack installs in a host's settings, or once did: the
+    manifest's runtimes' and RETIRED."""
+    return {os.path.basename(_script(entry["command"])) for runtime in RUNTIMES
+            for entry in manifest.get(runtime, ())} | set(RETIRED)
 
 
 def _moved(command: str, manifest: Dict[str, List[Dict[str, Any]]], folders: Iterable[str]) -> bool:

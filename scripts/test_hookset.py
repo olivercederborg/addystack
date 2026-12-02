@@ -64,10 +64,61 @@ class Manifest(unittest.TestCase):
                     self.assertEqual(len(found), 1)
 
 
+# githooks(5)'s hook names. Git runs a config hook only on one of these, and says nothing
+# about an event it doesn't know.
+GITHOOKS = {"applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit",
+            "prepare-commit-msg", "commit-msg", "post-commit", "pre-rebase", "post-checkout", "post-merge",
+            "pre-push", "pre-receive", "update", "proc-receive", "post-receive", "post-update",
+            "reference-transaction", "push-to-checkout", "pre-auto-gc", "post-rewrite", "sendemail-validate",
+            "fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist", "p4-post-changelist", "p4-pre-submit",
+            "post-index-change"}
+
+
+class GitRows(unittest.TestCase):
+    def test_each_git_rows_id_and_event_is_unique_and_its_event_a_githooks_name(self):
+        rows = MANIFEST["git"]
+        self.assertTrue(rows)
+        pairs = [(row["id"], row["event"]) for row in rows]
+        self.assertEqual(len(pairs), len(set(pairs)), pairs)
+        for row in rows:
+            with self.subTest(id=row["id"], event=row["event"]):
+                self.assertIn(row["event"], GITHOOKS)
+                self.assertFalse({"matcher", "timeout", "onFailure"} & set(row))
+
+    def test_recommended_selects_each_event_with_the_kit_filled_in_whichever_hosts_are_on(self):
+        for text in ("{}", '{ "hosts": { "claude": false, "codex": false } }'):
+            resolved = resolve(text)
+            kit = hookset._kit(resolved)
+            with self.subTest(config=text):
+                self.assertEqual(hookset.git_hooks(resolved, "linux"), [
+                    hookset.GitHook("git-identity", "pre-commit", f"{kit}/hooks/git-identity.py pre-commit"),
+                    hookset.GitHook("git-identity", "pre-push", f"{kit}/hooks/git-identity.py pre-push")])
+
+    def test_disable_turns_off_every_event_of_an_id(self):
+        self.assertEqual(hookset.git_hooks(resolve('{ "hooks": { "disable": ["git-identity"] } }')), [])
+
+    def test_a_git_row_is_selected_as_a_hosts_is(self):
+        rows = [{"id": "trial", "tags": ["trial"], "event": "pre-commit", "command": "{{kit}}/hooks/t.py"},
+                {"id": "rules", "tags": ["safety"], "requires": "replies.rules", "event": "pre-push",
+                 "command": "{{kit}}/hooks/r.py"},
+                {"id": "mac", "tags": ["safety"], "hosts": ["darwin"], "event": "post-commit",
+                 "command": "{{kit}}/hooks/m.py"}]
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = pathlib.Path(folder, "manifest.json")
+            manifest.write_text(json.dumps({**MANIFEST, "git": rows}))
+            with unittest.mock.patch.object(hookset, "MANIFEST", manifest):
+                def selected(text, host):
+                    return [hook.id for hook in hookset.git_hooks(resolve(text), host)]
+                self.assertEqual(selected("{}", "darwin"), ["mac"])
+                self.assertEqual(selected("{}", "linux"), [])
+                self.assertEqual(selected(json.dumps({"hooks": {"enable": ["trial"]}, "replies": {"rules": str(RULES)}}),
+                                          "darwin"), ["trial", "rules", "mac"])
+
+
 class Select(unittest.TestCase):
     def test_recommended_selects_the_safety_and_workflow_hooks(self):
         resolved = resolve("{}")
-        for runtime in MANIFEST:
+        for runtime in hookset.RUNTIMES:
             with self.subTest(runtime=runtime):
                 self.assertEqual(ids(hookset.select(resolved, runtime, "darwin")),
                                  manifest_ids(runtime, {"safety", "workflow"}))
@@ -80,7 +131,7 @@ class Select(unittest.TestCase):
                                        "replies": {"style": "reply-shape", "rules": str(RULES),
                                                    "turnBlock": True}}))
         kit = hookset._kit(resolved)
-        for runtime in MANIFEST:
+        for runtime in hookset.RUNTIMES:
             for host in ("darwin", "linux"):
                 with self.subTest(runtime=runtime, host=host):
                     want = [(e["id"], e["event"], e["matcher"], e["command"].replace("{{kit}}", kit), e["timeout"],
@@ -99,7 +150,7 @@ class Select(unittest.TestCase):
         for replies, want in cases:
             resolved = resolve(json.dumps({"hooks": {"preset": "all", "enable": ["reply-shape-context", "reply-rules"]},
                                            "replies": replies}))
-            for runtime in MANIFEST:
+            for runtime in hookset.RUNTIMES:
                 with self.subTest(replies=replies, runtime=runtime):
                     got = [i for i in ids(hookset.select(resolved, runtime, "darwin"))
                            if i in ("reply-shape-context", "reply-rules")]
@@ -107,7 +158,7 @@ class Select(unittest.TestCase):
 
     def test_enable_and_disable_by_id(self):
         resolved = resolve('{ "hooks": { "enable": ["skills-checkout-check"], "disable": ["merge-gate"] } }')
-        for runtime in MANIFEST:
+        for runtime in hookset.RUNTIMES:
             with self.subTest(runtime=runtime):
                 selected = ids(hookset.select(resolved, runtime, "darwin"))
                 self.assertIn("skills-checkout-check", selected)

@@ -30,5 +30,9 @@
     {"id": "agent-memory-guard-notice", "tags": ["machine"], "event": "PostToolUse", "matcher": "Bash", "command": "{{kit}}/hooks/agent-memory-guard-notice.py", "timeout": 10, "hosts": ["darwin"]},
     {"id": "named-links-check", "tags": ["replies"], "requires": "replies.style=reply-shape", "event": "PreToolUse", "matcher": "Bash|mcp__t3-code__pull_request_(create|update)|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call", "command": "{{kit}}/hooks/named-links-check.py", "timeout": 10},
     {"id": "stack-gate", "tags": ["workflow"], "event": "PreToolUse", "matcher": "Bash", "command": "{{kit}}/hooks/stack-gate.py", "timeout": 30}
+  ],
+  "git": [
+    {"id": "git-identity", "tags": ["safety"], "event": "pre-commit", "command": "{{kit}}/hooks/git-identity.py pre-commit"},
+    {"id": "git-identity", "tags": ["safety"], "event": "pre-push", "command": "{{kit}}/hooks/git-identity.py pre-push"}
   ]
 }
