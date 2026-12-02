@@ -5877,17 +5877,20 @@ class CardCheck(unittest.TestCase):
             with self.subTest(reply=reply[-120:]):
                 self.assertIsNone(checked(reply))
 
-    def test_reads_no_transcript_for_a_card_with_no_go(self):
-        # verify-work on #183: reading a 74 MB transcript took 0.8 s on every Stop. A FIFO
-        # with no writer blocks whoever opens it, so the hook returns only if it never reads it.
+    def test_reads_no_transcript_for_a_reply_with_no_go(self):
+        # verify-work and PR review on #183: reading a 74 MB transcript took 0.85 s on every
+        # Stop. A FIFO with no writer blocks whoever opens it, so the hook returns only if it
+        # never reads it: for a reply with no card, or a card with no push or merge.
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         fifo = os.path.join(folder.name, "s.jsonl")
         os.mkfifo(fifo)
-        reply = "Done.\n\n- `a` → post the reply\n\n" + block(
+        card = "Done.\n\n- `a` → post the reply\n\n" + block(
             {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "post"}],
              "options": [{"key": "a", "class": "stop:post", "text": "post the reply"}]})
-        self.assertIsNone(self.run_hook(reply=reply, transcript=fifo, timeout=20))
+        for reply in ("Done. The suite passed.", card):
+            with self.subTest(reply=reply[:30]):
+                self.assertIsNone(self.run_hook(reply=reply, transcript=fifo, timeout=20))
 
     def test_reads_the_options_of_a_block_parse_rejects(self):
         # Nov 23, 2026: a card's standing name over 80 characters failed parse, so card-check
