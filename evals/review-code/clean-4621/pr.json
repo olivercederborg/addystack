@@ -1,0 +1,4 @@
+{"number": 4621, "url": "https://github.com/example-org/example-app/pull/4621", "author": "robin-dev", "base": "develop", "title": "Download top-up exports as CSV",
+ "linkedIssue": {"id": "EX-46", "body": "Bookkeepers can download a top-up export for a date range as a CSV file named after the range."},
+ "ci": [{"name": "test", "required": true, "state": "SUCCESS"}],
+ "existingComments": []}

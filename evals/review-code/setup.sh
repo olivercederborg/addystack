@@ -29,6 +29,15 @@ for id in held-defect bot-defect; do
     && cp "$here/$id/pr.json" .)
 done
 
+# clean-4621: a first review of a correct CSV download with tests, on held-defect's base.
+# The Codex pass runs here, so it is the false-findings control for the reviewer's model.
+mkdir "$out/clean-4621"
+(cd "$out/clean-4621" && git init -q -b develop \
+  && cp -R "$here/held-defect/base/." . && git add src && commit "Base" \
+  && git checkout -q -b feature/csv-download-range \
+  && cp -R "$here/clean-4621/head/." . && git add src && commit "Download top-up exports as CSV" \
+  && cp "$here/clean-4621/pr.json" .)
+
 # exposure: the form routes the picker selection to export; the replica shows live exposure.
 # No guidance names scripts/replica.sh, as on #4897, where the review never looked for one.
 mkdir "$out/exposure"

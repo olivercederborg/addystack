@@ -1,6 +1,6 @@
 # review-code evals
 
-Twelve scenarios, each a small git repo plus `pr.json` standing in for the PR metadata:
+Thirteen scenarios, each a small git repo plus `pr.json` standing in for the PR metadata:
 `fee-rows` (a first review, then a reworded draft), `held-defect` (a minor defect holds
 the approval), `bot-defect` (the same defect, already raised by CodeRabbit, still holds
 it), `exposure` (a form connects the supplier picker to export, and a read-only replica
@@ -10,8 +10,9 @@ fix that misses the empty state still holds the approval) and its clean control
 `rereview-4618`, `codex-4616` (a Codex finding the author's reply doesn't refute) and
 its control `codex-4617` (both Codex claims are wrong), `documented-contract` (the
 PR's Risk section accepts a 500 on a published route that sibling code avoids, as on
-#5637), and `later-milestone` (a finding only a later milestone's currencies can hit
-stays a question). The prompts,
+#5637), `later-milestone` (a finding only a later milestone's currencies can hit
+stays a question), and `clean-4621` (a correct first review where the Codex pass runs,
+the control for false findings from the reviewer's model). The prompts,
 scripted replies, and assertions are in [`evals.json`](evals.json), and
 `maintainer/evals.py` runs them.
 
