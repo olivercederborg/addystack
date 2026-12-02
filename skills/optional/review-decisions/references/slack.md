@@ -11,7 +11,8 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
 - Lead with what a user or the reviewer meets, then the detail.
 - Words at most: the overview, 80 before group 1; each decision's block, 80 and one
   picture of 10 lines; a group's message, 80 outside its blocks; a message after a push,
-  60 outside the blocks it shows again; any other reply, 80.
+  60 outside the blocks it shows again; any other reply, 80, beside the one line each it
+  lists before `agree with the rest`.
 - An image ends the Slack message it's in, so link a screenshot from the PR or its review
   artifact rather than showing it. Text pictures (code, a `diff`, a walked example) stay
   inline.
