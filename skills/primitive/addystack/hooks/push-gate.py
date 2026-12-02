@@ -319,8 +319,8 @@ GUESSED = "guessed from the hostname, since none is set"
 
 def placeholder(email):
     """Whether email can't receive mail: no @, a single-label domain such as v@x's, or a
-    RESERVED one, in any case."""
-    _, at, domain = email.lower().rpartition("@")
+    RESERVED one, in any case, with or without the root's trailing dot."""
+    _, at, domain = email.lower().rstrip(".").rpartition("@")
     return not at or "." not in domain or bool(RESERVED.search(domain))
 
 

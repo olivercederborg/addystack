@@ -5720,6 +5720,7 @@ class PushGate(unittest.TestCase):
         for email, placeholder in [("v@x", True), ("t@example.com", True), ("t@mail.Example.ORG", True), ("t@example.net", True),
                                    ("t@docs.example", True), ("t@app.test", True), ("t@x.invalid", True), ("t@LOCALHOST", True),
                                    ("t@dev.localhost", True), ("t@Box.local", True), ("no-at-sign", True), ("V@X", True),
+                                   ("t@example.com.", True), ("v@x.", True),
                                    ("1+t@users.noreply.github.com", False), ("t@acme.com", False), ("t@mytest.com", False),
                                    ("t@notexample.com", False), ("t@local.acme.dev", False)]:
             with self.subTest(email=email):
