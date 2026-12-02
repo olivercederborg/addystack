@@ -17,10 +17,11 @@ An open draft the user wrote is denied too once it's due for ready: the hook's c
 `trust: gate`, the PR isn't a fork's, and its current diff (`git diff base...head`, fetched
 from origin) has a verify-work Done verdict. In a repo a person other than the user owns,
 it's due only once the default branch's rules require an approving review, so a ready PR
-waits on an approval. In the kit's own repo (its checkout's origin, else the skills lock's
-source, as upstream.md finds it) the denial names requesting the owner's review, the
+waits on an approval. In the kit's own repo (the origin of a checkout of the kit itself, else the
+skills lock's source, as upstream.md finds it) the denial names requesting the owner's review, the
 router's one exception to its reviewer stop; in another person's repo it names offering
-the user that request. The denial names `gh pr ready
+the user that request. Rules come from the default branch, where a stack's layers merge,
+so a PR based on another long-lived branch is judged by the default branch's. The denial names `gh pr ready
 <N>` and a re-watch with `until: "checks"`, since ready starts CI and any review App, with
 review-loop first when the diff has no result from it, since ready-gate.py denies a ready
 without one. At its Done step, babysit runs the dry run below with `--session none` on
@@ -175,8 +176,11 @@ def kit_repo():
     from, else the skills lock's source for the addystack skill; "" when neither reads."""
     from shell_dirs import origin
     kit = pathlib.Path(__file__).resolve().parent.parent
-    if (url := origin(str(kit)).strip()):
-        return url
+    # Only a checkout of the kit itself counts: a copy installed inside another repo would
+    # otherwise read that repo's origin as the kit's.
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=kit, capture_output=True, text=True).stdout.strip()
+    if top and pathlib.Path(top).resolve() / "skills" / "primitive" / "addystack" == kit:
+        return origin(str(kit)).strip()
     sys.path.insert(0, str(kit / "lib"))
     import skills_cli
     entry = skills_cli.locked().get(skills_cli.KIT_SKILL, {})

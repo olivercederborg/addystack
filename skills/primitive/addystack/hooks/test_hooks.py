@@ -844,6 +844,24 @@ class UnwatchGateDue(unittest.TestCase):
         self.assertIn("`gh pr ready 12`", reason)
         self.assertIn(f"request {owner}'s review with `gh pr edit 12 --add-reviewer {owner}`", reason)
 
+    def test_a_kit_copy_inside_another_repo_isnt_the_kit(self):
+        # A kit installed inside acme/app reads acme/app's origin from its enclosing checkout;
+        # only the skills lock names the kit then, so acme's request is offered, not sent.
+        self.done()
+        self.reviewed()
+        self.scenario(repo="User\tacme\tmain", rules=[{"type": "pull_request", "parameters": {
+            "required_approving_review_count": 1}}])
+        kit = pathlib.Path(self.repo, ".agents", "skills", "addystack")
+        shutil.copytree(HOOKS.parent, kit, ignore=shutil.ignore_patterns("__pycache__"))
+        lock = pathlib.Path(self.dir, "xdg", "skills", ".skill-lock.json")
+        lock.parent.mkdir(parents=True)
+        lock.write_text(json.dumps({"skills": {"addystack": {"source": "kit-owner/kit"}}}))
+        out = subprocess.run([sys.executable, str(kit / "hooks" / self.HOOK), "--dry-run", self.URL, "--session", "none"],
+                             cwd=self.repo, env={**self.env, "XDG_STATE_HOME": str(lock.parent.parent)},
+                             capture_output=True, text=True).stdout
+        self.assertIn("offer the user a request for acme's review", out)
+        self.assertNotIn("--add-reviewer", out)
+
     def test_a_checkout_of_another_repo_passes(self):
         self.done()
         self.reviewed()
