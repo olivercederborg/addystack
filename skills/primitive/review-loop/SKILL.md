@@ -89,7 +89,7 @@ follow-up finding with why.
    [grounding](references/grounding.md). A convention finding whose only fix needs a cast
    or lint suppression is a follow-up; a cheaper fix is applied as usual.
 3. **Merge.** Group findings by root cause, note who raised each (Claude, Codex, or
-   both), and show severity disagreements as they are. The round's rating is the lowest
+   both, and a fallback by its model), and show severity disagreements as they are. The round's rating is the lowest
    a reviewer gave, re-banded when a finding it rests on was dropped.
 
 **Done when:** every finding is verified or dropped, and merged by root cause.
