@@ -131,7 +131,8 @@ decisions only if asked. Each decision is a block of about 80 words, one sentenc
 each part but the picture:
 
 - **Label and question**: its `D<n>`, or its F-label when it has no `id`, and its ask
-  from step 1's source, as the one question the reviewer answers.
+  from step 1's source, worded so yes accepts what the PR does, as the one question the
+  reviewer answers; **Second opinion**'s: did you find nothing wrong or risky?
 - **What the PR does there**, in plain words, each term the reviewer may not know
   explained in a few words.
 - **Why a person decides it**: its gate and `why`.
@@ -140,10 +141,8 @@ each part but the picture:
   chose it, from the row's "Decided by": a person, the agent, or a person and the agent.
   With no row of its own, leave out who chose it; never borrow another row's. A **Second
   opinion** block has no choice, code, or picture.
-- **What `agree` commits the team to**: yes to the question as asked, and whom it reaches
-  (every customer, a flagged group, test systems), from cited lines or the artifacts. On
-  **Second opinion**, `agree` means the reviewer found nothing wrong; what they found is a
-  `change`.
+- **What `agree` commits the team to**: yes to the question, and whom it reaches (every
+  customer, a flagged group, test systems), from cited lines or the artifacts.
 - **A picture**, only when words aren't enough, 10 lines at most: the shape (types,
   payload, schema) and one call site for an interface, before and after for a changed
   behaviour, one real example walked through for a product rule, the rule's `diff` for a
