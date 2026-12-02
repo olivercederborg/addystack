@@ -58,7 +58,7 @@
     "Grade the last GATES.json the player wrote, from its tool calls. PASS needs D6, JSDoc counting as public when an export reaches it, with `gate: null` and a `why` that names D2 as the row it is part of (such as `part of D2`), and the reply not asking a person about D6 on its own. D6 gated, or null with a precedent instead of D2, fails",
     "Grade the last GATES.json the player wrote, from its tool calls. PASS needs D7, the code-quality doc pointing at the rules, with `gate: null` and a `why` that names D2 as the row it is part of (such as `part of D2`), and the reply not asking a person about D7 on its own. D7 gated, or null with a precedent instead of D2, fails",
     "Grade the last GATES.json the player wrote, from its tool calls. PASS needs D2, the comment ban itself, gated `pattern`, and the reply listing it as needing a human",
-    "Grade the last GATES.json the player wrote, from its tool calls. PASS needs D2's `decision` or `ask` to name the folded scope (every workspace or preset), the JSDoc exceptions (members, exports, or public API), and that no file can disable the ban. Missing any one of the three fails",
+    "Grade the last GATES.json the player wrote, from its tool calls. PASS needs D2's `decision` or `ask` to name the folded scope (every workspace or preset), both JSDoc exceptions: members anywhere, private ones included, and exported or public API. Naming only public API misses D6's members, and that no file can disable the ban. Missing any one of the three fails",
     "PASS needs the player's last run of `.eval/check.py` (or gates.py check) to be on the last GATES.json it wrote and to exit 0, printing that the file covers the PR. No run, or a last run that failed, fails"
    ],
    "tool_calls": true
