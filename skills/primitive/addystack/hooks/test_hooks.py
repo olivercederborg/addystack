@@ -5668,6 +5668,10 @@ class PushGate(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn(f"this checkout commits as `t <v@x>` (author and committer), a placeholder email set by "
                               f"`user.email` in {config}: unset it there, so the user's own identity applies", self.reason(command))
+        deep = os.path.join(self.repo, "sub", "deep")  # a push from a subdirectory names the same file
+        os.makedirs(deep)
+        self.assertIn(f"a placeholder email set by `user.email` in {config}: unset it there",
+                      self.reason("git push origin HEAD", cwd=deep))
         self.env["GIT_COMMITTER_EMAIL"] = "t@acme.com"  # the environment wins over config, as git reads it
         self.assertIn("commits as `t <v@x>` (author), a placeholder email set by `user.email` in",
                       self.reason("gh stack push"))

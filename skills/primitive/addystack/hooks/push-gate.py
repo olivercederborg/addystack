@@ -343,8 +343,9 @@ def origin(where, role):
         found = run(where, "git", "config", "--show-origin", "-z", "--get", key, check=False)
         if found:
             scope, _, path = found.split("\0")[0].partition(":")
-            if scope == "file":
-                return f"set by `{key}` in {os.path.realpath(os.path.join(where, path))}"
+            if scope == "file":  # git prints the repository's own config relative to its top level
+                top = run(where, "git", "rev-parse", "--show-toplevel", check=False) or where
+                return f"set by `{key}` in {os.path.realpath(os.path.join(top, path))}"
             # The gate passes git no -c, so what git calls the command line here is the environment's config.
             return f"set by `{key}` in " + ("the environment's git config (`GIT_CONFIG_COUNT` or `GIT_CONFIG_PARAMETERS`)"
                                            if scope == "command line" else scope)
