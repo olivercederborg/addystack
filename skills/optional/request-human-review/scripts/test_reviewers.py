@@ -167,6 +167,32 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick(None, load={'alice': 1, 'bob': 1, 'carol': 1, 'dave': 1}), [('Erin', 'fallback', [])])
 
 
+class MainArea(unittest.TestCase):
+    def main_area(self, *domains, author='zed'):
+        return reviewers.main_area(RULES, [{'domain': name} for name in domains], author)
+
+    def test_an_area_listing_someone_but_the_author_comes_first_then_most_decisions_then_name(self):
+        self.assertEqual(self.main_area('auth', 'billing', 'billing', 'conventions'), 'billing')
+        # web lists nobody, so auth comes first despite fewer decisions.
+        self.assertEqual(self.main_area('web', 'web', 'web', 'auth'), 'auth')
+        self.assertEqual(self.main_area('billing', 'auth'), 'auth')
+        # billing-invoices lists only carol: when carol wrote the PR, it lists nobody else.
+        self.assertEqual(self.main_area('billing-invoices', 'billing-invoices', 'auth'), 'billing-invoices')
+        self.assertEqual(self.main_area('billing-invoices', 'billing-invoices', 'auth', author='Carol'), 'auth')
+
+    def test_with_no_area_listing_anyone_the_most_decisions_win_and_no_area_can_come_first(self):
+        self.assertEqual(self.main_area('web', 'web', None), 'web')
+        self.assertIsNone(self.main_area(None, None, 'web'))
+        self.assertIsNone(self.main_area())
+
+    def test_pick_serves_it_first(self):
+        for domains, author in ((('auth', 'billing', 'billing'), 'zed'), (('billing-invoices', 'auth', 'auth'), 'zed'),
+                                (('billing-invoices', 'billing-invoices', 'auth'), 'carol'), (('web', 'web', 'billing'), 'zed')):
+            placed = [{'domain': name} for name in domains]
+            first = reviewers.pick(RULES, placed, author, [], standing(), WEIGHTS, {})[0]
+            self.assertEqual(first['domains'][0], reviewers.main_area(RULES, placed, author), domains)
+
+
 class Score(unittest.TestCase):
     """The pick on a real repository's numbers from one day, renamed, on day 1 after `share
     since`: every share 0, and the open asks people hadn't started yet."""

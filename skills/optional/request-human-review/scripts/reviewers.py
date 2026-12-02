@@ -150,8 +150,25 @@ def place(rules: list, decisions: list, changed: list) -> list:
 def main_area(rules: list, placed: list, author: str) -> str | None:
     """The PR's main area, the one pick() serves first: the area with the most decisions among
     those listing a P1 or P2 other than the author, else the one with the most decisions, ties
-    going by name; None with no placed decision in an area."""
-    raise NotImplementedError
+    going by name; None with no placed decision in an area, or when decisions in no area come
+    first: no area lists a P1 or P2 but the author, and they're at least as many as any area's."""
+    return next(iter(_order(rules, placed, author)), None)
+
+
+def _listed(rules: list, name: str | None, author: str) -> bool:
+    """Whether the area lists a P1 or P2 other than the author."""
+    return bool(name) and any(login.lower() != author.lower() for login in names(rules, name)[:2])
+
+
+def _order(rules: list, placed: list, author: str) -> list:
+    """The placed decisions' areas as pick() serves them, main_area() first: those listing a P1 or
+    P2 other than the author, then the rest, each from most decisions to fewest, ties by name and
+    None (no area) first among them."""
+    counts = {}
+    for decision in placed:
+        counts[decision['domain']] = counts.get(decision['domain'], 0) + 1
+    # Areas with a P1 or P2 to ask first, so a person picked for one can cover an area with nobody.
+    return sorted(counts, key=lambda name: (not _listed(rules, name, author), -counts[name], name or ''))
 
 
 def share(rules: list, decisions: list, engaged: list, main_reviewer: str | None) -> dict:
@@ -175,9 +192,8 @@ def available(rules: list, author: str, standing: dict) -> list:
 def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, weights: dict,
          held: dict) -> list:
     """Each area's winner, as reviewer records; one already engaged needs no new request, which
-    the caller leaves out. The PR's main area comes first: the one with the most decisions
-    among those listing a P1 or P2 (or with the most decisions when none does); then the
-    rest, from most decisions to fewest. An area adds nobody when an engaged or already
+    the caller leaves out. The PR's main area, main_area(), comes first; then the rest, from
+    most decisions to fewest. An area adds nobody when an engaged or already
     picked login is its P1 or P2, or when `held`, from earlier handoffs, names an engaged
     login for it, even one who is away now. Otherwise the highest score takes it: `weights`
     points for the area's P1, P2 or P3, less `open ask` per open ask and `share` times their
@@ -189,13 +205,7 @@ def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, 
     new request, and anyone engaged or picked gets `reuse` on top, so one person reviewing
     several areas is slightly preferred to asking another. An area that is None or lists
     nobody but the author gives nobody points, and anyone engaged or picked covers it."""
-    counts = {}
-    for decision in placed:
-        counts[decision['domain']] = counts.get(decision['domain'], 0) + 1
-    # Areas with a P1 or P2 to ask first, so a person picked for one can cover an area with nobody.
-    def listed(name):
-        return bool(name) and any(login.lower() != author.lower() for login in names(rules, name)[:2])
-    order = sorted(counts, key=lambda name: (not listed(name), -counts[name], name or ''))
+    order = _order(rules, placed, author)
     free = available(rules, author, standing)
     picked = []
     for index, name in enumerate(order):
@@ -209,7 +219,7 @@ def pick(rules: list, placed: list, author: str, engaged: list, standing: dict, 
             continue
         if any(has(priority[:2], login) for login in asked):
             continue
-        if not listed(name) and asked:
+        if not _listed(rules, name, author) and asked:
             continue
         main = index == 0
         # The main area goes to someone not yet asked, unless everyone free is already asked: then
