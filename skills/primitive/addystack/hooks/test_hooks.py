@@ -5705,15 +5705,21 @@ class PushGate(unittest.TestCase):
         self.assertIn("1 commit this push sends", self.reason("git push origin HEAD"))
         self.assertNotIn(made[:10], self.reason("git push origin HEAD"))
 
-    def test_reads_the_commits_a_push_sends_past_a_replacement_ref(self):
+    def test_reads_the_commits_a_push_sends_past_a_graft(self):
         self.git("reset", "-q", "--hard", self.remote_head)
         hidden = self.commit_as("by v", **self.V)
         self.commit("fix on top")
         self.git("replace", "--graft", "HEAD", self.remote_head)  # git log now skips v's commit, and the push still sends it
         self.assertNotIn(hidden, self.git("log", "--format=%H", "HEAD", "--not", "--remotes"))
         self.scenario(reviews=())
-        self.assertIn(f"1 commit this push sends that no remote-tracking ref holds carries `v <v@x>` as author and "
-                      f"committer, a placeholder email ({hidden[:10]})", self.reason("git push origin HEAD"))
+        denied = (f"1 commit this push sends that no remote-tracking ref holds carries `v <v@x>` as author and "
+                  f"committer, a placeholder email ({hidden[:10]})")
+        self.assertIn(denied, self.reason("git push origin HEAD"))
+        self.git("replace", "-d", "HEAD")
+        os.makedirs(os.path.join(self.repo, ".git", "info"), exist_ok=True)  # the grafts file that replace refs succeeded
+        pathlib.Path(self.repo, ".git", "info", "grafts").write_text(f"{self.git('rev-parse', 'HEAD')} {self.remote_head}\n")
+        self.assertNotIn(hidden, self.git("log", "--format=%H", "HEAD", "--not", "--remotes"))
+        self.assertIn(denied, self.reason("git push origin HEAD"))
 
     def test_reads_an_email_no_mail_reaches_as_a_placeholder(self):
         self.scenario(reviews=())

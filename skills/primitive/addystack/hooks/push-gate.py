@@ -172,8 +172,8 @@ def deny(*reasons):
     sys.exit(0)
 
 
-def run(where, *cmd, check=True):
-    result = subprocess.run(cmd, cwd=where, capture_output=True, timeout=40)
+def run(where, *cmd, check=True, env=None):
+    result = subprocess.run(cmd, cwd=where, capture_output=True, timeout=40, env=env)
     if result.returncode and check:
         raise RuntimeError(f"`{' '.join(cmd[:4])}` failed: {result.stderr.decode(errors='replace').strip()[:200]}")
     return result.stdout.decode(errors="surrogateescape").strip()
@@ -360,10 +360,10 @@ def placeholders(where, tips):
     reasons += [f"this checkout commits as `{person}` ({' and '.join(roles)}), a placeholder email {source}: "
                 + ("ask the user for theirs to set as `user.email`" if source == GUESSED else
                    "unset it there, so the user's own identity applies") for (person, source), roles in own.items()]
-    # Without replacement refs, which a push doesn't follow: a graft would hide the commits it sends.
-    # -z, since a name may hold a character Python reads as a line break.
+    # Without replacement refs or a grafts file, neither of which a push follows: a graft would hide
+    # the commits it sends. -z, since a name may hold a character Python reads as a line break.
     log = run(where, "git", "--no-replace-objects", "log", "-z", "--format=%H%x00%an <%ae>%x00%cn <%ce>", *tips,
-              "--not", "--remotes", "--") if tips else ""
+              "--not", "--remotes", "--", env={**os.environ, "GIT_GRAFT_FILE": os.devnull}) if tips else ""
     fields = log.split("\0")
     for commit, *people in zip(fields[0::3], fields[1::3], fields[2::3]):
         for role, person in zip(("author", "committer"), people):
