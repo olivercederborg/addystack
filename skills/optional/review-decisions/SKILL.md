@@ -212,12 +212,8 @@ By hand only; with `--slack` the run ends at step 4.
   and compute its merge base as in step 1. When the head or the merge base differs from the
   one the drafts were shown at, find the decisions in the delta, walk each new or changed
   one as in step 3, redo the drafts, and post only after the reviewer agrees to them again.
-- After the reviewer's explicit go on the drafts as shown, post its verdict's event only:
-  - **comment**: when it has comments or a summary, `scripts/github.sh review <PR> <head>
-    drafts.json COMMENT summary.md`, with `drafts.json` holding `[]` for a summary alone;
-    then `scripts/github.sh reply <PR> <replyTo> reply.md` for each reply;
-  - **approve**, only on a go that says approve: `scripts/github.sh approve <PR> <head>
-    drafts.json summary.md`, with `drafts.json` holding `[]`.
+- After the reviewer's explicit go on the drafts as shown, post its verdict's event only,
+  with the [posting commands](references/posting.md).
 - Requesting changes and merging stay with the reviewer.
 
 **Done when:** each draft is visible at its target, and the links are shared.
