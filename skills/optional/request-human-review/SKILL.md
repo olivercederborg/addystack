@@ -94,7 +94,8 @@ see in the diff.
   enforces, helps or repeats another gated row gets `gate: null` with `why: part of
   <label>`, the label being that row's `D<n>`, or the review's own label for a decision the
   table lacks, and that row's `decision` names the folded one. A one-way door on money
-  movement is never folded.
+  movement is never folded, and `gates.py check` refuses any folded row at changed money
+  movement's `code`, so anchor a folded helper there at its own line.
 - Then read the diff and the issue for decisions the table lacks, and give each an entry
   with `"id": null`.
 - For each entry, name its gate, or `null` with the precedent it follows as `path:line`
