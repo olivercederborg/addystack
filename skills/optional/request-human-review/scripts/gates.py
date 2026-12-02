@@ -17,7 +17,8 @@ the diff that the table lacks has `"id": null`. A decision whose gate is null fo
 established pattern, so it needs no human, unless the repository's own one-way doors name its
 kind or it is money movement. A sensitive area gets a deeper review, and money movement also needs
 a one-way-door decision at its code, in every repository, when the change there alters what that
-code does: `keeps_behavior` (default false) marks a move or refactor that doesn't.
+code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
+one-way-door decision at code whose entries all keep their behavior fails check.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head
     gates.py decide GATES.json    what an unattended reviewer would do with no held finding
@@ -99,17 +100,27 @@ def doors(verdict: dict) -> list:
             if entry['area'] == 'money-movement' and entry['code'] not in covered and not entry.get('keeps_behavior')]
 
 
+def _kept_doors(verdict: dict) -> list:
+    """Problems with a one-way door at code whose sensitive entries all say the change there keeps
+    its behavior: a move or refactor that keeps what the code does can't be one."""
+    changed = {entry['code'] for entry in verdict['sensitive'] if not entry.get('keeps_behavior')}
+    kept = {entry['code'] for entry in verdict['sensitive'] if entry.get('keeps_behavior')} - changed
+    return [f'{decision["id"] or decision["decision"]} is a one-way door at {decision["code"]}, but the change there '
+            'keeps its behavior: drop the gate, or set keeps_behavior to false if it alters what that code does'
+            for decision in verdict['decisions'] if decision['gate'] == 'one-way-door' and decision['code'] in kept]
+
+
 def current(verdict: dict, pr_body: str, base: str, head: str, number: int | None = None) -> list:
     """Every problem with acting on a loaded verdict now: check's, then, once those pass, a PR
     whose diff against its current base isn't the one judged from the verdict's base, as after
-    a move to another base, then money movement with no one-way door and a lockfile the verdict
-    lists no dependencies for. Each caller that acts on a verdict asks this, so they stay
-    in step."""
+    a move to another base, then money movement with no one-way door, a one-way door on code that
+    keeps its behavior, and a lockfile the verdict lists no dependencies for. Each caller that acts
+    on a verdict asks this, so they stay in step."""
     problems = check(verdict, pr_body, head, number)
     if not problems and not same_diff(verdict['base'], base, head):
         problems.append(f"the PR's diff against its base is not the one the gates judged from {verdict['base']}; "
                         'review it again')
-    return problems or doors(verdict) + dependencies(verdict, base, head)
+    return problems or doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head)
 
 
 def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:

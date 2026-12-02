@@ -11,12 +11,16 @@ decision to the closest case by what it changes, not by the files it touches.
 - A nightly job that permanently deletes records.
 - Stripping a secret out of stored events, so the old values can't come back.
 - Hard-deleting a duplicate account together with its personal data.
-- A retry rule for a money transfer whose outcome is unknown.
+- A retry rule for a money transfer whose outcome is unknown, or one that can send a
+  partner the same write twice.
+- Writing a user's new email to a partner, in every company they belong to.
 
 **Doesn't ask**
 
 - Moving payment-dispatch code onto a new task runner, with the same behavior.
 - Removing an integration whose account is already closed.
+- A confirmation link or code a user asks for, mailed to their own or new address.
+- Retrying a failed email every 5 minutes, keyed by an idempotency key so it sends once.
 - A rule for when an imported file becomes a draft bill: a draft moves no money and sets no
   amount, payee, or timing, so it isn't money movement, it's easy to change, and nothing
   leaves the system.

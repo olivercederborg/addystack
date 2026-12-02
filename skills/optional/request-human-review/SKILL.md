@@ -24,7 +24,12 @@ the code, or both):
   emails or money sent to customers or partners, or what a partner's system receives. A
   kind of change the repo itself calls a one-way door is one when the change alters what
   that code does; a move or refactor that keeps its behavior gets the deeper review below
-  instead. For a borderline case, read [its examples](references/gate-examples.md#one-way-door).
+  instead, and `gates.py check` refuses a one-way door at code whose sensitive entry keeps
+  its behavior. An email a user asks for, sent to their own or new address (a confirmation
+  link or a code), isn't one. Neither is when or how often an existing send retries, unless
+  a retry can send money or a partner write twice: that is concurrency, for `blast-radius`.
+  Both hold even where the repo's own list names sent emails. For a borderline case, read
+  [its examples](references/gate-examples.md#one-way-door).
 - **pattern**: a new rule or convention that other code, agents, or people must follow, or
   a change to how everyone works, such as CI, merging, reviewing, or the typechecker. Docs
   and agent instructions count the same way. A choice inside one feature or file, a
@@ -73,8 +78,8 @@ see in the diff.
   (`git diff <base>...<head>`), even on a re-review: a gate judges the PR, not a delta.
 - Read the repo's own list of one-way doors at the base, in its PR template and its docs
   on PRs or reviews, when it has one: each change of a listed kind that alters what that
-  code does gets a one-way-door entry. In every repo, so does a money-movement change
-  that alters what its code does.
+  code does gets a one-way-door entry, but for the emails and retries the gate exempts. In
+  every repo, so does a money-movement change that alters what its code does.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
   entry under its `D<n>`.
 - Then read the diff and the issue for decisions the table lacks, and give each an entry

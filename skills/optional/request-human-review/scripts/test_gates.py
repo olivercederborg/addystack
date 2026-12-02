@@ -163,6 +163,20 @@ class MoneyMovement(unittest.TestCase):
                          ['money-movement at refund.ts:8 is a one-way door: it needs a one-way-door decision at that code',
                           'money-movement at payout.ts:2 is a one-way door: it needs a one-way-door decision at that code'])
 
+    def test_a_one_way_door_on_code_that_keeps_its_behavior_fails_check(self):
+        def current(sensitive):
+            judged = verdict(decision('D1', 'one-way-door', 'pay.ts:3'), decision('D2'), sensitive=sensitive)
+            with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
+                    patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
+                return gates.current(judged, BODY, BASE, HEAD)
+        moved = current([{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': True}])
+        self.assertEqual(len(moved), 1)
+        self.assertIn('D1 is a one-way door at pay.ts:3, but the change there keeps its behavior', moved[0])
+        self.assertEqual(current([{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': False}]), [])
+        # An entry there that changes what the code does leaves the door its due.
+        self.assertEqual(current([{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': True},
+                                  {'area': 'money-movement', 'code': 'pay.ts:3'}]), [])
+
     def test_other_sensitive_areas_get_the_deeper_review_only(self):
         touching = verdict(decision(None), sensitive=[{'area': area, 'code': 'a.ts:1'}
                                                       for area in gates.AREAS if area != 'money-movement'])
