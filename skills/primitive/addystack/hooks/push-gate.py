@@ -328,8 +328,8 @@ def email_of(person):
 
 def origin(where, role):
     """Where the checkout's role (author or committer) email comes from, in the order git reads
-    it (git-commit-tree's COMMIT INFORMATION): GIT_<ROLE>_EMAIL, <role>.email, user.email,
-    EMAIL, then a guess from the hostname."""
+    it (git-commit's COMMIT INFORMATION): GIT_<ROLE>_EMAIL, <role>.email, user.email, EMAIL,
+    then a guess from the mail hostname."""
     variable = f"GIT_{role.upper()}_EMAIL"
     if variable in os.environ:
         return f"set by `{variable}` in the environment"
