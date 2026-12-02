@@ -46,6 +46,13 @@ class GitHooks(Home):
         done = subprocess.run(["git", "config", "--global", "-z", "--list"], capture_output=True, text=True, check=True)
         return [tuple(record.split("\n", 1)) for record in done.stdout.split("\0") if record]
 
+    def repo(self):
+        """A new repository with a remote on another machine, where git-identity checks a commit."""
+        repo = self.home / "repo"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "remote", "add", "origin", "https://origin.invalid/r.git"], cwd=repo, check=True)
+        return repo
+
     def old_git(self):
         """A git first on PATH whose `help --config` lists no `hook.` keys, as one from before
         config hooks; everything else runs the real git."""
@@ -101,8 +108,7 @@ class GitHooks(Home):
         self.assertEqual(githooks.drift(gone), [
             f"pre-commit ~/kit/hooks/git-identity.py pre-commit: {kit}/hooks/git-identity.py doesn't exist",
             f"pre-push ~/kit/hooks/git-identity.py pre-push: {kit}/hooks/git-identity.py doesn't exist"])
-        repo = self.home / "repo"
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        repo = self.repo()
         done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
                               text=True, env={**os.environ, "GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x",
                                               "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"})
@@ -120,8 +126,7 @@ class GitHooks(Home):
         self.assertEqual(githooks.drift(quoted), [])
         if not RUNS_CONFIG_HOOKS:
             return
-        repo = self.home / "repo"
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        repo = self.repo()
         done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
                               text=True, env={**os.environ, "GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x",
                                               "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"})

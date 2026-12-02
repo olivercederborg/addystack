@@ -774,6 +774,9 @@ class GitHooks(Home):
         self.ok("install")
         repo, own = self.home / "repo", self.home / "own-hooks"
         subprocess.run(["git", "init", "-q", str(repo)], check=True, env=self.env)
+        # A remote on another machine, so git-identity checks the commit.
+        subprocess.run(["git", "remote", "add", "origin", "https://origin.invalid/r.git"], cwd=repo, check=True,
+                       env=self.env)
         ran = self.home / "own-hook-ran"
         self.write(own / "pre-commit", f"#!/bin/sh\necho ran >> {ran}\n").chmod(0o755)
         subprocess.run(["git", "config", "core.hooksPath", str(own)], cwd=repo, check=True, env=self.env)

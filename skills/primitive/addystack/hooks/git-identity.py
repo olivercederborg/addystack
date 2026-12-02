@@ -6,6 +6,13 @@ Git runs it from its global config (lib/githooks.py) as `git-identity.py <event>
 a repository's own hooks. Exit 0 passes; exit 1 refuses, with the reason on stderr. An
 error while checking refuses too, saying the check couldn't run and why.
 
+It checks only where a commit can leave this machine. A repository that pushes nowhere but
+this machine isn't checked, so a test's fixture repositories and a scratch clone of a local
+repository commit and push as anyone. A URL is on this machine when git reads it from this
+machine's disk: a path, or `file://`. `pre-commit` checks a repository with a remote whose
+fetch or push URL, as git rewrites it (`insteadOf`, `pushInsteadOf`), is elsewhere;
+`pre-push` checks a push to a URL that is.
+
 `pre-commit` refuses when the author or committer git would record (`git var
 GIT_AUTHOR_IDENT`, `GIT_COMMITTER_IDENT`) is a placeholder. The reason names where the
 email comes from, so the reader can remove it: the environment variable, or the config
@@ -111,6 +118,27 @@ def origin(role: str, email: str) -> str:
     return "which git guessed from the hostname, since none is set: set your own address as `user.email`"
 
 
+def local(url: str) -> bool:
+    """Whether git reads url from this machine's disk: a `file://` URL, or a path. Git tells a
+    path from an scp-style `host:path` by its first colon: a path has none, or a slash before
+    it (url_is_local_not_ssh in git's connect.c). Any other URL, `https://`, `ssh://`, or a
+    remote helper's `<transport>::<address>`, reaches past the disk."""
+    if url.startswith("file://"):
+        return True
+    colon, slash = url.find(":"), url.find("/")
+    return colon < 0 or 0 <= slash < colon
+
+
+def remote_elsewhere() -> bool:
+    """Whether a remote of this repository fetches from or pushes to a URL that isn't local,
+    as git rewrites it."""
+    for name in filter(None, git("remote").split("\n")):
+        for push in ((), ("--push",)):
+            if not all(map(local, filter(None, git("remote", "get-url", *push, "--all", name).split("\n")))):
+                return True
+    return False
+
+
 def commit() -> List[str]:
     """A line for each placeholder identity the commit would record, by person and source."""
     found: Dict[Tuple[str, str], List[str]] = {}
@@ -167,13 +195,20 @@ def push(lines: str) -> List[str]:
 
 
 def main(argv: list) -> int:
-    """Runs the event argv[1] names; 0 passes, 1 refuses, and an unknown event passes."""
+    """Runs the event argv[1] names, with pre-push's remote name and URL after it; 0
+    passes, 1 refuses, and an unknown event passes."""
     event = argv[1] if len(argv) > 1 else ""
     if event not in ("pre-commit", "pre-push"):
         return 0
     what = "this commit's identity" if event == "pre-commit" else "the commits this push sends"
     try:
-        found = commit() if event == "pre-commit" else push(sys.stdin.buffer.read().decode(errors="surrogateescape"))
+        if event == "pre-commit":
+            found = commit() if remote_elsewhere() else []
+        else:
+            lines = sys.stdin.buffer.read().decode(errors="surrogateescape")
+            # Git passes the remote's name and the URL it pushes to after the event; a push
+            # without that URL is checked.
+            found = [] if len(argv) > 3 and local(argv[3]) else push(lines)
     except Exception as error:  # fails closed: a check that can't run refuses
         print(f"git-identity: refused, since it couldn't check {what} for a placeholder email: {error}",
               file=sys.stderr)

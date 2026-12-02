@@ -9,7 +9,8 @@ you had.
   on with the `recommended` preset, refuses a commit whose author or committer would carry
   an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local` address git
   builds from the hostname when no email is set, and a push that sends a commit carrying
-  one. It runs as git's own `pre-commit` and `pre-push` hooks, beside each repository's
+  one. A repository that pushes nowhere but this machine, such as a test's fixture or a
+  scratch clone, isn't checked. It runs as git's own `pre-commit` and `pre-push` hooks, beside each repository's
   hooks, from `hook.addystack-git-identity-<event>` sections `addystack install` writes to
   your global git config and removes once the hook is off. It needs a git that runs hooks
   from config; `addystack doctor` says when yours doesn't. The refusal names the identity,

@@ -1,6 +1,8 @@
 """Tests for git-identity.py, each against real temporary repositories with the script wired
 as git runs it from config: a `hook.<name>` section per event in a scratch global config
-(GIT_CONFIG_GLOBAL), so the caller's own git config and hooks are never read.
+(GIT_CONFIG_GLOBAL), so the caller's own git config and hooks are never read. The clone
+reaches its origin through git's `ext::` transport, which runs `git receive-pack` on the
+bare repository here, under a URL the script reads as another machine's.
 
 Dec 1, 2026: a verifier ran `git config user.email v@x` in a linked worktree of a work
 repo, which shares the repo's config, and every worktree then committed and pushed as v.
@@ -18,8 +20,9 @@ V = {"GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x", "GIT_COMMITTER_NAME": "v
 
 
 class Repo(unittest.TestCase):
-    """A clone of a bare origin whose main holds one commit, pushed, under a global config
-    that names `t <t@acme.com>` and wires the script for both events."""
+    """A clone of a bare origin on another machine, as the script reads its URL, whose main
+    holds one commit, pushed, under a global config that names `t <t@acme.com>` and wires
+    the script for both events."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -34,13 +37,15 @@ class Repo(unittest.TestCase):
         self.origin, self.repo = self.dir / "origin", self.dir / "repo"
         self.git("init", "-q", "--bare", "-b", "main", str(self.origin), cwd=self.dir)
         self.git("init", "-q", "-b", "main", str(self.repo), cwd=self.dir)
-        self.git("remote", "add", "origin", str(self.origin))
+        self.url = f"ext::git %s {self.origin}"
+        self.git("remote", "add", "origin", self.url)
         self.remote_head = self.commit_as("first")
         self.git("push", "-q", "origin", "main")
 
     def configure(self, path, identity):
-        """Wires the script for both events, and with identity `t <t@acme.com>`, in the config
-        at path: as hook sections, or on a git without them, through core.hooksPath."""
+        """Wires the script for both events, allows the `ext::` transport, and with identity
+        `t <t@acme.com>`, in the config at path: as hook sections, or on a git without them,
+        through core.hooksPath."""
         if CONFIG_HOOKS:
             settings = [("hook.identity-commit.event", "pre-commit"),
                         ("hook.identity-commit.command", f"{shlex.quote(str(SCRIPT))} pre-commit"),
@@ -53,6 +58,7 @@ class Repo(unittest.TestCase):
                 (folder / event).write_text(f'#!/bin/sh\nexec {shlex.quote(str(SCRIPT))} {event} "$@"\n')
                 (folder / event).chmod(0o755)
             settings = [("core.hooksPath", str(folder))]
+        settings.append(("protocol.ext.allow", "always"))
         if identity:
             settings += [("user.name", "t"), ("user.email", "t@acme.com")]
         for key, value in settings:
@@ -84,9 +90,10 @@ class Repo(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         return done.stderr
 
-    def run_script(self, event, stdin=""):
-        """The script run straight, as git would run it, with stdin."""
-        return subprocess.run([sys.executable, str(SCRIPT), event, "origin", str(self.origin)], cwd=self.repo,
+    def run_script(self, event, stdin="", url=None):
+        """The script run straight, as git would run it for a push to url, origin's by
+        default, with stdin."""
+        return subprocess.run([sys.executable, str(SCRIPT), event, "origin", url or self.url], cwd=self.repo,
                               capture_output=True, text=True, env=self.env, input=stdin)
 
 
@@ -106,6 +113,28 @@ class PreCommit(Repo):
         self.assertEqual(self.git("rev-parse", "HEAD"), self.remote_head)  # nothing was committed
         self.git("config", "--unset", "user.email")
         self.assertEqual(self.commit("as t").returncode, 0)
+
+    def test_checks_only_a_repository_with_a_remote_on_another_machine(self):
+        fixture = self.dir / "fixture"
+        self.git("init", "-q", str(fixture), cwd=self.dir)
+        self.assertEqual(self.commit("no remote", cwd=fixture, **V).returncode, 0)
+        for url in (str(self.origin), f"file://{self.origin}", "../origin"):
+            with self.subTest(url=url):
+                self.git("remote", "remove", "origin", cwd=fixture, check=False)
+                self.git("remote", "add", "origin", url, cwd=fixture)
+                done = self.commit("remote on this machine", cwd=fixture, **V)
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+        for url in ("https://origin.invalid/r.git", "ssh://origin.invalid/r.git", "origin.invalid:r.git"):
+            with self.subTest(url=url):
+                self.git("remote", "set-url", "origin", url, cwd=fixture)
+                said = self.refused(self.commit("remote elsewhere", cwd=fixture, **V))
+                self.assertIn("- `v <v@x>` as author, from `GIT_AUTHOR_EMAIL` in the environment", said)
+        # A path URL whose push URL git rewrites to another machine's.
+        self.git("remote", "set-url", "origin", "/srv/r.git", cwd=fixture)
+        self.assertEqual(self.commit("remote on this machine", cwd=fixture, **V).returncode, 0)
+        self.git("config", "--file", str(self.global_config), "url.ssh://origin.invalid/.pushInsteadOf", "/srv/",
+                 cwd=self.dir)
+        self.refused(self.commit("pushes elsewhere", cwd=fixture, **V))
 
     def test_names_an_environment_variable_and_the_environments_git_config(self):
         for identity, email, roles, source in [
@@ -163,9 +192,23 @@ class PrePush(Repo):
                          f"- `v <v@x>` as author, in 1 commit:\n    {authored[:10]} authored by v\n"
                          f"- `v <v@x>` as committer, in 1 commit:\n    {committed[:10]} committed by v\n"
                          f"- `v <v@x>` as author and committer, in 1 commit:\n    {both[:10]} both\n"
-                         "error: failed to push some refs to '" + str(self.origin) + "'\n")
+                         f"error: failed to push some refs to '{self.url}'\n")
         self.assertNotIn(clean[:10], self.refused(self.push("origin", "main")))
         self.assertEqual(self.git("rev-parse", "main", cwd=self.origin), self.remote_head)
+
+    def test_a_push_to_this_machine_passes_and_one_elsewhere_is_refused(self):
+        made = self.commit_as("by v", **V)
+        mirror = self.dir / "mirror:1"  # a colon after a slash, which git reads as a path
+        self.git("init", "-q", "--bare", str(mirror), cwd=self.dir)
+        for url, ref in ((str(mirror), "path"), (f"file://{mirror}", "file")):
+            with self.subTest(url=url):
+                done = self.push(url, f"main:refs/heads/{ref}")
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(self.git("rev-parse", "path", cwd=mirror), made)
+        sends = f"refs/heads/main {made} refs/heads/main {self.remote_head}\n"
+        for url in ("https://origin.invalid/r.git", "ssh://origin.invalid/r.git", "origin.invalid:r.git"):
+            with self.subTest(url=url):
+                self.assertIn(f"    {made[:10]} by v\n", self.refused(self.run_script("pre-push", sends, url=url)))
 
     def test_passes_a_clean_commit_on_an_already_pushed_placeholder_with_no_tracking_ref(self):
         self.commit_as("pushed by v", **V)
