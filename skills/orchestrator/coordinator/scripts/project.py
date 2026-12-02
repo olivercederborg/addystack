@@ -426,6 +426,39 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> None:
         lines.insert(table[-1] + 1, _row(cells))
 
 
+# A wait on a person's or an App's review; review-loop and verify-work run on a draft.
+REVIEW_WAIT = re.compile(r"review|approv", re.I)
+SELF_CHECKS = re.compile(r"review[- ]loop|codex(?:'s)? review|verify[- ]work", re.I)
+
+
+def open_work(lines: list[str], slug: str, columns: dict[str, str | None], view=None) -> None:
+    """Refuses a `worker` write that hides an open PR: `done` on a row whose PR is open, since
+    the tick reads a PR only on an open row and a phase end drops done rows, and a Waits on
+    that names a review while the row's PR is a draft, which asks no one to review it. A PR
+    gh can't read passes. On Dec 1, 2026 a coordinator wrote `--state done --waits "<the
+    maintainer>'s review of draft #183"`, and the draft sat 2.5 hours with no reviewer
+    asked, until the user asked why it was still a draft."""
+    view = view or view_pr
+    done = (columns.get("state") or "").startswith("done")
+    review = REVIEW_WAIT.search(SELF_CHECKS.sub("", columns.get("waits") or ""))
+    if not (done or review):
+        return
+    rows, _ = _workers(lines)
+    row = next((row for row in rows if (row.get("Worker") or "").split(" (")[0] == slug), {})
+    refs: set[str] = set()
+    _pr_refs(columns.get("pr") or row.get(COLUMNS["pr"], ""), _origin(_checkout(lines)), refs)
+    for ref in sorted(ref for ref in refs if not ref.startswith("?")):
+        pull = view(ref)
+        if done and pull and pull.state == "OPEN":
+            raise ProjectError(f"{ref} is still open, so {slug!r} isn't done: the tick reads a PR only on an open "
+                               "row, and a phase end drops done rows. Set --state waiting, with --waits naming who "
+                               "acts next, such as the user's merge go, the merge line, or a requested reviewer")
+        if review and pull and pull.state == "OPEN" and pull.draft:
+            raise ProjectError(f"{ref} is a draft, so it asks no one to review it: mark it ready (`gh pr ready`) and "
+                               "request the reviewer, then write the wait, or write what comes before ready, such as "
+                               "review-loop or the user's okay")
+
+
 def listen(lines: list[str], key: str, value: str) -> None:
     start, end = _section(lines, "Listening")
     if not key.strip() or ":" in key or not value.strip() or "\n" in value.strip():
@@ -1520,7 +1553,9 @@ def main(argv: list[str]) -> int:
         elif args.command == "start":
             start(lines, args.goal, args.proof)
         elif args.command == "worker":
-            worker(lines, args.slug, **{key: getattr(args, key) for key in COLUMNS})
+            columns = {key: getattr(args, key) for key in COLUMNS}
+            open_work(lines, args.slug, columns)
+            worker(lines, args.slug, **columns)
         else:
             listen(lines, args.key, sys.stdin.read() if args.value == "-" else args.value)
         _write(path, "\n".join(lines))

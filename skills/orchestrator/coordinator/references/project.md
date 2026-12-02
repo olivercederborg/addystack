@@ -39,9 +39,12 @@ when). Its sections:
   (`<t3-thread://…>`), the link every card for that worker carries. Add the `taskId`
   beside it for `task_status` and `task_cancel`.
 - **State**: `queued`, `overdue` (launched, not started by the startup deadline),
-  `unknown` (its status read failed), `running`, `waiting` (on a call), `stuck`, `done`,
+  `unknown` (its status read failed), `running`, `waiting` (on a call, a merge, or a
+  review), `stuck`, `done` (its PR merged or closed, or it has none),
   `replaced by <worker>`, `absorbed into <worker>`, or `dropped` (after two retries,
-  with the replan in Decisions). Add `retry <n>` while a unit is on a retry.
+  with the replan in Decisions). Add `retry <n>` while a unit is on a retry. `worker`
+  refuses `done` while the row's PR is open, and a Waits on that names a review while
+  the PR is a draft, which asks no one.
 - **Waits on**: the call, credential, slot, shared resource, or worker it waits for,
   with the time it started waiting. The queue of cards reads this column. Name the PR a
   wait blocks as `<PR> ← <blocker>`, such as `#21 ← acme/tools#138 (since 10:00)` or

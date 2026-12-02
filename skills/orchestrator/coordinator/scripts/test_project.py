@@ -161,6 +161,61 @@ class Project(Fixture, unittest.TestCase):
         self.assertEqual(self.project("queue", "show").stdout, "Nothing waits on the user.\n")
 
 
+class OpenWork(unittest.TestCase):
+    """`worker` writes that hid an open PR from the tick, replayed from a coordinator's
+    Dec 1, 2026 commands with names changed: a draft marked done while it waited on a
+    review no one was asked for, and a ready PR marked done while it waited on approval."""
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(subprocess.run, ["rm", "-rf", str(self.root)])
+        (self.root / "bin").mkdir()
+        (self.root / "bin" / "gh").write_text(FAKE_GH)
+        (self.root / "bin" / "gh").chmod(0o755)
+        checkout = self.root / "app"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        subprocess.run(["git", "-C", str(checkout), "remote", "add", "origin", "git@github.com:acme/app.git"], check=True)
+        (self.root / "project.md").write_text(PROJECT.replace("Checkout: ~/skills", f"Checkout: {checkout}").replace(
+            "| review-quality | <t3-thread://v2/e/q> · task t2 | — | running (slot 1) | — | launched |",
+            "| fix-picks | <t3-thread://v2/e/f> | acme/kit, local branch | running | none | launched |\n"
+            "| narrow-paths | <t3-thread://v2/e/n> | #64 narrow-paths | running | none | launched |"))
+        self.prs = {"acme/kit#183": {"state": "OPEN", "isDraft": True}, "acme/app#64": {"state": "OPEN", "isDraft": False}}
+
+    def worker(self, *args, code=0):
+        (self.root / "prs.json").write_text(json.dumps(self.prs))
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root), "worker", *args], capture_output=True,
+                                text=True, env={**os.environ, "FAKE": str(self.root),
+                                                "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"})
+        self.assertEqual(result.returncode, code, result.stderr)
+        return result.stderr
+
+    def test_refuses_done_on_a_row_whose_pr_is_open(self):
+        before = (self.root / "project.md").read_text()
+        said = self.worker("fix-picks", "--pr", "acme/kit#183 card-check-unpickable-keys", "--state", "done",
+                           "--waits", "the maintainer's review of draft #183", code=1)
+        self.assertIn("acme/kit#183 is still open, so 'fix-picks' isn't done: the tick reads a PR only on an open row", said)
+        said = self.worker("narrow-paths", "--state", "done", "--waits", "a code-owner approval on #64", code=1)
+        self.assertIn("acme/app#64 is still open, so 'narrow-paths' isn't done", said)
+        self.assertEqual((self.root / "project.md").read_text(), before)
+        self.worker("narrow-paths", "--state", "waiting", "--waits", "a code-owner approval on #64")  # a ready PR
+        self.prs["acme/app#64"]["state"] = "MERGED"
+        self.worker("narrow-paths", "--state", "done", "--waits", "none")
+
+    def test_refuses_a_review_wait_on_a_draft(self):
+        said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                           "--waits", "the maintainer's review of draft #183", code=1)
+        self.assertIn("acme/kit#183 is a draft, so it asks no one to review it: mark it ready (`gh pr ready`)", said)
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                    "--waits", "review-loop, then the user's okay to mark it ready")
+        self.prs["acme/kit#183"]["isDraft"] = False
+        self.worker("fix-picks", "--waits", "the maintainer's review, requested 17:47 CET")
+
+    def test_passes_what_it_cant_read_and_writes_that_set_neither(self):
+        self.worker("fix-picks", "--pr", "acme/kit#999", "--state", "done")  # gh can't read it
+        self.worker("narrow-paths", "--last", "pushed 1a761bd")  # an earlier done row stands until state or waits change
+        self.worker("narrow-paths", "--state", "running", "--waits", "Codex review round 2")
+
+
 class Queue(Fixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
