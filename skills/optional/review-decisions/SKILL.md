@@ -138,6 +138,8 @@ each part but the picture:
 - **The PR's choice**: `The PR chose X over Y`, Y from its Decisions-table row's
   alternative, or `no other option written down`; never an option of your own. Then who
   chose it, from the row's "Decided by": a person, the agent, or a person and the agent.
+  With no row of its own, leave out who chose it; never borrow another row's. A **Second
+  opinion** block has no choice, code, or picture.
 - **What `agree` commits the team to**: yes to the question as asked, and whom it reaches
   (every customer, a flagged group, test systems), from cited lines or the artifacts. On
   **Second opinion**, `agree` means the reviewer found nothing wrong; what they found is a
