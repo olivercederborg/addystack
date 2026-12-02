@@ -855,7 +855,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     checks, comments, reviews, and conflicts, not those. So does an open draft the gh user
     opened, on an open row, at one head for IDLE_DRAFT that no `<PR> ← <blocker>` entry on
     any row names, nor a one-PR row's free-text Waits on, and an open PR whose named blocker
-    PR merged or closed, judged on fresh reads only."""
+    PR merged or closed, judged on fresh reads only; and, each tick until it's watched, an open
+    PR a worker's thread lists, in a repo project.md names, neither under Watches nor on a row."""
     coordinator = LINK.search(_header(lines, "Coordinator"))
     lead = coordinator and show(coordinator.group(2))
     if not lead or lead.get("archived"):
@@ -1323,8 +1324,6 @@ def _pr_data(ref: str, origin: str) -> dict:
             "url": f"https://github.com/{repo}/pull/{number}"}
 
 
-
-
 RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?)+)")  # owner/repo#186 · #189–#191
 
 
@@ -1342,11 +1341,13 @@ def _shown(text: str, repos: set[str], origin: str) -> set[str]:
     _pr_refs(text, origin, refs)
     return {ref.lower() for ref in refs} | {f"{owner}/{ref[2:]}" for ref in unknown}
 
+
 def _linked(seen: dict | None) -> list[str]:
     """Each PR T3 links to a thread `t3 thread show` read, as a lowercase `owner/repo#N`."""
     refs = [f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
             for linked in (seen or {}).get("pullRequests") or []]
     return [ref for ref in refs if PR_REF.fullmatch(ref)]
+
 
 def _read_live(units: list[dict], origin: str, repos: set[str]) -> None:
     """Adds the live fields to each unit, reading each thread and PR once, in parallel.
