@@ -341,6 +341,19 @@ class Areas(unittest.TestCase):
         run('commit', '-q', '-m', 'move pin')
         self.assertEqual(gates.areas(pinned, rev(), str(self.repo)), {'payments': ['payments']})
 
+    def test_a_submodule_inside_a_folder_rule_with_a_star_still_counts(self):
+        base = self.base({'.github/REVIEWERS': self.REVIEWERS + '\n## payments\n/payments/* @carol\n'})
+        run = lambda *arguments: subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=t', '-c',
+                                                 'user.email=t@example.com', *arguments], check=True)
+        rev = lambda: subprocess.run(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], capture_output=True,
+                                     text=True, check=True).stdout.strip()
+        run('update-index', '--add', '--cacheinfo', f'160000,{base},payments/sdk')
+        run('commit', '-q', '-m', 'pin')
+        pinned = rev()
+        run('update-index', '--cacheinfo', f'160000,{pinned},payments/sdk')
+        run('commit', '-q', '-m', 'move pin')
+        self.assertEqual(gates.areas(pinned, rev(), str(self.repo)), {'payments': ['payments/sdk']})
+
     def test_no_reviewers_at_base_is_no_areas(self):
         base = self.base({'billing/a.ts': '1\n'})
         head = self.base({'billing/a.ts': '2\n', '.github/REVIEWERS': self.REVIEWERS})

@@ -160,12 +160,13 @@ def _git(cwd: str, *arguments, check: bool = True) -> subprocess.CompletedProces
     return subprocess.run(['git', '-C', cwd, *arguments], capture_output=True, text=True, check=check, timeout=120)
 
 
-def _changed(base: str, head: str, cwd: str) -> list:
-    """The paths the PR's own diff, from the merge base of base and head, changes."""
+def _changed(base: str, head: str, cwd: str) -> dict:
+    """{path: whether it's a submodule} for the PR's own diff, from the merge base of base and head."""
     fork = _git(cwd, 'merge-base', base, head).stdout.strip()
     # A submodule set to ignore changes would otherwise drop out of the diff, as in own_diff.
-    return [path for path in _git(cwd, 'diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z',
-                                  fork, head).stdout.split('\0') if path]
+    fields = _git(cwd, 'diff', '--raw', '--no-renames', '--ignore-submodules=none', '-z', fork, head).stdout.split('\0')
+    # -z --raw gives ':<old mode> <new mode> <old id> <new id> <status>', then the path; 160000 is a submodule.
+    return {path: '160000' in meta.lstrip(':').split()[:2] for meta, path in zip(fields[::2], fields[1::2]) if path}
 
 def same_diff(judged_base: str, base: str, head: str, cwd: str = '.') -> bool:
     """Whether head's own diff against base is the one judged against judged_base: a PR moved to
@@ -215,21 +216,13 @@ def areas(base: str, head: str, cwd: str = '.') -> dict:
     found = _git(cwd, 'show', f'{base}:{reviewers.PATH}', check=False)
     if found.returncode:
         return {}
-    rules, changed, folders = reviewers.parse(found.stdout), {}, _submodules(base, head, cwd)
-    for path in _changed(base, head, cwd):
-        # A submodule is a folder: one at an area's root, such as `payments`, is in `/payments/`.
-        if area := reviewers.domain(rules, path + '/' if path in folders else path):
+    rules, changed = reviewers.parse(found.stdout), {}
+    for path, submodule in _changed(base, head, cwd).items():
+        # A submodule is a folder too: one at an area's root, such as `payments`, is in `/payments/`.
+        if area := submodule and reviewers.domain(rules, path + '/') or reviewers.domain(rules, path):
             changed.setdefault(area, []).append(path)
     return changed
 
-
-def _submodules(base: str, head: str, cwd: str) -> set:
-    """The submodule paths the PR's own diff changes: git's mode 160000 on either side."""
-    fork = _git(cwd, 'merge-base', base, head).stdout.strip()
-    fields = _git(cwd, 'diff', '--raw', '--no-renames', '--ignore-submodules=none', '-z', fork, head).stdout.split('\0')
-    # -z --raw: ':<old mode> <new mode> <old id> <new id> <status>', then the path.
-    return {path for meta, path in zip(fields[::2], fields[1::2])
-            if any(mode.lstrip(':') == '160000' for mode in meta.split()[:2])}
 
 
 def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
