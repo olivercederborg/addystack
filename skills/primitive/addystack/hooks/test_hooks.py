@@ -5244,6 +5244,26 @@ class PushGate(unittest.TestCase):
                 if why:
                     self.assertIn(why, reason)
 
+    def test_replays_the_picks_refused_for_their_key_spelling(self):
+        # Nov 30 and Dec 1, 2026 (transcripts 4dfffa5e, 76cb826b, 697cc382, 9917f707): each card
+        # showed option a's exact text after a key spelled another way, and push-gate refused the
+        # user's "A" until the agent wrote "- `a` → …". Cut down, names replaced.
+        text = "push #6119 (dismisses teammate's approval)"
+        steps = "push #6119 (dismisses teammate's approval), post the 3 replies, re-request teammate's review"
+        card = lambda line, option=text: ("fix it", self.offer({"class": "stop:push", "text": option}, text=(
+            "🟡 **Push the run-link fix to #6119, though it dismisses the approval?**\n\n---\n\n"
+            f"**Next**:\n\n{line}\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n\n")), "A")
+        for line, option in [(f"- **a)** {text}", text), (f"- `a`: {text}", text), (f"- **a**: {text}", text),
+                             (f"- **a**: {steps}", steps), (f"- **a:** {text}", text), (f"- **`a`**: {text}", text),
+                             (f"- a) {text}", text), (f"- **a**) {text}", text), (f"- `a` → {text}", text)]:
+            with self.subTest(line=line):
+                self.assertIsNone(self.reason("gh stack push", said=card(line, option)))
+        # Still no line of its own: no key, no separator, more than the text, or not a list item.
+        for line in (f"- {text}", f"- **a** {text}", f"- **`a`**: {text} *(my pick)*", f"Next: a → {text}",
+                     f"- a -> {text}", f"- **b)** {text}"):
+            with self.subTest(line=line):
+                self.assertIn("doesn't show option a's text", self.reason("gh stack push", said=card(line)))
+
     def test_takes_a_typed_push_only_with_its_prs_and_a_true_count(self):
         # review-loop r1 on 7a90b85: a typed push without its dismissal names each PR itself,
         # its verb, not a branch name, pushes, and a count matches the PRs the push moves.
@@ -5610,13 +5630,18 @@ class PushGate(unittest.TestCase):
 class CardCheck(unittest.TestCase):
     """card-check.py on the stop:push options of real cards."""
 
-    def run_hook(self, *options, active=False, transcript=None):
-        reply = "Push?\n\n" + block({"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}],
-                                      "options": [{"key": key, "class": cls, "text": text}
-                                                  for key, (cls, text) in zip("ab", options)]})
+    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None, timeout=None):
+        """card-check's send-back for a card offering options, each on its Next line, or for reply,
+        outside T3 unless env says otherwise."""
+        offered = [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]
+        if reply is None:
+            reply = "Push?\n\n" + next_lines(offered) + block(
+                {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}], "options": offered})
+        outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
-             **({"transcript_path": transcript} if transcript else {})})).stdout
+             **({"transcript_path": transcript} if transcript else {}), **({"session_id": session} if session else {})}),
+            env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite", **(env or {})}, timeout=timeout).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_checks_a_card_written_again_after_another_hooks_block(self):
@@ -5709,8 +5734,7 @@ class CardCheck(unittest.TestCase):
                           ("stop:push", "skip the push on #6119 because it dismisses the approval"),
                           ("stop:push", "report the pushback on dismissing the approval"),
                           # merge-gate reads a merge go only for a PR with no checks, which a reply can't see.
-                          ("stop:merge", "merge only #6080"), ("stop:merge", "mark #12 ready, but do not merge"),
-                          ("stop:post", "push #6091 and post the reply, which dismisses the approval")]:
+                          ("stop:merge", "merge only #6080"), ("stop:merge", "mark #12 ready, but do not merge")]:
             with self.subTest(text=text):
                 self.assertIsNone(self.run_hook((cls, text)))
         for payload in ("", "not json", json.dumps({"last_assistant_message": "no block"})):
@@ -5718,6 +5742,136 @@ class CardCheck(unittest.TestCase):
                 self.assertEqual(subprocess.run([str(HOOKS / "card-check.py")], input=payload, capture_output=True,
                                                 text=True, check=True).stdout, "")
 
+
+    def test_sends_back_a_card_whose_push_or_merge_a_key_cant_pick(self):
+        # Nov 25 to Dec 1, 2026 (transcripts 697cc382, 76cb826b, 4dfffa5e, 772d2e0a, 1ca953c3): the
+        # user's "A" on each card picked nothing at push-gate or merge-gate, and the card went out
+        # as it was. Cut down, names replaced.
+        head = "🟡 **Push the run-link fix to #6119, though it dismisses the approval?**\n\n---\n\n**Next**:\n\n"
+        # A session whose earlier reply ended on a turn block, so the agent has the format.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        wrote = pathlib.Path(folder.name, "s.jsonl")
+        wrote.write_text("".join(json.dumps(entry) + "\n" for entry in (
+            claude_said("fix it"), claude_wrote("Fixed.\n\n" + block({"state": "done", "needs": [], "options": []})),
+            claude_said("push it"))))
+        checked = lambda reply: self.run_hook(reply=reply, transcript=str(wrote))
+        unblocked = [
+            ("- **a)** push #6119 (dismisses the teammate's approval), then re-request the teammate's review",
+             "push #6119 (dismisses the teammate's approval), then re-request the teammate's review"),
+            ("- **a**: `push #6119 (dismisses the teammate's approval)`", "push #6119 (dismisses the teammate's approval)"),
+            # Not a go even with a block: the wording check then sends it back again.
+            ("- **a**: push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve",
+             "push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve"),
+            ("- **a**: Merge #17.", "Merge #17.")]
+        for line, text in unblocked:
+            with self.subTest(line=line):
+                reason = checked(head + line + "\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n")
+                self.assertIn(f'option a, "{text}", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                              "this reply has no valid turn block (no turn block at the end of the reply)", reason)
+                self.assertIn('on its own Next line, as "- `a` → <text>"', reason)
+                self.assertIn("with the card's options and turn block fixed", reason)
+        # review-loop r1 on #183: a key line in the spellings the gates take, or one they refuse, in
+        # either case, and a later Next line whose key an earlier line used for something else.
+        for line in ("- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
+                     "- **a →** merge #12", "- **A)** merge #12", "**Next**: `a` merge #12", "2. a. merge #12",
+                     "- `a`. merge #12", "- **a**. merge #12",  # review-loop r2 on #183
+                     "> - **a**. merge #12",  # review-loop r3 on #183
+                     "a) inspect the checks\n\n**Next**\n\n- `a` → merge #12"):
+            with self.subTest(line=line):
+                self.assertIn('option a, "merge #12", is one a gate takes', checked(head + line + "\n"))
+        offered = lambda line, text, cls="stop:push": head + line + "\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fix"}],
+             "options": [{"key": "a", "class": cls, "text": text}]})
+        restack = "restack #123 (dismisses the teammate's approval)"
+        reason = checked(offered(f"- `a`: {restack}, then merge it.", restack))
+        self.assertIn(f'option a, "{restack}", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                      f'this reply doesn\'t show option a\'s text "{restack}" on its own line', reason)
+        self.assertIn(f'option a, "merge #125", is one a gate takes',
+                      checked(offered("- **a** Merge #125. Then I pull your `main`.", "merge #125", "stop:merge")))
+        # review-loop r1 on #183: a session that never wrote a turn block, as a reply style
+        # or a T3 child without one, isn't asked for one.
+        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n"))
+        # PR review on #183: nor is a T3 delegated child, where no gate reads a key.
+        child = {"T3CODE_THREAD_ID": "thread:delegated-task:abc",
+                 "T3_STATE_DB": state_db(folder.name, "thread:delegated-task:abc", "Fix it.")}
+        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n", transcript=str(wrote), env=child, session="s"))
+        self.assertIsNone(self.run_hook(reply=head + "- `a` → merge #12\n\n" + block({"state": "stop", "needs": [], "options": []}),
+                                        transcript=str(wrote), env=child, session="s"))
+        # review-loop r2 on #183: nor is one whose earlier reply only quoted a marker in prose.
+        quoted = pathlib.Path(folder.name, "quoted.jsonl")
+        quoted.write_text("".join(json.dumps(entry) + "\n" for entry in (
+            claude_said("what's a turn block?"), claude_wrote("It looks like <!-- turn {} --> in logs."),
+            claude_said("push it"))))
+        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n", transcript=str(quoted)))
+        # review-loop r1 on #183: a block that lacks the key a line offers a merge by.
+        lacking = head + "- `a` → merge #12\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "merge the fix"}], "options": []})
+        self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                      "this reply offers no option a", checked(lacking))
+        # review-loop r2 on #183: a block that gives the key to another option, or to the line's
+        # text in a class no gate takes as its go.
+        for cls, text in (("routine", "merge #12"), ("stop:push", "merge #12"), ("routine", "inspect checks")):
+            with self.subTest(cls=cls, text=text):
+                reason = checked(offered("- `a` → merge #12" + ("" if text == "merge #12" else f"\n- `a` → {text}"), text, cls))
+                self.assertIn(f'option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                              f'this reply\'s turn block gives key a to the {cls} option "{text}", and a gate takes the '
+                              "user's key as that go only from a stop:merge option", reason)
+        # review-loop r3 on #183: a key the block gives to another merge an earlier line shows.
+        twice = offered("- `a` → merge #13\n\n**Next**\n\n- `a` → merge #12", "merge #13", "stop:merge")
+        self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: this '
+                      'reply offers key a for "merge #13" too, which its turn block gives it to: give each option its own key',
+                      checked(twice))
+        # PR review on #183: the same, with the line the block doesn't name first.
+        push = "push #12 (dismisses the teammate's approval)"
+        self.assertIn(f'option a, "merge #13", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                      f'this reply\'s turn block gives key a to the stop:push option "{push}"',
+                      checked(offered(f"- **a**: merge #13\n- `a` → {push}", push)))
+        # PR review on #183: a block text that carries the line's markup, which merge-gate
+        # doesn't take as a go though the key picks it.
+        for marked in ("merge #12 · *recommended*", "merge #12**"):
+            with self.subTest(marked=marked):
+                self.assertIn(f'option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                              f'this reply\'s turn block gives key a the text "{marked}", which no gate takes as a go: '
+                              "write the option's text in the block without the line's markup",
+                              checked(offered(f"- `a` → {marked}", marked, "stop:merge")))
+        # And a push that says it dismisses an approval in another class: push-gate takes it only from stop:push.
+        post = "push #6091 and post the reply, which dismisses the approval"
+        self.assertIn(f'gives key a to the stop:post option "{post}", and a gate takes the user\'s key as that go only '
+                      "from a stop:push option", checked(offered(f"- `a` → {post}", post, "stop:post")))
+        # Passes: a line a key picks, as the gate reads it; an option no gate reads; no keyed push or merge.
+        text = "push #6119 (dismisses the teammate's approval)"
+        for reply in (offered(f"- `a` → {text}", text), offered(f"- **a)** {text}", text),
+                      offered("- **a**: post the reply, then re-request review", "post the reply", "stop:post"),
+                      # PR review on #183: a push or merge option whose text no gate takes as a go.
+                      offered("- **a**: push the fix", "push abc123 to #12"),
+                      offered("- **a**: ready it", "mark #12 ready", "stop:merge"),
+                      # verify-work on #183: a line the gate reads as the option's, with a code span or ’.
+                      offered("- `a` → merge #12 into `main`", "merge #12 into `main`", "stop:merge"),
+                      offered("- `a` → push #12 (dismisses Sam’s approval)", "push #12 (dismisses Sam's approval)"),
+                      head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
+                      # review-loop r1 on #183: a push it declines is no push a gate takes.
+                      head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",
+                      head + "```\n- `a` → merge #12\n```\n",  # in code, so not an option
+                      head + "<!--\n- `a` → merge #12\n-->\n",  # in a comment
+                      "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
+            with self.subTest(reply=reply[-120:]):
+                self.assertIsNone(checked(reply))
+
+    def test_reads_no_transcript_for_a_reply_with_no_go(self):
+        # verify-work and PR review on #183: reading a 74 MB transcript took 0.85 s on every
+        # Stop. A FIFO with no writer blocks whoever opens it, so the hook returns only if it
+        # never reads it: for a reply with no card, or a card with no push or merge.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        fifo = os.path.join(folder.name, "s.jsonl")
+        os.mkfifo(fifo)
+        card = "Done.\n\n- `a` → post the reply\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "post"}],
+             "options": [{"key": "a", "class": "stop:post", "text": "post the reply"}]})
+        for reply in ("Done. The suite passed.", card):
+            with self.subTest(reply=reply[:30]):
+                self.assertIsNone(self.run_hook(reply=reply, transcript=fifo, timeout=20))
 
     def test_reads_the_options_of_a_block_parse_rejects(self):
         # Nov 23, 2026: a card's standing name over 80 characters failed parse, so card-check
@@ -5775,6 +5929,13 @@ class CardCheckQuiet(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn("this reply is its turn block alone", self.run_hook(reply, *earlier).lower())
         self.assertIsNone(self.run_hook("🟡 **Post it?**\n\n" + block(other), card, wake), "a card with text is new")
+
+    def test_a_quiet_card_over_a_merge_card_a_key_picks_passes(self):
+        # review-loop r1 on #183: the quiet reply shows no Next line, but a key typed next
+        # answers the card on screen, which shows it, so the gates take it.
+        merge = {**self.CARD, "options": [{"key": "a", "class": "stop:merge", "text": "merge #41"}]}
+        card = claude_wrote("🟡 **Merge #41?**\n\n" + next_lines(merge["options"]) + block(merge))
+        self.assertIsNone(self.run_hook(block(merge), card, claude_said(self.WAKE)))
 
 
 class CardCheckWakes(unittest.TestCase):
