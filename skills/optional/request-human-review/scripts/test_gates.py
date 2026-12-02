@@ -130,9 +130,11 @@ class Decide(unittest.TestCase):
         self.assertIn("- **Second opinion** · the other provider's review didn't run (Codex is not signed in)", text)
 
     def test_section_names_each_gated_decision_with_its_gate_and_code(self):
-        text = gates.section(verdict(decision('D1', 'interface', 'db/schema.ts:12'), decision(None, 'pattern'), decision('D2')))
+        text = gates.section(verdict(decision('D1', 'interface', 'db/schema.ts:12'), decision(None, 'pattern'), decision('D2'),
+                                     decision('D3', 'feature-flag', 'flags.ts:9')))
         self.assertIn('- **D1** · architectural or interface decision: D1 call · `db/schema.ts:12` · adds a column', text)
         self.assertIn('- **Not in the Decisions table** · new or changed pattern: found call', text)
+        self.assertIn('- **D3** · feature flag change: D3 call · `flags.ts:9`', text)
         self.assertNotIn('D2', text)
 
 

@@ -10,8 +10,8 @@ metadata:
 # Request human review
 
 A human reviews decisions, not code. Code that follows the repo's established patterns
-needs a person only when it is a one-way door; a decision that benefits from other people's
-input does. This skill holds that rule once, for both sides of
+needs a person only when it is a one-way door or a feature-flag change; a decision that
+benefits from other people's input does. This skill holds that rule once, for both sides of
 a PR: the unattended reviewer that approves what needs no human, and the author who wants
 to know whether a person must look.
 
@@ -46,6 +46,14 @@ the code, or both):
   take. Only someone other than the PR's author settles a product decision: their earlier
   review of this PR, or a spec, ADR, or design already merged; an issue or plan doesn't.
   For a borderline case, read [its examples](references/gate-examples.md#product).
+- **feature-flag**: a feature flag created, even one that starts out reaching nobody, moved
+  to a wider stage (such as internal to beta), added to the flags every new account starts
+  with, or removed, which gives every account the feature or drops it. Each one asks a
+  person, however small, even when it follows the repo's pattern for flags; it takes no
+  judgment of importance, as product does. A wording change to a flag's title or
+  description, or code behind an existing flag that leaves its stage as it is, doesn't take
+  this gate, though another gate may still apply. For a borderline case, read [its
+  examples](references/gate-examples.md#feature-flag).
 
 A sensitive area is not a gate. Money movement (code that sends, moves, or books money, or
 sets its amount, payee, or timing; a rule that runs before any of that and sets none of

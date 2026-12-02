@@ -71,3 +71,19 @@ decision to the closest case by what it changes, not by the files it touches.
 - Where a date sits, or which filters show.
 - The wording of an error or loading message.
 - Settings users never meet.
+
+## Feature flag
+
+**Asks a person**
+
+- A new flag for a feature still in internal testing.
+- Moving a flag from internal testing to beta.
+- Removing a flag, so every account gets the feature.
+- Adding a flag to the flags every new account starts with.
+
+**Doesn't ask**
+
+- Rewording a flag's title or description.
+- New code behind an existing flag that leaves its stage as it is.
+- Whether the company's own account gets an internal flag automatically or only once it is
+  stored on it: no customer gets it either way.
