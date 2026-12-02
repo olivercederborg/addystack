@@ -163,6 +163,12 @@ class PreCommit(Repo):
                       self.refused(self.commit("as t", EMAIL="t@box.local")))
         self.assertEqual(self.commit("as t", EMAIL="t@acme.com").returncode, 0)
 
+    def test_names_the_roles_own_key_before_user_email(self):
+        self.git("config", "author.email", "v@x")
+        config = os.path.realpath(self.repo / ".git" / "config")
+        self.assertIn(f"- `t <v@x>` as author, from `author.email` in {config}: unset it there",
+                      self.refused(self.commit("as v")))
+
     def test_names_a_config_file_whose_path_git_would_quote(self):
         config = self.dir / "é" / "gitconfig"  # `--show-origin` without -z prints it as "\303\251"
         config.parent.mkdir()
@@ -217,6 +223,9 @@ class PrePush(Repo):
         self.git("remote", "add", "mirror", str(mirror))
         self.assertEqual(self.push("mirror", "main").returncode, 0)
         self.assertEqual(self.git("rev-parse", "refs/remotes/mirror/main"), made)  # a tracking ref now holds it
+        self.assertIn(f"    {made[:10]} by v\n", self.refused(self.push("origin", "main")))
+        # A remote elsewhere whose name `--remotes` would read as a pattern over every remote's refs.
+        self.git("config", "remote.*.url", "https://origin.invalid/r.git")
         self.assertIn(f"    {made[:10]} by v\n", self.refused(self.push("origin", "main")))
 
     def test_passes_a_clean_commit_on_an_already_pushed_placeholder_with_no_tracking_ref(self):
@@ -334,7 +343,9 @@ class PrePush(Repo):
 
     def test_refuses_when_it_cant_read_what_the_push_sends(self):
         missing = "1" * 40
-        for stdin in (f"refs/heads/main {missing} refs/heads/main {'0' * 40}\n", "not a pre-push line\n"):
+        sends = f"refs/heads/main {self.remote_head} refs/heads/main {self.remote_head}\n"
+        for stdin in (f"refs/heads/main {missing} refs/heads/main {'0' * 40}\n", "not a pre-push line\n",
+                      sends * 40 + "a line cut sho"):
             with self.subTest(stdin=stdin):
                 done = self.run_script("pre-push", stdin)
                 self.assertEqual(done.returncode, 1)
