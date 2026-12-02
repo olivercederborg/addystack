@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Git's pre-commit and pre-push hook: refuses a commit or a push under a placeholder
+"""Git's pre-commit and pre-push hook: refuses a `git commit` or a push under a placeholder
 identity, one whose email no mail reaches.
 
 Git runs it from its global config (lib/githooks.py) as `git-identity.py <event>`, beside
@@ -36,8 +36,8 @@ ends in a reserved name: example.com, example.net, example.org, .example, .test,
 .invalid, .localhost, localhost (RFC 2606, RFC 6761), or .local (RFC 6762, what git
 guesses from a hostname). Case and a trailing dot don't matter.
 
-Limits: `--no-verify` skips both events, and a rebase or cherry-pick makes commits
-without `pre-commit`, so `pre-push` is what stops those.
+Limits: `--no-verify` skips both events, and a merge, `git am`, rebase, or cherry-pick
+makes commits without `pre-commit`, so `pre-push` is what stops those.
 """
 from __future__ import annotations
 
