@@ -79,8 +79,8 @@ the reviewer.
   head or approval a push kept, the decisions come from source 3 on the current diff as
   well. A **Second opinion** item (in an App's **Needs a human** list, or a handoff
   decision with no `code`) says the other provider's pass didn't run. Walk it as a
-  decision whose ask is to review the whole PR in its place: is anything here wrong or
-  risky? By hand, the reviewer may answer it by running `review-code`.
+  decision whose ask is to review the whole PR in its place: did you find nothing here
+  wrong or risky? By hand, the reviewer may answer it by running `review-code`.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
@@ -132,7 +132,7 @@ each part but the picture:
 
 - **Label and question**: its `D<n>`, or its F-label when it has no `id`, and its ask
   from step 1's source, worded so yes accepts what the PR does, as the one question the
-  reviewer answers; **Second opinion**'s: did you find nothing wrong or risky?
+  reviewer answers.
 - **What the PR does there**, in plain words, each term the reviewer may not know
   explained in a few words.
 - **Why a person decides it**: its gate and `why`.
