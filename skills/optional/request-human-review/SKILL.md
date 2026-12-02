@@ -99,9 +99,10 @@ see in the diff.
 - Then read the diff and the issue for decisions the table lacks, and give each an entry
   with `"id": null`.
 - For each entry, name its gate, or `null` with the precedent it follows as `path:line`
-  at the base, or `part of <label>` for a row folded into another. A gate's `why` says what makes it one, and its `ask` is the question the
-  person answers, such as "Should totals be a public RPC?". When unsure, look for a sibling
-  at the base, then the gate's examples; still unsure is a gate.
+  at the base, or `part of <label>` for a row folded into another. A gate's `why` says
+  what makes it one, and its `ask` is the question the person answers, such as "Should
+  totals be a public RPC?". When unsure, look for a sibling at the base, then the gate's
+  examples; still unsure is a gate.
 - List each sensitive area the diff touches with its `path:line`, and `"keeps_behavior":
   true` when the change there is a move or refactor that keeps what that code does.
 
