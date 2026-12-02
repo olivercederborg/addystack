@@ -17,6 +17,9 @@ you had.
   `gates.py check` fails on a money-movement change that alters what its code does until
   it has a one-way-door decision, whatever the repo's PR template says. A template can no
   longer make another sensitive area a one-way door.
+- **`/project-status` is now `/coordinator-status`**: the skill that shows a coordinator
+  project's status page in its thread is named for the coordinator. `addystack update`
+  installs it under the new name where the old one was installed.
 - **post-in-the-matrix removed**: its Slack channel, `#plug-into-the-matrix`, is archived.
   An installed copy stays until you remove it. Its `review_thread.py`, which finds the T3
   thread that holds a PR's review, moved to `review-code/scripts/`: point a caller that

@@ -48,7 +48,7 @@ of the file byte for byte and replaces the file atomically.
                                     With --thread, DIR is the orchestrate folder, and the project
                                     is the one whose Coordinator line links thread ID;
                                     --this-thread takes T3's T3CODE_THREAD_ID, as the
-                                    project-status skill does, and lists the projects when none
+                                    coordinator-status skill does, and lists the projects when none
                                     names that thread. Never writes DIR
 
 TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
@@ -915,7 +915,11 @@ def _seen(path: Path) -> tuple[dict, dict, dict]:
     found = [state.get(key, {}) if isinstance(state, dict) else None for key in ("threads", "prs", "prsAt")]
     if not all(isinstance(part, dict) for part in found):
         raise ValueError(f"{path} doesn't hold the tick's threads and prs")
-    lower = lambda refs: {ref.lower(): value for ref, value in refs.items()}  # as status_data's refs are
+    # Keyed lowercase, as status_data's refs are. Two spellings of one ref keep the newer look,
+    # one with no number read time counting as the oldest.
+    at = lambda ref: found[2][ref] if isinstance(found[2].get(ref), (int, float)) else float("-inf")
+    newest = sorted([*found[1], *(ref for ref in found[2] if ref not in found[1])], key=at)  # last wins below
+    lower = lambda refs: {ref.lower(): refs[ref] for ref in newest if ref in refs}
     return found[0], lower(found[1]), lower(found[2])
 
 
@@ -1353,7 +1357,7 @@ def main(argv: list[str]) -> int:
         if len(coordinated) > 1:  # a thread that closed one project and started the next: the open one
             coordinated = [folder for folder in coordinated
                            if "## Result" not in (folder / "project.md").read_text().split("\n")]
-        if not coordinated and args.this_thread:  # /project-status outside a coordinator thread: the projects
+        if not coordinated and args.this_thread:  # /coordinator-status outside a coordinator thread: the projects
             print("No coordinator project names this thread. The projects on this machine:")
             for found in sorted(args.dir.glob("*/project.md")):
                 print(f"- {found.parent.name}: coordinator {_coordinator_link(found) or 'unknown'}")
