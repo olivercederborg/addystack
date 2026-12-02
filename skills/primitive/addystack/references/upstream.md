@@ -2,10 +2,10 @@
 
 A change to the kit that would help every user: a step a core skill misses, a wrong
 fact, a hook gap. It becomes a draft PR to the kit's repo for its maintainer to review.
-This job opens the draft and stops. Merging is the maintainer's, and so is marking a
-fork's draft ready. With push rights, the draft then follows the repo's trust: at `gate`,
-the agent marks it ready once it's verified and the default branch requires an approving
-review, and requests the owner's review.
+This job opens the draft and stops. A fork's draft is the maintainer's to mark ready and
+merge. With push rights, the draft then follows the repo's trust: at `gate`, the agent
+marks it ready once it's verified and the default branch requires an approving review,
+and requests the owner's review, whose approval GitHub then needs for the merge.
 
 ## 1. Check it belongs upstream
 
