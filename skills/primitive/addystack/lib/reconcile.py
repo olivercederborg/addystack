@@ -25,6 +25,15 @@ a manifest script from the kit path the last build recorded, when the checkout h
 each of addystack's is removed once it's no longer selected. A disabled host's earlier hooks are removed too, when its file exists.
 A settings file that isn't a JSON object stops the run before anything is written.
 
+Git hooks: the manifest's `git` rows hookset.git_hooks selects, whichever hosts are
+enabled, go into the global git config as one `hook.addystack-<id>-<event>` section each
+(githooks.py), beside each repository's own hooks. plan() reports githooks.drift()'s `+`
+and `-` lines as one `git-hooks` change on githooks.config_file(), and run() makes it
+with githooks.sync() after the file writes. The kit owns every `hook.addystack-*` section
+in that scope, so the sections, not the ledger, say what install wrote, and every other
+key in the file stays. A global git config git can't read stops the run before anything
+is written.
+
 Instructions: before build replaces Claude Code's CLAUDE.md or ~/.codex/AGENTS.md for an
 enabled host, text there that addystack didn't build (its first line isn't a build header)
 moves into the user's instructions file: the one the config's `instructions` names, or

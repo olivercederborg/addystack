@@ -36,7 +36,8 @@ sends a reply back makes the agent post it a second time.
 ## Install
 
 `manifest.json` lists every hook the kit ships for `~/.claude/settings.json` and
-`~/.codex/hooks.json`, with its event, matcher, timeout, and `onFailure`. Each entry also
+`~/.codex/hooks.json`, with its event, matcher, timeout, and `onFailure`, and under its
+`git` key the ones git runs itself, with a githooks(5) event and no matcher or timeout. Each entry also
 has an `id`, `tags` (`safety`, `workflow`, `replies`, `machine`, or `trial`, which only
 `hooks.enable` installs), an optional
 `requires`, and a command that starts with `{{kit}}`. `lib/hookset.py` selects the
@@ -66,6 +67,16 @@ untrusts it on every machine. Each entry lands under its event in this shape:
 ```json
 { "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.agents/skills/addystack/hooks/merge-gate.py", "timeout": 60, "onFailure": "block" }] }
 ```
+
+`addystack install` writes each selected git hook to your global git config (the file
+`git config --global` edits) as a `hook.addystack-<id>-<event>` section, whose command
+is `test -x <script> || exit 0; <script> <event>`, so a kit checkout without the script
+passes every commit and push rather than refusing them. It removes every other
+`hook.addystack-*` section there and leaves the rest of the file as it is
+(`lib/githooks.py`). Git runs these beside each repository's own hooks, `core.hooksPath`
+included; to turn one off in a single repository, run `git config
+hook.addystack-<id>-<event>.enabled false` there. A git that doesn't run hooks from config
+ignores the sections, and `addystack doctor` names the hooks that are off.
 
 Every command runs its script from the kit, so no hook needs a link. Links an older
 install made into `~/.claude/hooks/` and `~/.codex/hooks/` show as extra entries until the

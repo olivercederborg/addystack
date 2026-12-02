@@ -11,7 +11,10 @@ removed one removed; with the claude host enabled and verify-work in its skill f
 agents/work-verifier.md in Claude Code's folder is the work-verifier agent, as install links
 it (reconcile.agent()), or a file holding verify-work's copy's text; the installed hooks match the selection
 (hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
-enables each kit hook in its hooks.json (_codex_skips); on macOS, while its hook is
+enables each kit hook in its hooks.json (_codex_skips); the global git config holds a
+section for each selected git hook and no other kit section, each selected hook's script
+is there to run, and the git on PATH runs hooks from config (githooks.drift,
+githooks.unsupported); on macOS, while its hook is
 selected, the agent memory guard's plist matches the kit's and is loaded, and a new agent
 shell gets a process limit of 3,000 or less (guard.problems); on macOS, while
 `coordinator.statusPage` is on, the status page's plist matches the kit's, is loaded, and
