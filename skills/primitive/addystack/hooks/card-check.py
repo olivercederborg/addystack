@@ -27,8 +27,8 @@ with why, as the gates read it (turn_block.picked, user_turn.letter_miss): a `st
 turn block lacks, or with no block in a session that has written one, a push or merge a
 gate would take typed, or a push it doesn't decline that says it dismisses an approval. From
 Nov 25 to Dec 1, 2026, push-gate and merge-gate refused 17 of the user's key picks for want
-of a block or a line (in one thread, two in a row before a push went through). Of 9,680
-replies from Nov 17 to Dec 2, 2026, on one machine, it sends back 143: 141 with a block and
+of a block or a line (in one thread, two in a row before a push went through). Of 9,714
+replies from Nov 17 to Dec 2, 2026, on one machine, it sends back 144: 142 with a block and
 2 without, 8 of them followed by the user's key.
 
 It also sends back a reply whose block is `running` when nothing in T3 will wake its thread
