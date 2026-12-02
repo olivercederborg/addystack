@@ -49,10 +49,10 @@ the reviewer.
     decisions from that review (step 1). Reply, in 60 words at most, only about the
     reviewer's decisions that changed or are new; when drafts were shown and none of
     theirs changed, in one line and a new block of the same drafts, each comment moved to
-    its decision's line at the new head and merge base, not quoted again. A decision of
-    theirs that left the list needs no call now: say so in that reply, and keep a `change`
-    or `question` they gave on it unless they drop it; when that leaves none of theirs and
-    none kept, send step 2's no-decision message instead. With nothing to say, the whole
+    its decision's line at the new head and merge base, not quoted again. Say which of
+    theirs left the list (step 1's **After a push**), with a new block for a kept one;
+    when that leaves none of theirs and none kept, send step 2's no-decision message
+    instead. With nothing to say, the whole
     final message is exactly `<!-- review-decisions:quiet -->`, which the host drops. To a
     message saying new commits are being reviewed, answer and write no drafts.
 
@@ -90,6 +90,10 @@ the reviewer.
   decision a person agreed to in an earlier review by this skill only on a sure match: its
   summary names the ID as agreed, the ask is the same, and its code is untouched since.
   Any doubt keeps it.
+- **After a push**: a decision of the reviewer's that the App's review at the new head no
+  longer lists needs no call now. Keep a `change` or `question` they gave on it unless they
+  drop it, as a comment at its line mapped to the new head, or in the summary when it
+  doesn't map. With no App review at the new head, the decisions stay as they were.
 - **A current code review**: a submitted review at the head, never one this skill posted
   (its summary ends with `<!-- review-decisions -->`), that is the reviewer's own APPROVED
   one (a clean `review-code` pass approves with no body), or one whose body or first new
