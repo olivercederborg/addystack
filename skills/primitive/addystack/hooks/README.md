@@ -72,9 +72,9 @@ untrusts it on every machine. Each entry lands under its event in this shape:
 `git config --global` edits) as a `hook.addystack-<id>-<event>` section, whose command
 is `test -f <script> && test -x <script> || exit 0; <script> <event>`, so a kit checkout
 without the script passes every commit and push rather than refusing them. It removes
-every other
-`hook.addystack-*` section there and leaves the rest of the file as it is
-(`lib/githooks.py`). Git runs these beside each repository's own hooks, `core.hooksPath`
+every other `hook.addystack-*` section there, and each one in the XDG file
+(`~/.config/git/config`) once git edits `~/.gitconfig`, since git reads both, and leaves
+the rest of each file as it is (`lib/githooks.py`). Git runs these beside each repository's own hooks, `core.hooksPath`
 included; to turn one off in a single repository, run `git config
 hook.addystack-<id>-<event>.enabled false` there. A git that doesn't run hooks from config
 ignores the sections; `addystack doctor` still passes, naming the hooks that are off and

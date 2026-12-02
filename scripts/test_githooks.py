@@ -81,6 +81,27 @@ class GitHooks(Home):
         self.assertEqual(self.gitconfig.read_text(), THEIRS)
         self.assertEqual(githooks.drift(off), [])
 
+    def test_removes_sections_from_the_xdg_file_once_git_edits_the_home_file(self):
+        # Without GIT_CONFIG_GLOBAL git reads both files, and edits ~/.gitconfig once it exists.
+        del os.environ["GIT_CONFIG_GLOBAL"]
+        xdg, home = self.home / ".config/git/config", self.home / ".gitconfig"
+        self.write(xdg, THEIRS)
+        githooks.sync(self.resolved)
+        self.assertIn("addystack-git-identity-pre-commit", xdg.read_text())
+        self.write(home, "[alias]\n\tco = checkout\n")
+        self.assertEqual(githooks.config_file(), home)
+        wanted = section("pre-commit") + section("pre-push")
+        off = resolve('{ "hooks": { "disable": ["git-identity"] } }')
+        self.assertEqual(githooks.drift(off), [f"- {key} {value} (in {xdg})" for key, value in wanted])
+        self.assertEqual(githooks.drift(self.resolved), [f"+ {key} {value}" for key, value in wanted]
+                         + [f"- {key} {value} (in {xdg})" for key, value in wanted])
+        githooks.sync(self.resolved)  # moves them, so git runs each hook once
+        self.assertEqual(xdg.read_text(), THEIRS)
+        self.assertIn("addystack-git-identity-pre-commit", home.read_text())
+        self.assertEqual(githooks.drift(self.resolved), [])
+        githooks.sync(off)
+        self.assertEqual((xdg.read_text(), home.read_text()), (THEIRS, "[alias]\n\tco = checkout\n"))
+
     def test_replaces_a_section_that_differs_and_removes_one_no_longer_selected(self):
         moved = section("pre-commit", kit="/old/kit")
         self.write(self.gitconfig, THEIRS + "[hook \"addystack-git-identity-pre-commit\"]\n"

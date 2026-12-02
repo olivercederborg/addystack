@@ -19,8 +19,10 @@ isn't a file the shell can run, passes every commit and push on the machine inst
 refusing them; missing() names it for doctor, apart from drift(), since no write to the
 config brings it back.
 
-Every read and write goes through `git config --global`, so git picks the file
-(`GIT_CONFIG_GLOBAL`, `~/.gitconfig`, or the XDG one), keeps the rest of it, and locks it.
+Every read and write goes through `git config`, so git keeps the rest of the file and
+locks it, and the sections go where `--global` picks: `GIT_CONFIG_GLOBAL`, `~/.gitconfig`,
+or the XDG file. Without `GIT_CONFIG_GLOBAL` git reads both of the last two, so sync()
+also removes the kit's sections from the XDG file once `--global` edits `~/.gitconfig`.
 An included file, the system config, and a repository's config are never read or written.
 Nothing here touches `core.hooksPath`, which would replace a repository's own hooks.
 
@@ -57,8 +59,7 @@ def config_file() -> Path:
     # can be read.
     if "GIT_CONFIG_GLOBAL" in os.environ:
         return Path(os.environ["GIT_CONFIG_GLOBAL"])
-    home = Path.home() / ".gitconfig"
-    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "git" / "config"
+    home, xdg = Path.home() / ".gitconfig", _xdg()
     return xdg if not os.access(home, os.R_OK) and os.access(xdg, os.R_OK) else home
 
 
@@ -84,8 +85,8 @@ def unsupported() -> Optional[str]:
 
 def drift(resolved: Resolved) -> List[str]:
     """One `+ <key> <value>` or `- <key> <value>` line per difference between the selected
-    git hooks and the kit's sections in the global scope, each one sync() makes; none
-    without git on PATH.
+    git hooks and the kit's sections in the global scope, each one sync() makes, with `(in
+    <file>)` after one in a global file `--global` doesn't edit; none without git on PATH.
 
     Raises ValueError when git can't read the global config."""
     if shutil.which("git") is None:
@@ -93,7 +94,9 @@ def drift(resolved: Resolved) -> List[str]:
     have = _current()
     want = [pair for pairs in _sections(resolved).values() for pair in pairs]
     lines = [f"+ {key} {value}" for key, value in _less(want, have)]
-    return lines + [f"- {key}" + ("" if value is None else f" {value}") for key, value in _less(have, want)]
+    lines += [f"- {key}" + ("" if value is None else f" {value}") for key, value in _less(have, want)]
+    return lines + [f"- {key}" + ("" if value is None else f" {value}") + f" (in {other})"
+                    for other in _others() for key, value in _current(other)]
 
 
 def missing(resolved: Resolved) -> List[str]:
@@ -110,10 +113,14 @@ def missing(resolved: Resolved) -> List[str]:
 
 
 def sync(resolved: Resolved) -> None:
-    """Makes the kit's sections in the global scope equal the selection, leaving every
-    other key in the file as it is. Raises OSError when git won't write."""
+    """Makes the kit's sections in the global scope equal the selection, in the file
+    `--global` edits alone, leaving every other key as it is. Raises OSError when git won't
+    write."""
     if shutil.which("git") is None:
         return
+    for other in _others():
+        for section in dict.fromkeys(key.rsplit(".", 1)[0] for key, _ in _current(other)):
+            _write("--remove-section", section, file=other)
     want = _sections(resolved)
     have: Dict[str, List[Pair]] = {}
     for key, value in _current():
@@ -131,28 +138,52 @@ def _git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], capture_output=True, text=True, timeout=_TIMEOUT, stdin=subprocess.DEVNULL)
 
 
-def _write(*args: str) -> None:
-    """Runs `git config --global` with args, raising OSError when it fails."""
+def _xdg() -> Path:
+    """Git's XDG global config, `$XDG_CONFIG_HOME/git/config`, with ~/.config for an unset or
+    empty variable."""
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "git" / "config"
+
+
+def _others() -> List[Path]:
+    """The global files git reads beside the one `--global` edits. Without GIT_CONFIG_GLOBAL
+    git reads the XDG file and then ~/.gitconfig, and edits ~/.gitconfig once it exists, so
+    sections an install wrote to the XDG file before then still run."""
+    if "GIT_CONFIG_GLOBAL" in os.environ:
+        return []
+    xdg = _xdg()
+    return [xdg] if xdg != config_file() and xdg.is_file() else []
+
+
+def _scope(file: Optional[Path]) -> List[str]:
+    """`git config`'s option for file, or for the file `--global` picks."""
+    return ["--global"] if file is None else ["--file", str(file)]
+
+
+def _write(*args: str, file: Optional[Path] = None) -> None:
+    """Runs `git config` with args on file, or on the one `--global` edits, raising OSError
+    when it fails."""
+    path = file or config_file()
     try:
-        done = _git("config", "--global", *args)
+        done = _git("config", *_scope(file), *args)
     except subprocess.SubprocessError as error:
-        raise OSError(f"git couldn't write {config_file()}: {error}") from error
+        raise OSError(f"git couldn't write {path}: {error}") from error
     if done.returncode:
-        raise OSError(f"git couldn't write {config_file()}: {done.stderr.strip()[:200] or f'exit {done.returncode}'}")
+        raise OSError(f"git couldn't write {path}: {done.stderr.strip()[:200] or f'exit {done.returncode}'}")
 
 
-def _current() -> List[Pair]:
-    """Each key and value of the kit's sections in the global scope, in the file's order.
-    Raises ValueError when git can't read the file."""
+def _current(file: Optional[Path] = None) -> List[Pair]:
+    """Each key and value of the kit's sections in file, or in the one `--global` edits, in
+    the file's order. Raises ValueError when git can't read it."""
+    path = file or config_file()
     try:
-        done = subprocess.run(["git", "config", "--global", "-z", "--get-regexp", f"^hook\\.{PREFIX}"],
+        done = subprocess.run(["git", "config", *_scope(file), "-z", "--get-regexp", f"^hook\\.{PREFIX}"],
                               capture_output=True, timeout=_TIMEOUT, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as error:
-        raise ValueError(f"git can't read {config_file()}: {error}") from error
+        raise ValueError(f"git can't read {path}: {error}") from error
     if done.returncode == 1:  # no such key, or no file yet
         return []
     if done.returncode:
-        raise ValueError(f"git can't read {config_file()}: "
+        raise ValueError(f"git can't read {path}: "
                          f"{done.stderr.decode(errors='replace').strip()[:200] or f'exit {done.returncode}'}")
     pairs: List[Pair] = []
     # -z: each `key\nvalue` ends in NUL, so a value can hold any other character; a key with
