@@ -313,18 +313,19 @@ class GitHooks(Doctor):
         self.cli("install")
         self.assertEqual(self.check("git hooks"), ("ok    git hooks: not needed: no git hook is selected", None))
 
-    @unittest.skipUnless(RUNS_CONFIG_HOOKS, "the git on PATH doesn't run hooks from config")
-    def test_a_missing_script_fails(self):
+    def test_a_missing_script_fails_and_is_no_change_for_install(self):
         kit = self.home / "kit"  # a kit without the script, as a checkout from before the hook
         shutil.copytree(KIT, kit, ignore=shutil.ignore_patterns("__pycache__"))
         (kit / "hooks" / "git-identity.py").unlink()
-        self.cli("install", bin_=kit / "bin" / "addystack")
+        self.assertIn("(git-hooks)", self.cli("install", bin_=kit / "bin" / "addystack").stdout)
+        self.assertNotIn("(git-hooks)", self.cli("install", bin_=kit / "bin" / "addystack").stdout)
         lines = self.cli("doctor", bin_=kit / "bin" / "addystack").stdout.splitlines()
         line = next(line for line in lines if line[6:].startswith("git hooks: "))
         self.assertEqual(line, f"FAIL  git hooks: pre-commit ~/kit/hooks/git-identity.py pre-commit: "
                                f"{kit}/hooks/git-identity.py doesn't exist; pre-push ~/kit/hooks/git-identity.py "
                                f"pre-push: {kit}/hooks/git-identity.py doesn't exist")
-        self.assertEqual(lines[lines.index(line) + 1].strip(), "fix: addystack install")
+        self.assertEqual(lines[lines.index(line) + 1].strip(), "fix: restore each script, executable, in the kit, or "
+                         "add its hook to hooks.disable in ~/.config/addystack/addystack.jsonc")
 
     def test_a_git_without_config_hooks_passes_saying_the_hooks_are_off_and_drift_still_fails(self):
         self.old_git()

@@ -15,7 +15,8 @@ section, and no ledger records any of it. A user turns a hook off for one reposi
 
 The command is `test -x <script> || exit 0; <script> <event>`, so a script that's gone,
 as in a checkout switched to a commit from before the hook, passes every commit and push
-on the machine instead of refusing them; doctor reports the missing script.
+on the machine instead of refusing them; missing() names it for doctor, apart from
+drift(), since no write to the config brings it back.
 
 Every read and write goes through `git config --global`, so git picks the file
 (`GIT_CONFIG_GLOBAL`, `~/.gitconfig`, or the XDG one), keeps the rest of it, and locks it.
@@ -82,8 +83,8 @@ def unsupported() -> Optional[str]:
 
 def drift(resolved: Resolved) -> List[str]:
     """One `+ <key> <value>` or `- <key> <value>` line per difference between the selected
-    git hooks and the kit's sections in the global scope, and one line for each selected
-    hook whose script doesn't exist; none without git on PATH.
+    git hooks and the kit's sections in the global scope, each one sync() makes; none
+    without git on PATH.
 
     Raises ValueError when git can't read the global config."""
     if shutil.which("git") is None:
@@ -91,7 +92,13 @@ def drift(resolved: Resolved) -> List[str]:
     have = _current()
     want = [pair for pairs in _sections(resolved).values() for pair in pairs]
     lines = [f"+ {key} {value}" for key, value in _less(want, have)]
-    lines += [f"- {key}" + ("" if value is None else f" {value}") for key, value in _less(have, want)]
+    return lines + [f"- {key}" + ("" if value is None else f" {value}") for key, value in _less(have, want)]
+
+
+def missing(resolved: Resolved) -> List[str]:
+    """One line for each selected git hook whose script doesn't exist or isn't executable,
+    which no sync() fixes."""
+    lines = []
     for hook in hookset.git_hooks(resolved):
         script = hookset._script(hook.command)
         # As the command's `test -x` reads it, since a script it can't run passes everything.

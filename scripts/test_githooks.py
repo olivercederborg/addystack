@@ -1,7 +1,7 @@
 """Tests for lib/githooks.py in a scratch HOME whose global git config is a scratch file
 (GIT_CONFIG_GLOBAL): sync() writes one `hook.addystack-<id>-<event>` section per selected
 git hook and removes the kit's others, keeping every other key in the file; drift() names
-each difference and a missing script; unsupported() reads `git help --config`; and an old
+each difference and missing() each script that can't run; unsupported() reads `git help --config`; and an old
 git is a stub on PATH that lists no `hook.` keys there."""
 from __future__ import annotations
 
@@ -99,15 +99,19 @@ class GitHooks(Home):
         self.assertTrue(self.gitconfig.read_text().startswith(THEIRS))
         self.assertNotIn("retired", self.gitconfig.read_text())
 
-    def test_a_missing_script_is_drift_and_its_command_passes(self):
+    def test_a_missing_script_is_missing_not_drift_and_its_command_passes(self):
         kit = self.home / "kit"  # a kit checkout from before the hook, without the script
         (kit / "hooks").mkdir(parents=True)
         gone = resolve("{}", kit=kit)
         githooks.sync(gone)
+        self.assertEqual(githooks.drift(gone), [])  # nothing sync() can change
         # The kit is under HOME, so the command names it as `~/kit`, which the shell expands.
-        self.assertEqual(githooks.drift(gone), [
+        self.assertEqual(githooks.missing(gone), [
             f"pre-commit ~/kit/hooks/git-identity.py pre-commit: {kit}/hooks/git-identity.py doesn't exist",
             f"pre-push ~/kit/hooks/git-identity.py pre-push: {kit}/hooks/git-identity.py doesn't exist"])
+        (kit / "hooks" / "git-identity.py").write_text("#!/bin/sh\n")
+        self.assertEqual(githooks.missing(gone)[0],
+                         f"pre-commit ~/kit/hooks/git-identity.py pre-commit: {kit}/hooks/git-identity.py isn't executable")
         repo = self.repo()
         done = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
                               text=True, env={**os.environ, "GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x",

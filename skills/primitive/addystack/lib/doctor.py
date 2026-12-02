@@ -12,8 +12,8 @@ agents/work-verifier.md in Claude Code's folder is the work-verifier agent, as i
 it (reconcile.agent()), or a file holding verify-work's copy's text; the installed hooks match the selection
 (hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
 enables each kit hook in its hooks.json (_codex_skips); the global git config holds a
-section for each selected git hook and no other kit section, and each selected hook's
-script is there to run (githooks.drift), while a git on PATH that doesn't run hooks from
+section for each selected git hook and no other kit section (githooks.drift), and each
+selected hook's script is there to run (githooks.missing), while a git on PATH that doesn't run hooks from
 config passes, saying the hooks are off and what turns them on (githooks.unsupported),
 since install exits with doctor's code; on macOS, while its hook is
 selected, the agent memory guard's plist matches the kit's and is loaded, and a new agent
@@ -253,13 +253,17 @@ def _git_hooks(value: Optional[Resolved]) -> Check:
         return Check("git hooks", True, _SKIPPED, None)
     selected = hookset.git_hooks(value)
     try:
-        lines = githooks.drift(value)
+        wiring = githooks.drift(value)
     except ValueError as error:
         return Check("git hooks", False, str(error), f"fix {githooks.config_file()}, then run addystack install")
-    if not selected and not lines:
+    gone = githooks.missing(value)
+    if not selected and not wiring:
         return Check("git hooks", True, "not needed: no git hook is selected", None)
-    if lines:
-        return Check("git hooks", False, "; ".join(lines), "addystack install")
+    if wiring or gone:
+        fixes = (["addystack install"] if wiring else []) + (
+            [f"restore each script, executable, in the kit, or add its hook to hooks.disable in {config.CONFIG}"]
+            if gone else [])
+        return Check("git hooks", False, "; ".join(wiring + gone), "; ".join(fixes))
     events: Dict[str, List[str]] = {}
     for hook in selected:
         events.setdefault(hook.id, []).append(hook.event)

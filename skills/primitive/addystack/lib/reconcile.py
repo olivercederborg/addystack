@@ -427,7 +427,7 @@ def _git_hooks(resolved: Resolved) -> Optional[Change]:
     """The change to the global git config that wires the selected git hooks, its detail
     githooks.drift()'s `+` and `-` lines, or None when there are none. run() makes it with
     githooks.sync(), so neither the writes nor the ledger hold it."""
-    lines = [line for line in githooks.drift(resolved) if line.startswith(("+ ", "- "))]
+    lines = githooks.drift(resolved)
     return Change("git-hooks", githooks.config_file(), "\n".join(lines)) if lines else None
 
 
