@@ -445,7 +445,9 @@ class WorkerWorktreeGate(unittest.TestCase):
                                  ("test role", {**self.SHARED, "role": "test"}),
                                  ("this machine named", {**self.SHARED, "target": {"environmentId": self.HERE}}),
                                  # T3 trims the id before it routes the child (review-loop r1).
-                                 ("this machine padded", {**self.SHARED, "target": {"environmentId": f" {self.HERE} "}})):
+                                 ("this machine padded", {**self.SHARED, "target": {"environmentId": f" {self.HERE} "}}),
+                                 # JavaScript's trim removes U+FEFF, which Python's strip keeps (review-loop r2).
+                                 ("this machine BOM-padded", {**self.SHARED, "target": {"environmentId": f"\ufeff{self.HERE}\ufeff"}})):
             with self.subTest(name):
                 out = self.run_on(tool_input)
                 self.assertEqual(out["permissionDecision"], "deny")
@@ -468,7 +470,8 @@ class WorkerWorktreeGate(unittest.TestCase):
                                  ("research", {**self.SHARED, "role": "research"}),
                                  ("no role", {k: v for k, v in self.SHARED.items() if k != "role"}),
                                  ("another machine", {**self.SHARED, "target": {"environmentId": self.THERE}}),
-                                 ("another machine padded", {**self.SHARED, "target": {"environmentId": f" {self.THERE} "}})):
+                                 ("another machine padded", {**self.SHARED, "target": {"environmentId": f" {self.THERE} "}}),
+                                 ("another machine BOM-padded", {**self.SHARED, "target": {"environmentId": f"\ufeff{self.THERE}\ufeff"}})):
             with self.subTest(name):
                 self.assertIsNone(self.run_on(tool_input))
 

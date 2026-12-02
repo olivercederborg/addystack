@@ -25,6 +25,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import project_md, t3_child  # noqa: E402
 
 WRITERS = ("implementation", "test")
+# What JavaScript's String.prototype.trim removes, as node lists it: T3 trims an environmentId with
+# it before routing the child. Python's str.strip keeps U+FEFF and removes U+001C-U+001F and U+0085.
+JS_TRIMMED = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
 
 def reason(tool_input, thread):
@@ -35,7 +38,7 @@ def reason(tool_input, thread):
     environments = {environment for _, environment, _ in project_md.coordinated(thread)}
     target = tool_input.get("target")
     elsewhere = target.get("environmentId") if isinstance(target, dict) else None
-    elsewhere = elsewhere.strip() if isinstance(elsewhere, str) else elsewhere  # T3 trims it too
+    elsewhere = elsewhere.strip(JS_TRIMMED) if isinstance(elsewhere, str) else elsewhere
     if not environments or (elsewhere and elsewhere not in environments):
         return None
     given = f'`isolation: "{isolation}"`' if isolation else 'no `isolation`, which T3 runs as "shared"'
