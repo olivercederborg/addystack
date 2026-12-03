@@ -353,6 +353,15 @@ class Tick(unittest.TestCase):
         self.assertIn("- build: its thread stopped (failed)", sent["message"], "its stop was timed while it ran")
         self.assertIn("- acme/app#12: merged", sent["message"])
 
+    def test_a_coordinator_whose_finished_turn_waits_on_its_workers_still_gets_news(self):
+        child = {"taskId": "w1", "kind": "subagent", "description": "build"}
+        self.threads["lead"] = thread("waiting", 41, pendingBackgroundTasks=[child])
+        self.tick("--send")
+        self.threads["w1"] = thread("failed", 1, 12)
+        self.tick("--send")
+        self.tick("--send")
+        self.assertIn("- build: its thread stopped (failed)", self.sent()[0]["message"])
+
     def test_a_stall_is_timed_from_the_threads_last_update(self):
         hour_ago = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3660))
         self.threads["w1"] = thread(updatedAt=hour_ago)

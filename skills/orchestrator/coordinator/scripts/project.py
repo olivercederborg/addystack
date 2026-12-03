@@ -769,7 +769,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     if not lead or lead.get("archived"):
         _warn(f"tick: can't read the coordinator's thread, or it's archived: {_header(lines, 'Coordinator')}")
         return None
-    busy = hold and lead.get("status") in ACTIVE
+    # `waiting` is a finished turn whose background work, such as its workers, holds the thread.
+    busy = hold and lead.get("status") in ACTIVE - {"waiting"}
     origin = _origin(_checkout(lines))
     seen, threads, prs, found = state.get("threads", {}), {}, {}, []
     watched: set[str] = set()
