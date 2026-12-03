@@ -58,7 +58,7 @@ It also sends back a coordinator's card once the user's key answered the card ab
 took an item off the Queue, unless the reply matches what `project.py queue done` printed
 for it (subject_gap). The line above the live 🟡 headline opens with project_queue.opening
 of the answered item's name, or that name cut at a word's end, and a sentence follows; the
-line under it is project_queue.marked_strip for this card's leading items, its count no
+line under it is project_queue.marked_strip for the Queue from this card's item, its count no
 more than the Queue holds. Both are compared as text, not read for words. On Dec 3, 2026
 a user answered one item's scope card with `a`, got "<it> scope is with its worker. Take
 my three answers for the export fix scope?", and asked "is this still for <it> or is it a
@@ -468,24 +468,18 @@ def subject_gap(reply, event):
     gone = [named(need.name) for need in shown.needs if named(need.name) not in waiting]
     if shown.project != turn.project or not gone or named(turn.needs[0].name) in {named(n.name) for n in shown.needs}:
         return None  # nothing answered left the Queue, or this card stays on the card above's item
-    by_id = {item.id: item for item in queue}
-    lead = []
-    for need in turn.needs:
-        item = by_id.get(need.id)
-        if item is None or named(item.name) != named(need.name):
-            break
-        lead.append(item)
+    lead = next((item for item in queue if item.id == turn.needs[0].id and named(item.name) == named(turn.needs[0].name)),
+                None)  # else the card shows no Queue item, so its strip is the Queue's top, as `queue done` printed
+    shows = project_queue.card(queue[queue.index(lead):] if lead else queue)
     above, under = card
     wrong = []
     if not any(above.startswith(opening) and above[len(opening):].strip()
                for name in gone for opening in project_queue.openings(name)):
         wrong.append(f"the line right above its 🟡 headline doesn't open with `{project_queue.opening(gone[0])}` (or "
                      "that name cut at a word's end) and a sentence after it")
-    strips = {project_queue.marked_strip(lead[:k], n) for k in range(1, len(lead) + 1)
-              for n in range(k, len(queue) + 1)}
-    if lead and under not in strips:
+    if under not in {project_queue.marked_strip(shows, n) for n in range(len(shows), len(queue) + 1)}:
         wrong.append(f"the line under its headline isn't the strip `queue done` printed for it, "
-                     f"`{project_queue.marked_strip(lead[:1], len(queue))}`, counting at most the {len(queue)} items "
+                     f"`{project_queue.marked_strip(shows, len(queue))}`, counting at most the {len(queue)} items "
                      "the Queue holds")
     if not wrong:
         return None

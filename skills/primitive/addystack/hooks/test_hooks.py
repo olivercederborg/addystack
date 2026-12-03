@@ -6216,6 +6216,24 @@ class CardCheckSubject(unittest.TestCase):
             "Settle both?", "2 of 2 need you, on one card 🟡 · post · 7 reply to Ana; 8 reply to Ben",
             self.block_of([items[1].need(), items[2].need()])), lines=lines))
 
+    def test_a_batch_card_under_one_items_strip_goes_back(self):
+        # verify-work at 3ff0ca50: a leading slice of the batch passed, a strip `queue done` never printed.
+        rows = (("decide", "invoice journal scope", "R12", ""), ("review", "reply · Ana on #41", "R11", "post"),
+                ("review", "explain why 1 of 3 need you", "R11", "post"))
+        lines, items, printed = self.queue(rows, done=(4,))
+        sent = self.run_hook(self.card("Post both?", "reply · Ana on #41 🟡 · 1 of 2 need you · R11",
+                                       self.block_of([items[1].need(), items[2].need()]), confirm=printed.split("\n")[0] + "done."),
+                             lines=lines)
+        self.assertIn(f"isn't the strip `queue done` printed for it, `{printed.split(chr(10))[1]}`", sent)
+
+    def test_a_card_on_no_queue_item_still_needs_the_printed_strip(self):
+        # verify-work at 3ff0ca50: a lead need off the Queue skipped the strip check.
+        for need in (self.need(99, "multi-currency export scope"), self.need(5, "Multi-currency export scope")):
+            with self.subTest(need):
+                for under in ("bananas", ""):
+                    sent = self.run_hook(self.card(under=under, value=self.block_of([need])))
+                    self.assertIn(f"isn't the strip `queue done` printed for it, `{self.STRIP}`", sent)
+
     def test_a_push_option_and_a_subject_gap_name_both_fixes(self):
         pushing = self.block_of([self.need(5, "multi-currency export scope")],
                                 options=[{"key": "a", "class": "stop:push", "text": "push the fix, which dismisses Ana's approval"}])
