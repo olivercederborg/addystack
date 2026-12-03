@@ -69,8 +69,10 @@ steps in my last reply", and the user asked four times for the full question aga
 (CardCheckUnanswerable replays them). It reads the text outside code fences and HTML
 comments, never the turn block, so it runs on a reply with no block or a malformed one, and
 one whose block defines a letter its visible text doesn't. A plain "a or b", an inline
-"**a** builds it, …", and "earlier" that points to no steps or options pass. When another
-check also holds, both reasons go back in one send-back."""
+"**a** builds it, …", and "earlier" that points to no steps or options pass, as does a T3
+delegated child's reply, whose reader is its parent agent, unless its brief opts into reply
+rules (t3_child.rules_on). When another check also holds, both reasons go back in one
+send-back."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -501,8 +503,10 @@ def main():
         reply = event.get("last_assistant_message") or ""
     except Exception:
         return
-    try:
-        blind = unanswerable(reply)  # what the reader sees, so it runs with no block or a malformed one
+    try:  # what the reader sees, so it runs with no block or a malformed one
+        import t3_child
+        brief = t3_child.delegated_brief(event.get("session_id"))  # a child that writes no cards passes
+        blind = None if brief is not None and not t3_child.rules_on(brief) else unanswerable(reply)
     except Exception:
         blind = None
     try:

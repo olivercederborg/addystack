@@ -6055,14 +6055,16 @@ class CardCheckUnanswerable(unittest.TestCase):
     CARD = ("🟡 **Merge #12 now that review and verify-work are done?**\n\n---\n\n**Next**\n\n"
             "- **`a` → merge #12** · *recommended*\n- `b` → no: hold it until the release\n\n")
 
-    def reason(self, reply, options=(("decision", "merge #12"), ("decision", "no: hold it")), active=False):
+    def reason(self, reply, options=(("decision", "merge #12"), ("decision", "no: hold it")), active=False, env=None,
+               session=None):
         if options is not None:
             reply += block({"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "the App's comment access"}],
                             "options": [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]})
         outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
-            {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active}),
-            env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite"}).stdout
+            {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
+             **({"session_id": session} if session else {})}),
+            env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite", **(env or {})}).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_sends_back_the_real_re_asks_and_passes_them_written_out(self):
@@ -6158,6 +6160,16 @@ class CardCheckUnanswerable(unittest.TestCase):
         # review-loop r2 on the restack: a key line in a malformed turn block shows nothing.
         self.assertIn("asks for `a`", self.reason("Choose **a** or **b**.\n\n- **b** Hold off.\n\n"
                                                   "<!-- turn\n- a) Approve the change\n-->\n", options=None))
+
+    def test_passes_a_delegated_child_unless_its_brief_asks_for_cards(self):
+        # PR review on #159: a T3 delegated child's reader is its parent agent, as the other checks assume.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        thread = "thread:delegated-task:abc"
+        child = lambda brief: {"T3CODE_THREAD_ID": thread, "T3_STATE_DB": state_db(folder.name, thread, brief)}
+        self.assertIsNone(self.reason(self.REASKED, env=child("Review #12."), session="s"))
+        self.assertIn("asks for `a` and `b`", self.reason(self.REASKED, env=child("Reply rules: on\nFix it."),
+                                                          session="s"))
 
     def test_joins_a_refused_push_into_one_send_back(self):
         push = "push #12 (this will dismiss the reviewer's approval)"
