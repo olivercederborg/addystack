@@ -570,7 +570,10 @@ ACTIVE = {"preparing", "queued", "starting", "running", "waiting"}  # T3's run s
 PR_ROW = re.compile(r"(running|overdue|unknown|waiting|stuck)\b")  # a row whose PR is still open work
 LINK, PR_REF, THREAD_ROW = project_md.LINK, project_md.PR_REF, project_md.THREAD_ROW
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
-STALL = 3600  # seconds with no new thread item before a running worker counts as stalled
+# Seconds with no new thread item before a worker counts as stalled, by its thread's status. A
+# waiting worker's background work wakes it when it ends: of 938 such waits on both machines
+# (2026-11-03 to 12-03), 9 ran 30 min or more, and three stalls ran 40 to 60.
+STALL = {"running": 3600, "waiting": 1800}
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
 
@@ -739,6 +742,15 @@ def _when(stamp: str | None) -> float | None:
         return None
 
 
+def _task(tasks: list[dict]) -> str:
+    """The first pending background task that holds its thread `waiting`, as T3 decides: an
+    awaited one, a subagent, or a background task. Named by its description's first line, or
+    its kind."""
+    task = next((task for task in tasks if task.get("awaited") or task.get("kind") in ("subagent", "background_task")),
+                tasks[0])
+    return ((task.get("description") or "").strip().splitlines() or [task.get("kind", "?")])[0][:80]
+
+
 def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_pr,
          hold: bool = True) -> tuple[list[tuple[str, str]], dict] | None:
     """What changed since the last tick that T3 doesn't tell the coordinator, as (key, line)
@@ -748,8 +760,9 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     settles first; hold=False, for a dry run, checks as if it were idle. A read that fails
     is named on stderr, which the timer logs. A row's thread is news when
     it stopped, or has a question, through two ticks while its row says running, since a
-    completion T3 delivers gets its row fixed by then; when it runs with no new item for
-    STALL since its `updatedAt`; or when it's on another machine, which `t3 thread show` can't read. Each of
+    completion T3 delivers gets its row fixed by then; when it runs or waits with no new item for
+    its status's STALL since its `updatedAt`; or when it's on another machine, which
+    `t3 thread show` can't read. Each of
     these repeats every REPEAT until its row changes. A PR on an open row or under Watches
     is news once when it merges, closes, reopens, or turns ready or draft against what the
     tick last saw, and a merged or closed PR still under Watches repeats like a row: T3's watch sends
@@ -759,7 +772,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     if not lead or lead.get("archived"):
         _warn(f"tick: can't read the coordinator's thread, or it's archived: {_header(lines, 'Coordinator')}")
         return None
-    busy = hold and lead.get("status") in ACTIVE
+    # `waiting` is a finished turn whose background work, such as its workers, holds the thread.
+    busy = hold and lead.get("status") in ACTIVE - {"waiting"}
     origin = _origin(_checkout(lines))
     seen, threads, prs, found = state.get("threads", {}), {}, {}, []
     watched: set[str] = set()
@@ -796,6 +810,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
         before = seen.get(thread, {})
         status, runs, items = now_seen.get("status"), now_seen.get("runCount"), now_seen.get("itemCount")
         asked = now_seen.get("pendingRequestCount") or 0
+        tasks = now_seen.get("pendingBackgroundTasks") or []
         # The item count dates activity; updatedAt, which metadata such as a title also moves,
         # dates only a new count or the first look.
         since = before["since"] if before.get("items") == items and "since" in before else (
@@ -806,8 +821,10 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((f"ended:{thread}:{runs}", f"{slug}: its thread stopped ({status}) while its row says {row_state}"))
         elif asked and held and before.get("asked") == asked:
             found.append((f"asked:{thread}:{asked}", f"{slug}: its thread waits on {asked} question(s) its row doesn't show"))
-        elif status == "running" and now - since >= STALL:
-            found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"))
+        elif status in STALL and now - since >= STALL[status]:
+            found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"
+                          + (f" while it waits on `{_task(tasks)}`: if that can't end, send it what to stop and "
+                             "its next step" if status == "waiting" and tasks else "")))
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)
         found.append((f"owner:{ref}", f"{ref.lstrip('?/')}: the tick can't tell its repo from the checkout's origin, so "
