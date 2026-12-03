@@ -94,13 +94,15 @@ def _loaded(label: str, timeout: float = 10) -> Optional[bool]:
 
 def _bootout(label: str) -> Optional[bool]:
     """Stops the agent, then waits up to _STOP_SECONDS while launchd still has it, since
-    bootout returns before the process exits. Whether launchd has it after, as _loaded."""
+    bootout returns before the process exits. Each poll gets the time left, but at least a
+    second, so a slow print stretches the wait by a second at most and the last poll still
+    gets an answer. Whether launchd has it after, as _loaded."""
     accepted = _launchctl("bootout", f"{_domain()}/{label}") == 0
     deadline = time.monotonic() + _STOP_SECONDS
     state = _loaded(label)
     while accepted and state is True and deadline - time.monotonic() > 0.1:
         time.sleep(0.1)
-        state = _loaded(label, timeout=deadline - time.monotonic())
+        state = _loaded(label, timeout=max(deadline - time.monotonic(), 1))
     return state
 
 
