@@ -61,9 +61,10 @@ done` prints, marking an answered item ✅ and this card's 🟡 (subject_gap). O
 3, 2026 a user answered one integration's scope card with `a`, got "<it> scope is with its
 worker. Take my three answers for cross-currency exports?", and asked "is this still for
 <it> or is it a different one?".
-Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 230 cards, all in
-coordinator threads, since none carried the strip, 81 of them with a sentence or clause
-before the question too."""
+Replayed on Nov 1 to Dec 3, 2026, on two machines, a replay of its rule finds at most
+230 cards to send back (116 on one, 114 on the other), all in coordinator threads, since
+none carried the strip, 81 with a sentence or clause before the question too; run on the
+first machine's 116, the hook itself sends back 95."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -426,17 +427,21 @@ def typed(name):
 
 def marks(under, gone, needs):
     """Whether under opens as the strip `project.py queue done` prints: an item the user just
-    answered, one of gone, then ✅, then the one need this card shows, or the batch of its
-    needs by id and name, in order, then 🟡. Names compare as the strip writes them (typed)."""
-    line = under.strip()
+    answered, one of gone, then ✅, then the card's lead need, or a batch of its first needs
+    by id and name, in order, then 🟡; a need after them, such as a blocking Do, is the
+    reply's own. Names compare as the strip writes them (typed), whitespace runs as one
+    space, as `queue import` stores them."""
+    line = " ".join(under.split())
     for need in gone:
-        lead = f"{typed(need.name)} ✅ · "
+        lead = f"{typed(' '.join(need.name.split()))} ✅ · "
         if line.startswith(lead):
             rest = line[len(lead):]
-            if len(needs) == 1:
-                return rest.startswith(f"{typed(needs[0].name)} 🟡 · ")
-            names = "; ".join(f"{need.id} {typed(need.name)}" for need in needs)
-            return bool(re.fullmatch(rf"{len(needs)} of \d+ need you, on one card 🟡 · .* · {re.escape(names)}", rest))
+            batch = re.match(r"(\d+) of \d+ need you, on one card 🟡 · .* · ", rest)
+            if not batch:
+                return rest.startswith(f"{typed(' '.join(needs[0].name.split()))} 🟡 · ")
+            shown = needs[:int(batch[1])]
+            return len(shown) == int(batch[1]) > 1 and rest[batch.end():].endswith(
+                "; ".join(f"{need.id} {typed(' '.join(need.name.split()))}" for need in shown))
     return False
 
 

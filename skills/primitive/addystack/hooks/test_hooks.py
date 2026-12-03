@@ -6197,6 +6197,16 @@ class CardCheckSubject(unittest.TestCase):
             self.assertIn("sentence or clause before its question", self.run_hook(self.card(
                 "Invoice journal scope is with R12; take my answers for exports?", self.STRIP)))
 
+    def test_a_strip_with_a_blocking_need_after_it_or_a_wrapped_name_passes(self):
+        # Review of r217, round 3: a blocking Do after the queue's need read as a batch, and a name
+        # `queue import` stored with its line break folded didn't match the block's.
+        blocking = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 8, "kind": "do", "name": "rotate the key"}]}
+        self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
+                                                  self.STRIP, blocking)))
+        wrapped = {**self.ANSWERED, "needs": [{"id": 4, "kind": "decide", "name": "invoice\n  journal scope"}]}
+        self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
+                                                  self.STRIP), wrapped))
+
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.
         cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
