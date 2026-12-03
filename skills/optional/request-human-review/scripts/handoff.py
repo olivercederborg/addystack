@@ -19,14 +19,22 @@ commented and then failed to request finishes on a retry. Someone else's handoff
 the author's, never stands in for this login's own. A base without `.github/REVIEWERS`
 hands off nothing.
 
+review-decisions reads which of the App's last handoff's decisions a reviewer walks:
+
+    handoff.py N --for LOGIN   print them as one JSON array
+
 The block, the comment's last lines; a field added later keeps v1, a renamed or removed one
 is v2, and a reader takes the last block it trusts:
 
     <!-- addystack-handoff:v1
     {"pr", "base", "head", "by", "chosen_by": "rule" | "author", "second_opinion": why | null,
      "decisions": [{"key", "id", "gate", "decision", "ask", "why", "code", "domain"}],
-     "reviewers": [{"login", "role", "domains"}], "engaged": [login], "away": [{"login", "reason"}]}
+     "reviewers": [{"login", "role", "domains"}], "main": login | null, "engaged": [login],
+     "away": [{"login", "reason"}]}
     -->
+
+`main` holds the PR's main area (reviewers.main_area); reviewers.share gives them the decisions
+no engaged area owner takes.
 """
 from __future__ import annotations
 
@@ -78,6 +86,25 @@ def key(decision: dict) -> str:
     return f'{decision.get("id") or reviewers.file_of(decision["code"])}:{decision["gate"]}'
 
 
+def mine(number: int, login: str) -> list:
+    """The handoff decisions login walks, from reads only: the App's last handoff block, REVIEWERS
+    at its base, and who is requested now, shared by reviewers.share with the block's `main`. Only
+    a live request counts here: a review left before the handoff prompts nobody to answer a decision.
+    Each entry is shared on its own, so two entries with one key can go to different people. A
+    login not requested gets every decision."""
+    repo = 'repos/{owner}/{repo}'
+    blocks = [handoff['block'] for handoff in _handoffs(repo, number) if handoff['app']]
+    if not blocks:
+        return []
+    block = blocks[-1]
+    requested = _requested(repo, number)
+    if not reviewers.has(requested, login):
+        return block['decisions']
+    rules = reviewers.parse(_reviewers_at(repo, block['base']) or '')
+    return [decision for decision in block['decisions']
+            if reviewers.has(reviewers.share(rules, [decision], requested, block.get('main'))[decision['key']], login)]
+
+
 def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | None = None,
          chosen: tuple = (), with_suggested: bool = False) -> dict:
     """What a handoff would post, from reads only:
@@ -100,7 +127,7 @@ def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | N
     if no_second_opinion is not None:
         decisions.append({'key': SECOND_OPINION, 'id': None, 'gate': None, 'code': '', 'why': no_second_opinion,
                           'decision': "The other provider's review of the whole PR didn't run",
-                          'ask': 'Review the whole PR in its place: is anything here wrong or risky?'})
+                          'ask': 'Review the whole PR in its place: did you find nothing here wrong or risky?'})
     placed = reviewers.place(facts['rules'], decisions, facts['changed'])
     author, engaged = facts['author'], facts['engaged']
     weights, held = facts['settings']['weights'], _held(facts['handoffs'], engaged)
@@ -155,11 +182,12 @@ def plan(number: int, verdict: dict, disclosure: str, no_second_opinion: str | N
         why = 'new reviewer' if new else 'areas changed' if moved else 'nothing new'
     result = {'post': not same or bool(new) or bool(moved), 'why': why, 'head': facts['head'], 'decisions': placed,
               'request': request, 'suggested': suggested, 'uncovered': uncovered}
+    main = _holder(reviewers.main_area(facts['rules'], placed, author), request + kept, engaged, held, facts['rules'])
     block = {'pr': number, 'base': facts['base'], 'head': facts['head'], 'by': facts['viewer'],
              'chosen_by': 'author' if chosen else 'rule', 'second_opinion': no_second_opinion,
              'decisions': [{field: decision.get(field) for field in
                             ('key', 'id', 'gate', 'decision', 'ask', 'why', 'code', 'domain')} for decision in placed],
-             'reviewers': request + kept, 'engaged': engaged, 'away': away}
+             'reviewers': request + kept, 'main': main, 'engaged': engaged, 'away': away}
     free = bool(reviewers.available(facts['rules'], author, facts['standing']))
     return {**result, 'comment': _render(disclosure, block, facts['rules'], free, bool(others))}
 
@@ -175,6 +203,19 @@ def _held(handoffs: list, engaged: list) -> dict:
             if reviewers.has(engaged, reviewer['login']):
                 held.update({name: reviewer['login'] for name in reviewer.get('domains', []) if name})
     return held
+
+
+def _holder(area: str | None, records: list, engaged: list, held: dict, rules: list) -> str | None:
+    """Who holds the PR's main area once the pick is done: the reviewer whose record names it,
+    else whom an earlier handoff picked for it while still engaged, else its engaged P1, then P2;
+    None for none."""
+    if area is None:
+        return None
+    named = next((record['login'] for record in records if area in record['domains']), None)
+    kept = held.get(area) if reviewers.has(engaged, held.get(area, '')) else None
+    owner = next((login for name in reviewers.names(rules, area)[:2] for login in engaged
+                  if login.lower() == name.lower()), None)
+    return named or kept or owner
 
 
 def send(number: int, plan: dict, github=github) -> dict:
@@ -286,15 +327,8 @@ def _facts(number: int) -> dict:
     viewer = github('viewer').strip()
     pr = json.loads(_gh('api', f'{repo}/pulls/{number}'))
     author = pr['user']['login']
-    text = _gh('api', f'{repo}/contents/{reviewers.PATH}?ref={pr["base"]["sha"]}',
-               '-H', 'Accept: application/vnd.github.raw', missing_ok=True)
-    requested = _lines(_gh('api', f'{repo}/pulls/{number}/requested_reviewers', '--jq', '.users[].login'))
-    # Only a person's review of this head counts: a push can dismiss an earlier one, and a decision
-    # pushed since needs their eyes again.
-    reviews = map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/pulls/{number}/reviews?per_page=100', '--jq',
-                                         '.[] | {type: .user.type, login: .user.login, state, commit_id} | tojson')))
-    reviewed = [review['login'] for review in reviews if review['type'] == 'User' and review['commit_id'] == pr['head']['sha']
-                and review['state'] not in ('PENDING', 'DISMISSED')]
+    text = _reviewers_at(repo, pr['base']['sha'])
+    engaged = _engaged(repo, number, pr)
     rules = settings = people = None
     if text is not None:
         rules, settings = reviewers.parse(text), reviewers.settings(text)
@@ -307,26 +341,63 @@ def _facts(number: int) -> dict:
         for login in _removed(list(events)):
             if login in people and not people[login]['away']:
                 people[login]['away'] = REMOVED
-    comments = map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/issues/{number}/comments?per_page=100',
-                                          '--jq', '.[] | {login: .user.login, body} | tojson')))
     return {'viewer': viewer, 'author': author, 'body': pr['body'] or '', 'base': pr['base']['sha'],
             'head': pr['head']['sha'], 'rules': rules, 'settings': settings, 'standing': people,
             'changed': _lines(_gh('api', '--paginate', f'{repo}/pulls/{number}/files?per_page=100', '--jq', '.[].filename')),
-            'engaged': [login for login in dict.fromkeys(requested + reviewed)
-                                      if login.lower() != author.lower()],
-            'handoffs': [block for block in (read(comment['body']) for comment in comments
-                                             if comment['login'] == viewer) if block]}
+            'engaged': engaged,
+            'handoffs': [handoff['block'] for handoff in _handoffs(repo, number) if handoff['login'] == viewer]}
+
+
+def _reviewers_at(repo: str, ref: str) -> str | None:
+    """REVIEWERS' text at ref, or None when it has none."""
+    return _gh('api', f'{repo}/contents/{reviewers.PATH}?ref={ref}', '-H', 'Accept: application/vnd.github.raw',
+               missing_ok=True)
+
+
+def _engaged(repo: str, number: int, pr: dict) -> list:
+    """Each login requested on the PR or with a standing review of its head, but its author."""
+    requested = _requested(repo, number)
+    # Only a person's review of this head counts: a push can dismiss an earlier one, and a decision
+    # pushed since needs their eyes again.
+    reviews = map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/pulls/{number}/reviews?per_page=100', '--jq',
+                                         '.[] | {type: .user.type, login: .user.login, state, commit_id} | tojson')))
+    reviewed = [review['login'] for review in reviews if review['type'] == 'User' and review['commit_id'] == pr['head']['sha']
+                and review['state'] not in ('PENDING', 'DISMISSED')]
+    return [login for login in dict.fromkeys(requested + reviewed) if login.lower() != pr['user']['login'].lower()]
+
+
+def _requested(repo: str, number: int) -> list:
+    """Each login with a live review request on the PR."""
+    return _lines(_gh('api', f'{repo}/pulls/{number}/requested_reviewers', '--jq', '.users[].login'))
+
+
+def _handoffs(repo: str, number: int) -> list:
+    """Each PR comment's handoff block that `read` takes, oldest first: [{'login', 'app', 'block'}],
+    app when an App wrote it."""
+    comments = map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/issues/{number}/comments?per_page=100', '--jq',
+                                          '.[] | {login: .user.login, app: (.user.type == "Bot"), body} | tojson')))
+    return [{'login': comment['login'], 'app': comment['app'], 'block': block}
+            for comment in comments if (block := read(comment['body']))]
 
 
 def main(arguments) -> int:
     parser = argparse.ArgumentParser(description="Hand a PR's gated decisions to a human, then request them.")
     parser.add_argument('number', type=int)
-    parser.add_argument('gates', type=Path)
+    parser.add_argument('gates', type=Path, nargs='?')
     parser.add_argument('--reviewer', action='append', default=[], help="the author's pick, in place of the suggestion")
     parser.add_argument('--with-suggested', action='store_true', help='also request the picks for uncovered domains')
     parser.add_argument('--disclosure', help="the comment's first line, required with --send")
     parser.add_argument('--send', action='store_true', help='post the comment and request, after the go')
+    parser.add_argument('--for', dest='login', metavar='LOGIN',
+                        help="print the App's last handoff's decisions LOGIN walks, as JSON; reads only")
     args = parser.parse_args(arguments)
+    if args.login:
+        if args.gates or args.send:
+            parser.error('--for reads only, so it takes no GATES.json or --send')
+        print(json.dumps(mine(args.number, args.login), indent=1))
+        return 0
+    if args.gates is None:
+        parser.error('needs GATES.json, or --for LOGIN')
     if args.send and not args.disclosure:
         parser.error('--send needs --disclosure')
     drafted = plan(args.number, gates.load(args.gates), args.disclosure or '<disclosure>', None,

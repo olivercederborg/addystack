@@ -1,5 +1,7 @@
 """handoff.py against GitHub as `_facts` would read it: when a handoff posts, whom it asks,
 what the reviewing agent reads in it, and that the comment goes out before the request."""
+from contextlib import redirect_stdout
+import io
 import json
 import pathlib
 import sys
@@ -273,6 +275,32 @@ class Plan(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not the one the gates judged'):
             self.plan(judged, same_diff=False)
 
+    def test_the_block_names_who_holds_the_main_area(self):
+        def main(judged, facts=None, **options):
+            return handoff.read(self.plan(judged, facts, **options)['comment'])['main']
+        billing = verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/billing/a.ts:3'),
+                          decision('D3', 'packages/auth/b.ts:3'))
+        # The winner requested for it, or its P2 already asked, which the pick keeps.
+        self.assertEqual(main(billing), 'alice')
+        self.assertEqual(main(billing, self.facts(engaged=['bob'])), 'bob')
+        # Someone already asked who wins it, as a kept record.
+        self.assertEqual(main(verdict(decision('D1', 'packages/billing/rpc.ts:12'), decision('D2', 'packages/auth/b.ts:3')),
+                              self.facts(engaged=['bob'], standing=standing(away={'alice', 'dave'}))), 'bob')
+        # An earlier handoff's pick for it, still asked.
+        first = handoff.read(self.plan(billing, self.facts(standing=standing(alice=4, bob=4)))['comment'])
+        self.assertEqual(main(billing, self.facts(standing=standing(alice=4, bob=4), handoffs=[first], engaged=['dave'])), 'dave')
+        # The author's pick when it covers it, and nobody when it doesn't.
+        self.assertEqual(main(billing, self.facts(viewer='carol'), chosen=('bob',)), 'bob')
+        self.assertIsNone(main(billing, self.facts(viewer='carol'), chosen=('dave',)))
+        # No decision in an area: no main area.
+        self.assertIsNone(main(verdict(decision('D1', 'docs/adr/1.md:1')), self.facts(changed=['docs/adr/1.md'])))
+
+    def test_a_second_opinion_that_did_not_run_asks_so_that_agree_means_nothing_is_wrong(self):
+        block = handoff.read(self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                                       no_second_opinion='timed out')['comment'])
+        self.assertEqual(block['decisions'][-1]['ask'],
+                         'Review the whole PR in its place: did you find nothing here wrong or risky?')
+
     def test_no_text_in_a_decision_can_close_the_block(self):
         drafted = self.plan(verdict(decision('D1', 'packages/billing/rpc.ts:12', text='Stop at --> and <!-- here')))
         self.assertEqual(handoff.read(drafted['comment'])['decisions'][0]['decision'], 'Stop at --> and <!-- here')
@@ -310,7 +338,7 @@ class Facts(unittest.TestCase):
                 {'type': 'User', 'login': 'dave', 'state': 'APPROVED', 'commit_id': BASE},
                 {'type': 'User', 'login': 'erin', 'state': 'DISMISSED', 'commit_id': HEAD},
                 {'type': 'Bot', 'login': 'reviewer-app[bot]', 'state': 'COMMENTED', 'commit_id': HEAD})),
-            'comments': '\n'.join(json.dumps({'login': login, 'body': body}) for login, body in
+            'comments': '\n'.join(json.dumps({'login': login, 'app': login.endswith('[bot]'), 'body': body}) for login, body in
                                   (('carol', block), ('reviewer-app[bot]', block), ('reviewer-app[bot]', unreadable))),
             'files': 'packages/billing/a.ts\n',
             # Last: every other path of this PR starts with it.
@@ -376,6 +404,74 @@ class Facts(unittest.TestCase):
         with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', lambda command: 'reviewer-app[bot]\n'), \
                 patch.object(handoff.standing, 'read', fresh):
             self.assertNotIn('zed', handoff._facts(7)['standing'])
+
+
+class Mine(unittest.TestCase):
+    """mine() reads the App's last handoff, REVIEWERS at that handoff's base, and who is requested now."""
+    OLD_BASE = 'c' * 40
+
+    def handoff_comment(self, main, *decisions):
+        block = {'pr': 7, 'base': self.OLD_BASE, 'head': HEAD, 'main': main, 'decisions': list(decisions),
+                 'reviewers': [], 'engaged': []}
+        return 'Needs a human\n<!-- addystack-handoff:v1\n' + json.dumps(block) + '\n-->\n'
+
+    def mine(self, login, comments):
+        answers = {
+            'comments': '\n'.join(json.dumps({'login': by, 'app': by.endswith('[bot]'), 'body': body}) for by, body in comments),
+            'contents': '## billing\n/packages/billing/ @alice @bob\n\n## auth\n/packages/auth/ @Dave\n',
+            'requested_reviewers': 'alice\ndave\ncarol\n',
+            'reviews': '\n'.join(json.dumps(review) for review in (
+                {'type': 'User', 'login': 'bob', 'state': 'COMMENTED', 'commit_id': HEAD},
+                {'type': 'User', 'login': 'erin', 'state': 'DISMISSED', 'commit_id': HEAD})),
+            'pulls/7': json.dumps({'user': {'login': 'carol'}, 'body': None, 'base': {'sha': BASE}, 'head': {'sha': HEAD}})}
+        def gh(*arguments, missing_ok=False):
+            path = next(argument for argument in arguments if argument.startswith('repos/'))
+            # REVIEWERS as the handoff judged it, at its base, not the PR's base now.
+            if 'contents' in path and not path.endswith(f'ref={self.OLD_BASE}'):
+                raise AssertionError(f'REVIEWERS read at the wrong commit: {path}')
+            return next(answer for name, answer in answers.items() if name in path.split('/', 3)[-1])
+        def write(*arguments):
+            raise AssertionError(f'mine() only reads, but ran github.sh {arguments}')
+        with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', write):
+            return [entry['key'] for entry in handoff.mine(7, login)]
+
+    def entry(self, key, domain, code):
+        return {'key': key, 'id': key.split(':')[0], 'gate': 'interface', 'decision': 'd', 'ask': 'a', 'why': 'w',
+                'code': code, 'domain': domain}
+
+    def test_each_engaged_reviewer_gets_their_own_decisions_from_the_apps_last_handoff(self):
+        decisions = (self.entry('D1:interface', 'billing', 'packages/billing/rpc.ts:12'),
+                     self.entry('D2:interface', 'auth', 'packages/auth/b.ts:3'),
+                     {**self.entry('second-opinion', 'billing', ''), 'id': None, 'gate': None})
+        comments = [('reviewer-app[bot]', self.handoff_comment('dave', decisions[0])),
+                    ('carol', self.handoff_comment('carol', *decisions)),
+                    ('reviewer-app[bot]', self.handoff_comment('alice', *decisions))]
+        # alice is billing's P1 and holds the main area, so alice takes billing and the second opinion.
+        self.assertEqual(self.mine('alice', comments), ['D1:interface', 'second-opinion'])
+        self.assertEqual(self.mine('DAVE', comments), ['D2:interface'])
+        # Only a live request counts: bob's earlier comment review prompts nobody to answer, so bob
+        # isn't requested and gets every decision, as does erin, whose review was dismissed.
+        self.assertEqual(self.mine('bob', comments), ['D1:interface', 'D2:interface', 'second-opinion'])
+        self.assertEqual(self.mine('erin', comments), ['D1:interface', 'D2:interface', 'second-opinion'])
+
+    def test_two_entries_with_one_key_are_shared_each_on_its_own(self):
+        billing = self.entry('D1:interface', 'billing', 'packages/billing/rpc.ts:12')
+        auth = self.entry('D1:interface', 'auth', 'packages/auth/b.ts:3')
+        comments = [('reviewer-app[bot]', self.handoff_comment('alice', billing, auth))]
+        self.assertEqual([entry for entry in self.mine('alice', comments)], ['D1:interface'])
+        self.assertEqual([entry for entry in self.mine('dave', comments)], ['D1:interface'])
+
+    def test_without_an_app_handoff_it_gives_nothing(self):
+        self.assertEqual(self.mine('alice', [('carol', self.handoff_comment('alice', self.entry(
+            'D1:interface', 'billing', 'packages/billing/rpc.ts:12')))]), [])
+        self.assertEqual(self.mine('alice', []), [])
+
+    def test_the_cli_prints_them_as_one_json_array(self):
+        printed = io.StringIO()
+        with patch.object(handoff, 'mine', lambda number, login: [{'key': f'D1:{login}:{number}'}]), redirect_stdout(printed):
+            self.assertEqual(handoff.main(['7', '--for', 'alice']), 0)
+        self.assertEqual(json.loads(printed.getvalue()), [{'key': 'D1:alice:7'}])
+
 
 if __name__ == '__main__':
     unittest.main()

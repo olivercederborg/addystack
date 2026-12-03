@@ -49,14 +49,14 @@ the reviewer.
      Decisions table first, then the diff and the issue.
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
-- **The reviewer's decisions**: those in the domains a handoff's entry names for their
-  login, the App's first, and any whose domain no requested reviewer's entry names; with
-  no such entry, every decision.
+- **The reviewer's decisions**: of the App's handoff decisions, those
+  `request-human-review`'s `scripts/handoff.py <PR> --for <login>` prints; one the
+  handoff lacks is theirs too.
 - **Gated only**: once an App reviewed at the head, or a push kept its approval, its
   latest review's **Needs a human** list is the list, even when empty. Take each item's
   decision and `code` from the review and word its ask from them, since the App's handoff
-  can lag it under the same ID; the handoff entry with the item's ID gives only its
-  domain, and an item no entry matches is the reviewer's. Another person's handoff still
+  can lag it under the same ID; `--for` says, by ID or key, whether an item is theirs;
+  one the handoff lacks is. Another person's handoff still
   adds its decisions. Take no Decisions-table rows and run no gates yourself. Drop a
   decision a person agreed to in an earlier review by this skill only on a sure match: its
   summary names the ID as agreed, the ask is the same, and its code is untouched since.
@@ -118,7 +118,8 @@ one about loading the PR.
   needs.
 - Group 1 in full, as step 3 shows a group, ending with its prompt.
 
-With no decision left, send one short message offering `go` to draft the approval.
+With none of theirs left, say in one short message who holds the rest; `go` drafts
+step 4's verdict.
 
 **Done when:** the reviewer has seen every group's name and group 1, and by hand the
 estimate.
@@ -186,10 +187,10 @@ Draft from the reviewer's calls, following the [comment style](references/commen
   tells a later run this review isn't a code review.
 - Every body opens with the [agent disclosure](references/disclosure.md); with `--slack`,
   its form without a name.
-- The **verdict** is one event: **approve** when the reviewer agreed to all of their decisions and
-  there's no comment or reply, with the summary as its body; **comment** otherwise, a
-  summary alone included, as when a pushback's line can't take an inline comment. A pushback
-  is never an approval.
+- The **verdict** is one event: **approve** when the reviewer agreed to all of their
+  decisions, `--for` gives no other requested reviewer one, and there's no comment or
+  reply, the summary as its body; **comment** otherwise, a summary alone included,
+  as when a pushback's line can't take an inline comment. A pushback is never an approval.
 
 Write the drafts in a `mktemp -d` folder:
 
