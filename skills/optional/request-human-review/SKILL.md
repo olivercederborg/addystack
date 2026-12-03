@@ -150,8 +150,11 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
   that person, or `review requested` for the person REVIEWERS suggests; or one verdict for
   the whole PR, such as `skipped by author`, or `none` when nothing is gated. An answer they
   gave earlier, such as a `gated` row in the run's decision log about one of this PR's
-  D-numbers, can stand as its verdict.
-  You may state one disagreement with a verdict, once; then write it as given.
+  D-numbers, can stand as its verdict. When they skipped human review for the whole PR at
+  planning, the log holds a `gated` row `skipped by author` covering it: write `skipped by
+  author` and ask nothing, even about gated decisions the build found. A skip of some
+  decisions, or no answer at planning, leaves the rest to ask. You may state one
+  disagreement with a verdict, once; then write it as given.
 - Write this PR's verdicts with `scripts/gates.py settle <PR> 'D<n>[, D<m>] <verdict>'…`,
   the Gated line's only writer: it folds the body's own line, then the given segments, and
   writes the line under the Decisions table. Pass only this PR's verdicts, taken from the
@@ -162,9 +165,9 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
 - When a verdict asks for review, or the author posted a handoff before, draft the handoff
   with `scripts/handoff.py <PR> GATES.json` and show whom it asks for which decisions, and
   whose request it removes: a verdict that no longer asks for review, such as `skipped by
-  author`, removes the requests the last handoff made and posts an empty one. `review requested` alone asks the
-  first candidate `.github/REVIEWERS` lists for the decision's area, or its second when the
-  first wrote the PR. Stop for the author's go. After it, rerun it with `--disclosure` set
+  author`, removes the requests the last handoff made and posts an empty one. `review
+  requested` alone asks the first candidate `.github/REVIEWERS` lists for the decision's
+  area, or its second when the first wrote the PR. Stop for the author's go. After it, rerun it with `--disclosure` set
   to the disclosure line and `--send`, while the PR is still a draft, then run `gh pr ready
   <PR>`. The handoff requests each named person, then posts one comment that gives the agent
   running their review each decision sent to them in full; a send that stops partway posts
@@ -172,9 +175,8 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
   author can send it.
 - After a push, rerun steps 1 and 2 and `gates.py check`: a new gated decision needs its
   verdict, and when a verdict asks for review or the author posted a handoff before, the
-  handoff runs again, on the author's go. A handoff
-  rerun asks nobody twice; one whose decisions changed posts again and requests again each
-  person whose own decisions changed. To ask the same person again with nothing changed,
+  handoff runs again, on the author's go. A handoff rerun asks nobody twice; one whose
+  decisions changed posts again and requests again each person whose own decisions changed. To ask the same person again with nothing changed,
   re-request them on GitHub (`scripts/github.sh request <PR> <login>`) on the author's go.
 
 **Done when:** `gates.py check` passes, the Gated line holds the author's verdict on every
