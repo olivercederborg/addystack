@@ -69,7 +69,9 @@ that "the earlier setup steps failed" goes back. On Nov 26 and
 steps in my last reply", and the user asked four times for the full question again
 (CardCheckUnanswerable replays them). It reads the text outside code fences and HTML
 comments, never the turn block, so it runs on a reply with no block or a malformed one, and
-one whose block defines a letter its visible text doesn't. A plain "a or b", an inline
+one whose block defines a letter its visible text doesn't. It reads letters only when the
+block says `stop` or doesn't parse: a `done` or `running` reply asks nothing, so a key its
+prose mentions ("the resent `a` matched") is no ask; its pointers are still read. A plain "a or b", an inline
 "**a** builds it, …", and "earlier" that points to no steps or options pass, as does a T3
 delegated child's reply, whose reader is its parent agent, unless its brief opts into reply
 rules (t3_child.rules_on). When another check also holds, both reasons go back in one
@@ -433,6 +435,10 @@ def unanswerable(reply):
     shown = "\n".join(line for line, fenced in zip(lines, marks) if not fenced)
     shown = re.sub(r"<!--.*?(?:-->|\Z)", "", shown, flags=re.S)  # the turn block, or any comment, shows nothing
     asked, defined = [], set()
+    try:  # a block that says done or running asks nothing, so a letter in its prose is no ask
+        sure = sure and turn_block.parse(reply).state == "stop"
+    except turn_block.Malformed:
+        pass  # no block, or one that doesn't parse: read the letters as before
     for line in shown.splitlines():
         line = unquoted(line, lambda quote: '"' + "q" * (len(quote) - 2) + '"')  # text, not letters
         previous = False  # whether the line's last letter was defined

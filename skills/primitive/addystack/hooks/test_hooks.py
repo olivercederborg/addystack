@@ -6164,6 +6164,19 @@ class CardCheckUnanswerable(unittest.TestCase):
         self.assertIn("asks for `a`", self.reason("Choose **a** or **b**.\n\n- **b** Hold off.\n\n"
                                                   "<!-- turn\n- a) Approve the change\n-->\n", options=None))
 
+    def test_passes_a_key_that_a_done_or_running_reply_mentions(self):
+        # PR review on #159: a block that says done or running asks nothing, so a key in its prose is no ask.
+        done = block({"state": "done", "needs": [], "options": []})
+        running = block({"state": "running", "needs": [], "options": [], "elapsed": "5 min"})
+        for reply in ("✅ **Done: #159 restacked.** The resent `a` matched the first reply.\n\n" + done,
+                      "✅ **Done.** Push cards you answer with a bare `a` now pick the push.\n\n" + done,
+                      "⏳ **Checks running.** When they pass, the merge goes out as option `a`.\n\n" + running):
+            with self.subTest(reply=reply):
+                self.assertIsNone(self.reason(reply, options=None))
+        # The pointer check still reads any state.
+        self.assertIn("which the reader may no longer see",
+                      self.reason("⏳ **Waiting on you.** Steps are in my last reply.\n\n" + running, options=None))
+
     def test_passes_a_delegated_child_unless_its_brief_asks_for_cards(self):
         # PR review on #159: a T3 delegated child's reader is its parent agent, as the other checks assume.
         folder = tempfile.TemporaryDirectory()
