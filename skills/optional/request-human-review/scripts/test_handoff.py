@@ -16,8 +16,6 @@ import reviewers  # noqa: E402
 HEAD, BASE, OLD_HEAD = 'a' * 40, 'b' * 40, 'c' * 40
 RULES = reviewers.parse('## billing\n/packages/billing/ @alice @bob\n\n## auth\n/packages/auth/ @dave\n')
 DISCLOSURE = '<sub>`AGENT`</sub><br>'
-# When the author's last handoff posted, and a moment before and after it.
-POSTED, BEFORE, AFTER = '2026-12-03T10:00:00Z', '2026-12-02T09:00:00Z', '2026-12-03T10:00:05Z'
 
 
 def decision(id_, code, gate='interface', text='Add a totals RPC'):
@@ -41,7 +39,7 @@ class Plan(unittest.TestCase):
     def facts(self, body=SENT, **changes):
         return {'viewer': 'carol', 'author': 'carol', 'body': TABLE + body, 'base': BASE, 'head': HEAD, 'rules': RULES,
                 'changed': ['packages/billing/a.ts', 'packages/billing/rpc.ts', 'packages/auth/b.ts'],
-                'requested': [], 'asked': {}, 'handoffs': [], **changes}
+                'requested': [], 'handoffs': [], **changes}
 
     def plan(self, judged=None, facts=None):
         with patch.object(handoff, '_facts', lambda number: facts or self.facts()), \
@@ -50,8 +48,8 @@ class Plan(unittest.TestCase):
             return handoff.plan(7, judged or verdict(D1, D4, D5), DISCLOSURE)
 
     def earlier(self, body=SENT, head=HEAD, judged=None):
-        """The author's last handoff, as _facts reads it, posted at POSTED."""
-        return {'block': handoff.read(self.plan(judged, self.facts(body, head=head))['comment']), 'at': POSTED}
+        """The author's last handoff block, as _facts reads it."""
+        return handoff.read(self.plan(judged, self.facts(body, head=head))['comment'])
 
     def test_a_first_handoff_sends_each_decision_to_whom_the_gated_line_names(self):
         drafted = self.plan()
@@ -111,44 +109,36 @@ class Plan(unittest.TestCase):
         self.assertEqual(drafted['request'], ['casper'])
 
     def test_a_pick_who_reviewed_before_this_ask_is_requested_again(self):
-        # leo's review answered an earlier request; with no live request, the author's handoff asks again.
-        drafted = self.plan(facts=self.facts(asked={'leo': [BEFORE]}))
-        self.assertIn('leo', drafted['request'])
-        # Also when an earlier handoff sent D4 to someone else and leo reviewed since.
+        # Whatever leo's earlier reviews, a first handoff asks each person it names.
+        self.assertEqual(self.plan()['request'], ['leo', 'casper'])
+        # Also when an earlier handoff sent D4 to someone else: leo's own decisions changed.
         reassigned = self.earlier(SENT.replace('`@leo`', '@ann'))
-        drafted = self.plan(facts=self.facts(handoffs=[reassigned], requested=['casper'], asked={'leo': [BEFORE]}))
+        drafted = self.plan(facts=self.facts(handoffs=[reassigned], requested=['casper']))
         self.assertEqual((drafted['post'], drafted['request']), (True, ['leo']))
 
-    def test_a_rerun_asks_nobody_twice_and_a_failed_request_finishes_on_a_retry(self):
+    def test_someone_whose_decisions_are_unchanged_is_never_asked_again(self):
+        # DEV-4326 review: a request timed in the same second as the comment, or a review since,
+        # was read as no request. Only the decisions now decide: unchanged, nobody is asked.
         last = self.earlier()
-        rerun = self.plan(facts=self.facts(handoffs=[last], requested=['leo', 'casper']))
-        self.assertEqual((rerun['post'], rerun['why'], rerun['request'], rerun['remove']), (False, 'nothing new', [], []))
-        # Both reviewed since, so neither request is live: each request followed the comment.
-        reviewed = self.plan(facts=self.facts(handoffs=[last], asked={'leo': [POSTED], 'casper': [AFTER]}))
-        self.assertEqual((reviewed['post'], reviewed['request']), (False, []))
-        # The comment posted, then the request to casper failed: the retry asks casper only.
-        retried = self.plan(facts=self.facts(handoffs=[last], requested=['leo'], asked={'casper': [BEFORE]}))
-        self.assertEqual((retried['post'], retried['why'], retried['request']), (False, 'requesting again', ['casper']))
-
-    def test_a_request_the_author_removed_is_not_recreated_while_the_decisions_stay(self):
-        # casper was requested after the comment, then the author removed the request.
-        drafted = self.plan(facts=self.facts(handoffs=[self.earlier()], requested=['leo'], asked={'casper': [AFTER]}))
-        self.assertEqual(drafted['request'], [])
+        for requested in ([], ['leo', 'casper'], ['leo'], ['casper']):
+            with self.subTest(requested=requested):
+                rerun = self.plan(facts=self.facts(handoffs=[last], requested=requested))
+                self.assertEqual((rerun['post'], rerun['why'], rerun['request'], rerun['remove']),
+                                 (False, 'nothing new', [], []))
 
     def test_a_reworded_decision_with_the_same_id_posts_and_asks_its_reviewer_again(self):
         last = self.earlier()
         reworded = verdict(D1, {**D4, 'decision': 'Expose totals over RPC'}, D5)
-        drafted = self.plan(reworded, self.facts(handoffs=[last], asked={'leo': [AFTER], 'casper': [AFTER]}))
+        drafted = self.plan(reworded, self.facts(handoffs=[last]))
         self.assertEqual((drafted['post'], drafted['why'], drafted['request']), (True, 'decisions changed', ['leo']))
         self.assertIn('- **Decision:** Expose totals over RPC', drafted['comment'])
         asked = self.plan({**reworded, 'decisions': [D1, {**D4, 'ask': 'Is a public RPC right?'}, D5]},
-                          self.facts(handoffs=[last], asked={'leo': [AFTER], 'casper': [AFTER]}))
+                          self.facts(handoffs=[last]))
         self.assertEqual((asked['post'], asked['request']), (True, ['leo']))
         # A corrected code anchor or why is a change too: the reviewer walks what the author sent.
         for corrected in ({**D4, 'code': 'packages/billing/rpc.ts:40'}, {**D4, 'why': 'a corrected rationale'}):
             with self.subTest(corrected=corrected):
-                fixed = self.plan(verdict(D1, corrected, D5), self.facts(handoffs=[last], asked={'leo': [AFTER],
-                                                                                                  'casper': [AFTER]}))
+                fixed = self.plan(verdict(D1, corrected, D5), self.facts(handoffs=[last]))
                 self.assertEqual((fixed['post'], fixed['request']), (True, ['leo']))
 
     def test_a_live_reviewer_whose_decisions_changed_is_removed_and_requested_again_at_any_head(self):
@@ -173,17 +163,23 @@ class Plan(unittest.TestCase):
         none = self.plan(facts=self.facts('**Gated:** skipped by author', handoffs=[last], requested=['leo', 'casper']))
         self.assertEqual((none['post'], none['remove'], none['request']), (True, ['leo', 'casper'], []))
 
-    def test_a_retry_after_a_partial_send_finishes_it(self):
+    def test_a_send_that_stops_partway_is_finished_by_the_next_plan(self):
+        # The comment posts last, so until it does the author's last handoff is the old one.
         last = self.earlier('**Gated.** D1 mine · D4, D5 review requested from `@leo`')
-        # send() removed leo, then the comment failed: leo has no live request, and no new comment.
-        failed_comment = self.plan(facts=self.facts(SENT, handoffs=[last], asked={'leo': [BEFORE]}))
-        self.assertEqual((failed_comment['post'], failed_comment['remove'], failed_comment['request']),
+        planned = self.plan(facts=self.facts(SENT, handoffs=[last], requested=['leo']))
+        self.assertEqual((planned['post'], planned['remove'], planned['request']), (True, ['leo'], ['leo', 'casper']))
+        # Stopped after the removal: nobody is requested, and the plan asks both.
+        unrequested = self.plan(facts=self.facts(SENT, handoffs=[last]))
+        self.assertEqual((unrequested['post'], unrequested['remove'], unrequested['request']),
                          (True, [], ['leo', 'casper']))
-        # The comment posted after the removal, then the request failed: nobody was asked since.
-        posted = {'block': handoff.read(failed_comment['comment']), 'at': AFTER}
-        failed_request = self.plan(facts=self.facts(SENT, handoffs=[last, posted], asked={'leo': [BEFORE]}))
-        self.assertEqual((failed_request['post'], failed_request['remove'], failed_request['request']),
-                         (False, [], ['leo', 'casper']))
+        # Stopped after the requests, or at the comment: both are live, so each is asked afresh.
+        requested = self.plan(facts=self.facts(SENT, handoffs=[last], requested=['leo', 'casper']))
+        self.assertEqual((requested['post'], requested['remove'], requested['request']),
+                         (True, ['leo', 'casper'], ['leo', 'casper']))
+        # Once the comment posts, nothing is left to send.
+        done = self.plan(facts=self.facts(SENT, handoffs=[last, handoff.read(planned['comment'])],
+                                          requested=['leo', 'casper']))
+        self.assertEqual((done['post'], done['remove'], done['request']), (False, [], []))
 
     def test_no_text_in_a_decision_can_close_the_block_and_a_v1_block_is_not_read(self):
         drafted = self.plan(verdict(D1, {**D4, 'decision': 'Stop at --> and <!-- here'}, D5))
@@ -205,11 +201,11 @@ class Send(unittest.TestCase):
         with patch.object(handoff, '_gh', lambda *arguments, **options: pr):
             return handoff.send(7, plan, github), writes
 
-    def test_removals_go_out_then_the_comment_then_requests(self):
+    def test_removals_go_out_then_requests_then_the_comment(self):
         sent, writes = self.send({'post': True, 'comment': 'hand off', 'remove': ['leo'], 'request': ['leo', 'casper']})
         self.assertEqual(sent, {'comment': 'https://github.com/o/r/pull/7#issuecomment-1', 'requested': ['leo', 'casper'],
                                 'removed': ['leo']})
-        self.assertEqual(writes, [('unrequest', ['leo']), ('comment', ['hand off']), ('request', ['leo', 'casper'])])
+        self.assertEqual(writes, [('unrequest', ['leo']), ('request', ['leo', 'casper']), ('comment', ['hand off'])])
         sent, writes = self.send({'post': False, 'comment': '', 'remove': [], 'request': []}, viewer='Carol')
         self.assertEqual((sent, writes), ({'comment': None, 'requested': [], 'removed': []}, []))
 
@@ -226,22 +222,20 @@ def gh_answering(answers):
     return gh
 
 
-def comment(by, block, version=2, at=POSTED):
-    return json.dumps({'login': by, 'at': at, 'body': f'Needs a human\n<!-- addystack-handoff:v{version}\n'
-                                                      + json.dumps(block) + '\n-->\n'})
+def comment(by, block, version=2):
+    return json.dumps({'login': by, 'body': f'Needs a human\n<!-- addystack-handoff:v{version}\n'
+                                            + json.dumps(block) + '\n-->\n'})
 
 
 class Facts(unittest.TestCase):
-    def test_only_the_prs_authors_handoffs_count_and_each_request_has_its_time(self):
+    def test_only_the_prs_authors_handoffs_count(self):
         mine = {'pr': 7, 'base': BASE, 'head': HEAD, 'by': 'carol', 'decisions': []}
         answers = {
             'contents': None,
             'requested_reviewers': 'leo\n',
-            'timeline': '\n'.join(json.dumps(event) for event in (
-                {'login': 'Leo', 'at': BEFORE}, {'login': 'leo', 'at': AFTER}, {'login': None, 'at': AFTER})),
             'comments': '\n'.join((comment('carol', mine), comment('frankie[bot]', {**mine, 'by': 'carol'}),
                                    comment('carol', {**mine, 'head': OLD_HEAD}, version=1),
-                                   json.dumps({'login': 'carol', 'at': AFTER, 'body': 'No block here.'}))),
+                                   json.dumps({'login': 'carol', 'body': 'No block here.'}))),
             'files': 'packages/billing/a.ts\n',
             # Last: every other path of this PR starts with it.
             'pulls/7': json.dumps({'user': {'login': 'carol'}, 'body': None, 'base': {'sha': BASE}, 'head': {'sha': HEAD}})}
@@ -249,9 +243,8 @@ class Facts(unittest.TestCase):
             facts = handoff._facts(7)
         self.assertEqual((facts['author'], facts['viewer'], facts['rules'], facts['requested'], facts['changed']),
                          ('carol', 'carol', None, ['leo'], ['packages/billing/a.ts']))
-        self.assertEqual(facts['asked'], {'leo': [BEFORE, AFTER]})
         # The App's comment says `by: carol`, but only a comment the author wrote counts; a v1 block isn't read.
-        self.assertEqual(facts['handoffs'], [{'block': mine, 'at': POSTED}])
+        self.assertEqual(facts['handoffs'], [mine])
 
 
 class Mine(unittest.TestCase):

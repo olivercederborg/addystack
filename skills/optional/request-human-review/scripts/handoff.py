@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """request-human-review's handoff: once the PR's author sends gated decisions to review on
-the Gated line (gated_line.py), one PR comment that hands each to its reviewer, then a review
-request to each. The comment is written for the agent that runs the human's review: a
-one-line header for people glancing at the PR, every decision in full, and a versioned block
-that `read` parses. It names whom it asks without an @mention, since the request notifies
-them, and says asking, not requested, since it posts before the request, which GitHub may
-refuse.
+the Gated line (gated_line.py), a review request to each reviewer, then one PR comment that
+hands each decision to its reviewer. The comment is written for the agent that runs the
+human's review: a one-line header for people glancing at the PR, every decision in full, and
+a versioned block that `read` parses. It names whom it asks without an @mention, since the
+request notifies them.
 
 The PR's author runs it at mark-ready, after their go, while the PR is still a draft:
 
     handoff.py N GATES.json                                   print the draft
-    handoff.py N GATES.json --disclosure LINE --send          post it, then request
+    handoff.py N GATES.json --disclosure LINE --send          request, then post it
 
 A decision whose verdict starts with `review requested from` goes to the logins it names; one
 that starts with `review requested` and names nobody goes to REVIEWERS' suggestion for its
@@ -19,16 +18,17 @@ isn't sent. A verdict naming the PR's
 author is refused, and so is a verdict gates.current() has a problem with.
 
 It posts when the author has no handoff yet, or when any decision's key, wording, ask, why,
-code or reviewers differ from the author's last one. It requests a named login with no live
-request when their own decisions changed against that handoff, or when no review request for
-them follows the author's last handoff comment. So a pick whose review came before this ask
-is asked again, a run that commented and then failed to request finishes on a retry, a rerun
-asks nobody twice, and a request the author removed stays removed while the decisions don't
-change. A login the last handoff sent decisions to and this one sends none is removed while
-their request is live. A login whose own decisions changed while their request is live is
-removed, then requested again, at any head, so the Slack walk their request opened starts afresh. `--send`
-removes first, then comments, then requests, so a retry after any partial send finishes it;
-it refuses unless the signed-in login wrote the PR.
+code or reviewers differ from the author's last posted one. It requests a login exactly when
+their own decisions differ from that handoff, or there is none: a first handoff, someone new
+to it, or someone whose decisions changed, such as a pick whose review came before this ask.
+One whose request is still live is removed first, so the Slack walk it opened starts afresh,
+at any head. One the last handoff sent decisions to and this one sends none is removed while
+their request is live. One whose decisions are unchanged is never requested, whatever their
+request or review: a rerun asks nobody twice, and a request the author removed stays removed;
+to ask them again with nothing changed, re-request them on GitHub. `--send` removes, then
+requests, then posts the comment last, so the comment marks a send done: one that stops
+partway posts nothing, and the next run, against the same last handoff, plans the same
+sends and finishes them. It refuses unless the signed-in login wrote the PR.
 
 review-decisions reads which of the author's last handoff's decisions a reviewer walks:
 
@@ -132,25 +132,23 @@ def plan(number: int, verdict: dict, disclosure: str) -> dict:
     if not sent and last is None:
         return {'post': False, 'why': 'no verdict asks for review', 'head': facts['head'], 'decisions': [],
                 'request': [], 'remove': [], 'comment': ''}
-    earlier = last['block']['decisions'] if last else []
+    earlier = last['decisions'] if last else []
     changed = _shape(sent) != _shape(earlier)
     request, remove = [], []
     for login in reviewers.unique(login for decision in sent for login in decision['reviewers']):
-        theirs = _shape(sent, login) != _shape(earlier, login)
+        # Unchanged against the last posted handoff: the request it made stands, or was removed on purpose.
+        if _shape(sent, login) == _shape(earlier, login):
+            continue
         if reviewers.has(facts['requested'], login):
             # Their walk opened on the old decisions: removing and requesting again starts a new one.
-            if theirs:
-                remove.append(login)
-                request.append(login)
-        elif theirs or last is None or not any(at >= last['at'] for at in facts['asked'].get(login.lower(), [])):
-            request.append(login)
+            remove.append(login)
+        request.append(login)
     # Someone the last handoff sent decisions to, and this one sends none, still holds a walk of
     # them while requested: their request goes, so it neither holds the merge nor asks again.
     remove += [login for login in reviewers.unique(login for decision in earlier for login in decision['reviewers'])
                if reviewers.has(facts['requested'], login)
                and not any(reviewers.has(decision['reviewers'], login) for decision in sent)]
-    why = ('decisions changed' if last else 'first handoff') if changed else \
-        'requesting again' if request else 'nothing new'
+    why = ('decisions changed' if last else 'first handoff') if changed else 'nothing new'
     block = {'pr': number, 'base': facts['base'], 'head': facts['head'], 'by': facts['viewer'], 'decisions': sent}
     return {'post': changed, 'why': why, 'head': facts['head'], 'decisions': sent, 'request': request,
             'remove': remove, 'comment': _render(disclosure, block, rules) if changed else ''}
@@ -176,26 +174,26 @@ def _shape(decisions: list, login: str | None = None) -> list:
 
 
 def send(number: int, plan: dict, github=github) -> dict:
-    """The plan's removals, then its comment when it posts, then its requests:
-    {'comment': url | None, 'requested': [login], 'removed': [login]}. In that order, a send
-    that stops partway leaves a state the next plan finishes: a removed login has no live
-    request, and a posted comment with no request after it asks again. ValueError, before any
-    write, unless the signed-in login wrote the PR."""
+    """The plan's removals, then its requests, then its comment when it posts:
+    {'comment': url | None, 'requested': [login], 'removed': [login]}. The comment goes last,
+    so it marks the send done: one that stops partway posts nothing, and the next plan, against
+    the same last handoff, makes the same sends. ValueError, before any write, unless the
+    signed-in login wrote the PR."""
     viewer, author = github('viewer').strip(), _author('repos/{owner}/{repo}', number)
     if viewer.lower() != author.lower():
         raise ValueError(f"only the PR's author, {author}, sends its handoff; this is {viewer}")
     removed = reviewers.unique(plan['remove'])
     if removed:
         github('unrequest', number, *removed)
+    requested = reviewers.unique(plan['request'])
+    if requested:
+        github('request', number, *requested)
     url = None
     with tempfile.TemporaryDirectory() as folder:
         if plan['post']:
             path = Path(folder) / 'handoff.md'
             path.write_text(plan['comment'])
             url = github('comment', number, path).strip().splitlines()[-1]
-    requested = reviewers.unique(plan['request'])
-    if requested:
-        github('request', number, *requested)
     return {'comment': url, 'requested': requested, 'removed': removed}
 
 
@@ -258,24 +256,17 @@ def _author(repo: str, number: int) -> str:
 
 def _facts(number: int) -> dict:
     """Every read a plan needs: {'viewer', 'author', 'body', 'base', 'head', 'rules': list | None,
-    'changed': [path], 'requested': [login], 'asked': {login: [when]}, 'handoffs': [{'block',
-    'at'}]}, where requested holds each live review request, asked each review_requested
-    event's time by lower-cased login, and handoffs the PR author's own, oldest first."""
+    'changed': [path], 'requested': [login], 'handoffs': [block]}, where requested holds each
+    live review request, and handoffs the blocks of the PR author's own comments, oldest first."""
     repo = 'repos/{owner}/{repo}'
     pr = json.loads(_gh('api', f'{repo}/pulls/{number}'))
     author = pr['user']['login']
     text = _reviewers_at(repo, pr['base']['sha'])
-    asked = {}
-    for event in map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/issues/{number}/timeline?per_page=100', '--jq',
-                                            '.[] | select(.event == "review_requested")'
-                                            ' | {login: .requested_reviewer.login, at: .created_at} | tojson'))):
-        if event.get('login'):
-            asked.setdefault(event['login'].lower(), []).append(event['at'])
     return {'viewer': github('viewer').strip(), 'author': author, 'body': pr['body'] or '', 'base': pr['base']['sha'],
             'head': pr['head']['sha'], 'rules': None if text is None else reviewers.parse(text),
             'changed': _lines(_gh('api', '--paginate', f'{repo}/pulls/{number}/files?per_page=100', '--jq', '.[].filename')),
-            'requested': _requested(repo, number), 'asked': asked,
-            'handoffs': [{'block': handoff['block'], 'at': handoff['at']} for handoff in _handoffs(repo, number)
+            'requested': _requested(repo, number),
+            'handoffs': [handoff['block'] for handoff in _handoffs(repo, number)
                          if handoff['login'].lower() == author.lower()]}
 
 
@@ -291,11 +282,11 @@ def _requested(repo: str, number: int) -> list:
 
 
 def _handoffs(repo: str, number: int) -> list:
-    """Each PR comment's handoff block that `read` takes, oldest first: [{'login', 'at', 'block'}],
+    """Each PR comment's handoff block that `read` takes, oldest first: [{'login', 'block'}],
     login being the comment's GitHub author, never the block's `by`."""
     comments = map(json.loads, _lines(_gh('api', '--paginate', f'{repo}/issues/{number}/comments?per_page=100', '--jq',
-                                          '.[] | {login: .user.login, at: .created_at, body} | tojson')))
-    return [{'login': comment['login'], 'at': comment['at'], 'block': block}
+                                          '.[] | {login: .user.login, body} | tojson')))
+    return [{'login': comment['login'], 'block': block}
             for comment in comments if (block := read(comment['body']))]
 
 

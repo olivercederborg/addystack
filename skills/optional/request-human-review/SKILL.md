@@ -160,9 +160,10 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
   first candidate `.github/REVIEWERS` lists for the decision's area, or its second when the
   first wrote the PR. Stop for the author's go. After it, rerun it with `--disclosure` set
   to the disclosure line and `--send`, while the PR is still a draft, then run `gh pr ready
-  <PR>`. The handoff posts one comment that gives the agent running the person's review each
-  decision sent to them in full, then requests each named person; it refuses a verdict
-  naming the author, and only the author can send it.
+  <PR>`. The handoff requests each named person, then posts one comment that gives the agent
+  running their review each decision sent to them in full; a send that stops partway posts
+  nothing, and rerunning it finishes. It refuses a verdict naming the author, and only the
+  author can send it.
 - After a push, rerun steps 1 and 2 and `gates.py check`: a new gated decision needs its
   verdict, and a new review verdict needs the handoff again, on the author's go. A handoff
   rerun asks nobody twice; one whose decisions changed posts again and requests again each
