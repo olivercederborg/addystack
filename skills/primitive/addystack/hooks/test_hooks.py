@@ -6230,9 +6230,33 @@ class CardCheckSubject(unittest.TestCase):
         # verify-work at 3ff0ca50: a lead need off the Queue skipped the strip check.
         for need in (self.need(99, "multi-currency export scope"), self.need(5, "Multi-currency export scope")):
             with self.subTest(need):
-                for under in ("bananas", ""):
+                for under in ("bananas", "", self.STRIP):
                     sent = self.run_hook(self.card(under=under, value=self.block_of([need])))
-                    self.assertIn(f"isn't the strip `queue done` printed for it, `{self.STRIP}`", sent)
+                    self.assertIn("its needs aren't the Queue items `queue done` printed", sent)
+
+    def test_a_card_printed_under_a_priority_line_passes(self):
+        # verify-work at 08814407: a priority line split the batch, and the strip was regrouped without it.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        project = pathlib.Path(folder.name) / "orchestrate" / "books"
+        project.mkdir(parents=True)
+        script = HOOKS.parent.parent.parent / "orchestrator" / "coordinator" / "scripts" / "project.py"
+        run = lambda *args: subprocess.run([sys.executable, str(script), str(project), *args], capture_output=True,
+                                           text=True, check=True).stdout
+        run("init", "--project", "books", "--coordinator", f"<t3-thread://v2/local/{self.THREAD}>", "--checkout",
+            folder.name, "--mode", "planning autonomous, trust draft", "--goal", "g", "--proof", "p")
+        md = project / "project.md"
+        md.write_text(re.sub(r"Next id: \d+", "Next id: 4", md.read_text()))
+        run("queue", "add", "decide", "invoice journal scope", "--from", "R12")
+        run("queue", "add", "review", "reply to Ana on #41", "--from", "R11", "--batch", "post")
+        run("queue", "add", "review", "reply to Ben on #42", "--from", "R11", "--batch", "post")
+        run("priority", "set", "Ana's reply first", "--match", "#41")
+        printed = run("queue", "done", "4", "--answer", "a: yes (user: a)")
+        opening, strip = printed.split("\n")[1:3]
+        self.assertEqual(strip, "reply to Ana on #41 🟡 · 1 of 2 need you · R11", "the priority keeps Ben off the card")
+        reply = self.card("Post the reply?", strip, self.block_of([self.need(5, "reply to Ana on #41", "review")]),
+                          confirm=opening + "R12 is building its fix.")
+        self.assertEqual(self.run_hook(reply, lines=md.read_text().split("\n")[:-1]), "")
 
     def test_a_push_option_and_a_subject_gap_name_both_fixes(self):
         pushing = self.block_of([self.need(5, "multi-currency export scope")],
