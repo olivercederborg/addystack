@@ -33,11 +33,13 @@ D1 = decision('D1', 'packages/billing/a.ts:3', 'pattern', 'Round totals half-up'
 D4 = decision('D4', 'packages/billing/rpc.ts:12')
 D5 = decision('D5', 'packages/auth/b.ts:9', 'one-way-door', 'Drop the legacy token table')
 SENT = '**Gated.** D1 mine · D4 review requested from `@leo` · D5 review requested from @casper'
+# The PR body's Decisions table, which every gated decision needs a row in.
+TABLE = '| # | Decision |\n|---|---|\n| D1 | Round totals |\n| D4 | Totals RPC |\n| D5 | Drop the token table |\n\n'
 
 
 class Plan(unittest.TestCase):
     def facts(self, body=SENT, **changes):
-        return {'viewer': 'carol', 'author': 'carol', 'body': body, 'base': BASE, 'head': HEAD, 'rules': RULES,
+        return {'viewer': 'carol', 'author': 'carol', 'body': TABLE + body, 'base': BASE, 'head': HEAD, 'rules': RULES,
                 'changed': ['packages/billing/a.ts', 'packages/billing/rpc.ts', 'packages/auth/b.ts'],
                 'requested': [], 'asked': {}, 'handoffs': [], **changes}
 
