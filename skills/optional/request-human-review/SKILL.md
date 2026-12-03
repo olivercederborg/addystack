@@ -113,7 +113,16 @@ see in the diff.
   its behavior, even when what it starts moves money or emails customers: tag it, and give
   it no gate. When it moves money or writes to a partner, it doesn't keep its behavior
   while a job the old runner queued can still run, unless both runners dedupe it on the
-  same key: the new runner could send it again, so it stays a one-way door. A `why` that says nothing changes there is that tag, not a one-way door.
+  same key: the new runner could send it again, so it stays a one-way door. A `why` that
+  says nothing changes there is that tag, not a one-way door.
+- Suggest a **split** when more than 5 decisions still need a person, or the PR changes
+  behavior in 3 or more review areas and isn't one sweeping rename or codemod: write
+  `split` as one or two lines naming a direction by topic or area, in the review's own
+  labels, such as "partner writes (D4, D5, D40) apart from the access rules (D6, D21, D26,
+  D31, D34, D41)". `gates.py check` fails on the first with no `split`, and once it passes
+  it names the review areas the diff touches when there are 3 or more. A split is a
+  suggestion: an unattended reviewer acts the same with or without it. For a borderline
+  case, read [its examples](references/gate-examples.md#split).
 
 Write `GATES.json` in a folder of its own (`mktemp -d`), so reviews that run side by side
 in one checkout keep their files apart, in the shape `scripts/gates.py` documents, then run
@@ -158,9 +167,9 @@ own last handoff posts no new one, unless it asks someone new or someone now hol
 they didn't. A base without REVIEWERS hands off nothing, and one without the settings stops
 the handoff with the missing line named.
 
-Report each gated decision to the author with its gate and code, and
-`scripts/gates.py decide GATES.json`'s line: what an unattended reviewer will do. Add a
-decision the table lacks to it. When a decision needs a human, draft the handoff with
+Report each gated decision to the author with its gate and code, the split when there is
+one, and `scripts/gates.py decide GATES.json`'s line: what an unattended reviewer will do.
+Add a decision the table lacks to it. When a decision needs a human, draft the handoff with
 `scripts/handoff.py <PR> GATES.json` and show its suggested reviewer and why. The author
 may name the reviewer instead (`--reviewer LOGIN`), anyone with write access but
 themselves; when the draft's `uncovered` lists domains, say in one line that their pick
