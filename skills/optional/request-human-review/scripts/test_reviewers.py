@@ -208,8 +208,12 @@ class Share(unittest.TestCase):
         self.assertEqual(self.share(['dave', 'carol'], 'dave'), {'D1:interface': ['dave']})
         self.assertEqual(self.share(['carol', 'zoe'], 'dave'), {'D1:interface': ['carol', 'zoe']})
 
-    def test_with_no_main_reviewer_everyone_engaged_takes_every_decision(self):
-        self.assertEqual(self.share(['alice', 'bob'], None), {'D1:interface': ['alice', 'bob']})
+    def test_with_no_main_reviewer_owners_still_take_their_areas_and_everyone_the_rest(self):
+        # A handoff written before `main` routes by area too: an owner never walks another area.
+        nowhere = {'key': 'README.md:pattern', 'domain': None, 'code': 'README.md:1'}
+        self.assertEqual(self.share(['alice', 'bob'], None), {'D1:interface': ['alice']})
+        self.assertEqual(self.share(['bob', 'carol'], None, self.BILLING, nowhere),
+                         {'D1:interface': ['bob'], 'README.md:pattern': ['bob', 'carol']})
 
     def test_no_area_nobody_listed_and_the_second_opinion_go_to_the_main_reviewer(self):
         nowhere = {'key': 'README.md:pattern', 'domain': None, 'code': 'README.md:1'}

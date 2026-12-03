@@ -174,14 +174,12 @@ def _order(rules: list, placed: list, author: str) -> list:
 def share(rules: list, decisions: list, engaged: list, main_reviewer: str | None) -> dict:
     """{decision key: [login]}: who walks each handoff decision. An area's engaged P1, else its
     engaged P2; a decision no engaged person owns goes to main_reviewer while they're engaged,
-    else to everyone engaged. With no main_reviewer, everyone engaged walks every decision.
+    else, or with no main_reviewer, as in a handoff written before `main`, to everyone engaged.
     A decision with no `code`, the second opinion, reviews the whole PR, so no area owns it.
     Logins are spelled as in engaged."""
-    if main_reviewer is None:
-        return {decision['key']: list(engaged) for decision in decisions}
     def spelled(login):
         return next((other for other in engaged if other.lower() == login.lower()), None)
-    main, shared = spelled(main_reviewer), {}
+    main, shared = main_reviewer and spelled(main_reviewer), {}
     for decision in decisions:
         owners = names(rules, decision['domain'])[:2] if decision.get('code') and decision.get('domain') else []
         owner = next((login for login in map(spelled, owners) if login), None)
