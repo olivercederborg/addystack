@@ -35,6 +35,14 @@ class Home(unittest.TestCase):
             "launchctl", f'echo "$*" >> {self.launchctl_log}\n'
             f'case $1 in bootstrap) touch {loaded} ;; bootout) rm -f {loaded} ;; '
             f'print) test -f {loaded} || exit 113 ;; esac'))
+        # systemctl does the same for the guard's service on Linux (ADDYSTACK_SYSTEMCTL), its
+        # flag set while the service runs.
+        self.systemctl_log = self.home / "systemctl.log"
+        active = self.home / "systemctl.active"
+        systemctl = str(self.stub(
+            "systemctl", f'echo "$*" >> {self.systemctl_log}\n'
+            f'case $2 in restart) touch {active} ;; stop) rm -f {active} ;; '
+            f'is-active) test -f {active} || exit 3 ;; esac'))
         # ZDOTDIR would point zsh, and the guard's .zshenv write, outside the scratch HOME.
         self.env = {key: value for key, value in os.environ.items()
                     if not key.startswith("ADDYSTACK_") and key != "ZDOTDIR"}
@@ -45,6 +53,7 @@ class Home(unittest.TestCase):
                          "PYTHONDONTWRITEBYTECODE": "1", "GIT_CONFIG_GLOBAL": str(self.home / ".gitconfig"),
                          "GIT_CONFIG_NOSYSTEM": "1"})
         self.env["ADDYSTACK_LAUNCHCTL"] = launchctl
+        self.env["ADDYSTACK_SYSTEMCTL"] = systemctl
         self.config = self.home / ".config/addystack/addystack.jsonc"
         self.state = self.home / ".local/state/addystack"
         self.claude_md = self.home / ".claude/CLAUDE.md"

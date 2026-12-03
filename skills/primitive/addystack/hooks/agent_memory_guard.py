@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Launchd watchdog: kill a coding agent's runaway command before it freezes the Mac.
+"""Launchd watchdog: kill a coding agent's runaway command before it freezes the Mac. On
+Linux, a systemd user service that runs only the check queue below.
 
 Each command a `claude` or `codex` process starts is its direct child, and everything
 that child spawns is that command's. Every half second this reads the user's processes
@@ -29,6 +30,12 @@ scripts Codex started without a shell spun at 100% CPU for 9 and 11 hours under 
 Codex, long after their threads finished. Claude Code in a terminal sets no time limit on
 a background command, so 2 hours is a budget, not an agent's cap: in November 2026 no Codex
 rollout on one Mac polled one command for more than 37 minutes.
+
+On Linux it reads processes from /proc and logs to agent-memory-guard.log in the state
+folder (ADDYSTACK_STATE, else ~/.local/state/addystack). The kill rules, the per-command
+and total budgets and the CPU rule above, run on macOS only (KILL_RULES): there a cgroup,
+such as the slice T3 Code runs agents in, bounds memory, and no rule kills a spinning
+leftover. Nothing notifies; the log and agent-memory-guard-notice.py carry every kill.
 
 It also queues heavy checks (tsc, tsgo, tsgolint, oxlint, eslint, jest, vitest not
 watching): at most checkQueue.maxChecks busy ones run at once across every agent's
@@ -66,7 +73,10 @@ Known limits:
   with a cleared environment, escapes too.
 - Codex counts as an agent only when T3 Code starts it, or its process is named codex.
 - Processes are signalled by pid right after their kernel id is rechecked; only a pid
-  reused within those microseconds would be hit.
+  reused within those microseconds would be hit. Linux has no kernel id: there it's the
+  start time, in clock ticks, with the pid.
+- On Linux an exec is seen by a change in argv, so a shell that execs the same command
+  line keeps its version.
 - A process running as another user (a `sudo` child) isn't seen.
 - An agent's direct child that isn't a shell counts as a service, such as an MCP server:
   it gets the per-command budgets, and only its use past 1 GB and 10 processes counts
@@ -91,7 +101,7 @@ Known limits:
 - When the guard starts, or a command moves between waited-on and abandoned, a worker that
   has exited but isn't reaped yet when that first scan reads it counts all its CPU once its
   parent reaps it, CPU from before the window included."""
-import ctypes, ctypes.util, hashlib, json, os, plistlib, re, signal, struct, subprocess, sys, time
+import ctypes, ctypes.util, hashlib, json, os, plistlib, re, signal, struct, subprocess, sys, time, zlib
 from collections import namedtuple
 
 AGENTS = {"claude", "codex"}
@@ -118,7 +128,13 @@ ABANDONED_WINDOW_SECONDS = 30 * 60
 # ABANDONED_WINDOW_SECONDS of it.
 ATTENDED_WINDOW_SECONDS = 2 * 60 * 60
 CHECKPOINT_SECONDS = 5  # CPU in a window's first this-many seconds may go uncounted
-LOG = os.path.expanduser("~/Library/Logs/agent-memory-guard.log")
+STATE = os.path.expanduser(os.environ.get("ADDYSTACK_STATE", "~/.local/state/addystack"))
+# With the user's other logs on macOS, and beside the check queue's state elsewhere.
+LOG = (os.path.expanduser("~/Library/Logs/agent-memory-guard.log") if sys.platform == "darwin"
+       else os.path.join(STATE, "agent-memory-guard.log"))
+# The kill rules (runaway, Abandoned) run on macOS only: on Linux a cgroup, such as the
+# slice T3 Code runs agents in, bounds their memory, and only the check queue runs.
+KILL_RULES = sys.platform == "darwin"
 
 # ident is the kernel's process id that's never reused within a boot and survives exec;
 # version changes on every exec (XNU kern_exec.c, "identity version"); parent_ident is
@@ -212,9 +228,15 @@ def parse_procargs(raw):
     fields = body[start:].split(b"\0") if start >= 0 else []
     args = [arg.decode(errors="replace") for arg in fields[:argc]]
     env = [var for var in fields[argc:] if var]
+    return (args, *env_marks(env))
+
+
+def env_marks(env):
+    """Whether environment variables env (bytes, NAME=value) mark agent work, or None
+    when there are none, and its CODEX_TOOL_CALL_ID or None."""
     tool_call = next((var[len(TOOL_CALL_ENV):].decode(errors="replace") for var in env
                       if var.startswith(TOOL_CALL_ENV)), None)
-    return args, any(var.startswith(AGENT_ENV) for var in env) if env else None, tool_call
+    return any(var.startswith(AGENT_ENV) for var in env) if env else None, tool_call
 
 
 def command_line(pid, ident, version):
@@ -230,7 +252,7 @@ def command_line(pid, ident, version):
     return command_lines[key]
 
 
-def processes():
+def libproc_processes():
     """Every live process of this user, read in-process so a full process table can't
     stop it."""
     count = libc.proc_listpids(PROC_RUID_ONLY, os.getuid(), None, 0) // 4 + 256
@@ -265,9 +287,92 @@ def proc_info(pid):
     return info
 
 
-def identity(pid):
+def libproc_identity(pid):
     info = proc_info(pid)
     return info and info.ids.ident
+
+
+# Linux's scan, from /proc. A process's ident is its start time, in clock ticks since boot,
+# above its pid: pid_max is at most 2**22, so no two processes in a boot share one, and
+# like XNU's it survives exec. Its version is a checksum of its argv, which changes on
+# exec, and on a rewrite of its title, which macOS's argv read shows too.
+PID_BITS = 22
+CLOCK_TICKS = os.sysconf("SC_CLK_TCK")
+PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
+
+
+def _stat(root, pid):
+    """(ppid, pgid, cpu ticks, reaped ticks, start ticks, resident pages) from
+    <root>/<pid>/stat, or None once it's gone."""
+    try:
+        with open(f"{root}/{pid}/stat", "rb") as file:
+            raw = file.read()
+        # Fields from the state on, field 3 in proc(5): the name before it, in parentheses,
+        # may hold spaces and parentheses itself.
+        fields = raw[raw.rindex(b")") + 2:].split()
+        return (int(fields[1]), int(fields[2]), int(fields[11]) + int(fields[12]),
+                int(fields[13]) + int(fields[14]), int(fields[19]), int(fields[21]))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def proc_processes(root="/proc", wall=time.time):
+    """libproc_processes from a /proc tree at root. A process's environment is read once
+    per exec; one it can't read, or an empty one, leaves its agent mark unknown. Boot time
+    is `wall` less the uptime, which counts in hundredths like a process's start: the
+    stat file's btime is whole seconds, so starts read from it could be a second early."""
+    with open(f"{root}/uptime", "rb") as file:
+        boot = wall() - float(file.read().split()[0])
+    uid, result, live = os.getuid(), {}, set()
+    for name in os.listdir(root):
+        if not name.isdigit():
+            continue
+        pid = int(name)
+        try:
+            if os.stat(f"{root}/{name}").st_uid != uid:
+                continue
+            with open(f"{root}/{name}/cmdline", "rb") as file:
+                raw = file.read()
+        except OSError:
+            continue  # exited since the listing
+        stat = _stat(root, pid)
+        if stat is None:
+            continue
+        ppid, pgid, cpu, reaped, start, pages = stat
+        ident, version = start << PID_BITS | pid, zlib.crc32(raw)
+        argv = [arg.decode(errors="replace") for arg in raw.split(b"\0")[:-1]] if raw else []
+        key = (ident, version)
+        if key not in command_lines:
+            try:
+                with open(f"{root}/{name}/environ", "rb") as file:
+                    env = [var for var in file.read().split(b"\0") if var]
+            except OSError:
+                env = []
+            command_lines[key] = (argv, *env_marks(env))
+        live.add(key)
+        _, marked, tool_call = command_lines[key]
+        # The parent's ident comes from this scan, so a parent that started after the
+        # child is another process with its exited parent's pid.
+        result[pid] = Proc(pid, ppid, pgid, ident, version, ppid, pages * PAGE_SIZE, argv, marked,
+                           cpu * 10 ** 9 // CLOCK_TICKS, boot + start / CLOCK_TICKS,
+                           reaped * 10 ** 9 // CLOCK_TICKS, tool_call)
+    for pid, proc in result.items():
+        parent = result.get(proc.ppid)
+        started = parent is not None and parent.ident >> PID_BITS <= proc.ident >> PID_BITS
+        result[pid] = proc._replace(parent_ident=parent.ident if started else 0)
+    for key in [key for key in command_lines if key not in live]:
+        del command_lines[key]
+    return result
+
+
+def proc_identity(pid, root="/proc"):
+    stat = _stat(root, pid)
+    return stat and stat[4] << PID_BITS | pid
+
+
+# The scan the guard runs: libproc on macOS, /proc elsewhere.
+processes, identity = ((libproc_processes, libproc_identity) if sys.platform == "darwin"
+                       else (proc_processes, proc_identity))
 
 
 def is_agent(proc):
@@ -655,6 +760,8 @@ def record(line):
 
 
 def notify(title, subtitle, text):
+    if sys.platform != "darwin":
+        return  # the log and agent-memory-guard-notice.py carry it
     subprocess.Popen(
         ["osascript", "-e", "on run argv", "-e",
          "display notification (item 3 of argv) with title (item 1 of argv) "
@@ -673,8 +780,7 @@ GATE_WINDOW_SECONDS = 2  # the CPU gate's window, and the least time between adm
 # into timeouts, and a unit started before the governor, or before it was re-enabled, is
 # never held either. Three seconds covers a scan delayed by a loaded Mac.
 NEW_UNIT_SECONDS = 3
-QUEUE = os.path.join(os.path.expanduser(os.environ.get("ADDYSTACK_STATE", "~/.local/state/addystack")),
-                     "check-queue.json")
+QUEUE = os.path.join(STATE, "check-queue.json")
 # A checker's binary, or the script an interpreter runs: node_modules/.bin/tsc,
 # typescript/bin/tsc, vitest.mjs, eslint.js, a native tsgolint.
 HEAVY = re.compile(r"(^|/)(tsc|tsgo|tsgolint|oxlint|eslint|vitest|jest)(\.c?m?js)?$"
@@ -1116,6 +1222,8 @@ def tick(owners, scan=processes, abandoned=None, now=time.monotonic, wall=time.t
     agents = {pid: proc.ident for pid, proc in procs.items() if is_agent(proc)}
     if governor is not None:
         governor.tick(owners, commands, agents, now(), wall())  # never raises
+    if not KILL_RULES:
+        return None
     found = runaway(commands, owners.services)
     if not found and abandoned is not None:
         found = abandoned.busy(commands, agents, now(), wall())
@@ -1144,15 +1252,17 @@ def tick(owners, scan=processes, abandoned=None, now=time.monotonic, wall=time.t
     return line
 
 
-def main():
+def main(scan=processes):
+    """Guards until SIGTERM. `scan` is processes, or for a confined run, a scan of only a
+    process tree the caller started."""
     owners, abandoned, last_error = Owners(), Abandoned(), None
     governor = Governor()  # resumes what an earlier guard left stopped
-    # launchd stops the guard with SIGTERM; exiting through `finally` resumes held checks.
+    # launchd and systemd stop the guard with SIGTERM; exiting through `finally` resumes held checks.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         while True:
             try:
-                tick(owners, abandoned=abandoned, governor=governor)
+                tick(owners, scan, abandoned=abandoned, governor=governor)
                 last_error = None
             except Exception as error:  # keep guarding; log each distinct failure once
                 if repr(error) != last_error:

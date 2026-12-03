@@ -17,7 +17,8 @@ selected hook's script is there to run (githooks.missing), while a git on PATH t
 doesn't run hooks from config passes, saying the hooks are off and what turns them on
 (githooks.unsupported), since install exits with doctor's code; on macOS, while its hook is
 selected, the agent memory guard's plist matches the kit's and is loaded, and a new agent
-shell gets a process limit of 3,000 or less (guard.problems); on macOS, while
+shell gets a process limit of 3,000 or less (guard.problems), and on Linux its systemd
+unit matches the kit's and runs; on macOS, while
 `coordinator.statusPage` is on, the status page's plist matches the kit's, is loaded, and
 answers at its URL as the status server (status_page.problems); and the tools the policy needs, `gh` and `gh stack` when the defaults or
 a repo rule push through gh stack, are present.
@@ -312,8 +313,15 @@ def _codex_skips(value: Resolved) -> List[str]:
 def _guard(value: Optional[Resolved]) -> Check:
     if value is None:
         return Check("memory guard", True, _SKIPPED, None)
+    if hookset.host_profile() == "sandbox":
+        return Check("memory guard", True, "not needed: a sandbox runs no service", None)
     if not hookset.guard_wanted(value):
         return Check("memory guard", True, "not needed: its hook isn't selected on this machine", None)
+    if hookset.host_profile() != "darwin":
+        lines = guard.problems(value, None)
+        if lines:
+            return Check("memory guard", False, "; ".join(lines), "addystack install")
+        return Check("memory guard", True, "running, with its check queue", None)
     # One probe: a second could disagree with the first, as a shell timing out would.
     limit = guard.shell_limit()
     lines = guard.problems(value, limit)
