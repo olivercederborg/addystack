@@ -3,7 +3,7 @@
 
     addystack install [--dry-run]      merge hooks, wire git hooks into the global git config, adopt
                                        instruction files, link the work-verifier agent, unlink skills
-                                       the kit dropped, set up the macOS memory guard and the
+                                       the kit dropped, set up the memory guard and the
                                        coordinator status page, build, doctor; never adds a skill
     addystack update [--to TAG]        update the kit and its skills, then install
     addystack init [--yes] [--force]   write ~/.config/addystack/addystack.jsonc
@@ -30,6 +30,7 @@ Private overrides, for tests and dry runs; each defaults to the value after it:
     ADDYSTACK_SKILLS_CLI  update's skills CLI     npx -y skills
     ADDYSTACK_SCHEMA_URL  init's schema URL       none until the kit's repo is public
     ADDYSTACK_LAUNCHCTL   launchd's launchctl     launchctl on PATH
+    ADDYSTACK_SYSTEMCTL   systemd's systemctl     systemctl on PATH
     ADDYSTACK_STATUS_PORT the status page's port  47130
 
 `install` also keeps a ledger of the hooks it wrote, installed.json in the state folder.
@@ -65,7 +66,7 @@ import status_page as _status_page  # noqa: E402
 def install(args: argparse.Namespace) -> int:
     """Validates the config, reconciles hooks, the git hooks in the global git config
     (githooks.py), instruction files, Claude Code's work-verifier agent link, links to
-    skills the kit dropped, the macOS memory guard (guard.py), and the coordinator status
+    skills the kit dropped, the memory guard (guard.py), and the coordinator status
     page (status_page.py), builds, then runs doctor (D10). --dry-run prints each change,
     and build's diffs from the state those changes would leave, and writes nothing."""
     value = _resolve()

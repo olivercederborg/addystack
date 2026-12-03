@@ -1,6 +1,7 @@
 """One labelled launchd agent that `addystack install` owns: its plist's path, whether launchd
 has it loaded, and starting and stopping it. guard.py's agent and status_page.py's agent
-both use it, so launchctl handling lives in one place.
+both use it, so launchctl handling lives in one place. plan() and problems() also take
+systemd.Unit, its Linux counterpart, which has the same names.
 
 `ADDYSTACK_LAUNCHCTL` overrides the launchctl it runs, so tests use a stub by absolute
 path and a broken stub can never fall through to the real one on PATH.
@@ -45,8 +46,10 @@ def _read(path: Path) -> Optional[str]:
 class Agent:
     label: str  # "addystack.coordinator-status"
     name: str   # "the coordinator status page", for install's change lines and doctor's
+    tool = "launchctl"
+    noun = "launchd plist"
 
-    def plist(self) -> Path:
+    def path(self) -> Path:
         """~/Library/LaunchAgents/<label>.plist."""
         return Path.home() / "Library" / "LaunchAgents" / f"{self.label}.plist"
 
@@ -56,10 +59,10 @@ class Agent:
         status = _launchctl("print", f"{_domain()}/{self.label}")
         return True if status == 0 else False if status == _NO_SERVICE else None
 
-    def start(self) -> None:
-        """(Re)loads the agent from its plist. When launchd won't load it, the plist goes
-        too, so the next install writes it and tries again. Raises OSError then."""
-        _load(self.label, self.plist())
+    def start(self, path: Optional[Path] = None) -> None:
+        """(Re)loads the agent from its plist, path or its own. When launchd won't load it,
+        the plist goes too, so the next install writes it and tries again. Raises OSError then."""
+        _load(self.label, path or self.path())
 
     def unload(self) -> None:
         """Stops the agent. Raises OSError while launchd still has it, or can't say."""
@@ -67,14 +70,15 @@ class Agent:
         if self.loaded() is not False:
             raise OSError(f"launchctl couldn't stop {self.label}, or couldn't say; run addystack install again")
 
-    def stop(self) -> None:
-        """Stops the agent and removes its plist. Raises OSError while launchd still has it."""
+    def stop(self, path: Optional[Path] = None) -> None:
+        """Stops the agent and removes its plist, path or its own. Raises OSError while
+        launchd still has it."""
         self.unload()
-        _remove(self.plist())
+        _remove(path or self.path())
 
 
 def _load(label: str, path: Path) -> None:
-    """Agent.start for the plist at path, which guard.start takes from its caller."""
+    """Agent.start for the plist at path."""
     _launchctl("bootout", f"{_domain()}/{label}")
     if _launchctl("bootstrap", _domain(), str(path)) != 0:
         os.unlink(path)
@@ -94,29 +98,29 @@ def plan(agent: Agent, text: Optional[str], owned: bool, writes: Dict[Path, str]
     install's once they're made. text None means the agent isn't wanted: one the ledger
     owns stops (start False), and one set up by hand stays. A changed text is added to
     writes and starts. Raises ValueError when launchctl can't say whether it's loaded."""
-    path = agent.plist()
+    path = agent.path()
     if text is None:
-        return ([(path, f"stops {agent.name} and removes its plist", False)] if owned else []), False
+        return ([(path, f"stops {agent.name} and removes its {agent.noun.split()[-1]}", False)] if owned else []), False
     current = _read(path)
     if current != text:
         writes[path] = text
         verb = "writes" if current is None else "updates"
-        return [(path, f"{verb} {agent.name}'s launchd plist and starts it", True)], True
+        return [(path, f"{verb} {agent.name}'s {agent.noun} and starts it", True)], True
     state = agent.loaded()
     if state is None:
-        raise ValueError(f"launchctl couldn't say whether {agent.label} is loaded; run addystack install again")
+        raise ValueError(f"{agent.tool} couldn't say whether {agent.label} is loaded; run addystack install again")
     return ([(path, f"starts {agent.name}, which isn't loaded", True)] if state is False else []), True
 
 
 def problems(agent: Agent, text: str) -> List[str]:
     """What doctor reports for a wanted agent: its plist missing, differing from text, or
     not loaded. None when all hold."""
-    current = _read(agent.plist())
+    current = _read(agent.path())
     if current is None:
-        return [f"{agent.plist()} is missing"]
+        return [f"{agent.path()} is missing"]
     if current != text:
-        return [f"{agent.plist()} differs from the kit's"]
+        return [f"{agent.path()} differs from the kit's"]
     state = agent.loaded()
     if state is None:
-        return [f"launchctl couldn't say whether {agent.name} is loaded"]
+        return [f"{agent.tool} couldn't say whether {agent.name} is loaded"]
     return [f"{agent.name} isn't loaded"] if state is False else []

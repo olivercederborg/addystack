@@ -1,15 +1,20 @@
-"""The agent memory guard's machine setup on macOS: its launchd agent and the agent-shell
-process limit (hooks/README.md, Agent memory guard).
+"""The agent memory guard's machine setup: its launchd agent on macOS, its systemd user
+service on Linux, and on macOS the agent-shell process limit (hooks/README.md, Agent
+memory guard).
 
-Both follow the `agent-memory-guard-notice` hook's selection (hookset.guard_wanted): the
-`machine` tag, the darwin host profile, and `hooks.enable` and `hooks.disable` by that id.
+All follow the `agent-memory-guard-notice` hook's selection (hookset.guard_wanted): the
+`machine` tag, the darwin or linux host profile, and `hooks.enable` and `hooks.disable` by
+that id.
 
 - **Agent**: while it's selected, install writes the launchd plist from
-  hooks/agent-memory-guard.plist with the kit's absolute path and the guard script's
+  hooks/agent-memory-guard.plist, or on Linux the systemd unit from
+  hooks/agent-memory-guard.service, with the kit's absolute path and the guard script's
   SHA-256, since the guard reads its script once and loops, and (re)starts the agent
-  when the plist changed or it isn't loaded; from then on reconcile's ledger records the
-  guard as install's. Once it's deselected, install stops a guard the ledger records,
-  whether or not its plist is still there, and removes the plist; a guard the user set up
+  when the file changed or it isn't running; on Linux it's also enabled, so it starts
+  with the user's systemd. Below, the plist stands for either file. From then on
+  reconcile's ledger records the guard as install's. Once it's deselected, install stops
+  a guard the ledger records, whether or not its plist is still there, and removes the
+  plist; a guard the user set up
   by hand, which the ledger doesn't record, stays. A stop or start launchd refuses, or
   can't confirm, fails the install, and the next install tries again: the ledger keeps a
   guard it couldn't stop, and a plist launchd wouldn't load is removed. A guard whose
@@ -25,7 +30,8 @@ Both follow the `agent-memory-guard-notice` hook's selection (hookset.guard_want
   and leaves the rest of the file, emptied or not; any other or edited limit stays. A .zshenv that exists but
   can't be read stops the install before anything is written.
 
-Its launchd agent is a launchd.Agent, which runs launchctl.
+Its launchd agent is a launchd.Agent, which runs launchctl, and its systemd service a
+systemd.Unit, which runs systemctl --user.
 """
 from __future__ import annotations
 
@@ -40,11 +46,14 @@ from typing import Dict, List, Optional, Tuple, Union
 
 import hookset
 import launchd
+import systemd
 from config import Resolved
 
 LABEL = "addystack.agent-memory-guard"
 AGENT = launchd.Agent(LABEL, "the agent memory guard")
+UNIT = systemd.Unit(LABEL, "the agent memory guard")
 TEMPLATE = Path(__file__).resolve().parent.parent / "hooks" / "agent-memory-guard.plist"
+UNIT_TEMPLATE = TEMPLATE.with_suffix(".service")
 LIMIT = 3000
 # Fork fails past LIMIT user processes in agent shells; GUI apps keep macOS's 8,000. T3
 # names a Codex session's thread but sets no CLI path. `${X-}` keeps it working under
@@ -59,8 +68,14 @@ LIMIT_LINES = (
 _LIMIT_BLOCK = re.compile(rb"(?m)^" + re.escape(LIMIT_LINES.encode()))
 
 
+def service() -> Union[launchd.Agent, systemd.Unit]:
+    """The guard's launchd agent on the darwin profile, its systemd service elsewhere."""
+    return AGENT if hookset.host_profile() == "darwin" else UNIT
+
+
 def plist() -> Path:
-    return AGENT.plist()
+    """The file the guard runs from: its launchd plist, or on Linux its systemd unit."""
+    return service().path()
 
 
 def zshenv() -> Path:
@@ -74,7 +89,7 @@ def plist_text(resolved: Resolved) -> str:
     changes the guard's script, so install restarts it and doctor flags a guard still
     running the old one."""
     kit, home = os.path.expanduser(str(resolved["kit"])), str(Path.home())
-    digest = hashlib.sha256((Path(kit) / "hooks" / "agent_memory_guard.py").read_bytes()).hexdigest()
+    digest = _digest(kit)
 
     def fill(value):
         if isinstance(value, dict):
@@ -86,6 +101,23 @@ def plist_text(resolved: Resolved) -> str:
         return value.replace("{{kit}}", kit).replace("{{home}}", home).replace("{{guard_sha256}}", digest)
 
     return plistlib.dumps(fill(plistlib.loads(TEMPLATE.read_bytes()))).decode()
+
+
+def _digest(kit: str) -> str:
+    return hashlib.sha256((Path(kit) / "hooks" / "agent_memory_guard.py").read_bytes()).hexdigest()
+
+
+def unit_text(resolved: Resolved) -> str:
+    """The systemd template with {{guard}}, the guard script's quoted path, and
+    {{guard_sha256}}, its hash, filled, for the reason plist_text has it."""
+    kit = os.path.expanduser(str(resolved["kit"]))
+    return (UNIT_TEMPLATE.read_text().replace("{{guard}}", systemd.quoted(f"{kit}/hooks/agent_memory_guard.py"))
+            .replace("{{guard_sha256}}", _digest(kit)))
+
+
+def text(resolved: Resolved) -> str:
+    """The file service() runs from, as install writes it."""
+    return plist_text(resolved) if hookset.host_profile() == "darwin" else unit_text(resolved)
 
 
 _read = launchd._read
@@ -102,9 +134,9 @@ def _read_bytes(path: Path) -> Optional[bytes]:
 
 
 def loaded() -> Optional[bool]:
-    """Whether launchd has the guard, or None when launchctl couldn't say: only its
-    no-such-service status counts as absent, so a failed query never passes for a stop."""
-    return AGENT.loaded()
+    """Whether launchd or systemd runs the guard, or None when it couldn't say: only a
+    not-running status counts as absent, so a failed query never passes for a stop."""
+    return service().loaded()
 
 
 def _uncapped() -> None:
@@ -147,7 +179,7 @@ def plan(resolved: Resolved, writes: Dict[Path, Union[str, bytes]], owned: bool)
     can't say whether the guard is loaded, so a failed start never removes the plist of a
     guard that's still running."""
     if not hookset.guard_wanted(resolved):
-        stops, owned = launchd.plan(AGENT, None, owned, writes)
+        stops, owned = launchd.plan(service(), None, owned, writes)
         changes: List[Tuple[str, Path, str, bool]] = [
             ("guard", path, f"{detail}: its hook isn't selected", start) for path, detail, start in stops]
         # Only the darwin profile ever gets the block; another host may share a synced .zshenv.
@@ -159,8 +191,10 @@ def plan(resolved: Resolved, writes: Dict[Path, Union[str, bytes]], owned: bool)
             changes.append(("shell-limit", zshenv(), "removes the agent-shell process limit: its hook isn't selected",
                             False))
         return changes, owned
-    agent, _ = launchd.plan(AGENT, plist_text(resolved), owned, writes)
+    agent, _ = launchd.plan(service(), text(resolved), owned, writes)
     changes = [("guard", path, detail, start) for path, detail, start in agent]
+    if hookset.host_profile() != "darwin":
+        return changes, True  # the process limit backs the kill rules, which run on macOS only
     limit = shell_limit()
     if limit is None or limit > LIMIT:
         env = _read(zshenv())
@@ -171,32 +205,31 @@ def plan(resolved: Resolved, writes: Dict[Path, Union[str, bytes]], owned: bool)
 
 
 def start(path: Path) -> None:
-    """(Re)loads the agent from its plist, path, so a changed plist takes effect. When
-    launchd won't load it, the plist goes too, so the next install writes it and tries
+    """(Re)starts the agent from its plist, path, so a changed plist takes effect. When
+    launchd or systemd won't, the plist goes too, so the next install writes it and tries
     again instead of trusting whatever guard is still running."""
-    launchd._load(LABEL, path)
+    service().start(path)
 
 
 def unload() -> None:
-    """Stops the agent. Raises OSError while launchd still has it, or can't say."""
-    AGENT.unload()
+    """Stops the agent. Raises OSError while it still runs, or launchd or systemd can't say."""
+    service().unload()
 
 
 def stop(path: Path) -> None:
-    """Stops the agent and removes its plist, path. Raises OSError while launchd still has it."""
-    AGENT.unload()
-    launchd._remove(path)
+    """Stops the agent and removes its plist, path. Raises OSError while it still runs."""
+    service().stop(path)
 
 
 def problems(resolved: Resolved, limit: Optional[int]) -> List[str]:
-    """What doctor reports, given shell_limit()'s probe: one line per missing, stale, or
-    ineffective piece; none when it's not wanted."""
+    """What doctor reports, given shell_limit()'s probe on macOS, None elsewhere: one line
+    per missing, stale, or ineffective piece; none when it's not wanted."""
     if not hookset.guard_wanted(resolved):
         return []
     # A missing plist is reported before plist_text hashes the guard's script, which may be
     # missing too.
-    lines = [f"{plist()} is missing"] if _read(plist()) is None else launchd.problems(AGENT, plist_text(resolved))
-    if limit is None or limit > LIMIT:
+    lines = [f"{plist()} is missing"] if _read(plist()) is None else launchd.problems(service(), text(resolved))
+    if hookset.host_profile() == "darwin" and (limit is None or limit > LIMIT):
         got = "none" if limit is None else f"{limit:,}"
         lines.append(f"a new agent shell gets no process limit of {LIMIT:,} or less (it gets {got}); "
                      f"check {zshenv()}")

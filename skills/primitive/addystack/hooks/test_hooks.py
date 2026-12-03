@@ -7438,7 +7438,7 @@ class CheckQueueNotice(unittest.TestCase):
             ("claude", "PostToolUseFailure"), ("claude", "PreToolUse"), ("codex", "PostToolUse"), ("codex", "PreToolUse")])
         self.assertEqual({(entry["id"], tuple(entry["tags"]), entry.get("requires"), tuple(entry.get("hosts", ())),
                            entry["matcher"]) for _, entry in entries},
-                         {("agent-memory-guard-notice", ("machine",), None, ("darwin",), "Bash")})
+                         {("agent-memory-guard-notice", ("machine",), None, ("darwin", "linux"), "Bash")})
         # hookset.guard_wanted reads the first Claude entry with the id; the set above has one
         # element, so any of them gives the same answer.
 
