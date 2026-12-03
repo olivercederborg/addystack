@@ -6038,14 +6038,15 @@ class CardCheckSubject(unittest.TestCase):
             "options": [{"key": "a", "class": "decision", "text": "yes to all three"},
                         {"key": "b", "class": "decision", "text": "no: the ledger connector only"}],
             "project": "books"}
-    STRIP = "invoice journal scope ✅ · multi-currency export scope 🟡 · 1 of 3 need you · R13"
+    CONFIRM = "✅ **invoice journal scope**: R12 is building its fix."
+    STRIP = "multi-currency export scope 🟡 · 1 of 3 need you · R13"
     TABLE = "| Problem | A payment from a wallet in another currency never exports. |\n|---|---|\n\n"
     SESSION = "0c3e8a51-2b7d-4f19-8e6a-5d4c3b2a1f0e"
 
-    def card(self, headline, under, value=None):
+    def card(self, headline, under, value=None, confirm=CONFIRM):
         value = value or self.NEXT
-        return (f"🟡 **{headline}**\n\n" + (f"{under}\n\n" if under else "") + self.TABLE
-                + next_lines(value["options"]) + block(value))
+        return ((f"{confirm}\n\n" if confirm else "") + f"🟡 **{headline}**\n\n" + (f"{under}\n\n" if under else "")
+                + self.TABLE + next_lines(value["options"]) + block(value))
 
     THREAD = "thread-books"
 
@@ -6083,25 +6084,41 @@ class CardCheckSubject(unittest.TestCase):
     def test_the_cited_card_goes_back_for_its_missing_strip(self):
         # Dec 3, 2026: the headline led with the answered item, and nothing under it said the subject changed.
         sent = self.run_hook(self.card("Invoice journal scope is with its worker. Take my three answers for "
-                                       "multi-currency exports?", "1 of 3 need you · multi-currency export scope · R13"))
+                                       "multi-currency exports?", "1 of 3 need you · multi-currency export scope · R13",
+                                       confirm=None))
         self.assertIn('This card is about "multi-currency export scope" (need 5), but the user just answered '
                       '"invoice journal scope" (need 4)', sent)
-        self.assertIn("doesn't mark the answered item ✅ and this card's 🟡", sent)
-        self.assertIn("with the line under its headline fixed", sent)
+        self.assertIn("no line above its 🟡 headline confirms the answered item", sent)
+        self.assertIn("isn't the strip `project.py queue done` printed", sent)
+        self.assertIn("with the lines around its headline fixed", sent)
+
+    def test_the_confirmation_must_be_the_line_above_and_name_the_answered_item(self):
+        # r217's third pass: the user wants a short confirmation of the answered item before the next card.
+        clean = "Take my three answers for the multi-currency export scope?"
+        for confirm in ("The invoice journal scope is with R12.", "✅ **ledger rounding**: done.",
+                        "✅ The invoice journal scope is with R12."):
+            with self.subTest(confirm):
+                self.assertIn("no line above its 🟡 headline confirms", self.run_hook(self.card(clean, self.STRIP,
+                                                                                              confirm=confirm)))
+        for confirm in ("✅ **Journal scope**: your five answers are with R12, and the issue is yours.",
+                        "✅ **invoice journal scope**: "):
+            with self.subTest(confirm):
+                self.assertIsNone(self.run_hook(self.card(clean, self.STRIP, confirm=confirm)))
 
     def test_a_push_option_and_a_subject_gap_name_both_fixes(self):
         pushing = {**self.NEXT, "options": [{"key": "a", "class": "stop:push",
                                              "text": "push the fix, which dismisses Ana's approval"}]}
         sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?", "", pushing))
         self.assertIn("push-gate would refuse it", sent)
-        self.assertIn("doesn't mark the answered item ✅", sent)
+        self.assertIn("isn't the strip", sent)
         self.assertIn("with only that option reworded, or its other steps split into their own option, and with the "
-                      "line under its headline fixed", sent)
+                      "lines around its headline fixed", sent)
 
     def test_a_clean_headline_still_needs_the_strip(self):
         sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
                                        "1 of 3 need you · multi-currency export scope · R13"))
-        self.assertIn("doesn't mark the answered item ✅", sent)
+        self.assertIn("isn't the strip", sent)
+        self.assertNotIn("no line above", sent)
 
     def test_the_card_queue_done_shapes_passes(self):
         self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
@@ -6114,27 +6131,25 @@ class CardCheckSubject(unittest.TestCase):
                 self.assertIsNone(self.run_hook(self.card(headline, self.STRIP)))
 
     def test_the_strip_must_name_the_answered_item_and_this_one(self):
-        # Review of r217: a strip with its subjects swapped had ✅ before 🟡, and passed.
-        swapped = "multi-currency export scope ✅ · invoice journal scope 🟡 · 1 of 3 need you · R13"
-        self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(
+        # Review of r217: a strip naming the wrong item passed.
+        swapped = "invoice journal scope 🟡 · 1 of 3 need you · R13"
+        self.assertIn("isn't the strip", self.run_hook(self.card(
             "Take my three answers for the multi-currency export scope?", swapped)))
-        escaped = {**self.ANSWERED, "needs": [{"id": 4, "kind": "decide", "name": "<details> & journal scope"}]}
+        escaped = {**self.NEXT, "needs": [{"id": 5, "kind": "decide", "name": "<details> & export scope"}]}
         self.assertIsNone(self.run_hook(self.card(
-            "Take my three answers for the multi-currency export scope?",
-            "&lt;details> & journal scope ✅ · multi-currency export scope 🟡 · 1 of 3 need you · R13"), escaped),
-            "the strip writes a name's < as &lt;")
+            "Take my three answers for the export scope?", "&lt;details> & export scope 🟡 · 1 of 3 need you · R13",
+            escaped)), "the strip writes a name's < as &lt;")
 
     def test_after_a_batch_the_strip_marks_the_item_done_last(self):
-        # Review of r217: `queue done` runs once per item of a batch card, so its last strip marks only the last.
+        # `queue done` runs once per item of a batch card; one confirmation line may cover the batch.
         batch = {**self.ANSWERED, "needs": self.ANSWERED["needs"] + [{"id": 3, "kind": "decide", "name": "ledger scope"}]}
         self.assertIsNone(self.run_hook(self.card(
-            "Take my three answers for the multi-currency export scope?",
-            "ledger scope ✅ · multi-currency export scope 🟡 · 1 of 3 need you · R13"), batch))
+            "Take my three answers for the multi-currency export scope?", self.STRIP, confirm=
+            "✅ **ledger and journal scope**: both are with R12."), batch))
         two = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 6, "kind": "decide", "name": "ledger rounding"}]}
         self.assertIsNone(self.run_hook(self.card(
             "Settle both export calls?",
-            "invoice journal scope ✅ · 2 of 3 need you, on one card 🟡 · exports · 5 multi-currency export scope; "
-            "6 ledger rounding", two)))
+            "2 of 3 need you, on one card 🟡 · exports · 5 multi-currency export scope; 6 ledger rounding", two)))
 
     def test_a_card_that_doesnt_change_subject_passes(self):
         cases = {
@@ -6166,7 +6181,7 @@ class CardCheckSubject(unittest.TestCase):
 
     def test_a_notice_after_the_users_answer_doesnt_hide_it(self):
         # Review of r217: a worker's notice landing after the user's `a` made the check pass.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
         notice = "R12 started the invoice journal fix."
         self.assertIsNotNone(self.run_hook(cited, notices=[(None, False, notice)]))
         self.assertIsNotNone(self.run_hook(cited, notices=[("Handing item 4 to R12.", False, notice)]))
@@ -6180,19 +6195,18 @@ class CardCheckSubject(unittest.TestCase):
         with self.subTest("a card before the queue's, with no project, answered no queue item"):
             self.assertIsNone(self.run_hook(self.card(clean, "1 of 3 need you · multi-currency export scope · R13"),
                                             unprojected(self.ANSWERED)))
-        with self.subTest("a name holding & as the strip prints it, answered"):
+        with self.subTest("a name holding & as the confirmation prints it, answered"):
             answered = {**self.ANSWERED, "needs": [{"id": 4, "kind": "decide", "name": url}]}
-            self.assertIsNone(self.run_hook(self.card(clean, f"{url} ✅ · multi-currency export scope 🟡 · 1 of 1 needs you · "
-                                                             "coordinator"), answered))
+            self.assertIsNone(self.run_hook(self.card(clean, self.STRIP, confirm=f"✅ **{url}**: reviewed."), answered))
         with self.subTest("a name holding & as the strip prints it, shown"):
             shown = {**self.NEXT, "needs": [{"id": 5, "kind": "decide", "name": url}]}
-            self.assertIsNone(self.run_hook(self.card("Approve the review?", f"invoice journal scope ✅ · {url} 🟡 · 1 of 1 "
-                                                                             "needs you · coordinator", shown)))
+            self.assertIsNone(self.run_hook(self.card("Approve the review?", f"{url} 🟡 · 1 of 1 needs you · coordinator",
+                                                      shown)))
         two = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 6, "kind": "decide", "name": "ledger rounding"}]}
         with self.subTest("another batch's strip"):
-            self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(
-                "Settle both export calls?", "invoice journal scope ✅ · 2 of 2 need you, on one card 🟡 · post · "
-                "7 reply to Ana; 8 reply to Ben", two)))
+            self.assertIn("isn't the strip", self.run_hook(self.card(
+                "Settle both export calls?", "2 of 2 need you, on one card 🟡 · post · 7 reply to Ana; 8 reply to Ben",
+                two)))
 
     def test_a_strip_with_a_blocking_need_after_it_or_a_wrapped_name_passes(self):
         # Review of r217, round 3: a blocking Do after the queue's need read as a batch, and a name
@@ -6207,7 +6221,7 @@ class CardCheckSubject(unittest.TestCase):
     def test_words_that_dont_pick_an_option_pass(self):
         # Review of r217, round 3: the user asked "Can a probe settle this?", a probe settled item 4, and the next
         # card went back as if the user had answered it.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
         self.assertIsNotNone(self.run_hook(cited))
         for prompt in ("Can a probe settle this?", "a, but only the first two", "yes"):
             with self.subTest(prompt):
@@ -6233,7 +6247,7 @@ class CardCheckSubject(unittest.TestCase):
 
     def test_no_child_done_running_or_quiet_reply_goes_back(self):
         # r217's second pass: the rule reads a key the user typed on a card they saw, so none of these can carry one.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
         self.assertIsNotNone(self.run_hook(cited))
         cases = {
             "a T3 delegated child": (cited, {"child": True}),
@@ -6249,7 +6263,7 @@ class CardCheckSubject(unittest.TestCase):
 
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
         self.assertIsNotNone(self.run_hook(cited))
         self.assertIsNone(self.run_hook(cited, thread="thread-r13"))
 

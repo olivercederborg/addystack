@@ -54,16 +54,14 @@ Nov 23-27, 2026, 101 had named a PR in their own text that the card on screen di
 From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads showed
 again a card the user already had.
 
-It also sends back a coordinator's card once the user's own latest prompt answered the card
-above, none of whose needs is in this card's needs or standing, when the line under its 🟡
-headline isn't the strip `project.py queue done` prints, marking an answered item ✅ and
-this card's 🟡 (subject_gap). On Dec
-3, 2026 a user answered one integration's scope card with `a`, got "<it> scope is with its
-worker. Take my three answers for cross-currency exports?", and asked "is this still for
-<it> or is it a different one?".
-From Nov 1 to Dec 3, 2026, on two machines, a replay of its rule finds at most
-152 cards to send back (74 on one, 78 on the other), all in coordinator threads, since
-none carried the strip."""
+It also sends back a coordinator's card once the user's key answered the card above, none
+of whose needs is on this card, unless a line above its 🟡 headline confirms the answered
+item as `✅ **<item>**: <one sentence>` and the line under it is the strip `project.py
+queue done` prints (subject_gap). On Dec 3, 2026 a user answered one integration's scope
+card with `a`, got "<it> scope is with its worker. Take my three answers for cross-currency
+exports?", and asked "is this still for <it> or is it a different one?". From Nov 1 to
+Dec 3, 2026, on two machines, 191 such cards followed a key; 36 had a line above the
+headline, and 2 of those were the confirmation as written."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -397,64 +395,74 @@ def sent_back(path):
 
 # A coordinator's card after the user's answer shows the next queue item, often on another
 # subject. Its 🟡 headline opened on the answered item's outcome, as in "<item> is with its
-# worker. Take my three answers for <another item>?", and nothing under it said the subject
-# changed. The strip under the headline says so exactly; a headline's wording is step 5's
-# prose, since a punctuation check was right on 28 of 81 real cards it would send back.
+# worker. Take my three answers for <another item>?", and nothing said the subject changed.
+# The reply now opens on a line confirming the answered item, then the card, whose strip
+# names only its own item; a headline's wording is step 5's prose, since a punctuation
+# check was right on 28 of 81 real cards it would send back.
 HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
+CONFIRMS = re.compile(r"[ \t]*✅[ \t]*\*\*(?P<name>.+?)\*\*")
 
 
-def marks(under, gone, needs):
-    """Whether under opens as the strip `project.py queue done` prints: an item the user just
-    answered, one of gone, then ✅, then the card's lead need, or a batch of its first needs
-    by id and name, in order, then 🟡; a need after them, such as a blocking Do, is the
-    reply's own. Names compare as the strip writes them (turn_block.as_written), with each
-    whitespace run one space, as `queue import` stores them."""
+def words(text):
+    """text's words of 3+ letters or digits, as a turn block's need names a visible item."""
+    return set(re.findall(r"[^\W_]{3,}", text.casefold()))
+
+
+def confirms(line, gone):
+    """Whether line opens as the confirmation `project.py queue done` prints, `✅ **<item>**: `,
+    its bold naming one of gone, an item the user just answered, by a word of 3+ letters:
+    the queue's full names are long, so the line may shorten it."""
+    match = CONFIRMS.match(line)
+    return bool(match) and any(words(match["name"]) & words(need.name) for need in gone)
+
+
+def marks(under, needs):
+    """Whether under opens as the strip `project.py queue done` prints: the card's lead need,
+    or a batch of its first needs by id and name, in order, then 🟡; a need after them, such
+    as a blocking Do, is the reply's own. Names compare as the strip writes them
+    (turn_block.as_written), with each whitespace run one space, as `queue import` stores them."""
     import turn_block
     written = lambda name: turn_block.as_written(" ".join(name.split()))
     line = " ".join(under.split())
-    for need in gone:
-        lead = f"{written(need.name)} ✅ · "
-        if line.startswith(lead):
-            rest = line[len(lead):]
-            batch = re.match(r"(\d+) of \d+ need you, on one card 🟡 · .* · ", rest)
-            if not batch:
-                return rest.startswith(f"{written(needs[0].name)} 🟡 · ")
-            shown = needs[:int(batch[1])]
-            return len(shown) == int(batch[1]) > 1 and rest[batch.end():].endswith(
-                "; ".join(f"{need.id} {written(need.name)}" for need in shown))
-    return False
+    batch = re.match(r"(\d+) of \d+ need you, on one card 🟡 · .* · ", line)
+    if not batch:
+        return line.startswith(f"{written(needs[0].name)} 🟡 · ")
+    shown = needs[:int(batch[1])]
+    return len(shown) == int(batch[1]) > 1 and line[batch.end():].endswith(
+        "; ".join(f"{need.id} {written(need.name)}" for need in shown))
 
 
 def subject_gap(reply, event):
     """Why a coordinator's card on another item than the one the user just answered doesn't
-    say so at a glance, or None. It counts as one when its block names a project, its
-    headline is 🟡, the user's own latest prompt is a key that picks an option of the card it
-    answers (user_turn.answered, turn_block.picked), and no need of that card is among this
-    card's needs or standing, by id or, since `queue import` renumbers, by name. That prompt may sit before messages another agent sent in
-    the turn it started, while no reply between them showed a card (user_turn.shows_none).
-    Queue ids are never reused, so those needs
-    are gone from the queue. Such a card goes back when the line under its headline isn't the
-    strip `project.py queue done` prints, which marks an answered item ✅ (after a batch, the
-    one done last) and this card's 🟡 (marks), or counts more items than the Queue now holds.
-    Outside a queue, ids restart each card, so a card without a project passes, as does one
-    in a thread no project.md names its Coordinator (project_md.coordinated)."""
+    say so at a glance, or None. It counts as one when its block names a project, one of its
+    first two lines is a 🟡 headline, the user's own latest prompt is a key that picks an
+    option of the card it answers (user_turn.answered, turn_block.picked), and no need of
+    that card is among this card's needs or standing, by id or, since `queue import`
+    renumbers, by name. That prompt may sit before messages another agent sent in the turn
+    it started, while no reply between them showed a card (user_turn.shows_none). Queue ids
+    are never reused, so those needs are gone from the queue. Such a card goes back unless
+    the line above its headline confirms an answered item (confirms; after a batch, one line
+    may cover it) and the line under it is the strip (marks), counting no more items than
+    the Queue now holds. Outside a queue, ids restart each card, so a card without a project
+    passes, as does one in a thread no project.md names its Coordinator
+    (project_md.coordinated)."""
     import project_md, turn_block, user_turn
     turn = turn_block.parse(reply)
     if turn.state != "stop" or not turn.project or not turn.needs or turn_block.quiet(reply):
         return None
     lines = [line for line in turn_block.before_block(reply).split("\n") if line.strip()]
-    head = HEADLINE.fullmatch(lines[0]) if lines else None
-    projects = list(project_md.coordinated(os.environ.get("T3CODE_THREAD_ID", ""))) if head else []
+    at = next((i for i, line in enumerate(lines[:2]) if HEADLINE.fullmatch(line)), None)
+    projects = list(project_md.coordinated(os.environ.get("T3CODE_THREAD_ID", ""))) if at is not None else []
     if not projects:
         return None  # a worker's block names its project too: only a coordinator holds a queue
     found = user_turn.exchanges(event)
-    at = len(found or []) - 1
-    while at > 0 and found[at].agent and user_turn.shows_none(found[at]):
-        at -= 1  # a worker's notice that landed after the user's prompt, in the turn it started
-    if at < 0 or not found[at].prompt or found[at].agent:
+    last = len(found or []) - 1
+    while last > 0 and found[last].agent and user_turn.shows_none(found[last]):
+        last -= 1  # a worker's notice that landed after the user's prompt, in the turn it started
+    if last < 0 or not found[last].prompt or found[last].agent:
         return None
-    before = user_turn.answered(found[:at + 1])
-    if not turn_block.picked(before, found[at].prompt):
+    before = user_turn.answered(found[:last + 1])
+    if not turn_block.picked(before, found[last].prompt):
         return None  # words, not a key: a question may leave the item to a probe, so nothing says it was answered
     try:
         shown = turn_block.parse(before)
@@ -466,23 +474,27 @@ def subject_gap(reply, event):
             or named(shown.needs) & named(turn.items):
         return None  # another queue's ids, or the same item, by id or, after `queue import` renumbers, by name
     gone, now = shown.needs, turn.needs[0]
-    size = next((project_md.queue_size(text) for path, _, text in projects if path.parent.name == turn.project
-                 or text[:1] == [f"# ◆ {turn.project}"]), None)
-    under = lines[1] if len(lines) > 1 else ""
-    if marks(under, gone, turn.needs):
+    under = lines[at + 1] if len(lines) > at + 1 else ""
+    wrong = []
+    if not (at == 1 and confirms(lines[0], gone)):
+        wrong.append("no line above its 🟡 headline confirms the answered item as `✅ **<item>**: <one sentence>`")
+    if not marks(under, turn.needs):
+        wrong.append(f'the line under its headline isn\'t the strip `project.py queue done` printed, naming "{now.name}" 🟡')
+    if not wrong:
         # A batch's earlier `queue done` counts an item done after it; a `queue add` after the last one only
         # raises the Queue, so a count below it is current.
+        size = next((project_md.queue_size(text) for path, _, text in projects if path.parent.name == turn.project
+                     or text[:1] == [f"# ◆ {turn.project}"]), None)
         count = re.search(r"\d+ of (\d+) needs? you", under)
         if size is None or not count or int(count[1]) <= size:
             return None
         return (f"the strip under this card's headline counts {count[1]} items, but the project's Queue holds {size} "
                 "now: it's an earlier `queue done`'s. Put the strip the last `queue done` printed on that line")
     was = " or ".join(f'"{need.name}" (need {need.id})' for need in gone)
-    return (f'this card is about "{now.name}" (need {now.id}), but the user just answered {was}, and the line '
-            "under its headline doesn't mark the answered item ✅ and this card's 🟡. Put the strip `project.py "
-            f"queue done` printed on the line under the headline, marking the answered item ✅ and \"{now.name}\" "
-            "🟡, and write the headline as this item's question alone: that ✅ is all the reply says about the "
-            "answered item")
+    return (f'this card is about "{now.name}" (need {now.id}), but the user just answered {was}, and '
+            f"{' and '.join(wrong)}. Open the reply on the `✅ **<item>**: ` line `queue done` printed, ended with one "
+            "sentence on what happens to the answered item now, then this card: its headline the question alone and "
+            "the strip under it")
 
 
 def main():
@@ -542,7 +554,7 @@ def main():
         reason = ". Also, ".join(reasons)
         steps = [("with the card's options and turn block fixed" if unpicked
                   else "with only that option reworded, or its other steps split into their own option" if found
-                  else None), "with the line under its headline fixed" if subject else None]
+                  else None), "with the lines around its headline fixed" if subject else None]
         step = ", and ".join(part for part in steps if part)
     else:
         return
