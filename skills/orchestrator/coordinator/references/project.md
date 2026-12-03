@@ -42,10 +42,11 @@ when). Its sections:
   `unknown` (its status read failed), `running`, `waiting` (on a call, a merge, or a
   review), `stuck`, `done` (its PR merged or closed, or it has none of its own),
   `replaced by <worker>`, `absorbed into <worker>`, or `dropped` (after two retries,
-  with the replan in Decisions). Add `retry <n>` while a unit is on a retry. `worker`
-  refuses `done` while a PR `gh`'s user opened on the row is open, and a Waits on that
-  names a review of a draft no reviewer is requested on: request the reviewer, or write
-  what comes first, such as review-loop or the user's okay, as `the user: …`.
+  with the replan in Decisions). Add `retry <n>` while a unit is on a retry. For a PR
+  `gh`'s user opened on the row, `worker` refuses `done` while it's open, and a Waits on
+  naming a review of it while it's a draft no reviewer is requested on: request the
+  reviewer, or write what comes first, such as review-loop or the user's okay, as `the
+  user: …`.
 - **Waits on**: the call, credential, slot, shared resource, or worker it waits for,
   with the time it started waiting. The queue of cards reads this column. Name the PR a
   wait blocks as `<PR> ← <blocker>`, such as `#21 ← acme/tools#138 (since 10:00)` or

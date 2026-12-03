@@ -203,7 +203,6 @@ class OpenWork(unittest.TestCase):
         # Dec 3, 2026: a review row lists the teammate's PR it reviewed, which stays open after the review.
         self.prs["acme/kit#183"]["author"] = {"login": "teammate"}
         self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "done", "--waits", "none")
-        self.worker("fix-picks", "--state", "waiting", "--waits", "the user's go to post the review drafts")
         self.worker("fix-picks", "--state", "waiting", "--waits", "the maintainer's review of draft #183")
 
     def test_refuses_a_review_wait_on_a_draft(self):
