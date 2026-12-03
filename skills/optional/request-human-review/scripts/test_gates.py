@@ -564,6 +564,16 @@ class Cli(unittest.TestCase):
         self.assertEqual(printed.getvalue(),
                          '**Gated.** D1 mine · D2 review requested from `@leo` · D3 within my expertise\n')
 
+    def test_settle_never_writes_an_option_as_a_verdict(self):
+        def gh(*arguments):
+            raise AssertionError(f'settle ran gh {arguments} on a usage error')
+        for arguments in (['settle', '7', '--log'], ['settle', '7', '--dry-run', 'D1 mine'],
+                          ['settle', '7', '--log', 'log.tsv', '--send']):
+            with self.subTest(arguments), patch.object(gates, '_gh', gh), \
+                    patch('sys.stderr', new_callable=io.StringIO) as errors:
+                self.assertEqual(gates.main(arguments), 2)
+                self.assertIn('gates.py settle N [--log LOG] SEGMENT...', errors.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()
