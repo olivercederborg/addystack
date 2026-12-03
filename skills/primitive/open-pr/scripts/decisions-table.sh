@@ -4,7 +4,8 @@
 #
 #   decisions-table.sh <log> <base>   the PR's Decisions table, Read in code, and Skim, for the
 #                                     diff base...HEAD of the repo you run it in: at most 5 rows,
-#                                     agent rows first, "+N more in log" for the rest. A row whose
+#                                     agent rows first, "+N more in log (D6, D7)" for the rest. A row
+#                                     a `gated` row's verdict names shows past the cap. A row whose
 #                                     path or commit isn't in the diff is left out, with a warning.
 #   decisions-table.sh --calls <log>  every agent row, one bullet each, for a worker's report.
 #
@@ -53,7 +54,7 @@ if not lines:
 header = lines[0].split("\t")
 if header not in (HEADER, HEADER + ["pr"]):
     fail(1, f"header is not log.sh's ({lines[0]!r})")
-rows = []
+rows, verdicts = [], []
 for number, line in enumerate(lines[1:], start=2):
     cells = line.split("\t")
     if len(cells) != len(header):
@@ -63,6 +64,8 @@ for number, line in enumerate(lines[1:], start=2):
     row = dict(zip(header, (re.sub(r"^'(?=[=+\-@])", "", cell) for cell in cells)))
     if row.get("pr") in ("you", "agent"):
         rows.append(row)
+    elif row["phase"] == "gated":
+        verdicts.append(row["decision"])
 
 
 def decision(row):
@@ -164,8 +167,17 @@ if not shown:
     print(f"decisions-table.sh: no --pr rows to show from {log}", file=sys.stderr)
     sys.exit(0)
 
-more = len(shown) - CAP
-shown = shown[:CAP]
+# A decision the author gave a verdict on keeps its row past the cap, so the Gated line's
+# D<n> stays on the PR, and every hidden number is named, so no row added later takes one.
+named = set()
+for verdict in verdicts:
+    for first, last in re.findall(r"D(\d+)(?:\s*[–-]\s*D(\d+))?", verdict):
+        named.update(range(int(first), int(last or first) + 1))
+pinned = [entry for entry in shown if entry[0] in named]
+room = max(CAP - len(pinned), 0)
+kept = {entry[0] for entry in pinned + [entry for entry in shown if entry[0] not in named][:room]}
+hidden = sorted(number for number, *_ in shown if number not in kept)
+shown = [entry for entry in shown if entry[0] in kept]
 numbers = sorted(number for number, *_ in shown)
 if numbers == list(range(numbers[0], numbers[-1] + 1)):
     ids = f"D{numbers[0]}–D{numbers[-1]}" if len(numbers) > 1 else f"D{numbers[0]}"
@@ -179,9 +191,9 @@ for number, row, label, _ in shown:
     by = ("🤖 agent" if row["pr"] == "agent" else "🧑 human") + f" · {row['phase']}"
     print(f"| D{number} | {cell(decision(row))} | {by} | {cell(part(row, 'instead of'))} | "
           f"{cell(part(row, 'assumes'))} | {label} |")
-if more > 0:
+if hidden:
     print()
-    print(f"+{more} more in log.")
+    print(f"+{len(hidden)} more in log ({', '.join(f'D{number}' for number in hidden)}).")
 read = list(dict.fromkeys(path for *_, path in shown if path))
 if read:
     print()
