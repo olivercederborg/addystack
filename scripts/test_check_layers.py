@@ -59,6 +59,19 @@ class CheckLayers(unittest.TestCase):
         self.assert_fails("build (primitive) names reply-shape (optional)",
                           "autopilot (orchestrator) names reply-shape (optional)")
 
+    def test_a_core_skill_reads_an_optional_skill_by_its_kit_path(self):
+        self.skill("build", "primitive", "When `<kit>/../reply-shape/SKILL.md` is installed, follow it.")
+        self.skill("autopilot", "orchestrator", "Run `<kit>/../reply-shape/scripts/check.py`.")
+        self.assert_passes()
+
+    def test_an_optional_name_beside_its_kit_path_still_fails(self):
+        self.skill("build", "primitive", "Read `<kit>/../reply-shape/SKILL.md`, reply-shape's rules.")
+        self.assert_fails("build (primitive) names reply-shape (optional)")
+
+    def test_a_kit_path_to_a_preferences_skill_still_fails(self):
+        self.skill("reply-shape", "optional", "Read `<kit>/../my-inbox/SKILL.md`.")
+        self.assert_fails("reply-shape (optional) names my-inbox (preferences)")
+
     def test_a_core_skill_naming_a_preferences_or_preset_skill_fails(self):
         self.skill("reply-shape", "optional", "Run `my-inbox` first, then verify-acme.")
         self.assert_fails("reply-shape (optional) names my-inbox (preferences)",
