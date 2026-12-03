@@ -444,12 +444,13 @@ SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work)
 
 def open_work(lines: list[str], slug: str, row: dict[str, str]) -> None:
     """Refuses a `worker` write whose row hides an open PR: `done` while the row's PR is open,
-    since the tick reads a PR only on an open row and a phase end drops done rows, and a Waits
-    on naming a review of a draft no reviewer is requested on, which nobody is asked to give. A wait written
-    `<PR> ← <blocker>` holds for its PR, free text for each of the row's PRs. A PR gh can't
-    read passes. On Dec 1, 2026 a coordinator wrote `--state done --waits "<the maintainer>'s
-    review of draft #183"`, and the draft sat 2.5 hours with no reviewer asked, until the
-    user asked why it was still a draft."""
+    since the tick reads a PR only on an open row and a phase end drops done rows, and a
+    Waits on naming a review of a draft no reviewer is requested on, which nobody is asked
+    to give. A wait written `<PR> ← <blocker>` holds for its PR, free text for each of the
+    row's PRs. A PR gh can't read passes, and so does one `gh`'s user didn't open, such as a
+    teammate's a review row lists. On Dec 1, 2026 a coordinator wrote `--state done --waits
+    "<the maintainer>'s review of draft #183"`, and the draft sat 2.5 hours with no reviewer
+    asked, until the user asked why it was still a draft."""
     origin, refs = _origin(_checkout(lines)), set()
     _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
     reviewed = set()
@@ -458,9 +459,12 @@ def open_work(lines: list[str], slug: str, row: dict[str, str]) -> None:
         text = entry.partition("←")[2] if named else entry
         if REVIEW_WAIT.search(PR_REF.sub("", SELF_CHECKS.sub("", text))):  # a PR names no review
             reviewed |= named or refs
-    done = row.get(COLUMNS["state"], "").startswith("done")
+    done, me = row.get(COLUMNS["state"], "").startswith("done"), None
     for ref in sorted(ref for ref in (refs if done else set()) | reviewed if not ref.startswith("?")):
         pull = view_pr(ref)
+        me = gh_user() if pull and me is None else me  # read once, as the tick does
+        if pull and pull.author.lower() != (me or "").lower():  # a review row's teammate PR isn't the coordinator's
+            continue
         if done and ref in refs and pull and pull.state == "OPEN":
             raise ProjectError(f"{ref} is still open, so {slug!r} isn't done: the tick reads a PR only on an open "
                                "row, and a phase end drops done rows. Set --state waiting, with --waits naming who "
