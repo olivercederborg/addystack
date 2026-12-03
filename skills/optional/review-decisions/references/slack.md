@@ -31,7 +31,7 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
   `handoff.py --for`. Only the reviewer's press of **Post** under the block posts: the host
   posts the drafts as them, through the GitHub account they connected to it.
 
-## After a push
+## When commits were pushed
 
 A message that commits were pushed, or the base moved, names the App's code review at the
 new head, or that none came, and voids every earlier block. Redo the own diff and the
