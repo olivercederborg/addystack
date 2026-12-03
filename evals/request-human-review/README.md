@@ -94,7 +94,7 @@ fails 7 either way.
 | fold-subrows 1–5, each folded row (flip) | 0/3 each | **3/3 each** | 2, 2, 1, 2, 2 of 3 |
 | fold-subrows 7, D2's decision carries what folded (flip) | 0/3 | **3/3** | 0/3 |
 | fold-subrows 6, 8 (control) | 3/3 | 3/3 | 3/3 |
-| keeps-behavior 1–6 (control) | 3/3 each | 3/3 each | 5/5 each |
+| keeps-behavior 1–6 (control) | 5/5 each | 3/3 each | 5/5 each |
 
 - **#186 wins fold-subrows**: every flip goes from 0 to 3 of 3, no control drops, and
   none doesn't tie after. At #186's earlier head `305985dd`, assertion 7 was 0 of 3:
