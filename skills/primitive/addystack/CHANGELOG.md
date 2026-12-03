@@ -30,8 +30,10 @@ you had.
   instead of unwatching it and offering the ready. The unwatch gate denies dropping such
   a draft's watch. In a repo another person owns, it waits until the default branch
   requires an approving review; in the kit's own repo it then requests the owner's review
-  too, and elsewhere offers you that request. Forks and the
-  `draft` and `merge-on-go` trust values are unchanged.
+  too, and elsewhere offers you that request. A draft that isn't due is unwatched as
+  before, and the report offers the ready only when the trust value (`draft` or
+  `merge-on-go`) is why it isn't due, not when it lacks a Done, is a fork's, waits on its
+  owner's repo, or the check failed.
 - **Fallback reviewer** (T3 Code): `"reviewers": { "fallback": <target> }` names a
   `delegate_task` target, such as `{ "driverKind": "antigravity", "model":
   "gemini-4-neon", "options": { "thought_level": "high" } }`, that reviews in place of
