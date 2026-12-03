@@ -4921,8 +4921,10 @@ class ReadyGate(unittest.TestCase):
         line = table + "\n**Gated.** D1 mine · D2 review requested from `@leo`\n"
 
         def handoff(*sent, by="carol"):
-            """The author's handoff comment, sending each (decision, [login])."""
-            block = json.dumps({"decisions": [{"id": decision, "reviewers": logins} for decision, logins in sent]})
+            """The author's handoff comment, sending each (decision, [login]) or (decision, [login], wording)."""
+            block = json.dumps({"decisions": [{"id": decision, "key": f"{decision}:interface", "decision": (rest or ["call"])[0],
+                                               "ask": "a", "why": "w", "code": "x.ts:1", "reviewers": logins}
+                                              for decision, logins, *rest in sent]})
             return ("commented", by, f"Needs a human\n<!-- addystack-handoff:v2\n{block}\n-->\n")
         to_leo = handoff(("D2", ["leo"]))
         # DEV-4326 review, 1a: a live request alone passed with no handoff, or one that didn't send D2 to leo.
@@ -4941,13 +4943,30 @@ class ReadyGate(unittest.TestCase):
         self.assertIsNone(ready(line, events=[("review_requested", "leo"), to_leo, ("reviewed", "Leo")]))
         self.assertIn(waiting, ready(line, events=[("reviewed", "leo"), to_leo]))
         self.assertIn(waiting, ready(line, events=[("review_requested", "leo"), ("reviewed", "ann"), to_leo]))
-        # 1b: with two, only a request after the previous handoff counts, by the timeline's order, so
-        # requests and comments in one second can't stand in for each other.
-        self.assertIn(waiting, ready(line, events=[("review_requested", "leo"), ("reviewed", "leo"), to_leo, to_leo]))
+        # 1b: with two, by the timeline's order, so requests and comments in one second can't stand
+        # in for each other. A handoff that asks leo the same keeps leo's earlier request and review.
+        self.assertIsNone(ready(line, events=[("review_requested", "leo"), ("reviewed", "leo"), to_leo, to_leo]))
         self.assertIsNone(ready(line, events=[to_leo, ("review_requested", "leo"), to_leo, ("reviewed", "leo")]))
         self.assertIsNone(ready(line, events=[to_leo, ("review_requested", "leo"), ("reviewed", "leo"), to_leo]))
         self.assertIn(waiting, ready(line, events=[to_leo, ("review_requested", "leo"), ("reviewed", "leo"),
                                                    ("review_requested", "leo"), to_leo]))
+        # DEV-4326 review, round 3: the cutoff is each reviewer's own. leo reviewed D2 under the first
+        # handoff; the second adds D1 for casper only, so leo's request and review still stand.
+        two = table + "\n**Gated.** D1 review requested from @casper · D2 review requested from `@leo`\n"
+        first, added = handoff(("D2", ["leo"])), handoff(("D1", ["casper"]), ("D2", ["leo"]))
+        self.assertIsNone(ready(two, requests=["casper"], events=[("review_requested", "leo"), first, ("reviewed", "leo"),
+                                                                  ("review_requested", "casper"), added]))
+        # A change to leo's own D2 needs a request made for it, after the handoff before that change.
+        reworded = handoff(("D1", ["casper"]), ("D2", ["leo"], "a reworded call"))
+        self.assertIn(waiting, ready(two, requests=["casper"], events=[("review_requested", "leo"), first,
+                                                                        ("reviewed", "leo"), ("review_requested", "casper"),
+                                                                        reworded]))
+        self.assertIsNone(ready(two, requests=["casper", "leo"], events=[
+            ("review_requested", "leo"), first, ("reviewed", "leo"), ("review_requested", "casper"),
+            ("review_requested", "leo"), reworded]))
+        self.assertIsNone(ready(two, requests=["casper"], events=[
+            ("review_requested", "leo"), first, ("reviewed", "leo"), ("review_requested", "casper"),
+            ("review_requested", "leo"), reworded, ("reviewed", "leo")]))
         # "review requested" with no login: the handoff's reviewers are checked the same way.
         unnamed = table + "\n**Gated.** D1 mine · D2 review requested\n"
         self.assertIn("hasn't posted", ready(unnamed, requests=["bob"]))
