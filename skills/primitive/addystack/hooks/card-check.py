@@ -427,9 +427,11 @@ def marks(under, gone, now):
 
 def subject_gap(reply, event):
     """Why a coordinator's card on another item than the one the user just answered doesn't
-    say so at a glance, or None. It counts as one when its block names a project, its headline is 🟡, and no need of the card the user's own latest
-    prompt answered (user_turn.answered) is among this card's needs or standing: the prompt
-    answered them, rather than asked about one. Queue ids are never reused, so those needs
+    say so at a glance, or None. It counts as one when its block names a project, its
+    headline is 🟡, and no need of the card the user's own latest prompt answered
+    (user_turn.answered) is among this card's needs or standing: the prompt answered them,
+    rather than asked about one. That prompt may sit before messages another agent sent in
+    the turn it started, while no reply between them showed a card (user_turn.shows_none). Queue ids are never reused, so those needs
     are gone from the queue. Such a card goes back when its headline holds a sentence before
     its question, or the line under it isn't the strip `project.py queue done` prints, which
     marks an answered item ✅ (after a batch, the one done last) and this card's 🟡 (marks).
@@ -444,9 +446,12 @@ def subject_gap(reply, event):
     if not head or not any(project_md.coordinated(os.environ.get("T3CODE_THREAD_ID", ""))):
         return None  # a worker's block names its project too: only a coordinator holds a queue
     found = user_turn.exchanges(event)
-    if not found or not found[-1].prompt or found[-1].agent:
+    at = len(found or []) - 1
+    while at > 0 and found[at].agent and user_turn.shows_none(found[at]):
+        at -= 1  # a worker's notice that landed after the user's prompt, in the turn it started
+    if at < 0 or not found[at].prompt or found[at].agent:
         return None
-    before = user_turn.answered(found)
+    before = user_turn.answered(found[:at + 1])
     try:
         shown = turn_block.parse(before) if before else None
     except turn_block.Malformed:

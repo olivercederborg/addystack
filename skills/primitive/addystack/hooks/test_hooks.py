@@ -6049,7 +6049,9 @@ class CardCheckSubject(unittest.TestCase):
 
     THREAD = "thread-books"
 
-    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD):
+    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD, notices=()):
+        """notices: (what the agent wrote before it, or None; whether that ended its turn; the
+        notice another agent sent), each after prompt."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         books = pathlib.Path(folder.name) / "orchestrate" / "books"
@@ -6058,9 +6060,11 @@ class CardCheckSubject(unittest.TestCase):
         path = pathlib.Path(folder.name) / f"{self.SESSION}.jsonl"
         answered = claude_wrote("🟡 **Take my five answers for the invoice journal scope?**\n\n"
                                 + next_lines(self.ANSWERED["options"]) + block(earlier or self.ANSWERED))
-        path.write_text("".join(json.dumps(entry) + "\n" for entry in [answered, claude_said(prompt[0]),
+        later = [entry for wrote, ended, notice in notices
+                 for entry in [*([claude_wrote(wrote)] if wrote else []), *([ENDED] if ended else []), claude_said(notice)]]
+        path.write_text("".join(json.dumps(entry) + "\n" for entry in [answered, claude_said(prompt[0]), *later,
                                                                         claude_wrote(reply)]))
-        db = t3_state(folder.name, [prompt], self.SESSION)
+        db = t3_state(folder.name, [prompt, *((notice, "agent") for _, _, notice in notices)], self.SESSION)
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "transcript_path": str(path),
              "session_id": self.SESSION}),
@@ -6157,6 +6161,15 @@ class CardCheckSubject(unittest.TestCase):
         for name, (reply, earlier, prompt) in cases.items():
             with self.subTest(name):
                 self.assertIsNone(self.run_hook(reply, earlier, prompt))
+
+    def test_a_notice_after_the_users_answer_doesnt_hide_it(self):
+        # Review of r217: a worker's notice landing after the user's `a` made the check pass.
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        notice = "R12 started the invoice journal fix."
+        self.assertIsNotNone(self.run_hook(cited, notices=[(None, False, notice)]))
+        self.assertIsNotNone(self.run_hook(cited, notices=[("Handing item 4 to R12.", False, notice)]))
+        self.assertIsNone(self.run_hook(cited, notices=[("⏳ **R12 is building the journal fix**", True, notice)]),
+                          "the user saw a reply end the turn their answer started")
 
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.
