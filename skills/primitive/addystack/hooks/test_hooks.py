@@ -499,7 +499,7 @@ class WorkerWorktreeGate(unittest.TestCase):
 
 
 FAKE_WATCH_GH = r"""#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 s = json.load(open(os.environ["FAKE_GH"]))
 a = sys.argv[1:]
 open(os.environ["FAKE_GH"] + ".calls", "a").write(" ".join(a) + "\n")
@@ -509,6 +509,11 @@ if a[:2] == ["pr", "view"]:
     print(json.dumps(s["pr"]))
 elif a[:2] == ["api", "user"]:
     print(s["me"])
+elif a[:1] == ["api"] and "/rules/branches/" in a[1]:
+    print(json.dumps(s["rules"]))
+elif a[:1] == ["api"] and a[1].startswith("repos/") and s.get("repo"):
+    time.sleep(s.get("slow", 0))
+    print(s["repo"])  # as its --jq prints it: the owner's type and login and the default branch, tab-separated
 else:
     sys.exit(1)
 """
@@ -654,6 +659,281 @@ class UnwatchGate(unittest.TestCase):
         card = claude_wrote("🟡 **Stop watching #6226?**\n\n" + next_lines([option]) + block({
             "state": "stop", "options": [option], "standing": [{"id": 4, "kind": "do", "name": LONG_NAME}]}))
         self.assertIsNone(self.reason(said=("fix it", card, "a")))
+
+
+def kit_slug():
+    """The kit's own owner/repo, from this checkout's origin as unwatch-gate's kit_repo reads
+    it, or None when it isn't a GitHub remote."""
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=HOOKS.parent, capture_output=True,
+                         text=True).stdout.strip()
+    found = re.fullmatch(r"(?:https://|git@)github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?", url)
+    return found.group(1) if found else None
+
+
+class UnwatchGateDue(unittest.TestCase):
+    """unwatch-gate.py on the user's open draft in a `gate` repo, against a real origin and
+    clone with gh faked: a draft whose current diff has a Done verdict is due for ready, so
+    its unwatch is denied; on any gap in that evidence it passes, as every draft did."""
+    HOOK = "unwatch-gate.py"
+    SLUG = "acme/app"
+
+    @property
+    def URL(self):
+        return f"https://github.com/{self.SLUG}/pull/12"
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        bin_dir = os.path.join(self.dir, "bin")
+        os.makedirs(bin_dir)
+        pathlib.Path(bin_dir, "gh").write_text(FAKE_WATCH_GH)
+        os.chmod(os.path.join(bin_dir, "gh"), 0o755)
+        outside_t3 = {k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}
+        self.gh = os.path.join(self.dir, "scenario.json")
+        self.env = dict(outside_t3, PATH=f"{bin_dir}:{os.environ['PATH']}", FAKE_GH=self.gh, T3_STATE_DB="/nonexistent",
+                        ADDYSTACK_STATE=os.path.join(self.dir, "state"), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        # origin is a path inside the clone that reads as github.com/acme/app, which same_repo
+        # matches with the PR's URL, so the gate fetches the PR from a local repo.
+        self.repo = os.path.join(self.dir, "repo")
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", os.path.join(self.repo, "github.com", *self.SLUG.split("/"))],
+                       check=True)
+        pathlib.Path(self.repo, ".git", "info", "exclude").write_text("github.com/\n")
+        self.git("remote", "add", "origin", f"github.com/{self.SLUG}")
+        self.main = self.commit("f", "base")
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("checkout", "-q", "-b", "feat")
+        self.head = self.commit("g", "feat")
+        self.git("push", "-q", "origin", "HEAD:refs/pull/12/head")
+        self.trust("gate")
+        self.scenario()
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self, name, message):
+        pathlib.Path(self.repo, name).write_text(f"{message}\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def trust(self, value):
+        os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps({"policy": {"defaults": {"trust": value}}}))
+
+    def scenario(self, repo="Organization\tacme\tmain", rules=(), author="author", fork=False, head=None, **extra):
+        pathlib.Path(self.gh).write_text(json.dumps({"me": "author", "repo": repo, "rules": list(rules), **extra, "pr": {
+            "number": 12, "url": self.URL, "state": "OPEN", "isDraft": True, "author": {"login": author},
+            "isCrossRepository": fork, "baseRefName": "main", "baseRefOid": self.main, "headRefOid": head or self.head}}))
+
+    def row(self, *columns):
+        """A row in the clone's verdict store, for the PR's diff at self.head."""
+        patch = subprocess.run(["git", "patch-id", "--verbatim"], capture_output=True, text=True, check=True,
+                               input=verdicts.diff(pathlib.Path(self.repo), self.main, self.head)).stdout.split()[0]
+        os.makedirs(os.path.join(self.repo, ".git", "verify-work"), exist_ok=True)
+        with open(os.path.join(self.repo, ".git", "verify-work", "verdicts.tsv"), "a") as f:
+            f.write("\t".join([patch, self.head, self.main, "now", *columns]) + "\n")
+
+    def done(self):
+        """A work-verifier's Done for the PR's current diff, as verify-work records one."""
+        self.row("v2", "s", "a", "work-verifier")
+
+    def reviewed(self):
+        subprocess.run([sys.executable, str(HOOKS / "verdicts.py"), "review", self.main, self.head, "--rounds", "1"],
+                       cwd=self.repo, env=self.env, check=True, capture_output=True)
+
+    def reason(self, said=("a",), cwd=None, env=None):
+        """The deny reason for unwatching #12 from cwd (the clone) after the transcript said, or None when it passes."""
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as transcript:
+            transcript.write("".join(json.dumps(claude_said(entry)) + "\n" for entry in said))
+            transcript.flush()
+            payload = {"tool_name": "mcp__t3-code__unwatch_pull_request", "tool_input": {"url": self.URL},
+                       "transcript_path": transcript.name, "session_id": "s", "cwd": cwd or self.repo}
+            out = subprocess.run([str(HOOKS / self.HOOK)], input=json.dumps(payload), env={**self.env, **(env or {})},
+                                 capture_output=True, text=True, check=True).stdout
+        if not out:
+            return None
+        decision = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        return decision["permissionDecisionReason"]
+
+    def dry_run(self, cwd=None, env=None):
+        """What `unwatch-gate.py --dry-run` prints for #12 from cwd (the clone)."""
+        return subprocess.run([sys.executable, str(HOOKS / self.HOOK), "--dry-run", self.URL, "--transcript", "/nonexistent"],
+                              cwd=cwd or self.repo, env={**self.env, **(env or {})}, capture_output=True, text=True).stdout
+
+    def passes(self, why, cwd=None, env=None):
+        """Asserts that a dry run from cwd passes the unwatch of the draft #12 for why."""
+        self.assertEqual(self.dry_run(cwd, env), f"would pass: #12 is a draft, which waits on no reviewer: {why}\n")
+
+    def calls(self):
+        path = pathlib.Path(self.gh + ".calls")
+        return path.read_text() if path.exists() else ""
+
+    def test_a_verified_reviewed_draft_is_marked_ready_instead(self):
+        self.done()
+        self.reviewed()
+        reason = self.reason()
+        self.assertIn("#12 has a Done verdict and a review-loop result for its current diff in a `gate` repo", reason)
+        self.assertIn('mark it ready with `gh pr ready 12` from its checkout, then call `watch_pull_request` with '
+                      '`until: "checks"`', reason)
+        self.assertNotIn("--add-reviewer", reason)
+        # An organization's repo needs no owner's approval, so its rules aren't read.
+        self.assertNotIn("rules/branches", self.calls())
+
+    def test_a_verified_draft_without_review_loop_gets_it_first(self):
+        self.done()
+        reason = self.reason()
+        self.assertIn("run review-loop on it first", reason)
+        self.assertIn("verify-work's quick re-check if review-loop changes the diff", reason)
+        # The ready and any owner request wait for a dry run in which Done and the review
+        # result cover the same diff, since ready-gate reads only review-loop's result.
+        self.assertNotIn("gh pr ready", reason)
+        self.assertNotIn("--add-reviewer", reason)
+        self.assertIn("then run this dry run again", reason)
+
+    def test_a_draft_without_a_done_for_its_current_diff_passes(self):
+        self.reviewed()
+        self.passes("its current diff has no Done verdict")
+        self.done()  # a Done for the diff before a new push
+        newer = self.commit("h", "fix")
+        self.git("push", "-q", "origin", "HEAD:refs/pull/12/head")
+        self.scenario(head=newer)
+        self.passes("its current diff has no Done verdict")
+
+    def test_a_draft_passes_at_any_other_trust(self):
+        self.done()
+        self.reviewed()
+        for trust in ("draft", "merge-on-go"):
+            with self.subTest(trust=trust):
+                self.trust(trust)
+                self.passes(f"this repo's trust is `{trust}`, not `gate`")
+
+    def test_a_fork_pr_passes(self):
+        self.done()
+        self.reviewed()
+        self.scenario(fork=True)
+        self.passes("it comes from a fork, whose maintainer marks it ready")
+
+    def test_a_repo_another_person_owns_waits_until_it_requires_an_approval(self):
+        self.done()
+        self.reviewed()
+        rule = lambda count: [{"type": "deletion"}, {"type": "pull_request", "parameters": {
+            "required_approving_review_count": count, "dismiss_stale_reviews_on_push": False}}]
+        for rules in ((), rule(0)):
+            with self.subTest(rules=rules):
+                self.scenario(repo="User\tmaintainer\tmain", rules=rules)
+                self.passes("maintainer owns acme/app, whose `main` requires no approving review, so maintainer marks it ready")
+        self.scenario(repo="User\tmaintainer\tmain", rules=rule(1))
+        reason = self.reason()
+        self.assertIn("`gh pr ready 12`", reason)
+        # Only the kit's owner is requested without asking; another person's request is offered.
+        self.assertNotIn("--add-reviewer", reason)
+        self.assertIn("offer the user a request for maintainer's review, a message to a person", reason)
+        self.assertIn("api repos/acme/app/rules/branches/main --hostname github.com", self.calls())
+        # The user's own repo needs no one else's approval.
+        pathlib.Path(self.gh + ".calls").unlink()
+        self.scenario(repo="User\tAuthor\tmain")
+        self.assertNotIn("--add-reviewer", self.reason())
+        self.assertNotIn("rules/branches", self.calls())
+
+    @unittest.skipUnless(kit_slug(), "the kit's checkout has no GitHub origin")
+    def test_the_kits_owner_is_requested_without_asking(self):
+        # The same draft in the kit's own repo, by this checkout's origin as kit_repo reads it:
+        # its owner is requested, the router's one exception to its reviewer stop.
+        self.SLUG = kit_slug()
+        self.setUp()
+        self.done()
+        self.reviewed()
+        owner = self.SLUG.split("/")[0]
+        self.scenario(repo=f"User\t{owner}\tmain", rules=[{"type": "pull_request", "parameters": {
+            "required_approving_review_count": 1}}])
+        reason = self.reason()
+        self.assertIn("`gh pr ready 12`", reason)
+        self.assertIn(f"request {owner}'s review with `gh pr edit 12 --add-reviewer {owner}`", reason)
+        # The request comes before the ready and its "end the turn", so it isn't left undone.
+        self.assertLess(reason.index("--add-reviewer"), reason.index("`gh pr ready 12`"))
+
+    def test_a_kit_copy_inside_another_repo_isnt_the_kit(self):
+        # A kit installed inside acme/app reads acme/app's origin from its enclosing checkout;
+        # only the skills lock names the kit then, so acme's request is offered, not sent.
+        self.done()
+        self.reviewed()
+        self.scenario(repo="User\tacme\tmain", rules=[{"type": "pull_request", "parameters": {
+            "required_approving_review_count": 1}}])
+        kit = pathlib.Path(self.repo, ".agents", "skills", "addystack")
+        shutil.copytree(HOOKS.parent, kit, ignore=shutil.ignore_patterns("__pycache__"))
+        lock = pathlib.Path(self.dir, "xdg", "skills", ".skill-lock.json")
+        lock.parent.mkdir(parents=True)
+        lock.write_text(json.dumps({"skills": {"addystack": {"source": "kit-owner/kit"}}}))
+        out = subprocess.run([sys.executable, str(kit / "hooks" / self.HOOK), "--dry-run", self.URL, "--session", "none"],
+                             cwd=self.repo, env={**self.env, "XDG_STATE_HOME": str(lock.parent.parent)},
+                             capture_output=True, text=True).stdout
+        self.assertIn("offer the user a request for acme's review", out)
+        self.assertNotIn("--add-reviewer", out)
+
+    def test_a_checkout_of_another_repo_passes(self):
+        self.done()
+        self.reviewed()
+        other = os.path.join(self.dir, "other")
+        subprocess.run(["git", "init", "-q", other], check=True)
+        subprocess.run(["git", "-C", other, "remote", "add", "origin", "https://github.com/acme/web.git"], check=True)
+        for cwd in (other, os.path.join(self.dir, "bin")):
+            with self.subTest(cwd=cwd):
+                self.assertIsNone(self.reason(cwd=cwd))
+                self.passes(f"`{os.path.realpath(cwd)}` isn't a checkout of https://github.com/acme/app, so the gate "
+                            "can't read its policy or verdicts", cwd=cwd)
+
+    def test_a_check_that_fails_passes(self):
+        self.done()
+        self.reviewed()
+        couldnt = "the gate couldn't tell whether it's due for ready "
+        self.scenario(repo=None)  # gh api fails
+        self.assertIsNone(self.reason())
+        self.passes(couldnt + "(gh exited 1)")
+        self.scenario(head="0" * 40)  # a head the fetch doesn't bring
+        self.assertIsNone(self.reason())
+        self.assertIn(couldnt + "(`git diff --no-color` failed", self.dry_run())
+        self.scenario(slow=5)
+        self.assertIsNone(self.reason(env={"UNWATCH_GATE_SECONDS": "1"}))
+        self.passes(couldnt + "(took over 1 s)", env={"UNWATCH_GATE_SECONDS": "1"})
+        self.scenario()
+        self.row("v3", "s", "-", "review-loop", "{")  # a review-loop result that won't read
+        self.assertIsNone(self.reason())
+        self.assertIn(couldnt + "(can't read the review result", self.dry_run())
+
+    def test_another_authors_draft_passes(self):
+        self.done()
+        self.reviewed()
+        self.scenario(author="teammate")
+        self.assertIsNone(self.reason())
+        self.assertNotIn("api repos/", self.calls())
+
+    def test_the_users_go_passes(self):
+        self.done()
+        self.reviewed()
+        self.assertIsNone(self.reason(said=("stop watching #12",)))
+
+    def test_a_dry_run_as_no_session_checks_a_childs_draft(self):
+        # babysit runs the dry run with `--session none`, since a coordinator's worker or a
+        # delegated child passes its own unwatch before any check.
+        self.done()
+        self.reviewed()
+        env = {**self.env, "T3_STATE_DB": state_db(self.dir, "thread:delegated-task:abc", "Fix it.")}
+        run = lambda session: subprocess.run([sys.executable, str(HOOKS / self.HOOK), "--dry-run", self.URL, "--session",
+                                              session], cwd=self.repo, env=env, capture_output=True, text=True).stdout
+        self.assertTrue(run("s").startswith("would pass: a delegated child's watch is its own"), run("s"))
+        self.assertIn("so it's due for ready", run("none"))
+
+    def test_dry_run_prints_each_reason(self):
+        self.done()
+        self.reviewed()
+        out = self.dry_run()
+        self.assertTrue(out.startswith("- #12 has a Done verdict and a review-loop result"), out)
+        self.assertTrue(out.endswith("- unwatch it only when the user's latest message asks to stop watching it\nwould deny\n"), out)
+
 
 class WatchReminder(unittest.TestCase):
     """watch-reminder.py, replaying the review request on a work repo's #6215 on Nov 25,

@@ -26,7 +26,8 @@ through `workdir`, and a hook timeout, which Codex lets through. `gh stack submi
 without a terminal, which opens drafts."""
 import json, os, re, signal, subprocess, sys
 
-from shell_dirs import ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, joined, unreadable
+from shell_dirs import (ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, joined,
+                        origin, same_repo, unreadable)
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~", 1)
@@ -202,25 +203,6 @@ def run(cwd, *cmd):
     if result.returncode:
         raise RuntimeError(f"`{' '.join(cmd[:4])}` failed: {result.stderr.decode(errors='replace').strip()[:200]}")
     return result.stdout.decode(errors="surrogateescape").strip()
-
-
-def same_repo(one, other):
-    """Whether two remote URLs or paths name the same repo: the same host, port, and path, so
-    `git@github.com:o/r.git` and `https://github.com/o/r` match, or the same local path. A
-    default port (22, 80, 443) counts as none."""
-    def place(url):
-        url = url.strip().rstrip("/").removesuffix(".git")
-        found = re.fullmatch(r"(?:[a-z][\w+.-]*://)?(?:[^@/]+@)?([^/:]+)(?::(\d+))?[:/](.+)", url)
-        if not found:
-            return None, None, os.path.normpath(url)
-        host, port, path = found.groups()
-        return host.lower(), None if port in (None, "22", "80", "443") else port, path.lower()
-    return place(one) == place(other)
-
-
-def origin(cwd):
-    """The checkout's origin URL, or "" outside a checkout or without one."""
-    return subprocess.run(["git", "remote", "get-url", "origin"], cwd=cwd, capture_output=True, text=True).stdout
 
 
 def targets(kind, args, cwd):
