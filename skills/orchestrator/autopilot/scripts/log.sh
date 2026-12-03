@@ -83,11 +83,11 @@ if [ "${1:-}" = import ]; then
 	columns="$(open_log "$logfile")"
 	[ "$columns" = 7 ] || { printf 'log.sh: %s has no pr column; start a new log to import\n' "$logfile" >&2; exit 1; }
 	n=0 found=0
-	gated_line='^[[:space:]-]*(\*\*Gated[:.]\*\*[[:space:]].*)$'
+	gated_line='^[[:space:]]*([-*+][[:space:]]+)?(\*\*Gated[:.]\*\*[[:space:]].*)$'
 	while IFS= read -r line || [ -n "$line" ]; do
 		n=$((n + 1))
 		if [[ "$line" =~ $gated_line ]]; then
-			verdict="${BASH_REMATCH[1]}"
+			verdict="${BASH_REMATCH[2]}"
 			append "$logfile" 7 "" gated "${verdict%"${verdict##*[![:space:]]}"}" "the author's verdict at planning" "$plan:$n" settled
 			continue
 		fi
