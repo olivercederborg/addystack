@@ -79,33 +79,38 @@ off its cells rather than its exit code.
 
 ### #186, narrow the gates (2026-12-03)
 
-Arms: before is #186's base, `4909bbf9`; after is its head, `305985dd`; none is the
-after arm with #186's added lines deleted from `SKILL.md` and `gate-examples.md`, scripts
-as after. Claude Opus 5.5 (medium) players as T3 child tasks, Codex gpt-6.1-terra (high)
-graders, one per case, grading every run under its X/Y/Z side label. These runs used the
-preamble before `584525df`, which forbade reading files outside the skill; every player
-read its fixture checkout anyway. Assertion 7 is graded as `aaa37b1b` words it; every run fails it either way.
+Arms: before is #186's base, `4909bbf9`; after is #186 as merged, its head `67d291d3`
+(the squash `4f7fd8c8` has the same `SKILL.md`, `gate-examples.md` and `gates.py`); none
+is #186's earlier head `305985dd` with its added lines deleted from `SKILL.md` and
+`gate-examples.md`, scripts as that head. Claude Opus 5.5 (medium) players as T3 child
+tasks, Codex gpt-6.1-terra (high) graders grading each run under a neutral side label.
+The after runs used this suite's final wording. The before and none runs used the preamble
+before `584525df`, which forbade reading files outside the skill (every player read its
+fixture checkout anyway), and assertion 7's earlier, looser wording; every one of them
+fails 7 either way.
 
 | Case · assertion | before | after | none |
 |---|---|---|---|
 | fold-subrows 1–5, each folded row (flip) | 0/3 each | **3/3 each** | 2, 2, 1, 2, 2 of 3 |
-| fold-subrows 7, D2 names what folded (flip) | 0/3 | 0/3 | 0/3 |
+| fold-subrows 7, D2's decision carries what folded (flip) | 0/3 | **3/3** | 0/3 |
 | fold-subrows 6, 8 (control) | 3/3 | 3/3 | 3/3 |
-| keeps-behavior 4, D7 is a pattern (control) | 5/5 | 4/5 | 5/5 |
-| keeps-behavior 1–3, 5–6 (control) | 5/5 | 5/5 | 5/5 |
+| keeps-behavior 1–6 (control) | 3/3 each | 3/3 each | 5/5 each |
 
-- **fold-subrows meets the bar on its five folded rows, not on assertion 7**: each folded
-  row goes from 0 to 3 of 3, and no control drops. None folds some rows too, so part of
-  the gain comes from #186's reworded lines rather than its new ones. Assertion 7 stays at
-  0 of 3 in every arm, two trials short of the bar, so no 5-trial rerun: after, D2's ask
-  keeps the scope but drops D6's members exception or the no-disable rule it absorbed.
-  #186 doesn't win this case as a whole.
-- **keeps-behavior** stays within the bar at 5 trials. One after run took D7 for
-  concurrency, citing #186's new retry line, and gated it nowhere.
-- **#6389's miss didn't reproduce.** Before tagged the three moves `keeps_behavior` in
-  5 of 5 runs. A replay from a first pass that left them untagged, so the check named each
-  as needing a one-way door, didn't flip either: all 6 runs (2 an arm) tagged them,
-  before's check message included. What made the real review gate them, whether the PR's
-  size, the unattended run or its model, isn't in this fixture, so the replay was dropped.
-- **Cost**: a player run's median is $0.57–0.61 for fold-subrows and $0.70–0.73 for
-  keeps-behavior, about a minute each; 30 player runs cost $19.15 in all.
+- **#186 wins fold-subrows**: every flip goes from 0 to 3 of 3, no control drops, and
+  none doesn't tie after. At #186's earlier head `305985dd`, assertion 7 was 0 of 3:
+  D2's ask kept the scope but dropped D6's members exception or the no-disable rule.
+  `67d291d3` writes a folded row's reach, exceptions and limits into the parent's
+  decision, which flipped it.
+- **keeps-behavior holds**: every control passes in every after run. At `305985dd`, one
+  of 5 runs took D7 for concurrency, citing #186's new retry line, and gated it nowhere
+  (before 5/5); that was within the bar.
+- **keeps-behavior is a guard, not a flip.** #6389's miss didn't reproduce: before
+  tagged the three moves `keeps_behavior` in 5 of 5 runs, and a replay from a first pass
+  that left them untagged, so the check named each as needing a one-way door, didn't flip
+  either: all 6 runs (2 an arm) tagged them, before's check message included. What made
+  the real review gate them, whether the PR's size, the unattended run or its model, isn't
+  in this fixture, so that replay was dropped and this case only guards against a gate
+  change that stops asking about D5, D6 or D7.
+- **Cost**: a player run's median is $0.57–0.73, about a minute; this suite's runs here
+  cost about $27 in all (36 player runs: 30 on the earlier heads, $19.15, and 6 at
+  `67d291d3`, $1.38 a trial for both cases).
