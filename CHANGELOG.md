@@ -26,8 +26,8 @@ you had.
   one 🟡, as in `invoice journal scope ✅ · multi-currency export scope 🟡 · 1 of 3 need
   you · R13`, and the coordinator puts it under the next card's headline, which is that
   item's question alone. card-check sends back a coordinator's card on another queue item
-  than the one you just answered when the strip is missing. `queue show` and a card that
-  stays on the same item are unchanged.
+  than the one you just answered when the strip is missing or counts more items than the
+  Queue holds. `queue show` and a card that stays on the same item are unchanged.
 - **A placeholder git identity stops at `git commit` and at the push**: a `git-identity`
   hook, on with the `recommended` preset, refuses a `git commit` whose author or committer
   would carry an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local`

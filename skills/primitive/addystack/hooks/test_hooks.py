@@ -6226,7 +6226,10 @@ class CardCheckSubject(unittest.TestCase):
         # Review of r217, round 3: after a batch, an earlier `queue done` strip still counted the item done after it.
         clean = "Take my three answers for the multi-currency export scope?"
         self.assertIsNone(self.run_hook(self.card(clean, self.STRIP), queue=3))
-        self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(clean, self.STRIP), queue=2))
+        self.assertIn("counts 3 items, but the project's Queue holds 2 now", self.run_hook(self.card(clean, self.STRIP),
+                                                                                         queue=2))
+        # Verify-work of r217's second pass: a `queue add` after `queue done` raises the Queue past the printed count.
+        self.assertIsNone(self.run_hook(self.card(clean, self.STRIP), queue=4))
 
     def test_no_child_done_running_or_quiet_reply_goes_back(self):
         # r217's second pass: the rule reads a key the user typed on a card they saw, so none of these can carry one.

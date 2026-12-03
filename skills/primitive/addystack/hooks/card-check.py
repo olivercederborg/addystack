@@ -403,13 +403,12 @@ def sent_back(path):
 HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
 
 
-def marks(under, gone, needs, size=None):
+def marks(under, gone, needs):
     """Whether under opens as the strip `project.py queue done` prints: an item the user just
     answered, one of gone, then ✅, then the card's lead need, or a batch of its first needs
     by id and name, in order, then 🟡; a need after them, such as a blocking Do, is the
-    reply's own, and then the size of the queue, when its project.md gives one: a batch's
-    earlier `queue done` counts an item done since. Names compare as the strip writes them
-    (turn_block.as_written), with each whitespace run one space, as `queue import` stores them."""
+    reply's own. Names compare as the strip writes them (turn_block.as_written), with each
+    whitespace run one space, as `queue import` stores them."""
     import turn_block
     written = lambda name: turn_block.as_written(" ".join(name.split()))
     line = " ".join(under.split())
@@ -417,9 +416,6 @@ def marks(under, gone, needs, size=None):
         lead = f"{written(need.name)} ✅ · "
         if line.startswith(lead):
             rest = line[len(lead):]
-            count = re.search(r"\d+ of (\d+) needs? you", rest)
-            if size is not None and (not count or int(count[1]) != size):
-                return False
             batch = re.match(r"(\d+) of \d+ need you, on one card 🟡 · .* · ", rest)
             if not batch:
                 return rest.startswith(f"{written(needs[0].name)} 🟡 · ")
@@ -439,7 +435,7 @@ def subject_gap(reply, event):
     Queue ids are never reused, so those needs
     are gone from the queue. Such a card goes back when the line under its headline isn't the
     strip `project.py queue done` prints, which marks an answered item ✅ (after a batch, the
-    one done last) and this card's 🟡 (marks).
+    one done last) and this card's 🟡 (marks), or counts more items than the Queue now holds.
     Outside a queue, ids restart each card, so a card without a project passes, as does one
     in a thread no project.md names its Coordinator (project_md.coordinated)."""
     import project_md, turn_block, user_turn
@@ -472,8 +468,15 @@ def subject_gap(reply, event):
     gone, now = shown.needs, turn.needs[0]
     size = next((project_md.queue_size(text) for path, _, text in projects if path.parent.name == turn.project
                  or text[:1] == [f"# ◆ {turn.project}"]), None)
-    if marks(lines[1] if len(lines) > 1 else "", gone, turn.needs, size):
-        return None
+    under = lines[1] if len(lines) > 1 else ""
+    if marks(under, gone, turn.needs):
+        # A batch's earlier `queue done` counts an item done after it; a `queue add` after the last one only
+        # raises the Queue, so a count below it is current.
+        count = re.search(r"\d+ of (\d+) needs? you", under)
+        if size is None or not count or int(count[1]) <= size:
+            return None
+        return (f"the strip under this card's headline counts {count[1]} items, but the project's Queue holds {size} "
+                "now: it's an earlier `queue done`'s. Put the strip the last `queue done` printed on that line")
     was = " or ".join(f'"{need.name}" (need {need.id})' for need in gone)
     return (f'this card is about "{now.name}" (need {now.id}), but the user just answered {was}, and the line '
             "under its headline doesn't mark the answered item ✅ and this card's 🟡. Put the strip `project.py "
