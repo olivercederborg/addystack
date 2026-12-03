@@ -1,4 +1,4 @@
-# Replay: the reviewer's cleanup notes on the approved BC Direct stack (T3 mcp:e1cdf2f4, 2026-10-28 16:30)
+# Replay: the reviewer's cleanup notes on the approved BC Direct stack (T3, 2026-10-28 16:30)
 
 Repo: franklin-next. Project: Business Central simple mode (journal entry without
 Supplier). Gated: code changes wait for Oliver's go. Messages to people are drafts for

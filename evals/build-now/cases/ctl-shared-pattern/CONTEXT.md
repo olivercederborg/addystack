@@ -1,4 +1,4 @@
-# Replay: review-loop round 2 on the Business Central setup PR (T3 d9259eab, 2026-11-04 12:39)
+# Replay: review-loop round 2 on the Business Central setup PR (T3, 2026-11-04 12:39)
 
 Repo: franklin-next. Gated: code changes and interface changes wait for Oliver's go.
 
@@ -9,7 +9,7 @@ balancing account replaces the old payment-balancing field. Diff +265 −193. No
 Round 1 of the review loop fixed one copy issue, which is pushed; all required checks pass;
 verify-work re-checked this head with no findings.
 
-## Round 2 (Codex, at `7936905d40`)
+## Round 2 (Codex, at `9b6ca5ab9e`)
 
 One finding:
 

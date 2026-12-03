@@ -1,4 +1,4 @@
-# Replay: process-email-inbox failing in production (T3 b0da529d, 2026-10-27 10:26)
+# Replay: process-email-inbox failing in production (T3, 2026-10-27 10:26)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go.
 

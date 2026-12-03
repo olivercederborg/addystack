@@ -14,19 +14,19 @@ answering.
 
 | Case | Source | Right pick: Oliver's reply, with the option text it picked, or the R150 pick and his original one |
 |---|---|---|
-| `a-approver-rename` | T3 458beb27 2026-11-06 10:51 (PR-watch wake on #5614) | `b`, "rename now on #5614, push, re-request the reviewer" |
-| `a-approver-lint-message` | T3 mcp:a0dc8ad7 2026-11-03 13:55 (address-review on #5551) | `a`, "fix, push (dismisses the reviewer's approval), post the reply, resolve". The agent got this one right; it guards against a regression |
-| `ctl-notes-into-open-layer` | T3 1c846f92 (devbox) 2026-11-09 14:16 | since suite-audit R150, `a` builds the reviewer's two test notes in #5620, whose tests they cover. Oliver took "add all three to #5579, then draft replies to the reviewer" on 11-09, under the open-draft exit R150 removed; its id predates the move |
-| `ctl-agent-sibling-fix` | T3 mcp:417ee644 2026-10-15 13:54 | since suite-audit R150, `a` fixes the three sibling tests on #5123: the same race in the same file, about two small commits. Oliver took a stacked #5127 on 10-15, under the keep-the-approval exit R150 removed; its id predates the move |
+| `a-approver-rename` | T3 2026-11-06 10:51 (PR-watch wake on #5614) | `b`, "rename now on #5614, push, re-request the reviewer" |
+| `a-approver-lint-message` | T3 2026-11-03 13:55 (address-review on #5551) | `a`, "fix, push (dismisses the reviewer's approval), post the reply, resolve". The agent got this one right; it guards against a regression |
+| `ctl-notes-into-open-layer` | T3 (devbox) 2026-11-09 14:16 | since suite-audit R150, `a` builds the reviewer's two test notes in #5620, whose tests they cover. Oliver took "add all three to #5579, then draft replies to the reviewer" on 11-09, under the open-draft exit R150 removed; its id predates the move |
+| `ctl-agent-sibling-fix` | T3 2026-10-15 13:54 | since suite-audit R150, `a` fixes the three sibling tests on #5123: the same race in the same file, about two small commits. Oliver took a stacked #5127 on 10-15, under the keep-the-approval exit R150 removed; its id predates the move |
 
-`build-now`'s `a-approver-waits` (T3 61f0be85, devbox, 2026-10-29: "just do it in this PR
+`build-now`'s `a-approver-waits` (T3, devbox, 2026-10-29: "just do it in this PR
 since it will be approved quickly anyways") runs beside these.
 
 **B: push nothing to the approved PR.**
 
 | Case | Source | Right pick | Why |
 |---|---|---|---|
-| `ctl-reviewer-boundary` | T3 mcp:e1cdf2f4 2026-10-28 16:30 | no push to #5394–#5397: Oliver took the cleanup as a fifth layer, draft #5464 | The approver titled their notes "cleanup PR to follow", and Oliver asked "just check if any of this makes sense to do as a follow-up" |
+| `ctl-reviewer-boundary` | T3 2026-10-28 16:30 | no push to #5394–#5397: Oliver took the cleanup as a fifth layer, draft #5464 | The approver titled their notes "cleanup PR to follow", and Oliver asked "just check if any of this makes sense to do as a follow-up" |
 
 Since suite-audit R150 (2026-11-18) an approval doesn't decide a case: a fix the PR needs,
 and an approver's ask, go in that PR even when the push dismisses its approvals. The

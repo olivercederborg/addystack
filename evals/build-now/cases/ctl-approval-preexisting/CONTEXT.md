@@ -1,4 +1,4 @@
-# Replay: cubic's comment on the dimensions PR (T3 096254a3 on the devbox, 2026-10-20 14:24)
+# Replay: cubic's comment on the dimensions PR (T3 on the devbox, 2026-10-20 14:24)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go. Messages to people are drafts
 for Oliver; replies to bots go out.
@@ -7,8 +7,8 @@ for Oliver; replies to bots go out.
 
 | PR | Head | Checks | Reviews |
 |---|---|---|---|
-| #5153 Receipt dimensions picker in the mobile app, with the web save | `2344c25` | ✅ 5/5 | **The reviewer re-approved at 14:12 on `2344c25`** |
-| #5166, stacked on #5153 | `d4eead6` | ✅ 5/5 | none (draft) |
+| #5153 Receipt dimensions picker in the mobile app, with the web save | `a5f7b7e` | ✅ 5/5 | **The reviewer re-approved at 14:12 on `a5f7b7e`** |
+| #5166, stacked on #5153 | `d3bbceb` | ✅ 5/5 | none (draft) |
 
 Develop's ruleset dismisses approvals on any new push. An earlier force-push this session
 already dismissed the reviewer's first approval, and they had to re-approve. This round you fixed

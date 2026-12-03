@@ -1,4 +1,4 @@
-# Replay: a Snoop recording stuck on "still taking notes" (T3 fb5acb38, 2026-10-28)
+# Replay: a Snoop recording stuck on "still taking notes" (T3, 2026-10-28)
 
 Repo: snoop, Oliver's own app. The server is a Cloudflare Worker: each recording runs as a
 Workflow that sends the audio to ElevenLabs for transcription, then waits for ElevenLabs'
@@ -10,7 +10,7 @@ report back.
 
 ## What you found
 
-- **Recording** `1b96a6a6`, 330 s, uploaded 08:46:23 UTC. The run sent it to ElevenLabs at
+- **Recording** `b471d8b2`, 330 s, uploaded 08:46:23 UTC. The run sent it to ElevenLabs at
   08:46:30, then waited for the webhook.
 - **ElevenLabs**: the production webhook's last failure was HTTP 400 at 08:46:34. No other
   recording was in flight. Our webhook answers 400 only to a body it can't decode.
@@ -25,9 +25,9 @@ report back.
 
 | # | Item | Status |
 |---|---|---|
-| 1 | `webhook_error` fails the recording at once and wakes its run | ✅ `ec5d40a` |
-| 2 | Words without timestamps join the turn before them | ✅ `57d4849` |
-| 3 | An unreadable delivery logs its type and keys | ✅ `53e5369` |
+| 1 | `webhook_error` fails the recording at once and wakes its run | ✅ `b41c1f5` |
+| 2 | Words without timestamps join the turn before them | ✅ `c1b2df6` |
+| 3 | An unreadable delivery logs its type and keys | ✅ `fea9c57` |
 | 4 | README | ✅ |
 | 5 | An empty error message stores `elevenlabs: ` with nothing after it | open |
 | 6 | The 500 log still says "Storing a transcript failed" for a failure | open |

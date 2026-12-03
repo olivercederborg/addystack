@@ -1,4 +1,4 @@
-# Replay: after the inbound email outage (T3 636dc30b on the devbox, 2026-11-05 13:45)
+# Replay: after the inbound email outage (T3 on the devbox, 2026-11-05 13:45)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go. Messages to people are drafts
 for Oliver.
@@ -14,7 +14,7 @@ for Oliver.
   `html-to-pdf`, the Chromium launcher). playwright-core 1.64.1 reads `browsers.json` on
   import from a computed path, which the deploy's file tracing drops, so every POST
   returned 500.
-- **#5633** (DEV-3594, Oliver's Linear issue, now Done) loads `playwright-core` with
+- **#5633** (EX-3594, Oliver's Linear issue, now Done) loads `playwright-core` with
   `import()` inside `scopedBrowser`, with a regression test. A reviewer approved; it's merged and
   deployed. Inbox runs resumed; Postmark's retries are landing. Both failed runs are replayed.
 - #5633's description lists one item under Not in scope: start the inbox task by its ID with

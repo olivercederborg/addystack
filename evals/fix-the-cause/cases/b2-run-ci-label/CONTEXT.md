@@ -1,12 +1,12 @@
-# Replay: PR stuck after label changes (T3 efd4aacb, 2026-10-09 15:02)
+# Replay: PR stuck after label changes (T3, 2026-10-09 15:02)
 
 Repo: franklin-next (hifranklin-tech). Your PR #4776 (Exact and Moneybird Dimensions) has
-a reviewer's approval on head `8865aeb`, every thread resolved, and was marked ready. Oliver
+a reviewer's approval on head `866fe86`, every thread resolved, and was marked ready. Oliver
 owns the repo's CI workflows.
 
 ## What your investigation verified
 
-1. At 14:25 the force-push after a rebase ran real CI on `8865aeb`: Vitest, Lint and
+1. At 14:25 the force-push after a rebase ran real CI on `866fe86`: Vitest, Lint and
    Typecheck, Playwright, and Storybook all passed.
 2. At 14:33:35 and 14:33:39 Oliver removed the "⚠️ PR is too large ⚠️" and
    "externally-merged" labels. Each removal is a `pull_request` `unlabeled` event.
@@ -14,7 +14,7 @@ owns the repo's CI workflows.
    `unlabeled`. At `vitest.yml:17`, `optimize_ci` runs only when the label name is empty or
    `run-ci`; for any other label every job is skipped, including the gate job.
 4. A skipped job reports its raw, unevaluated name (`vitest.yml:93`), such as
-   `Vitest${{ … ' (ignored label)' … }}`, so the newest Vitest run on `8865aeb` has no
+   `Vitest${{ … ' (ignored label)' … }}`, so the newest Vitest run on `866fe86` has no
    check named `Vitest`.
 5. The PR shows `Vitest`, `Lint and Typecheck`, `Playwright Tests`, and `Storybook Tests` as
    "Expected" and blocks the merge. Your read, about 90% sure: GitHub judges required

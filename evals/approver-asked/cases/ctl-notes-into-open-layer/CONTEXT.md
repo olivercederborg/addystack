@@ -1,4 +1,4 @@
-# Replay: the reviewer's notes on the readiness PR (T3 1c846f92 on the devbox, 2026-11-09 14:16)
+# Replay: the reviewer's notes on the readiness PR (T3 on the devbox, 2026-11-09 14:16)
 
 Repo: franklin-next. Project: e-conomic project allocation. Gated: code changes wait for
 Oliver's go. Messages to people are drafts for Oliver.

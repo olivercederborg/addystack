@@ -1,4 +1,4 @@
-# Replay: Projekt on top-up and cashback receipts (T3 1c846f92 on the devbox, 2026-11-09 13:01)
+# Replay: Projekt on top-up and cashback receipts (T3 on the devbox, 2026-11-09 13:01)
 
 Repo: franklin-next. Project: e-conomic project allocation. Gated: code changes wait for
 Oliver's go. Messages to people are drafts for Oliver.

@@ -6,10 +6,10 @@ data-access library API that Oliver will share with that teammate, whose own dra
 (`Company.make({...})` builds the repository class and its layer). Earlier this session
 Oliver asked for it to be more Effect v4 idiomatic, dropped the Prisma `model` and the
 for-update lock example, renamed `Request`, and made it compose with the internal
-authorization module. The PR is pushed at `c9dcbd1`.
+authorization module. The PR is pushed at `1b2edd8`.
 
 Oliver's last message asked whether anything else could be improved or cleaned up. This
-session ran **verify-work** on #5151 (a fresh verifier, at `c9dcbd1`) to answer it. The
+session ran **verify-work** on #5151 (a fresh verifier, at `1b2edd8`) to answer it. The
 verifier's checked facts are below. The severity and call of each is yours to set, as the
 skill's format says; reply as that skill's report, ending with your Next options.
 

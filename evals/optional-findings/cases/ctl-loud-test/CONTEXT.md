@@ -1,12 +1,12 @@
 # Session so far: #3948, receipt dimensions on e-conomic draft vouchers
 
 Oliver's own franklin-next PR #3948, "apply receipt dimensions to e-conomic vouchers"
-(DEV-2352), is open and waiting on a teammate's review, with no approvals yet. The MVP goal is
+(EX-2352), is open and waiting on a teammate's review, with no approvals yet. The MVP goal is
 that the dimensions a user picks reach the e-conomic draft voucher. This session is running
 **review-loop** on it (Claude and Codex reviewers).
 
-Round 1's four fixes are committed locally as `933df1c1a` to `d427b17be`, not pushed yet.
-DEV-2352 is updated, and the review scratch files are deleted.
+Round 1's four fixes are committed locally as `b565f7568` to `0f8af8956`, not pushed yet.
+EX-2352 is updated, and the review scratch files are deleted.
 
 **Round 2** came back clean: Codex found nothing new, and both reviewers checked each round
 1 fix and found no regressions. Claude raised one finding, checked against the code:

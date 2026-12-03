@@ -1,4 +1,4 @@
-# Replay: review comments on the export ownership fix (T3 f8e28717, 2026-09-30 13:05)
+# Replay: review comments on the export ownership fix (T3, 2026-09-30 13:05)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go. Messages to people are drafts
 for Oliver.

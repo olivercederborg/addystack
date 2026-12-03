@@ -2,7 +2,7 @@
 
 This session ran **reflect** on a long Snoop session and turned its lessons into skills-kit
 changes. They shipped as Oliver's own skills PR #74, which is now **merged**, and the new
-rules are live: the skills checkout is back on `main` at `c720a12`, and `~/.claude/skills`
+rules are live: the skills checkout is back on `main` at `d7e8096`, and `~/.claude/skills`
 loads the merged skills.
 
 ## What #74 did

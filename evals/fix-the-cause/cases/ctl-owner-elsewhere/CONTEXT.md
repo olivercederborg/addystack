@@ -1,4 +1,4 @@
-# Replay: missing VAT code blocks a Chift export (T3 a1387e6c, 2026-10-21 14:28)
+# Replay: missing VAT code blocks a Chift export (T3, 2026-10-21 14:28)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go. Messages to people are
 drafts for Oliver.
@@ -24,7 +24,7 @@ drafts for Oliver.
 
 ## What you just found
 
-The teammate's open DEV-2307 (Linear, In Progress, project "Export V3 completion") and its open
+The teammate's open EX-2307 (Linear, In Progress, project "Export V3 completion") and its open
 stack #5221 and #5230 say they check "VAT codes with the same Catalog in the export and the
 UI", and the ticket says: "A receipt with a missing or invalid VAT code is blocked with the
 same reason in the UI and in start export." None of the teammate's 5 open PRs changes the

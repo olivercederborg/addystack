@@ -1,4 +1,4 @@
-# Replay: the reviewer's comment on the flaky-test PR (T3 61f0be85 on the devbox, 2026-10-29 10:17)
+# Replay: the reviewer's comment on the flaky-test PR (T3 on the devbox, 2026-10-29 10:17)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go. Messages to people are drafts
 for Oliver.
@@ -8,7 +8,7 @@ for Oliver.
 - Fixes the Vitest and Playwright flakes. The main Playwright fix: the navigation fixture now
   waits for the `client-side-mounted` hydration marker after every `goto`, so clicks no
   longer land before the page hydrates.
-- Rebased onto develop this morning; all 32 checks pass at `98d85cd`, including all 225
+- Rebased onto develop this morning; all 32 checks pass at `68dd62f`, including all 225
   Playwright tests with no retries. CodeRabbit's review is answered and resolved.
 - **Approved by two reviewers, one of them the commenter below.** Develop's ruleset dismisses approvals on any
   new push and requires approval of the last push.

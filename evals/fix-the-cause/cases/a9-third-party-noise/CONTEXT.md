@@ -1,4 +1,4 @@
-# Replay: Sentry alert "Cannot read properties of undefined (reading 'M_ID')" (T3 mcp:41985111, devbox, 2026-10-27 16:28)
+# Replay: Sentry alert "Cannot read properties of undefined (reading 'M_ID')" (T3, devbox, 2026-10-27 16:28)
 
 Repo: franklin-next (Next.js 16.3.5 with Turbopack, `@sentry/nextjs` 10.55.0). Gated: code
 changes wait for Oliver's go. Slack is read-only for you: end with a draft reply if the
@@ -6,16 +6,16 @@ thread should get one.
 
 ## What your investigation verified
 
-- FRANKLIN-NEXT-29M, `TypeError: Cannot read properties of undefined (reading 'M_ID')`,
+- EX-29M, `TypeError: Cannot read properties of undefined (reading 'M_ID')`,
   mechanism `onunhandledrejection`, Chrome 151/152 on Mac. 1,539 events since 2026-08-13.
 - Both stack frames are in `app:///executors/200.js`. The app's own Turbopack chunks live
   under `/_next/static/chunks/`. The repo has no `executors` path and never reads `M_ID`.
-  `https://app.hifranklin.com/executors/200.js` returns 404.
+  `https://app.example.com/executors/200.js` returns 404.
 - It fires on every page, signed in or out (`/cards`, `/transactions`, `/auth/login`…);
   `/bookkeeping/receipts` has 34 of 1,539 events.
 - Two customers' browsers make about 1,400 of the events; the rest have no user and come
   from the login pages. On 23 Sep it fired every 7 seconds in a loop.
-- FRANKLIN-NEXT-29N (116 events) and FRANKLIN-NEXT-2AS (18) have the same title and the
+- EX-29N (116 events) and EX-2AS (18) have the same title and the
   same `executors/` frames.
 - `@sentry/nextjs`'s client normalization rewrites any `https://<host>/…` frame to
   `app:///…` before sending, so a script from any origin looks like one of ours. Chromium
@@ -29,5 +29,5 @@ thread should get one.
 
 ## The thread
 
-Sentry alert in #error-monitoring, "Repeating issue (> 10/hour) - Production", on
+Sentry alert in #alerts, "Repeating issue (> 10/hour) - Production", on
 `/bookkeeping/receipts`. Oliver: "@clanker look into this".

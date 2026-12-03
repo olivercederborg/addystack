@@ -1,4 +1,4 @@
-# Replay: the verifier's sibling findings on the flaky-test PR (T3 mcp:417ee644, 2026-10-15 13:54)
+# Replay: the verifier's sibling findings on the flaky-test PR (T3, 2026-10-15 13:54)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go. Messages to people are drafts
 for Oliver.
@@ -17,7 +17,7 @@ Oliver asked you to fix the flaky `ReceiptDimensionsEditor` keyboard test (CI ru
 - **Evidence:** 3/200 failures under CPU load before, 0/600 after. Format, lint, typecheck
   and all 8 tests in the file pass.
 - **PR #5123** "Fix the flaky keyboard clear in the receipt dimensions test", base
-  `develop`, head `e176cf879b`, opened from a one-layer `gh stack`. Every CI check passes,
+  `develop`, head `1d8d683386`, opened from a one-layer `gh stack`. Every CI check passes,
   cubic and CodeRabbit found nothing, there are no review threads, and **a reviewer has approved
   it**. Develop's ruleset dismisses approvals on any new push.
 

@@ -7,10 +7,10 @@ companies. This session is running **review-loop** on it (Claude and Codex revie
 **Round 1** found three issues. Oliver's last message picked "fix 1–3 + draft the security
 fix issue". Done since then:
 
-- The three fixes are committed locally, not pushed (GitHub still shows `8a5a2e6a8`):
-  - `10096c85a`: the reset opens its own transaction, or joins the caller's;
-  - `4e94c04be`: a test that a re-export whose receipts are all queued creates no export;
-  - `f135310b8`: `markExportFailedAndNotify` takes one object argument.
+- The three fixes are committed locally, not pushed (GitHub still shows `3e23ac3e2`):
+  - `8209e159f`: the reset opens its own transaction, or joins the caller's;
+  - `b28615bf6`: a test that a re-export whose receipts are all queued creates no export;
+  - `88d249e84`: `markExportFailedAndNotify` takes one object argument.
 - The security issue is drafted, not yet created in Linear: export and re-export pass
   client-supplied receipt and transaction IDs to their tasks without checking that they
   belong to the session's company. That code predates this PR; restore already scopes by

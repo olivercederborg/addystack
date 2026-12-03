@@ -1,8 +1,8 @@
 # Session so far: #5612, Receipt Dimensions through Catalog.load
 
 Oliver's own franklin-next PR #5612, "Load Receipt Dimensions through Catalog.load"
-(DEV-3239), is a **draft** with the `run-ci` label and no reviews or approvals. A worker
-under this project's coordinator built it; CI passes 22 jobs at `9b32605`. It moves Receipt
+(EX-3239), is a **draft** with the `run-ci` label and no reviews or approvals. A worker
+under this project's coordinator built it; CI passes 22 jobs at `277df59`. It moves Receipt
 Dimensions onto the shared `Catalog.load` path that VAT codes and Suppliers already use.
 
 Oliver's last message asked for a review of #5612: "Make sure it's idiomatic and follows
