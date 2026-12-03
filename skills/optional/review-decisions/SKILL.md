@@ -201,9 +201,9 @@ By hand only; with `--slack` the run ends at step 4.
 
 - Re-check the PR's own diff: `gh pr view <PR> --json headRefOid,baseRefOid`, then fetch
   and compute its merge base as in step 1. When the head or the merge base differs from the
-  one the drafts were shown at, find the decisions in the delta, walk each new or changed
-  one as in step 3, apply step 1's **A push since the handoff**, redo the drafts, and post
-  only after the reviewer agrees to them again.
+  one the drafts were shown at, walk the decisions the delta touched as step 1's **The PR's
+  own diff** says, as in step 3, apply step 1's **A push since the handoff**, redo the
+  drafts, and post only after the reviewer agrees to them again.
 - After the reviewer's explicit go on the drafts as shown, post its verdict's event only,
   with the [posting commands](references/posting.md).
 - Requesting changes and merging stay with the reviewer.
