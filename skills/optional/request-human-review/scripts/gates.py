@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""request-human-review's gate verdict: which of a PR's decisions need a human, and what an
-unattended reviewer that decides on its own review alone does with the PR, as the author sees it.
+"""request-human-review's gate verdict: which of a PR's decisions need a human, and whether
+the PR's author gave each one a verdict on the Gated line (gated_line.py's grammar).
 
 GATES.json, written by the agent from the whole PR (base...head), never a re-review's delta:
 
@@ -22,11 +22,16 @@ a one-way-door decision at its code, in every repository, when the change there 
 code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
 one-way-door decision at code whose entries all keep their behavior fails check. `split`
 (absent is null) is the review's suggestion to split the PR, by topic or area: check fails
-when more than SPLIT_OVER decisions are gated and it is empty.
+when more than SPLIT_OVER decisions are gated and it is empty. Each gated decision needs the
+author's verdict on the Gated line, whatever it says.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head;
                                   once it passes, the review areas when 3 or more change, as a hint
-    gates.py decide GATES.json    what an unattended reviewer would do with no held finding
+    gates.py settle N [--log LOG] SEGMENT...
+                                  write the author's verdicts into the PR's Gated line: LOG's
+                                  `gated` rows, then the body's own line, then each SEGMENT, such as
+                                  'D4 review requested from `@leo`' or 'skipped by author'; prints the line
+    gates.py line N               the PR's Gated line as JSON; exit 1 without one
     gates.py own-diff BASE HEAD   the PR's own-diff fingerprint, run in the repository's checkout
 """
 from __future__ import annotations
@@ -36,6 +41,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Sequence
 
@@ -47,11 +53,6 @@ GATES = {'one-way-door': 'one-way door', 'pattern': 'new or changed pattern',
          'interface': 'architectural or interface decision', 'product': 'important product decision',
          'feature-flag': 'feature flag change'}
 AREAS = ('money-movement', 'auth', 'tenancy', 'concurrency', 'dependencies')
-# What an unattended reviewer does, from the most to the least blocking.
-ACTIONS = ('request-changes', 'needs-human', 'approve')
-# Whether the review's read-only pass by the other provider ran: not-needed is review-code's
-# skip for a diff that changes no behavior; missing is any other reason it didn't run.
-SECOND_OPINION = ('ran', 'not-needed', 'missing')
 SHA = re.compile(r'[0-9a-f]{40}')
 TABLE_ROW = re.compile(r'^\s*\|\s*(D\d+)\s*\|', re.M)
 # The one sensitive area a script can see in a diff: a changed lockfile is a dependency change.
@@ -135,14 +136,20 @@ def current(verdict: dict, pr_body: str, base: str, head: str, number: int | Non
     """Every problem with acting on a loaded verdict now: check's, then, once those pass, a PR
     whose diff against its current base isn't the one judged from the verdict's base, as after
     a move to another base, then money movement with no one-way door, a one-way door on code that
-    keeps its behavior, a lockfile the verdict lists no dependencies for, and too many gated
-    decisions with no split named. Each caller that acts
-    on a verdict asks this, so they stay in step."""
+    keeps its behavior, a lockfile the verdict lists no dependencies for, too many gated
+    decisions with no split named, and each gated decision the body's Gated line doesn't
+    settle. Each caller that acts on a verdict asks this, so they stay in step."""
     problems = check(verdict, pr_body, head, number)
     if not problems and not same_diff(verdict['base'], base, head):
         problems.append(f"the PR's diff against its base is not the one the gates judged from {verdict['base']}; "
                         'review it again')
-    return problems or doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head) + crowded(verdict)
+    if problems:
+        return problems
+    try:
+        missing = unsettled(verdict, gated_line.read(pr_body))
+    except ValueError as error:
+        missing = [str(error)]
+    return doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head) + crowded(verdict) + missing
 
 
 def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
@@ -202,14 +209,48 @@ def unsettled(verdict: dict, line: gated_line.GatedLine | None) -> list[str]:
     """One problem per gated decision the PR's Gated line gives no verdict, per gated decision
     with no `D<n>` (give it a Decisions row), and for `none` while something is gated. Never
     what a verdict says: any author verdict settles its decision, `skipped by author` all."""
-    raise NotImplementedError("not implemented")
+    needing = gated(verdict)
+    if not needing:
+        return []
+    if line is not None and line.everything is not None:
+        if line.everything.strip().lower() != 'none':
+            return []
+        return [f"the Gated line says none, but {len(needing)} decision{'s' * (len(needing) != 1)} need a person: "
+                + ', '.join(decision['id'] or decision['decision'] for decision in needing)]
+    given = line.verdicts if line is not None else {}
+    return [f'{decision["id"]} ({GATES[decision["gate"]]}) has no verdict on the Gated line: ask the author'
+            if decision['id'] else
+            f'"{decision["decision"]}" at {decision["code"]} ({GATES[decision["gate"]]}) needs a person but has no '
+            'Decisions row: give it a row, then ask the author for its verdict'
+            for decision in needing if not decision['id'] or decision['id'] not in given]
 
 
 def settle(number: int, segments: Sequence[str], log: Path | None = None) -> str:
     """Writes the author's verdicts into PR number's body, its Gated line's only writer: the
     log's `gated` rows, then the body's own line, then segments, folded in that order so the
     body wins over the log. Returns the line as written."""
-    raise NotImplementedError("not implemented")
+    body = json.loads(_gh('pr', 'view', str(number), '--json', 'body'))['body'] or ''
+    own = gated_line.read(body)
+    line = gated_line.fold(None, [*_logged(log), *([gated_line.render(own)] if own else []), *segments])
+    written = gated_line.put(body, line)
+    if written != body:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'body.md'
+            path.write_text(written)
+            _gh('pr', 'edit', str(number), '--body-file', str(path))
+    return gated_line.render(line)
+
+
+def _logged(log: Path | None) -> list[str]:
+    """The decision cell of each row of a show-me-your-work log whose phase is `gated`, in order."""
+    if log is None:
+        return []
+    rows = [row.split('\t') for row in Path(log).read_text().splitlines()[1:]]
+    return [row[2] for row in rows if len(row) > 2 and row[1] == 'gated' and row[2].strip()]
+
+
+def _gh(*arguments) -> str:
+    return subprocess.run(['gh', *arguments], capture_output=True, text=True, check=True, timeout=60).stdout
 
 
 # More gated decisions than this, and the review suggests a split.
@@ -240,52 +281,6 @@ def areas(base: str, head: str, cwd: str = '.') -> dict:
     return changed
 
 
-
-def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
-    """Whether a second opinion that didn't run needs a person in its place: only on a PR that
-    touches a sensitive area. Elsewhere the review names it and stands without it."""
-    return second_opinion == 'missing' and bool(verdict.get('sensitive'))
-
-
-def decide(verdict: dict, holds: bool, second_opinion: str) -> str:
-    """The unattended reviewer's action. A finding that holds the approval requests changes; a
-    gate, or a review whose second opinion didn't run on a PR that touches a sensitive area, needs
-    a human; otherwise it approves. Required checks play no part: the repository's rules hold the
-    merge until they pass."""
-    if second_opinion not in SECOND_OPINION:
-        raise ValueError(f'second_opinion is one of {", ".join(SECOND_OPINION)}')
-    if holds:
-        return 'request-changes'
-    if gated(verdict) or second_opinion_needs_human(verdict, second_opinion):
-        return 'needs-human'
-    return 'approve'
-
-
-def line(decision: dict) -> str:
-    """A gated decision as one Markdown list item, the same in a review and a handoff."""
-    label = decision['id'] or 'Not in the Decisions table'
-    return f'- **{label}** · {GATES[decision["gate"]]}: {decision["decision"]} · `{decision["code"]}` · {decision["why"]}'
-
-
-def section(verdict: dict, no_second_opinion: str | None = None) -> str:
-    """The review's Markdown for a person: the "Needs a human" list, naming each gated decision
-    and, given why, that the review's second opinion didn't run, when either applies; then the
-    split, as a paragraph of its own so no reader takes it for a decision. '' when none applies."""
-    parts = []
-    if gated(verdict) or no_second_opinion is not None:
-        lines = ['**Needs a human.** ' + ("These decisions need a person's approval; the rest of the PR follows "
-                                         'established patterns:' if gated(verdict) else 'A person approves this PR:'), '']
-        lines += [line(decision) for decision in gated(verdict)]
-        if no_second_opinion is not None:
-            lines.append(f"- **Second opinion** · the other provider's review didn't run ({no_second_opinion}), "
-                         'so a person reviews in its place')
-        parts.append('\n'.join(lines) + '\n')
-    # One line, so a second line can't start a list item.
-    if split := ' '.join(text.strip() for text in str(verdict.get('split') or '').splitlines() if text.strip()):
-        parts.append(f'**Consider splitting.** {split}\n')
-    return '\n'.join(parts)
-
-
 def _area_hint(base: str, head: str):
     """Prints the PR's review areas when 3 or more change, as a hint for the split rule; never a failure."""
     try:
@@ -302,8 +297,7 @@ def _area_hint(base: str, head: str):
 def main(arguments):
     if len(arguments) == 3 and arguments[0] == 'check':
         verdict = load(arguments[2])
-        pr = json.loads(subprocess.run(['gh', 'pr', 'view', arguments[1], '--json', 'body,headRefOid,baseRefOid'],
-                                       capture_output=True, text=True, check=True, timeout=60).stdout)
+        pr = json.loads(_gh('pr', 'view', arguments[1], '--json', 'body,headRefOid,baseRefOid'))
         problems = current(verdict, pr['body'], pr['baseRefOid'], pr['headRefOid'], int(arguments[1]))
         print('\n'.join(problems) or f'{arguments[2]} covers the PR at {verdict["head"]}')
         if not problems:
@@ -312,12 +306,18 @@ def main(arguments):
     if len(arguments) == 3 and arguments[0] == 'own-diff':
         print(own_diff(arguments[1], arguments[2]))
         return 0
-    if len(arguments) == 2 and arguments[0] == 'decide':
-        verdict = load(arguments[1])
-        action = decide(verdict, holds=False, second_opinion='ran')
-        print('needs a human: ' + ', '.join(decision['id'] or decision['decision'] for decision in gated(verdict))
-              if action == 'needs-human' else 'no gate: an unattended reviewer approves once nothing holds it, '
-              'and its second opinion ran or wasn\'t needed, or the PR touches no sensitive area')
+    if len(arguments) >= 2 and arguments[0] == 'settle' and arguments[1].isdigit():
+        log, segments = (Path(arguments[3]), arguments[4:]) if arguments[2:3] == ['--log'] and len(arguments) > 3 \
+            else (None, arguments[2:])
+        print(settle(int(arguments[1]), segments, log))
+        return 0
+    if len(arguments) == 2 and arguments[0] == 'line':
+        found = gated_line.read(json.loads(_gh('pr', 'view', arguments[1], '--json', 'body'))['body'])
+        if found is None:
+            print(f'#{arguments[1]} has no Gated line', file=sys.stderr)
+            return 1
+        print(json.dumps({'everything': found.everything, 'verdicts': {decision: verdict._asdict() for decision, verdict
+                                                                        in found.verdicts.items()}}, indent=1))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

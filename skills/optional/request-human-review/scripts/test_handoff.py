@@ -34,7 +34,7 @@ def verdict(*decisions):
 
 class Plan(unittest.TestCase):
     def facts(self, **changes):
-        return {'viewer': 'reviewer-app[bot]', 'author': 'carol', 'body': '', 'base': BASE, 'head': HEAD,
+        return {'viewer': 'reviewer-app[bot]', 'author': 'carol', 'body': '**Gated:** skipped by author', 'base': BASE, 'head': HEAD,
                 'rules': RULES, 'changed': ['packages/billing/a.ts', 'packages/billing/rpc.ts', 'packages/auth/b.ts', 'docs/adr/1.md'],
                 'settings': SETTINGS, 'standing': standing(), 'engaged': [], 'handoffs': [], **changes}
 
@@ -396,7 +396,8 @@ class Facts(unittest.TestCase):
         # bob's request was removed: left out, with why. dave was removed, then requested again: back in.
         self.assertEqual({login: entry['away'] for login, entry in facts['standing'].items()},
                          {'alice': None, 'bob': 'request removed from this PR', 'dave': None})
-        drafted = Plan().plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')), {**facts, 'engaged': []})
+        drafted = Plan().plan(verdict(decision('D1', 'packages/billing/rpc.ts:12')),
+                              {**facts, 'engaged': [], 'body': '**Gated:** skipped by author'})
         self.assertEqual([reviewer['login'] for reviewer in drafted['request']], ['alice'])
         self.assertIn('- Not asked: `bob` (request removed from this PR)', drafted['comment'])
         # A removed request for someone REVIEWERS doesn't name changes nothing.
