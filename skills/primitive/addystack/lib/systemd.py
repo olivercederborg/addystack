@@ -43,8 +43,11 @@ class Unit:
     noun = "systemd unit"
 
     def path(self) -> Path:
-        """<label>.service in the user's systemd folder, under $XDG_CONFIG_HOME, else ~/.config."""
-        return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user" / f"{self.label}.service"
+        """~/.config/systemd/user/<label>.service. The user's systemd reads units there by
+        its own environment, set when it started, so an XDG_CONFIG_HOME the installing
+        shell exports would put the unit where it never looks. A user manager started
+        with another XDG_CONFIG_HOME doesn't find it, and the start fails."""
+        return Path.home() / ".config" / "systemd" / "user" / f"{self.label}.service"
 
     def service(self) -> str:
         return f"{self.label}.service"

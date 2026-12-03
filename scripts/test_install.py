@@ -1245,6 +1245,10 @@ class GuardService(Home):
         self.assertIn("WantedBy=default.target", text)
         self.assertNotIn("{{", text)
 
+    def test_the_unit_goes_where_the_user_manager_reads_whatever_the_shell_exports(self):
+        with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.home / "elsewhere")}):
+            self.assertEqual(self.guard.plist(), self.unit)
+
     def test_plan_writes_the_unit_and_no_process_limit(self):
         writes = {}
         changes, owned = self.guard.plan({"kit": str(KIT)}, writes, False)
