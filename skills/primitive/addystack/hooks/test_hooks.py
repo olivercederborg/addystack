@@ -4908,7 +4908,7 @@ class ReadyGate(unittest.TestCase):
             pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
             return self.denial("gh pr ready 12")
 
-        install = ("Install request-human-review with `bunx skills add olivercederborg/addystack -g --skill "
+        install = ("Install request-human-review with `npx skills add olivercederborg/addystack -g --skill "
                    "request-human-review`, then read its SKILL.md and follow its mark-ready step")
         self.assertEqual(ready(table), "Ready gate: #12 has Decisions rows but no Gated line, the author's verdict on "
                                        f"each gated decision. {install}, which gets the author's verdicts onto the Gated "

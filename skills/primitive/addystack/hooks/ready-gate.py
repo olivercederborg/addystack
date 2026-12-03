@@ -431,7 +431,7 @@ def mark_ready_step():
     if os.path.isfile(skill):
         return (f"Read `{skill.replace(os.path.expanduser('~'), '~', 1)}` and follow its mark-ready step, which gets "
                 "the author's verdicts onto the Gated line and, on their go, requests whom it names")
-    return ("Install request-human-review with `bunx skills add olivercederborg/addystack -g --skill "
+    return ("Install request-human-review with `npx skills add olivercederborg/addystack -g --skill "
             "request-human-review`, then read its SKILL.md and follow its mark-ready step, which gets the author's "
             "verdicts onto the Gated line and, on their go, requests whom it names")
 
