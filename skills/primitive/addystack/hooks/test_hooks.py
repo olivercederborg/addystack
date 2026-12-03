@@ -6049,9 +6049,10 @@ class CardCheckSubject(unittest.TestCase):
 
     THREAD = "thread-books"
 
-    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD, notices=(), queue=None):
+    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD, notices=(), queue=None, child=False):
         """notices: (what the agent wrote before it, or None; whether that ended its turn; the
-        notice another agent sent), each after prompt. queue: how many rows the project's Queue holds."""
+        notice another agent sent), each after prompt. queue: how many rows the project's Queue holds.
+        child: T3's database says a delegated task owns the session."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         books = pathlib.Path(folder.name) / "orchestrate" / "books"
@@ -6068,6 +6069,10 @@ class CardCheckSubject(unittest.TestCase):
         path.write_text("".join(json.dumps(entry) + "\n" for entry in [answered, claude_said(prompt[0]), *later,
                                                                         claude_wrote(reply)]))
         db = t3_state(folder.name, [prompt, *((notice, "agent") for _, _, notice in notices)], self.SESSION)
+        if child:
+            with contextlib.closing(sqlite3.connect(db)) as state, state:
+                for table in ("orchestration_v2_projection_provider_threads", "orchestration_v2_projection_messages"):
+                    state.execute(f"update {table} set thread_id = 'thread:delegated-task:abc'")
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "transcript_path": str(path),
              "session_id": self.SESSION}),
@@ -6222,6 +6227,22 @@ class CardCheckSubject(unittest.TestCase):
         clean = "Take my three answers for the multi-currency export scope?"
         self.assertIsNone(self.run_hook(self.card(clean, self.STRIP), queue=3))
         self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(clean, self.STRIP), queue=2))
+
+    def test_no_child_done_running_or_quiet_reply_goes_back(self):
+        # r217's second pass: the rule reads a key the user typed on a card they saw, so none of these can carry one.
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        self.assertIsNotNone(self.run_hook(cited))
+        cases = {
+            "a T3 delegated child": (cited, {"child": True}),
+            "a done reply": ("✅ **Invoice journal scope is with R12.**\n\n" + block(
+                {"state": "done", "needs": [], "options": [], "project": "books"}), {}),
+            "a running reply": ("⏳ **R12 is building the journal fix, 1 min in**\n\n" + block(
+                {"state": "running", "elapsed": "1 min", "project": "books"}), {}),
+            "a quiet tick, its block alone": (block(self.NEXT), {}),
+        }
+        for name, (reply, extra) in cases.items():
+            with self.subTest(name):  # a quiet tick after a typed prompt goes back, but for the card on screen
+                self.assertNotIn("This card is about", self.run_hook(reply, **extra) or "")
 
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.
