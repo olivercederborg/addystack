@@ -14,7 +14,7 @@ when). Its sections:
   `Proof:`.
 - **Phases**: one line per finished phase, `- <date> · <NN-slug>: <result> · <archive>`,
   added by `phase`.
-- **Queue**: what waits on the user, as step 5 orders it: a row per real call, stuck
+- **Queue**: what waits on the user, in the order `queue show` prints: a row per real call, stuck
   run, or Do, with the id its turn-block need carries, never reused, and `Next id:` above
   the table. `queue import`, `queue add`, `queue batch` (a call queued before its batch
   was known), and `queue done` are its only writers, and `done` adds the item, who asked
