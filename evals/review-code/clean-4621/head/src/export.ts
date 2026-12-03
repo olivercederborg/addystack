@@ -14,7 +14,7 @@ export const toCsv = (rows: Row[]) =>
 // Names the file after the export's date range, both YYYY-MM-DD.
 const fileName = (from: string, to: string) => `top-ups-${from}-${to}.csv`
 
-export const downloadExport = (from: string, to: string, topUps: Row[]) => ({
+export const buildExportFile = (from: string, to: string, topUps: Row[]) => ({
   fileName: fileName(from, to),
   body: toCsv(exportRows(topUps)),
 })

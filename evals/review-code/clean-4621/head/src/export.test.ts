@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { downloadExport, toCsv } from "./export"
+import { buildExportFile, toCsv } from "./export"
 
 test("toCsv writes a header and one line per row", () => {
   expect(toCsv([{ amount: 10, currency: "EUR" }, { amount: 20, currency: "USD" }])).toBe("amount,currency\n10,EUR\n20,USD")
@@ -18,8 +18,8 @@ test.each([
   expect(toCsv([{ amount: 10, currency }])).toBe(`amount,currency\n10,${field}`)
 })
 
-test("downloadExport names the file after the full date range", () => {
-  expect(downloadExport("2026-01-01", "2026-01-15", [{ amount: 10, currency: "EUR" }])).toEqual({
+test("buildExportFile names the file after the full date range", () => {
+  expect(buildExportFile("2026-01-01", "2026-01-15", [{ amount: 10, currency: "EUR" }])).toEqual({
     fileName: "top-ups-2026-01-01-2026-01-15.csv",
     body: "amount,currency\n10,EUR",
   })
