@@ -80,7 +80,7 @@ Project: <project>
 Proof: <the unit's evidence>
 Decisions:
 <the project.md decisions this unit needs, one `D<n>. …` line each, ending
-`[assumed]` on any the user didn't make, and the plan's Gated line>
+`[assumed]` on any the user didn't make, and the Gated verdicts on them>
 You own this stack: run the user's router flow (autopilot for code), push each layer
 as soon as it builds so checks start on it, and restack it yourself. The coordinator
 owns every PR watch.
