@@ -64,6 +64,19 @@ class Read(unittest.TestCase):
                          ['leo', 'ann'])
         self.assertEqual(gated_line.reviewers(None), [])
 
+    def test_only_a_verdict_that_starts_with_review_requested_asks_for_review(self):
+        line = gated_line.read('**Gated.** D1 no review requested from @leo · D2 agreed, review requested from @ann '
+                               'once · D3 Review Requested from @Bob · D4 review requested')
+        self.assertEqual({decision: verdict.reviewers for decision, verdict in line.verdicts.items()},
+                         {'D1': (), 'D2': (), 'D3': ('Bob',), 'D4': ()})
+        self.assertEqual([decision for decision, verdict in line.verdicts.items() if gated_line.ASKS.match(verdict.text)],
+                         ['D3', 'D4'])
+        self.assertEqual(gated_line.reviewers(gated_line.read('**Gated:** no review requested from @leo')), [])
+        # Only a leading request's logins take backticks.
+        self.assertEqual(gated_line.render(line), '**Gated.** D1 no review requested from @leo · D2 agreed, review '
+                                                  'requested from @ann once · D3 Review Requested from `@Bob` · '
+                                                  'D4 review requested')
+
     def test_a_crlf_body_reads_like_any_other(self):
         self.assertEqual(gated_line.read('Intro\r\n**Gated.** D1 mine\r\nMore\r\n').verdicts, {'D1': Verdict('mine', ())})
 

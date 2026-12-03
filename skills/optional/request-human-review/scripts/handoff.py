@@ -12,9 +12,10 @@ The PR's author runs it at mark-ready, after their go, while the PR is still a d
     handoff.py N GATES.json                                   print the draft
     handoff.py N GATES.json --disclosure LINE --send          post it, then request
 
-A decision whose verdict says `review requested from` goes to the logins it names; one that
-says `review requested` and names nobody goes to REVIEWERS' suggestion for its area
-(reviewers.suggest). A decision with any other verdict isn't sent. A verdict naming the PR's
+A decision whose verdict starts with `review requested from` goes to the logins it names; one
+that starts with `review requested` and names nobody goes to REVIEWERS' suggestion for its
+area (reviewers.suggest). A decision with any other verdict, `no review requested` included,
+isn't sent. A verdict naming the PR's
 author is refused, and so is a verdict gates.current() has a problem with.
 
 It posts when the author has no handoff yet, or when any decision's key, wording, ask or
@@ -57,8 +58,6 @@ import reviewers  # noqa: E402
 GITHUB = Path(__file__).resolve().parent / 'github.sh'
 MARK, VERSION = 'addystack-handoff', 2
 BLOCK = re.compile(rf'<!-- {MARK}:v(\d+)\n(.*?)\n-->', re.S)
-# A verdict that sends its decision to review, naming whom or not.
-ASKS = re.compile(r'\breview requested\b', re.I)
 FIELDS = ('key', 'id', 'gate', 'decision', 'ask', 'why', 'code', 'domain')
 
 
@@ -126,7 +125,7 @@ def plan(number: int, verdict: dict, disclosure: str) -> dict:
     for decision in reviewers.place(rules, [{**decision, 'key': key(decision)} for decision in gates.gated(verdict)],
                                     facts['changed']):
         text, logins = _verdict(line, decision['id'])
-        if not ASKS.search(text):
+        if not gated_line.ASKS.match(text):
             continue
         suggested = reviewers.suggest(rules, decision['domain'], author)
         logins = list(logins) or ([suggested] if suggested else [])

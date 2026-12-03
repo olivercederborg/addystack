@@ -102,6 +102,12 @@ class Plan(unittest.TestCase):
         self.assertEqual((drafted['post'], drafted['why'], drafted['request'], drafted['comment']),
                          (False, 'no verdict asks for review', [], ''))
 
+    def test_a_verdict_that_only_mentions_a_review_request_sends_nothing(self):
+        body = '**Gated.** D1 mine · D4 no review requested from @leo · D5 review requested from @casper'
+        drafted = self.plan(facts=self.facts(body))
+        self.assertEqual([(entry['id'], entry['reviewers']) for entry in drafted['decisions']], [('D5', ['casper'])])
+        self.assertEqual(drafted['request'], ['casper'])
+
     def test_a_pick_who_reviewed_before_this_ask_is_requested_again(self):
         # leo's review answered an earlier request; with no live request, the author's handoff asks again.
         drafted = self.plan(facts=self.facts(asked={'leo': [BEFORE]}))
