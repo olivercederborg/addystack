@@ -91,18 +91,18 @@ see in the diff.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
   entry under its `D<n>`, and a person makes each call once: a row that only scopes,
   enforces, helps or repeats another gated row gets `gate: null` with `why: part of
-  <label>`, the label being that row's `D<n>`, or the review's own label for a decision the
-  table lacks. That row's `decision` then carries each folded row's substance as the table
+  <D<n>>`, naming that row. That row's `decision` then carries each folded row's substance as the table
   words it: its reach, every exception and limit, and how it's enforced. The review never
   prints a folded row, and the person answers only what the gated row's `decision` says,
   so a label alone, such as "with D3", drops the row. A one-way door on money
   movement and a feature-flag change are never folded: each keeps its own ask and its own
   verdict. `gates.py check` refuses any folded row at changed money movement's
   `code`, so anchor a folded helper there at its own line.
-- Then read the diff and the issue for decisions the table lacks, and give each an entry
-  with `"id": null`.
+- Then read the diff and the issue for decisions the table lacks. Give each the next free
+  `D<n>`, add its row to the table, and give it an entry under that id, so every gated
+  decision has a row the Gated line can name, however many rows the table already holds.
 - For each entry, name its gate, or `null` with the precedent it follows as `path:line`
-  at the base, or `part of <label>` for a row folded into another. A gate's `why` says
+  at the base, or `part of <D<n>>` for a row folded into another. A gate's `why` says
   what makes it one, and its `ask` is the question the person answers, such as "Should
   totals be a public RPC?". When unsure, look for a sibling at the base, then the gate's
   examples; still unsure is a gate.
