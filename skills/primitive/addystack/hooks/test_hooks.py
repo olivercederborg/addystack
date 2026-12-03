@@ -6092,6 +6092,29 @@ class CardCheckSubject(unittest.TestCase):
         self.assertIsNone(self.run_hook(self.card("Use the rate the bank publishes, e.g. at noon?", self.STRIP)),
                           "an abbreviation's period ends no sentence")
 
+    def test_the_strip_must_name_the_answered_item_and_this_one(self):
+        # Review of r217: a strip with its subjects swapped had ✅ before 🟡, and passed.
+        swapped = "multi-currency export scope ✅ · invoice journal scope 🟡 · 1 of 3 need you · R13"
+        self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(
+            "Take my three answers for the multi-currency export scope?", swapped)))
+        escaped = {**self.ANSWERED, "needs": [{"id": 4, "kind": "decide", "name": "<details> & journal scope"}]}
+        self.assertIsNone(self.run_hook(self.card(
+            "Take my three answers for the multi-currency export scope?",
+            "&lt;details> & journal scope ✅ · multi-currency export scope 🟡 · 1 of 3 need you · R13"), escaped),
+            "the strip writes a name's < as &lt;")
+
+    def test_after_a_batch_the_strip_marks_the_item_done_last(self):
+        # Review of r217: `queue done` runs once per item of a batch card, so its last strip marks only the last.
+        batch = {**self.ANSWERED, "needs": self.ANSWERED["needs"] + [{"id": 3, "kind": "decide", "name": "ledger scope"}]}
+        self.assertIsNone(self.run_hook(self.card(
+            "Take my three answers for the multi-currency export scope?",
+            "ledger scope ✅ · multi-currency export scope 🟡 · 1 of 3 need you · R13"), batch))
+        two = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 6, "kind": "decide", "name": "ledger rounding"}]}
+        self.assertIsNone(self.run_hook(self.card(
+            "Settle both export calls?",
+            "invoice journal scope ✅ · 2 of 3 need you, on one card 🟡 · exports · 5 multi-currency export scope; "
+            "6 ledger rounding", two)))
+
     def test_a_card_that_doesnt_change_subject_passes(self):
         cases = {
             "the same item again": (self.card("Item 4 is still open. Take my five answers?", "", self.ANSWERED), None,

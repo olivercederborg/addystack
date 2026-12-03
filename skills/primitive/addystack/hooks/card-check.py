@@ -403,16 +403,32 @@ HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
 SENTENCE = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\betc)[.!](?=\s+\S)", re.I)
 
 
+BATCH = re.compile(r"\d+ of \d+ need you, on one card 🟡 · ")
+
+
+def marks(under, gone, now):
+    """Whether under opens as the strip `project.py queue done` prints: an item the user just
+    answered, one of gone, then ✅, then now's name or the card's batch, then 🟡. Names are
+    compared as typed, with the &lt; and &amp; the strip writes read back."""
+    import html
+    line = html.unescape(under.strip())
+    for need in gone:
+        if line.startswith(f"{need.name} ✅ · "):
+            rest = line[len(need.name) + 5:]
+            return rest.startswith(f"{now.name} 🟡 · ") or bool(BATCH.match(rest))
+    return False
+
+
 def subject_gap(reply, event):
     """Why a coordinator's card on another item than the one the user just answered doesn't
     say so at a glance, or None. It counts as one when its block names a project, as a
-    coordinator's does, its headline is 🟡, and the first need of the card the user's own
-    latest prompt answered (user_turn.answered) is in neither this card's needs nor its
-    standing: the prompt answered it, rather than asked about it. Queue ids are never reused,
-    so that need is gone from the queue. Such a card goes back when its headline holds a
-    sentence before its question, or the line under it isn't the strip `project.py queue
-    done` prints, which marks the answered item ✅ and this card's 🟡. Outside a queue, ids
-    restart each card, so a card without a project passes."""
+    coordinator's does, its headline is 🟡, and no need of the card the user's own latest
+    prompt answered (user_turn.answered) is among this card's needs or standing: the prompt
+    answered them, rather than asked about one. Queue ids are never reused, so those needs
+    are gone from the queue. Such a card goes back when its headline holds a sentence before
+    its question, or the line under it isn't the strip `project.py queue done` prints, which
+    marks an answered item ✅ (after a batch, the one done last) and this card's 🟡 (marks).
+    Outside a queue, ids restart each card, so a card without a project passes."""
     import turn_block, user_turn
     turn = turn_block.parse(reply)
     if turn.state != "stop" or not turn.project or not turn.needs or turn_block.quiet(reply):
@@ -429,20 +445,20 @@ def subject_gap(reply, event):
         shown = turn_block.parse(before) if before else None
     except turn_block.Malformed:
         shown = None
-    if not shown or not shown.needs or shown.needs[0].id in {need.id for need in turn.items}:
+    if not shown or not shown.needs or {need.id for need in shown.needs} & {need.id for need in turn.items}:
         return None  # the same item, or one the prompt only asked about: still open on this card
-    was, now = shown.needs[0], turn.needs[0]
+    gone, now = shown.needs, turn.needs[0]
     text, wrong = head.group("text").strip(), []
     if SENTENCE.search(text.rstrip("?")):
         wrong.append(f'its headline holds a sentence before its question: "{text}"')
-    under = lines[1] if len(lines) > 1 else ""
-    if not ("✅" in under and "🟡" in under and under.index("✅") < under.index("🟡")):
+    if not marks(lines[1] if len(lines) > 1 else "", gone, now):
         wrong.append("the line under its headline doesn't mark the answered item ✅ and this card's 🟡")
     if not wrong:
         return None
-    return (f'this card is about "{now.name}" (need {now.id}), but the user just answered "{was.name}" (need {was.id}), '
+    was = " or ".join(f'"{need.name}" (need {need.id})' for need in gone)
+    return (f'this card is about "{now.name}" (need {now.id}), but the user just answered {was}, '
             f"and {' and '.join(wrong)}. Write the headline as this item's question alone, and put the strip "
-            f"`project.py queue done` printed on the line under it, marking \"{was.name}\" ✅ and \"{now.name}\" 🟡: "
+            f"`project.py queue done` printed on the line under it, marking the answered item ✅ and \"{now.name}\" 🟡: "
             "that ✅ is all the reply says about the answered item, with no sentence or paragraph on it")
 
 
