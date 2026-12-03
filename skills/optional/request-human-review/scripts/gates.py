@@ -37,7 +37,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Sequence
 
+import gated_line
 import reviewers
 import verdicts
 
@@ -194,6 +196,20 @@ def own_diff(base: str, head: str, cwd: str = '.') -> str:
 def gated(verdict: dict) -> list:
     """The decisions that need a human."""
     return [decision for decision in verdict['decisions'] if decision['gate']]
+
+
+def unsettled(verdict: dict, line: gated_line.GatedLine | None) -> list[str]:
+    """One problem per gated decision the PR's Gated line gives no verdict, per gated decision
+    with no `D<n>` (give it a Decisions row), and for `none` while something is gated. Never
+    what a verdict says: any author verdict settles its decision, `skipped by author` all."""
+    raise NotImplementedError("not implemented")
+
+
+def settle(number: int, segments: Sequence[str], log: Path | None = None) -> str:
+    """Writes the author's verdicts into PR number's body, its Gated line's only writer: the
+    log's `gated` rows, then the body's own line, then segments, folded in that order so the
+    body wins over the log. Returns the line as written."""
+    raise NotImplementedError("not implemented")
 
 
 # More gated decisions than this, and the review suggests a split.

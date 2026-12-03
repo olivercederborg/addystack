@@ -148,6 +148,12 @@ def place(rules: list, decisions: list, changed: list) -> list:
             for decision in decisions]
 
 
+def suggest(rules: list, area: str | None, author: str) -> str | None:
+    """The reviewer to suggest for a decision in area: its first candidate, or its second when
+    the first is the PR's author; None for no area or no other candidate."""
+    raise NotImplementedError("not implemented")
+
+
 def main_area(rules: list, placed: list, author: str) -> str | None:
     """The PR's main area, the one pick() serves first: the area with the most decisions among
     those listing a P1 or P2 other than the author, else the one with the most decisions, ties
