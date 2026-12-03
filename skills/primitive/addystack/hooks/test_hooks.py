@@ -6072,15 +6072,14 @@ class CardCheckSubject(unittest.TestCase):
                  "T3CODE_THREAD_ID": thread, "ADDYSTACK_ORCHESTRATE": str(books.parent)}).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
-    def test_the_cited_card_goes_back_for_its_headline_and_its_missing_strip(self):
+    def test_the_cited_card_goes_back_for_its_missing_strip(self):
         # Dec 3, 2026: the headline led with the answered item, and nothing under it said the subject changed.
         sent = self.run_hook(self.card("Invoice journal scope is with its worker. Take my three answers for "
                                        "multi-currency exports?", "1 of 3 need you · multi-currency export scope · R13"))
         self.assertIn('This card is about "multi-currency export scope" (need 5), but the user just answered '
                       '"invoice journal scope" (need 4)', sent)
-        self.assertIn("its headline holds a sentence or clause before its question", sent)
         self.assertIn("doesn't mark the answered item ✅ and this card's 🟡", sent)
-        self.assertIn("with its headline and the line under it fixed", sent)
+        self.assertIn("with the line under its headline fixed", sent)
 
     def test_a_push_option_and_a_subject_gap_name_both_fixes(self):
         pushing = {**self.NEXT, "options": [{"key": "a", "class": "stop:push",
@@ -6088,28 +6087,23 @@ class CardCheckSubject(unittest.TestCase):
         sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?", "", pushing))
         self.assertIn("push-gate would refuse it", sent)
         self.assertIn("doesn't mark the answered item ✅", sent)
-        self.assertIn("with only that option reworded, or its other steps split into their own option, and with its "
-                      "headline and the line under it fixed", sent)
+        self.assertIn("with only that option reworded, or its other steps split into their own option, and with the "
+                      "line under its headline fixed", sent)
 
     def test_a_clean_headline_still_needs_the_strip(self):
         sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
                                        "1 of 3 need you · multi-currency export scope · R13"))
-        self.assertNotIn("sentence before its question", sent)
         self.assertIn("doesn't mark the answered item ✅", sent)
 
     def test_the_card_queue_done_shapes_passes(self):
         self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
                                                   self.STRIP)))
-        self.assertIsNone(self.run_hook(self.card("Use the rate the bank publishes, e.g. at noon?", self.STRIP)),
-                          "an abbreviation's period ends no sentence")
-        self.assertIsNone(self.run_hook(self.card("Use the Nov. 3 exchange rate?", self.STRIP)),
-                          "a date's period ends no sentence")
-
-    def test_a_question_before_the_question_is_a_sentence_too(self):
-        # Review of r217: only . and ! ended a sentence, so a headline asking about the answered item first passed.
-        sent = self.run_hook(self.card("Is invoice journal scope with R12? Take my three answers for multi-currency "
-                                       "exports?", self.STRIP))
-        self.assertIn("its headline holds a sentence or clause before its question", sent)
+        # r217's second pass: a punctuation check on the headline was right on 28 of 81 real cards it sent back,
+        # so the strip carries the subject and the headline's wording is step 5's prose.
+        for headline in ("Use the Nov. 3 exchange rate?", "Should we use the U.S. Treasury rate?",
+                         "Invoice journal scope is with its worker. Take my three answers?"):
+            with self.subTest(headline):
+                self.assertIsNone(self.run_hook(self.card(headline, self.STRIP)))
 
     def test_the_strip_must_name_the_answered_item_and_this_one(self):
         # Review of r217: a strip with its subjects swapped had ✅ before 🟡, and passed.
@@ -6191,11 +6185,6 @@ class CardCheckSubject(unittest.TestCase):
             self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(
                 "Settle both export calls?", "invoice journal scope ✅ · 2 of 2 need you, on one card 🟡 · post · "
                 "7 reply to Ana; 8 reply to Ben", two)))
-        with self.subTest("a title's period"):
-            self.assertIsNone(self.run_hook(self.card("Should Dr. Olsen review the export scope?", self.STRIP)))
-        with self.subTest("the answered item in a clause before the question"):
-            self.assertIn("sentence or clause before its question", self.run_hook(self.card(
-                "Invoice journal scope is with R12; take my answers for exports?", self.STRIP)))
 
     def test_a_strip_with_a_blocking_need_after_it_or_a_wrapped_name_passes(self):
         # Review of r217, round 3: a blocking Do after the queue's need read as a batch, and a name

@@ -55,16 +55,15 @@ From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads sh
 again a card the user already had.
 
 It also sends back a coordinator's card once the user's own latest prompt answered the card
-above, none of whose needs is in this card's needs or standing, when its 🟡 headline holds
-a sentence before its question, or the line under it isn't the strip `project.py queue
-done` prints, marking an answered item ✅ and this card's 🟡 (subject_gap). On Dec
+above, none of whose needs is in this card's needs or standing, when the line under its 🟡
+headline isn't the strip `project.py queue done` prints, marking an answered item ✅ and
+this card's 🟡 (subject_gap). On Dec
 3, 2026 a user answered one integration's scope card with `a`, got "<it> scope is with its
 worker. Take my three answers for cross-currency exports?", and asked "is this still for
 <it> or is it a different one?".
 From Nov 1 to Dec 3, 2026, on two machines, a replay of its rule finds at most
 230 cards to send back (116 on one, 114 on the other), all in coordinator threads, since
-none carried the strip, 81 with a sentence or clause before the question too; run on the
-first machine's 116, the hook itself sends back 95."""
+none carried the strip; run on the first machine's 116, the hook itself sends back 95."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -398,20 +397,10 @@ def sent_back(path):
 
 # A coordinator's card after the user's answer shows the next queue item, often on another
 # subject. Its 🟡 headline opened on the answered item's outcome, as in "<item> is with its
-# worker. Take my three answers for <another item>?", so the reader couldn't tell which
-# item it was about.
+# worker. Take my three answers for <another item>?", and nothing under it said the subject
+# changed. The strip under the headline says so exactly; a headline's wording is step 5's
+# prose, since a punctuation check was right on 28 of 81 real cards it would send back.
 HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
-# A sentence or clause end inside a headline: . ! or ? then space and a capital or markup that
-# opens a sentence, or a ; then anything, so "Nov. 3", "e.g. at noon", and "Dr. Olsen" end
-# none, and "<item> is with R12; take my answers?" and two questions do.
-SENTENCE = re.compile(r"(?P<word>[\w.]*)(?P<mark>[.!?;])\s+(?P<next>\S)")
-ABBREVIATIONS = {"e.g", "i.e", "vs", "etc", "cf", "approx", "dr", "mr", "mrs", "ms", "mx", "prof", "st", "jr", "sr", "no"}
-
-
-def ends_sentence(text):
-    """Whether text holds a sentence or clause end before its last character."""
-    return any(match["mark"] == ";" or match["word"].lower() not in ABBREVIATIONS
-               and (match["next"].isupper() or match["next"] in "#`[*\"“'") for match in SENTENCE.finditer(text))
 
 
 def marks(under, gone, needs):
@@ -442,10 +431,11 @@ def subject_gap(reply, event):
     headline is 🟡, and no need of the card the user's own latest prompt answered
     (user_turn.answered) is among this card's needs or standing: the prompt answered them,
     rather than asked about one. That prompt may sit before messages another agent sent in
-    the turn it started, while no reply between them showed a card (user_turn.shows_none). Queue ids are never reused, so those needs
-    are gone from the queue. Such a card goes back when its headline holds a sentence before
-    its question, or the line under it isn't the strip `project.py queue done` prints, which
-    marks an answered item ✅ (after a batch, the one done last) and this card's 🟡 (marks).
+    the turn it started, while no reply between them showed a card (user_turn.shows_none).
+    Queue ids are never reused, so those needs
+    are gone from the queue. Such a card goes back when the line under its headline isn't the
+    strip `project.py queue done` prints, which marks an answered item ✅ (after a batch, the
+    one done last) and this card's 🟡 (marks).
     Outside a queue, ids restart each card, so a card without a project passes, as does one
     in a thread no project.md names its Coordinator (project_md.coordinated)."""
     import project_md, turn_block, user_turn
@@ -471,18 +461,14 @@ def subject_gap(reply, event):
             or {need.id for need in shown.needs} & {need.id for need in turn.items}:
         return None  # another queue's ids, the same item, or one the prompt only asked about: still open
     gone, now = shown.needs, turn.needs[0]
-    text, wrong = head.group("text").strip(), []
-    if ends_sentence(text):
-        wrong.append(f'its headline holds a sentence or clause before its question: "{text}"')
-    if not marks(lines[1] if len(lines) > 1 else "", gone, turn.needs):
-        wrong.append("the line under its headline doesn't mark the answered item ✅ and this card's 🟡")
-    if not wrong:
+    if marks(lines[1] if len(lines) > 1 else "", gone, turn.needs):
         return None
     was = " or ".join(f'"{need.name}" (need {need.id})' for need in gone)
-    return (f'this card is about "{now.name}" (need {now.id}), but the user just answered {was}, '
-            f"and {' and '.join(wrong)}. Write the headline as this item's question alone, and put the strip "
-            f"`project.py queue done` printed on the line under it, marking the answered item ✅ and \"{now.name}\" 🟡: "
-            "that ✅ is all the reply says about the answered item, with no sentence or paragraph on it")
+    return (f'this card is about "{now.name}" (need {now.id}), but the user just answered {was}, and the line '
+            "under its headline doesn't mark the answered item ✅ and this card's 🟡. Put the strip `project.py "
+            f"queue done` printed on the line under the headline, marking the answered item ✅ and \"{now.name}\" "
+            "🟡, and write the headline as this item's question alone: that ✅ is all the reply says about the "
+            "answered item")
 
 
 def main():
@@ -542,7 +528,7 @@ def main():
         reason = ". Also, ".join(reasons)
         steps = [("with the card's options and turn block fixed" if unpicked
                   else "with only that option reworded, or its other steps split into their own option" if found
-                  else None), "with its headline and the line under it fixed" if subject else None]
+                  else None), "with the line under its headline fixed" if subject else None]
         step = ", and ".join(part for part in steps if part)
     else:
         return

@@ -13,7 +13,7 @@ takes as a go, or no Next line that shows the option's text. A T3
 delegated child's reply passes, since no gate reads a key there. A card whose block names
 a `project`, in the thread its project.md names to run the queue, so its need ids are a
 queue's, goes back once the user answered the card above, none of whose needs is on this
-card, unless its 🟡 headline is the question alone and the line under it marks an answered
+card, unless the line under its 🟡 headline marks an answered
 item ✅ and this card's 🟡, as the queue's strip after `queue done` does. `replies.turnBlock` no longer changes anything.
 `turn_block.py`'s docstring holds the parser's exact limits: which code blocks and spans
 hide an example block, and which replies' picks count as a merge go.
