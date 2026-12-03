@@ -166,7 +166,8 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
 - After a push, rerun steps 1 and 2 and `gates.py check`: a new gated decision needs its
   verdict, and a new review verdict needs the handoff again, on the author's go. A handoff
   rerun asks nobody twice; one whose decisions changed posts again and requests again each
-  person whose own decisions changed.
+  person whose own decisions changed. To ask the same person again with nothing changed,
+  re-request them on GitHub (`scripts/github.sh request <PR> <login>`) on the author's go.
 
 **Done when:** `gates.py check` passes, the Gated line holds the author's verdict on every
 gated decision, and each person a verdict sends a decision to has the handoff and a review
