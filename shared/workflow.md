@@ -149,13 +149,15 @@ person it names is requested, and merge-gate holds the merge until the line is t
 1. **Plan.** scope-grill tags each decision with its gate, and the author may give a
    verdict on each now or skip them all. The saved plan keeps it as its Gated line, which
    `log.sh import` logs as a `gated` row.
-2. **Build.** A call a reviewer would ask about gets `--pr agent`, or `--pr you` when the
-   author made it.
+2. **Build.** A call a reviewer would ask about gets `--pr agent`, or `--pr you` with the
+   author's own words when they made it.
 3. **Verify.** verify-work names each gated decision the agent made alone, and each one
    with no verdict yet, without holding back Done.
 4. **Draft PR.** After open-pr writes the Decisions table, write the logged verdicts that
    belong to this PR under it, with `scripts/gates.py settle <PR> '<verdict>'…`: each
-   `gated` row's verdict on a decision this PR makes, or the plan's skip as it is. With
+   `gated` row's verdict, and each answer the author gave a gated call during the build,
+   on a decision this PR makes as that verdict found it, or the plan's skip as it is. A
+   decision the build changed since its verdict gets none, so step 5 asks again. With
    none, write nothing. The report asks the author for each verdict still missing, as a
    **Decide**.
 5. **Mark ready.** Before a `gh pr ready` the repo's trust allows, run that skill's steps 1
