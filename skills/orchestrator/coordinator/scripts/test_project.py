@@ -734,6 +734,18 @@ class Status(unittest.TestCase):
         self.assertIn("No coordinator project names this thread", result.stdout)
         self.assertIn("- export: coordinator t3-thread://v2/env/lead", result.stdout)
 
+    def test_a_project_md_that_isnt_utf8_is_skipped(self):
+        # One that names this thread but can't be decoded used to crash both lookups.
+        bad = self.dir.parent / "bad"
+        bad.mkdir()
+        (bad / "project.md").write_bytes(b"Coordinator: <t3-thread://v2/env/lead>\n\xff\n")
+        data = json.loads(self.run_project_in(self.dir.parent, "status", "--json", "--no-live", "--thread", "lead"))
+        self.assertEqual(data["project"], "export")
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir.parent), "status", "--html", "--this-thread"],
+                                capture_output=True, text=True, env={**os.environ, "T3CODE_THREAD_ID": "nobody"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("- bad: coordinator unknown", result.stdout)
+
     def test_thread_skips_a_finished_project_that_names_the_same_thread(self):
         done = self.dir.parent / "done"
         done.mkdir()

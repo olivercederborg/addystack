@@ -412,6 +412,86 @@ class ChildFastModeOff(unittest.TestCase):
                                    text=True, check=True, env=self.env)
 
 
+class WorkerWorktreeGate(unittest.TestCase):
+    """worker-worktree-gate.py, replaying a coordinator's Nov 27, 2026 `delegate_task` calls,
+    which started implementation workers in its own checkout."""
+    HOOK = "worker-worktree-gate.py"
+    HERE, THERE = "env-laptop", "env-buildbox"
+    COORDINATOR = "thread-coordinator"
+    # The shape of that day's calls: one gave `isolation: "shared"`, and T3 runs a missing one shared.
+    SHARED = {"title": "◇ p · gate", "role": "implementation", "isolation": "shared", "mode": "async",
+              "clientRequestId": "p-gate", "task": "Mode: planning gated, trust gate\nWorker of: t3-thread://…"}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        orchestrate = pathlib.Path(folder.name)
+        (orchestrate / "p").mkdir()
+        (orchestrate / "p" / "project.md").write_text(
+            f"# ◆ p\n\nCoordinator: <t3-thread://v2/{self.HERE}/{self.COORDINATOR}> · Checkout: ~/p · Mode: gated\n")
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")},
+                    "ADDYSTACK_ORCHESTRATE": str(orchestrate), "T3CODE_THREAD_ID": self.COORDINATOR}
+
+    def run_on(self, tool_input, env=None, payload=None):
+        payload = payload or {"tool_name": "mcp__t3-code__delegate_task", "tool_input": tool_input,
+                              "session_id": "s", "permission_mode": "auto"}
+        out = subprocess.run([str(HOOKS / self.HOOK)], input=json.dumps(payload), capture_output=True,
+                             text=True, check=True, env=env or self.env).stdout
+        return json.loads(out)["hookSpecificOutput"] if out else None
+
+    def test_denies_a_coordinators_writer_in_its_own_checkout(self):
+        missing = {k: v for k, v in self.SHARED.items() if k != "isolation"}
+        for name, tool_input in (("shared", self.SHARED), ("missing", missing),
+                                 ("test role", {**self.SHARED, "role": "test"}),
+                                 ("this machine named", {**self.SHARED, "target": {"environmentId": self.HERE}}),
+                                 # T3 trims the id before it routes the child (review-loop r1).
+                                 ("this machine padded", {**self.SHARED, "target": {"environmentId": f" {self.HERE} "}}),
+                                 # JavaScript's trim removes U+FEFF, which Python's strip keeps (review-loop r2).
+                                 ("this machine BOM-padded", {**self.SHARED, "target": {"environmentId": f"\ufeff{self.HERE}\ufeff"}})):
+            with self.subTest(name):
+                out = self.run_on(tool_input)
+                self.assertEqual(out["permissionDecision"], "deny")
+                self.assertIn('Add `isolation: "worktree"` and call again', out["permissionDecisionReason"])
+                self.assertIn("don't fall back to shared", out["permissionDecisionReason"])
+        self.assertIn('no `isolation`, which T3 runs as "shared"', self.run_on(missing)["permissionDecisionReason"])
+
+    def test_an_unreadable_project_md_leaves_the_others_read(self):
+        # Another project's file it can't read or decode used to raise, and the gate then let every
+        # call through (verify-work and review-loop r3).
+        other = pathlib.Path(self.env["ADDYSTACK_ORCHESTRATE"]) / "a-other"
+        other.mkdir()
+        for name, spoil in (("unreadable", lambda path: path.chmod(0)), ("not UTF-8", lambda path: path.write_bytes(b"\xff"))):
+            with self.subTest(name):
+                (other / "project.md").write_text("Coordinator: <t3-thread://v2/env-laptop/thread-other>\n")
+                spoil(other / "project.md")
+                self.assertEqual(self.run_on(self.SHARED)["permissionDecision"], "deny")
+                (other / "project.md").chmod(0o644)
+
+    def test_passes_a_worktree_another_role_or_another_machine(self):
+        for name, tool_input in (("worktree", {**self.SHARED, "isolation": "worktree"}),
+                                 ("review", {**self.SHARED, "role": "review"}),
+                                 ("research", {**self.SHARED, "role": "research"}),
+                                 ("no role", {k: v for k, v in self.SHARED.items() if k != "role"}),
+                                 ("another machine", {**self.SHARED, "target": {"environmentId": self.THERE}}),
+                                 ("another machine padded", {**self.SHARED, "target": {"environmentId": f" {self.THERE} "}}),
+                                 ("another machine BOM-padded", {**self.SHARED, "target": {"environmentId": f"\ufeff{self.THERE}\ufeff"}})):
+            with self.subTest(name):
+                self.assertIsNone(self.run_on(tool_input))
+
+    def test_passes_a_thread_no_project_names(self):
+        # Autopilot's writers share their parent's checkout by design, and their parent isn't a coordinator.
+        for name, env in (("another thread", {**self.env, "T3CODE_THREAD_ID": "thread-autopilot"}),
+                          ("no orchestrate folder", {**self.env, "ADDYSTACK_ORCHESTRATE": "/nonexistent"}),
+                          ("outside T3", {k: v for k, v in self.env.items() if k != "T3CODE_THREAD_ID"})):
+            with self.subTest(name):
+                self.assertIsNone(self.run_on(self.SHARED, env=env))
+
+    def test_never_crashes(self):
+        for payload in malformed({"tool_name": "mcp__t3-code__delegate_task", "tool_input": self.SHARED}):
+            with self.subTest(payload=payload):
+                self.run_on(None, payload=payload)
+
+
 FAKE_WATCH_GH = r"""#!/usr/bin/env python3
 import json, os, sys
 s = json.load(open(os.environ["FAKE_GH"]))
