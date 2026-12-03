@@ -14,7 +14,8 @@ The PR's author runs it at mark-ready, after their go, while the PR is still a d
 A decision whose verdict starts with `review requested from` goes to the logins it names; one
 that starts with `review requested` and names nobody goes to REVIEWERS' suggestion for its
 area (reviewers.suggest). A decision with any other verdict, `no review requested` included,
-isn't sent. A verdict naming the PR's
+isn't sent. A per-decision verdict sends an ungated decision too, such as a row folded into
+another by a range, since the author's call is final; a D-number GATES.json lacks is refused. A verdict naming the PR's
 author is refused, and so is a verdict gates.current() has a problem with.
 
 It posts when the author has no handoff yet, or when any decision's key, wording, ask, why,
@@ -108,9 +109,12 @@ def mine(number: int, login: str) -> list | None:
 def plan(number: int, verdict: dict, disclosure: str) -> dict:
     """What a handoff would do, from reads only:
     {'post': bool, 'why', 'head', 'decisions': [sent], 'request': [login], 'remove': [login],
-     'comment': Markdown}, each sent decision as the block holds it. ValueError when a verdict
-    names the PR's author, a decision asks for review with nobody to suggest, or the verdict
-    has a problem against the PR now (gates.current)."""
+     'comment': Markdown}, each sent decision as the block holds it. The author's call is
+    final, so a decision the gates left ungated goes too when the line names its D-number in a
+    verdict that asks for review, with its decision as its ask when it has none. ValueError
+    when a verdict names the PR's author or a D-number GATES.json has no entry for, a decision
+    asks for review with nobody to suggest, or the verdict has a problem against the PR now
+    (gates.current)."""
     facts = _facts(number)
     author = facts['author']
     line = gated_line.read(facts['body'])
@@ -120,9 +124,15 @@ def plan(number: int, verdict: dict, disclosure: str) -> dict:
     if problems:
         raise ValueError('; '.join(problems))
     rules = facts['rules'] or []
+    named = list(line.verdicts) if line is not None and line.everything is None else []
+    entries = {decision['id'] for decision in verdict['decisions'] if decision['id']}
+    if unknown := [decision for decision in named if decision not in entries]:
+        raise ValueError(f"{', '.join(unknown)} {'aren' if len(unknown) > 1 else 'isn'}'t in the gates' list; add "
+                         f"{'their entries' if len(unknown) > 1 else 'its entry'}")
+    candidates = [{**decision, 'key': key(decision), 'ask': decision.get('ask') or decision['decision']}
+                  for decision in verdict['decisions'] if decision['gate'] or decision['id'] in named]
     sent = []
-    for decision in reviewers.place(rules, [{**decision, 'key': key(decision)} for decision in gates.gated(verdict)],
-                                    facts['changed']):
+    for decision in reviewers.place(rules, candidates, facts['changed']):
         text, logins = _verdict(line, decision['id'])
         if not gated_line.ASKS.match(text):
             continue
@@ -232,7 +242,8 @@ def _render(disclosure: str, block: dict, rules: list) -> str:
              "Check the PR's head before acting: a newer push may change them.", '']
     for decision in block['decisions']:
         owners = ', '.join(reviewers.names(rules, decision['domain'])[:2]) if decision['domain'] else ''
-        lines += [f'### {decision["id"] or "Not in the Decisions table"} · {gates.GATES[decision["gate"]]}', '',
+        gate = gates.GATES.get(decision['gate'], "no gate; the author's verdict sends it")
+        lines += [f'### {decision["id"] or "Not in the Decisions table"} · {gate}', '',
                   f'- **Decide:** {decision["ask"]}',
                   f'- **Decision:** {decision["decision"]}',
                   f'- **Why a human:** {decision["why"]}',
