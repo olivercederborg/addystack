@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 # launchctl print's exit status for a service launchd doesn't have.
 _NO_SERVICE = 113
+# How long a stop may take. bootout returns once launchd has sent SIGTERM, and print finds
+# the agent until its process exits; launchd sends SIGKILL 5 seconds after SIGTERM to an
+# agent whose plist sets no ExitTimeOut.
+_STOP_SECONDS = 10
 
 
 def _launchctl(*args: str) -> Optional[int]:
@@ -56,8 +61,7 @@ class Agent:
     def loaded(self) -> Optional[bool]:
         """Whether launchd has the agent, or None when launchctl couldn't say: only its
         no-such-service status counts as absent, so a failed query never passes for a stop."""
-        status = _launchctl("print", f"{_domain()}/{self.label}")
-        return True if status == 0 else False if status == _NO_SERVICE else None
+        return _loaded(self.label)
 
     def start(self, path: Optional[Path] = None) -> None:
         """(Re)loads the agent from its plist, path or its own. When launchd won't load it,
@@ -65,10 +69,15 @@ class Agent:
         _load(self.label, path or self.path())
 
     def unload(self) -> None:
-        """Stops the agent. Raises OSError while launchd still has it, or can't say."""
-        _launchctl("bootout", f"{_domain()}/{self.label}")
-        if self.loaded() is not False:
-            raise OSError(f"launchctl couldn't stop {self.label}, or couldn't say; run addystack install again")
+        """Stops the agent, waiting for its process to exit. Raises OSError while launchd
+        still has it, or can't say."""
+        state = _bootout(self.label)
+        if state:
+            raise OSError(f"{self.label} is still loaded after launchctl bootout, so it may still run, and its plist "
+                          "stays as it was; run addystack install again")
+        if state is None:
+            raise OSError(f"launchctl couldn't say whether {self.label} stopped, so its plist stays as it was; "
+                          f"launchctl print {_domain()}/{self.label} says whether it runs; run addystack install again")
 
     def stop(self, path: Optional[Path] = None) -> None:
         """Stops the agent and removes its plist, path or its own. Raises OSError while
@@ -77,9 +86,28 @@ class Agent:
         _remove(path or self.path())
 
 
+def _loaded(label: str) -> Optional[bool]:
+    """Agent.loaded for label."""
+    status = _launchctl("print", f"{_domain()}/{label}")
+    return True if status == 0 else False if status == _NO_SERVICE else None
+
+
+def _bootout(label: str) -> Optional[bool]:
+    """Stops the agent, then waits up to _STOP_SECONDS while launchd still has it, since
+    bootout returns before the process exits. Whether launchd has it after, as _loaded."""
+    accepted = _launchctl("bootout", f"{_domain()}/{label}") == 0
+    deadline = time.monotonic() + _STOP_SECONDS
+    state = _loaded(label)
+    while accepted and state is True and time.monotonic() < deadline:
+        time.sleep(0.1)
+        state = _loaded(label)
+    return state
+
+
 def _load(label: str, path: Path) -> None:
-    """Agent.start for the plist at path."""
-    _launchctl("bootout", f"{_domain()}/{label}")
+    """Agent.start for the plist at path. launchd won't bootstrap an agent whose old process
+    is still exiting, so any old one stops first."""
+    _bootout(label)
     if _launchctl("bootstrap", _domain(), str(path)) != 0:
         os.unlink(path)
         raise OSError(f"launchctl couldn't load {path}; run addystack install again")

@@ -1139,9 +1139,31 @@ class Guard(Home):
         self.plist.write_text(self.plist.read_text().replace("agent_memory_guard.py", "old.py"))
         self.stub("launchctl", f'echo "$*" >> {self.launchctl_log}\ncase $1 in bootout|bootstrap) exit 5 ;; '
                   f'print) test -f {self.loaded} || exit 113 ;; esac')
-        self.assertIn("couldn't stop", self.cli("install").stderr)
+        self.assertIn("is still loaded after launchctl bootout", self.cli("install").stderr)
         self.assertIn("old.py", self.plist.read_text())
         self.assertIn("differs from the kit's", self.cli("doctor").stdout)
+
+    def test_a_restart_waits_for_the_old_guard_to_exit(self):
+        # launchctl bootout returns as soon as launchd sends SIGTERM, and print finds the
+        # agent until its process exits; bootstrap fails meanwhile (measured on macOS 27).
+        self.select()
+        self.ok("install")
+        self.plist.write_text(self.plist.read_text().replace("agent_memory_guard.py", "old.py"))
+        stopping = self.home / "launchctl.stopping"
+        self.stub("launchctl", f'''echo "$*" >> {self.launchctl_log}
+case $1 in
+  bootout) test -f {self.loaded} && echo 3 > {stopping} ;;
+  bootstrap) test -f {stopping} && exit 5; touch {self.loaded} ;;
+  print) if test -f {stopping}; then left=$(cat {stopping}); test "$left" -gt 0 && echo $((left - 1)) > {stopping} && exit 0
+           rm -f {stopping} {self.loaded}; fi
+         test -f {self.loaded} || exit 113 ;;
+esac''')
+        before = len(self.calls())
+        out = self.ok("install").stdout
+        self.assertIn("updates the agent memory guard's launchd plist and starts it", out)
+        self.assertIn("agent_memory_guard.py", self.plist.read_text())
+        self.assertTrue(self.loaded.exists())
+        self.assertTrue(self.starts(before)[-1].startswith("bootstrap"))
 
     def test_deselecting_keeps_ownership_while_launchctl_cant_answer(self):
         self.select()
