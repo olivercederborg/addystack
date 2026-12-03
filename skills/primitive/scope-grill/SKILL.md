@@ -53,8 +53,7 @@ Not in scope, so a later run picks it up.
 - **Work the design tree.** A round asks only the **frontier**: decisions whose
   prerequisites are settled. Recompute it after each answer.
 - **Rounds** have one to three open frontier questions, the one whose options differ
-  most in size first. Ask only decisions that need the user's input; don't add a
-  question to fill the round.
+  most in size first, and only decisions that need the user's input.
 - **Facts are yours; decisions are the user's.** Look up what the code, config, or
   tools can answer, with parallel sub-agents when two or more lookups are independent.
   While a lookup runs, only the questions that depend on it wait.
@@ -201,6 +200,7 @@ When the cross-review is settled, finish with:
 
 - **Decisions**: one line each, numbered `D1.`, with its cost line. One the user
   didn't pick, such as an assumption or a *My suggestion:* item, ends `[assumed]`.
+- **Gated**, in a review-App repo: [gated decisions](references/gated.md).
 - **Resulting shape**: one combined `diff` of the file tree the plan touches.
 - **For architect**: the structure questions parked for `architect`, or none.
 - **Scope and size**: the size trail and each widening with the answer that caused it.
