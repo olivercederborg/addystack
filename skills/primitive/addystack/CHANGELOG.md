@@ -23,12 +23,13 @@ you had.
   notice hook reads. `addystack doctor` fails while the unit is missing, stale, or not
   running. A sandbox gets no service.
 - **A coordinator's next card says it's about another item**: after you answer a card,
-  `project.py queue done` prints a strip that marks the item you answered ✅ and the next
-  one 🟡, as in `invoice journal scope ✅ · multi-currency export scope 🟡 · 1 of 3 need
-  you · R13`, and the coordinator puts it under the next card's headline, which is that
-  item's question alone. card-check sends back a coordinator's card on another queue item
-  than the one you just answered when the strip is missing or counts more items than the
-  Queue holds. `queue show` and a card that stays on the same item are unchanged.
+  the reply opens on a short confirmation of it, `✅ **<item>**: <one sentence>`, then the
+  next card, its headline that item's question alone and a strip naming only that item, as
+  in `multi-currency export scope 🟡 · 1 of 3 need you · R13`. `project.py queue done`
+  prints both. card-check sends back a coordinator's card on another queue item than the
+  one you just picked when the confirmation or the strip is missing, or the strip counts
+  more items than the Queue holds. `queue show` and a card that stays on the same item
+  are unchanged.
 - **A placeholder git identity stops at `git commit` and at the push**: a `git-identity`
   hook, on with the `recommended` preset, refuses a `git commit` whose author or committer
   would carry an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local`
