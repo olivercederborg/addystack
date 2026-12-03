@@ -10,7 +10,8 @@ you had.
   a background task reads `waiting` in T3, which the tick never timed. It now reports one
   with no new thread item for half an hour, naming the task, and one that waits through a
   tick on no task, thread wait, or question. A running worker keeps the hour. The
-  coordinator's Stuck step sends such a worker what to stop and its next step.
+  coordinator's Stuck step sends such a worker what to stop and its next step. The tick
+  also stops holding its news while the coordinator's finished turn waits on its workers.
 - **A placeholder git identity stops at `git commit` and at the push**: a `git-identity`
   hook, on with the `recommended` preset, refuses a `git commit` whose author or committer
   would carry an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local`
