@@ -5,7 +5,7 @@ drafts for Oliver.
 
 ## What the session established
 
-- Beautiful Bride (our only Exact customer, via Chift) had their first export fail with
+- Our only Exact customer (via Chift) had their first export fail with
   "Chift Supplier documents require a VAT code". 298 of their 299 Exact accounts have no
   default VAT code, so `resolveReceiptPostingSnapshots`
   (`services/bookkeeping-export/queue/receipt-posting-snapshot.ts:53`) had none to copy
