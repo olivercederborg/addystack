@@ -154,7 +154,7 @@ def queue(lines: list[str], action: str, *, kind: str | None = None, name: str |
     it, in the priority line's order, after a line naming the item an add or done touched,
     and then the priority's note. `done` records the item, who asked it, and the answer
     under Decisions, so a resolved call keeps its trail."""
-    answered = None  # done's item, which the strip leads with
+    answered = None  # done's item, which the confirmation line names
     try:
         if action == "add":
             item = project_queue.add(lines, kind, name, source or "coordinator", batch=batch or "")
