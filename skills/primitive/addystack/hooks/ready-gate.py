@@ -5,15 +5,16 @@ review, and deny it unless review-loop recorded a result for that PR's diff in
 verify-work's store (verdicts.py `review`): the rounds it ran, or a skip with its reason.
 A result matches on patch-id, as a verdict does, so a clean rebase keeps it and a new
 commit needs another. A skip passes, and the user sees its reason.
-In a checkout whose policy names a review App (resolved.py), a `gh pr ready` whose PR body
-has Decisions-table rows also needs the author's Gated line (gated_line.py). When the line
+In a checkout whose policy names a review App (resolved.py), a `gh pr ready` also needs the
+PR body's Gated line (gated_line.py), the author's verdicts, or `**Gated:** none` when the
+gates found nothing, whatever the body's Decisions rows. When the line
 sends any decision to review, the author's last handoff comment must send each such decision
 to the logins the line names, and each of its reviewers needs a live review request, or a
 request they answered with a review, made after the handoff before the last one that changed
 what they're asked, in the PR's timeline order. `gh stack submit --open` checks each open PR it readies the same way.
 There, a PR that would open ready (`gh pr create` without `--draft`, or a stack submit's new
-layer) is denied unless its `--body-file` shows no Decisions rows: it opens as a draft, takes
-the mark-ready step, then `gh pr ready`. The author's agent writes the line and the requests
+layer) is denied unless its `--body-file` holds a Gated line that sends nothing to review: it
+opens as a draft, takes the mark-ready step, then `gh pr ready`. The author's agent writes the line and the requests
 with request-human-review's mark-ready step, which the denial names.
 In Nov 2026, R58 found no review-loop at all on three work-repo PRs a teammate later
 caught bugs in, and on a doc stack it ran on one layer but not the ones the teammate
@@ -45,6 +46,9 @@ RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~",
 HANDOFF = re.compile(r"<!-- addystack-handoff:v2\n(.*?)\n-->", re.S)
 # What a reviewer is asked of a handoff decision, as request-human-review's handoff.py CONTENT names it.
 THEIRS = ("key", "decision", "ask", "why", "code")
+# What a denial says a PR body lacks: the line every PR there needs, the gates' finding or none.
+NO_LINE = ("has no Gated line: write the author's verdict on each gated decision, or `**Gated:** none` when the "
+           "gates found nothing")
 # What the Gated check reads of an open PR, from `gh pr view`.
 PR_FIELDS = "number,url,baseRefName,baseRefOid,headRefOid,body,reviewRequests,author"
 # Under the manifest's 60 s, so a slow check still denies; tests shorten it.
@@ -348,28 +352,21 @@ def asked_for(events, login, since):
 
 
 def ungated(label, pr, cwd):
-    """Why a PR can't go ready yet in a checkout whose policy names a review App: a body with
-    Decisions-table rows needs the author's Gated line. When it sends any decision to review,
-    the author's last handoff must hold each such decision, with the logins the line names;
-    and each reviewer it names needs a live request, or a request they answered with a review,
-    made after the handoff before the last one that changed what they're asked. The timeline's
-    order, not its times, says what came after what."""
-    body = pr.get("body") or ""
-    if not any(gated_line.TABLE_ROW.match(row) for row in body.splitlines()) or not resolved.policy(cwd).review:
+    """Why a PR can't go ready yet in a checkout whose policy names a review App: its body needs
+    the Gated line, `**Gated:** none` when the gates found nothing. When the line sends any
+    decision to review, the author's last handoff must hold each such decision, with the
+    logins the line names; and each reviewer it names needs a live request, or a request they
+    answered with a review, made after the handoff before the last one that changed what
+    they're asked. The timeline's order, not its times, says what came after what."""
+    if not resolved.policy(cwd).review:
         return []
     try:
-        line = gated_line.read(body)
+        line = gated_line.read(pr.get("body") or "")
     except ValueError as error:
         return [f"{label}'s Gated line can't be read ({error})"]
     if line is None:
-        return [f"{label} has Decisions rows but no Gated line, the author's verdict on each gated decision"]
-    # {decision: logins the line names} for each verdict that asks for review; None stands for
-    # every decision the handoff holds, as the colon form sends them all.
-    if line.everything is not None:
-        asking = {None: gated_line.reviewers(line)} if gated_line.ASKS.match(line.everything) else {}
-    else:
-        asking = {decision: list(verdict.reviewers) for decision, verdict in line.verdicts.items()
-                  if gated_line.ASKS.match(verdict.text)}
+        return [f"{label} {NO_LINE}"]
+    asking = review_asks(line)
     if not asking:
         return []
     events = timeline(pr, cwd)
@@ -406,14 +403,29 @@ def ungated(label, pr, cwd):
             "after a request made for it"] if waiting else []
 
 
+def review_asks(line):
+    """{decision: logins the line names} for each verdict on line that asks for review; None
+    stands for every decision the handoff holds, as the colon form sends them all."""
+    if line.everything is not None:
+        return {None: gated_line.reviewers(line)} if gated_line.ASKS.match(line.everything) else {}
+    return {decision: list(verdict.reviewers) for decision, verdict in line.verdicts.items()
+            if gated_line.ASKS.match(verdict.text)}
+
+
 def unready(label, pr, cwd):
     """Why a PR the command marks ready, or opens ready, can't be yet: ungated's reasons for an
     open PR, read first when only its number is known; and, in a checkout whose policy names a
-    review App, a new PR whose body may carry Decisions rows, which opens as a draft instead."""
+    review App, a new PR whose known body lacks a Gated line that sends nothing to review: one
+    that sends something needs the handoff, which can't post before the PR exists, so it opens
+    as a draft instead."""
     if pr.get("new"):
-        if pr["body"] is not None and not any(gated_line.TABLE_ROW.match(row) for row in pr["body"].splitlines()):
-            return []
         if not resolved.policy(cwd).review:
+            return []
+        try:
+            line = gated_line.read(pr["body"]) if pr["body"] is not None else None
+        except ValueError:
+            line = None
+        if line is not None and not review_asks(line):
             return []
         return [f"{label} would open ready for review in a checkout whose policy names a review App: open it as a "
                 "draft, run the mark-ready step, then `gh pr ready`"]

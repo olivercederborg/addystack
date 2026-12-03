@@ -19,8 +19,9 @@ command would merge, and deny it unless
   until they're requested again), and no team's requested review is pending: a base that
   keeps stale approvals would otherwise merge a head the App hasn't reviewed, and GitHub
   drops a request once its reviewer leaves any review, so one approval would pass a
-  handoff that named several people; and a PR body with Decisions-table rows holds the
-  author's Gated line (gated_line.py), their verdict on each gated decision.
+  handoff that named several people; and the PR body holds the author's Gated line
+  (gated_line.py), their verdict on each gated decision, or `**Gated:** none` when the gates
+  found nothing.
 GitHub can't require checks on these private repos on a free plan (branch protection and
 rulesets return HTTP 403), so nothing on GitHub's side stops a red merge. On Oct 11, 2026
 a Strict stack merged 11 minutes after main went red, and a noyer PR merged with no CI,
@@ -212,17 +213,15 @@ def review_reasons(n, pull, app):
     return reasons
 
 def gated_reasons(n, body):
-    """Why PR n can't merge yet in a checkout whose policy names a review App: a body with
-    Decisions-table rows holds the author's Gated line, which request-human-review's
-    mark-ready step writes."""
-    if not any(gated_line.TABLE_ROW.match(row) for row in body.splitlines()):
-        return []
+    """Why PR n can't merge yet in a checkout whose policy names a review App: its body holds
+    the author's Gated line, `**Gated:** none` when the gates found nothing, which
+    request-human-review's mark-ready step writes."""
     try:
         found = gated_line.read(body)
     except ValueError as error:
         return [f"#{n}'s Gated line can't be read ({error}): fix it with request-human-review's mark-ready step"]
-    return [] if found else [f"#{n} has Decisions rows but no Gated line, the author's verdict on each gated "
-                             "decision: get it with request-human-review's mark-ready step"]
+    return [] if found else [f"#{n} has no Gated line, the author's verdict on each gated decision, or `**Gated:** "
+                             "none` when the gates found nothing: get it with request-human-review's mark-ready step"]
 
 def base_overlap(pull):
     """Paths both the PR and its base branch changed since the PR branched, against the

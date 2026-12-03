@@ -2626,7 +2626,8 @@ class MergeGate(unittest.TestCase):
         repository = {"defaultBranchRef": {"name": "main", "target": {"oid": default, "statusCheckRollup": rollup(main)}},
                       "stackOf": {"stack": None}}  # GitHub's stack of the bottom local PR: none
         for n, state in prs.items():
-            repository[f"p{n}"] = {"number": n, "state": "OPEN", "baseRefName": self.base, "baseRefOid": self.main,
+            repository[f"p{n}"] = {"number": n, "state": "OPEN", "body": "**Gated:** none", "baseRefName": self.base,
+                                   "baseRefOid": self.main,
                                    "headRefOid": self.pr(n), "potentialMergeCommit": {"oid": self.merge(n)}, "commits": {"nodes": [
                 {"commit": {"oid": self.pr(n), "statusCheckRollup": rollup(state)}}]}}
         stack = {"branches": [{"pr": {"number": n, "state": "OPEN"}, "isMerged": False} for n in prs]}
@@ -3454,8 +3455,9 @@ class MergeGate(unittest.TestCase):
         reviews()
         self.assertIsNone(self.reason("gh pr merge 12"))
 
-    def test_a_review_app_repo_needs_the_authors_gated_line_under_decisions_rows(self):
-        # DEV-4326: the author's verdicts live on the Gated line; a PR readied without it can't merge.
+    def test_a_review_app_repo_needs_the_authors_gated_line_on_every_pr(self):
+        # DEV-4326: the author's verdicts live on the Gated line, `**Gated:** none` when nothing is
+        # gated; a PR readied without it can't merge.
         os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
         resolved_state(self.env["ADDYSTACK_STATE"], '{"policy": {"defaults": {"review": {"app": "acme-reviewer"}}}}')
         self.verify(12)
@@ -3471,12 +3473,15 @@ class MergeGate(unittest.TestCase):
                                                   "commit": {"oid": self.pr(12)}}]})
             pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
             return self.reason("gh pr merge 12")
-        self.assertIn("#12 has Decisions rows but no Gated line, the author's verdict on each gated decision: get it "
-                      "with request-human-review's mark-ready step", merge(table))
+        no_line = ("#12 has no Gated line, the author's verdict on each gated decision, or `**Gated:** none` when the "
+                   "gates found nothing: get it with request-human-review's mark-ready step")
+        self.assertIn(no_line, merge(table))
         self.assertIn("#12's Gated line can't be read", merge(table + "\n**Gated.** agreed\n"))
         self.assertIsNone(merge(table + "\n**Gated.** D1 review requested from `@leo`\n"))
-        self.assertIsNone(merge("Fixes the export.\n"))
-        self.assertIsNone(merge(None))
+        # DEV-4326 review: a body with no Decisions rows merged with no Gated line at all.
+        self.assertIn(no_line, merge("Fixes the export.\n"))
+        self.assertIn(no_line, merge(None))
+        self.assertIsNone(merge("Fixes the export.\n\n**Gated:** none\n"))
         # Without a review App the gate reads no Gated line, as before.
         resolved_state(self.env["ADDYSTACK_STATE"], "{}")
         self.assertIsNone(merge(table))
@@ -4910,8 +4915,9 @@ class ReadyGate(unittest.TestCase):
 
         install = ("Install request-human-review with `npx skills add olivercederborg/addystack -g --skill "
                    "request-human-review`, then read its SKILL.md and follow its mark-ready step")
-        self.assertEqual(ready(table), "Ready gate: #12 has Decisions rows but no Gated line, the author's verdict on "
-                                       f"each gated decision. {install}, which gets the author's verdicts onto the Gated "
+        self.assertEqual(ready(table), "Ready gate: #12 has no Gated line: write the author's verdict on each gated "
+                                       "decision, or `**Gated:** none` when the gates found nothing. "
+                                       f"{install}, which gets the author's verdicts onto the Gated "
                                        "line and, on their go, requests whom it names. Don't route around the gate with "
                                        "`gh api` or the web.")
         skill = pathlib.Path(self.dir, "skills", "request-human-review", "SKILL.md")
@@ -4987,10 +4993,13 @@ class ReadyGate(unittest.TestCase):
         self.assertIsNone(ready(table + "\n**Gated:** skipped by author\n"))
         self.assertIn("#12's Gated line can't be read (the Gated line's segment 'agreed' isn't",
                       ready(table + "\n**Gated.** agreed\n"))
-        # A body with no Decisions rows, or a repo with no review App, needs no Gated line.
-        self.assertIsNone(ready("Fixes the export.\n"))
+        # DEV-4326 review: a body with no Decisions rows went ready with no Gated line at all.
+        self.assertIn("#12 has no Gated line", ready("Fixes the export.\n"))
+        self.assertIsNone(ready("Fixes the export.\n\n**Gated:** none\n"))
+        # A repo with no review App needs no Gated line.
         resolved_state(state, "{}", kit=kit)
         self.assertIsNone(ready(table))
+        self.assertIsNone(ready("Fixes the export.\n"))
 
     def test_a_literal_loop_marks_each_of_its_prs_ready(self):
         # 10 denials Nov 10-23, 2026: `for n in 6118 6080 6081; do gh pr ready $n; done` was
@@ -5355,7 +5364,7 @@ class ReadyGate(unittest.TestCase):
             pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
         twelve(table)
         reason = self.denial("gh stack submit --open")
-        self.assertIn("#12 has Decisions rows but no Gated line", reason)
+        self.assertIn("#12 has no Gated line", reason)
         self.assertIn("top would open ready for review in a checkout whose policy names a review App: open it as a "
                       "draft, run the mark-ready step, then `gh pr ready`", reason)
         twelve(table + "\n**Gated:** skipped by author\n")
@@ -5366,14 +5375,21 @@ class ReadyGate(unittest.TestCase):
         scenario["stack"]["branches"] = layers
         pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
         self.assertEqual(self.output("gh stack submit --open"), {})
-        # A PR that opens ready: denied unless its --body-file shows no Decisions rows.
+        # A PR that opens ready: denied unless its --body-file holds a Gated line asking for no review.
         self.git("checkout", "-q", "feat")
         opens = "the new PR from feat would open ready for review"
         self.assertIn(opens, self.denial("gh pr create --fill"))
         pathlib.Path(self.dir, "plain.md").write_text("Fixes the export.\n")
+        pathlib.Path(self.dir, "none.md").write_text("Fixes the export.\n\n**Gated:** none\n")
         pathlib.Path(self.dir, "rows.md").write_text(table)
-        self.assertEqual(self.output(f"gh pr create --body-file {self.dir}/plain.md"), {})
+        pathlib.Path(self.dir, "skipped.md").write_text(table + "\n**Gated:** skipped by author\n")
+        pathlib.Path(self.dir, "asks.md").write_text(table + "\n**Gated.** D1 review requested from @leo\n")
+        self.assertEqual(self.output(f"gh pr create --body-file {self.dir}/none.md"), {})
+        self.assertEqual(self.output(f"gh pr create --body-file {self.dir}/skipped.md"), {})
+        self.assertIn(opens, self.denial(f"gh pr create --body-file {self.dir}/plain.md"))
         self.assertIn(opens, self.denial(f"gh pr create -F {self.dir}/rows.md"))
+        # One that asks for review needs the handoff, which can't post before the PR exists.
+        self.assertIn(opens, self.denial(f"gh pr create -F {self.dir}/asks.md"))
         self.assertIn(opens, self.denial(f"gh pr create --body-file {self.dir}/missing.md"))
         self.assertEqual(self.output("gh pr create --draft --fill"), {})
         # Without a review App, none of it is checked.
