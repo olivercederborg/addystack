@@ -71,7 +71,9 @@ since the brief names the scripts folder of the skill it reads.
 
 **The bar.** 3 trials an arm. The change wins when each flip assertion gains at least 2 of
 3 trials, and no control loses more than 1. When an assertion is one trial from the bar,
-rerun that case at 5 trials an arm.
+rerun that case at 5 trials an arm. `evals.py table` doesn't read these lists: its exit
+status flags any assertion that drops from all-pass and checks no gain, so read the bar
+off its cells rather than its exit code.
 
 ## Results
 
