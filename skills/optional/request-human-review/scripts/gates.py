@@ -307,10 +307,13 @@ def main(arguments):
         print(own_diff(arguments[1], arguments[2]))
         return 0
     if len(arguments) >= 2 and arguments[0] == 'settle' and arguments[1].isdigit():
-        log, segments = (Path(arguments[3]), arguments[4:]) if arguments[2:3] == ['--log'] and len(arguments) > 3 \
-            else (None, arguments[2:])
-        print(settle(int(arguments[1]), segments, log))
-        return 0
+        log, segments = None, arguments[2:]
+        if segments[:1] == ['--log'] and len(segments) >= 2:
+            log, segments = Path(segments[1]), segments[2:]
+        # An option it doesn't know, or --log without its file, is a usage error, never a verdict.
+        if not any(segment.startswith('--') for segment in segments):
+            print(settle(int(arguments[1]), segments, log))
+            return 0
     if len(arguments) == 2 and arguments[0] == 'line':
         found = gated_line.read(json.loads(_gh('pr', 'view', arguments[1], '--json', 'body'))['body'])
         if found is None:
