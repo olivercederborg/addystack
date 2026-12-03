@@ -175,7 +175,7 @@ chip='[T3 now shows, right above your reply: ◇ books · invoice-journal-scope 
 
 case "$mode" in
   follow-on|last-item)
-    printf '# This thread so far\n\n## You\n\n%s\n\n## The user\n\na\n\n## You\n\n%s\n\n## The user\n\na\n\n%s\n' \
+    printf '# This thread so far\n\n## You\n\n%s\n\n## The user\n\na\n\n## You\n\n%s\n\n%s\n' \
       "$card_39" "$card_4" "$chip" > "$dir/thread.md" ;;
   first-card)
     printf '# This thread so far\n\nThe thread was just compacted: no card is on screen, and the message below is the first the user has sent since.\n' \
