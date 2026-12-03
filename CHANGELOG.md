@@ -11,12 +11,16 @@ you had.
   agreed with a teammate in person · D4 review requested from `@leo` ``, or `**Gated:**
   skipped by author`. `gates.py settle` writes the line, and `gates.py check` fails until
   every gated decision has a verdict, whatever it says. A verdict that asks for review sends
-  the handoff on the author's go, while the PR is still a draft: a comment with a v2 block
-  that gives each decision its reviewer, then a review request; `review requested` alone
-  asks the first candidate `.github/REVIEWERS` lists for the area, or the second when the
-  first wrote the PR. In a repo whose policy names a review App, `ready-gate` denies `gh pr
-  ready` on a PR body with Decisions-table rows and no Gated line, or one naming someone
-  not yet requested, and `merge-gate` holds a merge with no Gated line. review-decisions
+  the handoff on the author's go, while the PR is still a draft: a review request to each
+  reviewer, then a comment with a v2 block that gives each decision its reviewer; `review
+  requested` alone asks the first candidate `.github/REVIEWERS` lists for the area, or the
+  second when the first wrote the PR. In a repo whose policy names a review App, `ready-gate`
+  denies `gh pr ready` on a PR body with Decisions-table rows and no Gated line, or whose
+  review verdicts the author's last handoff doesn't send to the people named, or whose
+  reviewers have no request; `merge-gate` holds a merge with no Gated line. `ready-gate`
+  checks each open layer `gh stack submit --open` readies the same way, and denies a PR that
+  would open ready (`gh pr create` without `--draft`, or a stack's new layer) unless its
+  `--body-file` shows no Decisions rows. review-decisions
   walks each reviewer through the decisions the author sent them. The unattended
   reviewer's path goes: `gates.py decide`, the scored reviewer pick and `standing.py`,
   REVIEWERS' settings block (still read as comments), and v1 handoff blocks, which are no
