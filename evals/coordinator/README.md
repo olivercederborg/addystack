@@ -16,6 +16,22 @@ subjects:
 - `last-item` (control): the user answers the queue's last item, so the reply is one ⏳
   line.
 
+## Why no hook checks the shape
+
+On Dec 3, 2026 every player wrote the shape its arm's `queue done` printed, copying it from
+that output and step 5 alone. Each ran the installed card-check, which had no check on it,
+since `--variant` swaps only the skill (5 of 5 trials, Opus 5.5 players, Codex graders):
+
+- The strip-only draft (1 trial): the strip as printed, 7/7.
+- The confirmation-first shape (4 trials): the ✅ line and the strip as printed, 8/8, 8/8,
+  7/8 and 5/8. The 7/8 is a grader split: one grader failed assertion 7 on a bold item
+  name that another passed in the same shape. The 5/8 put a plain sentence before the ✅
+  line, which step 5 now rules out by making that line the reply's first.
+
+A Stop-hook check that compared a reply with these lines was built and cut: it caught
+nothing the players missed, the 5/8's preamble included, and failed two review rounds on
+edge cases.
+
 The setup, prompts, and assertions live in [`evals.json`](evals.json). Run them with the
 runner in [evals](../README.md#run-with-the-runner), with `--variant` pointing at the
 arm's `skills/orchestrator/coordinator` folder.
