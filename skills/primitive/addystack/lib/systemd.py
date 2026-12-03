@@ -76,9 +76,11 @@ class Unit:
 
     def stop(self, path: Optional[Path] = None) -> None:
         """Stops and disables the service and removes its unit file. Raises OSError while
-        it still runs or stays enabled, keeping the file, so the next install retries."""
+        it still runs or stays enabled, keeping the file, so the next install retries. A
+        unit already gone and disabled, which `disable` refuses, counts as stopped."""
         self.unload()
-        if _systemctl("disable", self.service()) != 0:
+        if (_systemctl("disable", self.service()) != 0
+                and _systemctl("is-enabled", "--quiet", self.service()) in (0, None)):
             raise OSError(f"systemctl couldn't disable {self.service()}; run addystack install again")
         launchd._remove(path or self.path())
         _systemctl("daemon-reload")

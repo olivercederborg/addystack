@@ -1297,6 +1297,14 @@ class GuardService(Home):
                 self.guard.stop(self.unit)
         self.assertTrue(self.unit.exists())
 
+    def test_a_unit_already_gone_and_disabled_counts_as_stopped(self):
+        # The ledger still records it, as after a start that failed and removed the unit.
+        self.stub("systemctl", f'echo "$*" >> {self.systemctl_log}\n'
+                               'case $2 in disable|is-enabled) exit 1 ;; is-active) exit 4 ;; esac')
+        with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.stubs / "systemctl")}):
+            self.guard.stop(self.unit)
+        self.assertFalse(self.unit.exists())
+
     def test_a_systemctl_that_cant_run_never_passes_for_a_stop(self):
         with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.home / "none")}):
             self.assertIsNone(self.guard.loaded())
