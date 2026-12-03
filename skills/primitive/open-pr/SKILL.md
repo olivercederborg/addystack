@@ -158,15 +158,17 @@ show the test that fails on the base and passes here, or the command output.
   put the output of `scripts/decisions-table.sh <log> <base>` on the run's decision log
   at the top of the Review guide, below the artifact links, as printed. A warning names
   a call whose code left the diff: relog it with its new code, or leave it out if it was
-  reverted. No `--pr` rows, no table. Where the repo's policy names a review App, the
-  author's **Gated** line sits under the table: keep it, and each row the table lacked
-  that the mark-ready step added, word for word when the table changes. On a PR with no
-  Gated line, write one after publishing only with
-  `<kit>/../request-human-review/scripts/gates.py settle <PR> '<verdict>'…` (`<kit>`: the
-  addystack skill's folder), when that skill is installed: each verdict the log's `gated`
-  rows give a decision this PR makes, or a skip as it is. Elsewhere, when a contract
-  commit has `Shape-Picked-By: agent`, add an **Interface** bullet with its short SHA and
+  reverted. No `--pr` rows, no table. Elsewhere, when a contract commit has
+  `Shape-Picked-By: agent`, add an **Interface** bullet with its short SHA and
   `Shape-Alternative`.
+- **Gated line**, where the repo's policy names a review App and
+  `<kit>/../request-human-review/SKILL.md` is installed (`<kit>`: the addystack skill's
+  folder): the author's verdicts sit on one line under the Decisions table, or at the end
+  of the Review guide without one. Keep it, and each Decisions row the table lacked that
+  the mark-ready step added, word for word when the body changes. On a PR with no Gated
+  line, write one after publishing only with that skill's `scripts/gates.py settle <PR>
+  '<verdict>'…`: each verdict the log's `gated` rows give a decision this PR makes, or a
+  skip as it is.
 
 **Done when:** every template section and body bullet is filled, or left out by a rule
 above (such as an empty Not in scope), the picture covers every behavior change in the
@@ -211,8 +213,8 @@ diff, and `check-body.mjs` passes on the body.
   `gh pr create`.
   Set the body, and sync updates, with `gh pr edit N --title … --body-file …`.
 - **Mark ready** only the approved PR, with `gh pr ready N`: `--open` readies every PR
-  in the stack. Where the repo's policy names a review App, first run the mark-ready step
-  of `<kit>/../request-human-review/SKILL.md` on the draft, when it's installed.
+  in the stack. Where the **Gated line** bullet applies, first run that skill's steps 1 to
+  3 on the draft, unless the line is `**Gated:** skipped by author`.
 - **Confirm** the PR shows the new title and body, and share the link.
 - **In a stack**, publish only the PRs the user approved, and keep the stacking tool's
   own stack links instead of writing a second copy.
