@@ -178,6 +178,8 @@ def plan(resolved: Resolved, writes: Dict[Path, Union[str, bytes]], owned: bool)
     Adds each file to write to writes. Raises ValueError as _read does, and when launchctl
     can't say whether the guard is loaded, so a failed start never removes the plist of a
     guard that's still running."""
+    if hookset.host_profile() == "sandbox":
+        return [], owned  # no service here; a guard the ledger records is the host's
     if not hookset.guard_wanted(resolved):
         stops, owned = launchd.plan(service(), None, owned, writes)
         changes: List[Tuple[str, Path, str, bool]] = [

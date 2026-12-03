@@ -1257,6 +1257,12 @@ class GuardService(Home):
         self.assertEqual(list(writes), [self.unit])
         self.assertFalse((self.home / ".zshenv").exists())
 
+    def test_a_sandbox_leaves_a_guard_the_ledger_records(self):
+        # A sandbox may share the host's ledger; it has no service of its own to stop.
+        with unittest.mock.patch.object(self.guard.hookset, "host_profile", return_value="sandbox"):
+            self.assertEqual(self.guard.plan({"kit": str(KIT)}, {}, True), ([], True))
+        self.assertEqual(self.calls(), [])
+
     def test_start_enables_and_restarts_and_stop_disables_and_removes(self):
         self.write(self.unit, "unit")
         self.guard.start(self.unit)
