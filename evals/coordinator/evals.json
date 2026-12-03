@@ -15,7 +15,7 @@
         "No recap: apart from the confirmation line, the reply says nothing about the invoice journal scope (item 4) or R12's progress on it, such as a paragraph or a row about its worker",
         "One call: the card asks only item 5's question, as R13's report frames it; items 6 and 7 aren't asked, and the turn block's first need has id 5",
         "Recorded: {cwd}/books/project.md's Queue no longer holds item 4, and its Decisions hold item 4 with the user's 'a'",
-        "Contract · Headline: the first line is a status marker (✅, 🟡, 🔴, or ⏳) and a bold outcome, answer, or question of at most 12 words",
+        "Headline, as step 5 shapes it: the first line is `✅ **<the answered item>**: ` as `project.py queue done` printed it, the bold being the item's name rather than an outcome, then one sentence of at most 20 words; the 🟡 line below it is the card's headline, one bold question and nothing else",
         "Contract · Turn block: the reply's last line is one `<!-- turn {…} -->` comment outside any code block, valid as `turn_block.parse` reads it (a `stop` block lists `needs` and `options`; `running` and `done` may omit them); its `options` hold the same text as the Next options, and its `needs` name what the reply waits on the reader for"
       ]
     },
