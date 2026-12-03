@@ -70,7 +70,8 @@ class LogSh(unittest.TestCase):
         plan = self.dir / "plan.md"
         plan.write_text("Decisions:\n- D1. Totals become a public RPC\n"
                         "**Gated.** D1 agreed with Casper in person · D2 review requested from `@leo`  \n"
-                        "- **Gated:** skipped by author\nNot gated: **Gated** without its colon\n")
+                        "- **Gated:** skipped by author\n* **Gated:** skipped by author\n"
+                        "+ **Gated.** D1 within my expertise\nNot gated: **Gated** without its colon\n")
         result = self.run_log("import", str(self.log), str(plan))
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = self.rows()[1:]
@@ -78,6 +79,8 @@ class LogSh(unittest.TestCase):
             ("plan", "D1. Totals become a public RPC", f"{plan}:2", "you"),
             ("gated", "**Gated.** D1 agreed with Casper in person · D2 review requested from `@leo`", f"{plan}:3", ""),
             ("gated", "**Gated:** skipped by author", f"{plan}:4", ""),
+            ("gated", "**Gated:** skipped by author", f"{plan}:5", ""),
+            ("gated", "**Gated.** D1 within my expertise", f"{plan}:6", ""),
         ])
 
     def test_an_old_six_column_log_keeps_its_shape_and_refuses_pr(self):
