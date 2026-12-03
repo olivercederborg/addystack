@@ -9,7 +9,7 @@ you had.
   memory guard, `addystack install` stopped the old guard, then failed with "launchctl
   couldn't stop addystack.agent-memory-guard, or couldn't say" and started nothing, since
   launchd still lists an agent for a moment after `launchctl bootout` returns. Install
-  now waits up to 10 seconds for the old guard, or the coordinator status page, to exit,
+  now waits about 10 seconds at most for the old guard, or the coordinator status page, to exit,
   then starts the new one. A stop that still fails says whether the agent is loaded and
   that its plist stayed, and `addystack install` and `update` exit 1; run `addystack
   install` again.
