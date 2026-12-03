@@ -4919,24 +4919,47 @@ class ReadyGate(unittest.TestCase):
         skill.write_text("---\nname: request-human-review\n---\n")
         self.assertIn(f"Read `{skill.resolve()}` and follow its mark-ready step", ready(table))
         line = table + "\n**Gated.** D1 mine · D2 review requested from `@leo`\n"
-        waiting = "#12's Gated line sends decisions to leo, with no live review request, nor a review after one"
-        self.assertIn(waiting, ready(line))
-        self.assertIsNone(ready(line, requests=["Leo"]))
-        # A review counts only after a request for it: an older review, or a request removed
-        # before any review, asked for nothing the author sends now.
-        self.assertIsNone(ready(line, events=[("review_requested", "leo"), ("reviewed", "Leo")]))
-        self.assertIn(waiting, ready(line, events=[("reviewed", "leo")]))
-        self.assertIn(waiting, ready(line, events=[("reviewed", "leo"), ("review_requested", "leo")]))
-        self.assertIn(waiting, ready(line, events=[("review_requested", "ann"), ("reviewed", "leo")]))
-        # "review requested" with no login: the author's handoff names whom, checked the same way.
+
+        def handoff(*sent, by="carol"):
+            """The author's handoff comment, sending each (decision, [login])."""
+            block = json.dumps({"decisions": [{"id": decision, "reviewers": logins} for decision, logins in sent]})
+            return ("commented", by, f"Needs a human\n<!-- addystack-handoff:v2\n{block}\n-->\n")
+        to_leo = handoff(("D2", ["leo"]))
+        # DEV-4326 review, 1a: a live request alone passed with no handoff, or one that didn't send D2 to leo.
+        self.assertIn("#12's Gated line sends decisions to review, but the author's handoff, which names each reviewer, "
+                      "hasn't posted", ready(line, requests=["leo"]))
+        self.assertIn("hasn't posted", ready(line, requests=["leo"], events=[handoff(("D2", ["leo"]), by="dave")]))
+        lacking = "#12's last handoff doesn't send D2 to anyone, though the Gated line sends it to review"
+        self.assertIn(lacking, ready(line, requests=["leo"], events=[handoff()]))
+        self.assertIn(lacking, ready(line, requests=["leo"], events=[to_leo, handoff(("D1", ["leo"]))]))
+        self.assertIn("#12's last handoff sends D2 to ann, where the Gated line names leo: run the handoff again",
+                      ready(line, requests=["leo"], events=[handoff(("D2", ["ann"]))]))
+        waiting = "#12's handoff sends decisions to leo, with no live review request, nor a review after a request made for it"
+        self.assertIn(waiting, ready(line, events=[to_leo]))
+        self.assertIsNone(ready(line, requests=["Leo"], events=[to_leo]))
+        # With one handoff, any request for them counts, once they reviewed after it.
+        self.assertIsNone(ready(line, events=[("review_requested", "leo"), to_leo, ("reviewed", "Leo")]))
+        self.assertIn(waiting, ready(line, events=[("reviewed", "leo"), to_leo]))
+        self.assertIn(waiting, ready(line, events=[("review_requested", "leo"), ("reviewed", "ann"), to_leo]))
+        # 1b: with two, only a request after the previous handoff counts, by the timeline's order, so
+        # requests and comments in one second can't stand in for each other.
+        self.assertIn(waiting, ready(line, events=[("review_requested", "leo"), ("reviewed", "leo"), to_leo, to_leo]))
+        self.assertIsNone(ready(line, events=[to_leo, ("review_requested", "leo"), to_leo, ("reviewed", "leo")]))
+        self.assertIsNone(ready(line, events=[to_leo, ("review_requested", "leo"), ("reviewed", "leo"), to_leo]))
+        self.assertIn(waiting, ready(line, events=[to_leo, ("review_requested", "leo"), ("reviewed", "leo"),
+                                                   ("review_requested", "leo"), to_leo]))
+        # "review requested" with no login: the handoff's reviewers are checked the same way.
         unnamed = table + "\n**Gated.** D1 mine · D2 review requested\n"
-        handoff = 'Needs a human\n<!-- addystack-handoff:v2\n{"decisions": [{"id": "D2", "reviewers": ["bob"]}]}\n-->\n'
-        self.assertIn("#12's Gated line asks for review without naming whom, and the author's handoff, which names "
-                      "them, hasn't posted", ready(unnamed))
-        self.assertIn("asks for review without naming whom", ready(unnamed, events=[("commented", "dave", handoff)]))
-        self.assertIn("#12's Gated line sends decisions to bob, with no live review request",
-                      ready(unnamed, events=[("commented", "carol", handoff)]))
-        self.assertIsNone(ready(unnamed, requests=["bob"], events=[("commented", "carol", handoff)]))
+        self.assertIn("hasn't posted", ready(unnamed, requests=["bob"]))
+        self.assertIn("#12's handoff sends decisions to bob", ready(unnamed, events=[handoff(("D2", ["bob"]))]))
+        self.assertIsNone(ready(unnamed, requests=["bob"], events=[handoff(("D2", ["bob"]))]))
+        # The colon form sends every decision the handoff holds, to whom it names.
+        everything = table + "\n**Gated:** review requested from @leo\n"
+        self.assertIn("#12's last handoff sends no decision to review", ready(everything, requests=["leo"],
+                                                                                events=[handoff()]))
+        self.assertIn("sends D1 to ann, where the Gated line names leo",
+                      ready(everything, requests=["leo"], events=[handoff(("D1", ["ann"]), ("D2", ["leo"]))]))
+        self.assertIsNone(ready(everything, requests=["leo"], events=[handoff(("D1", ["leo"]), ("D2", ["leo"]))]))
         self.assertIsNone(ready(table + "\n**Gated:** skipped by author\n"))
         self.assertIn("#12's Gated line can't be read (the Gated line's segment 'agreed' isn't",
                       ready(table + "\n**Gated.** agreed\n"))
