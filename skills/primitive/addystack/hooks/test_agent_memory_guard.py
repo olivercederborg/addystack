@@ -1557,6 +1557,16 @@ class ProcScan(unittest.TestCase):
         with mock.patch.object(guard.os, "getuid", return_value=os.getuid() + 1):
             self.assertEqual(self.tree.scan(), {})
 
+    def test_on_linux_it_scans_proc_logs_beside_the_queue_and_runs_no_kill_rule(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("linux_guard", guard.__file__)
+        linux = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.dict(os.environ, {"ADDYSTACK_STATE": "/s"}):
+            spec.loader.exec_module(linux)
+        self.assertEqual((linux.processes, linux.identity), (linux.proc_processes, linux.proc_identity))
+        self.assertEqual((linux.LOG, linux.QUEUE), ("/s/agent-memory-guard.log", "/s/check-queue.json"))
+        self.assertFalse(linux.KILL_RULES)
+
     def test_the_queue_holds_and_resumes_checks_it_reads_from_proc(self):
         # Cap 1: three type checks under one agent's shells; one runs, two wait, and they
         # resume oldest first once the running one exits.

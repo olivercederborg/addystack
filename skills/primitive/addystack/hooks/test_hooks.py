@@ -94,6 +94,12 @@ def run_hook(hook, payload, env=None):
     return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 
 
+def guard_logs(home, state):
+    """The folder agent-memory-guard-notice.py reads the guard's log from, for HOME home
+    and ADDYSTACK_STATE state: the user's logs on macOS, the state folder elsewhere."""
+    return pathlib.Path(home, "Library", "Logs") if sys.platform == "darwin" else pathlib.Path(state)
+
+
 def state_db(folder, thread, brief, creator="agent"):
     """A T3 state database in folder whose thread runs session "s" and "s1", with brief as its first message."""
     path = os.path.join(folder, f"state-{hashlib.sha1((thread + brief + creator).encode()).hexdigest()[:8]}.sqlite")
@@ -2191,12 +2197,13 @@ class AgentMemoryGuardNotice(unittest.TestCase):
     def output(self, command, log, duration_ms=3000, home=None):
         with tempfile.TemporaryDirectory() as fresh:
             home = home or fresh
-            logs = pathlib.Path(home, "Library", "Logs")
+            state = pathlib.Path(home, "state")
+            logs = guard_logs(home, state)
             logs.mkdir(parents=True, exist_ok=True)
             (logs / "agent-memory-guard.log").write_text(log)
             return run_hook(self.HOOK, {"tool_name": "Bash", "tool_input": {"command": command},
                                         "error": "Exit code 1", "duration_ms": duration_ms},
-                            env={"HOME": home})
+                            env={"HOME": home, "ADDYSTACK_STATE": str(state)})
 
     def test_reports_a_kill_once_so_an_immediate_retry_stays_quiet(self):
         log = self.entry(self.STORM, seconds_ago=0.5)
@@ -7266,10 +7273,10 @@ class CheckQueueNotice(unittest.TestCase):
     def setUp(self):
         self.home = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.home)
-        self.logs = self.home / "Library" / "Logs"
-        self.logs.mkdir(parents=True)
         self.state = self.home / "state"
         self.state.mkdir()
+        self.logs = guard_logs(self.home, self.state)
+        self.logs.mkdir(parents=True, exist_ok=True)
         self.env = {"HOME": str(self.home), "ADDYSTACK_STATE": str(self.state)}
 
     def raw(self, payload):
@@ -7410,6 +7417,18 @@ class CheckQueueNotice(unittest.TestCase):
         note = run_hook(self.HOOK, payload, env=self.env)
         self.assertLess(note.index("check queue stayed full"), note.index("700 processes"))
         self.assertEqual(self.raw(payload), "")  # both told, once
+
+    def test_off_macos_it_reads_the_log_beside_the_queue(self):
+        # The guard logs there too (agent_memory_guard.LOG): Linux has no ~/Library/Logs.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("notice", HOOKS / self.HOOK)
+        notice = importlib.util.module_from_spec(spec)
+        with unittest.mock.patch.object(sys, "platform", "linux"), \
+                unittest.mock.patch.dict(os.environ, self.env):
+            spec.loader.exec_module(notice)
+        self.assertEqual((notice.LOG, notice.REPORTED, notice.QUEUE),
+                         (str(self.state / "agent-memory-guard.log"), str(self.state / "agent-memory-guard.reported"),
+                          str(self.state / "check-queue.json")))
 
     def test_every_guard_entry_shares_one_id_and_its_selection(self):
         manifest = json.loads((HOOKS / "manifest.json").read_text())
