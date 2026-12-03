@@ -9,13 +9,16 @@ Two forms, the last line in a body winning:
     **Gated:** skipped by author        one verdict for the whole PR; `none` when nothing is gated
     **Gated.** D1, D2 agreed with Casper in person · D3 within my expertise · D4 review requested from `@leo`
 
-A per-decision segment is `D<n>(, D<n>)* <text>`. Any text settles its decisions: the
-author's call is final, so nothing here judges what a verdict says. A login counts as a
-reviewer only after `review requested from`, written `@leo` or `` `@leo` `` (backticks keep
-saving the body from notifying them before the author's go).
+A per-decision segment is `D<n>(, D<n>)* <text>`, where `D<n>–D<m>` (an en dash or a
+hyphen) names a range. Any text settles its decisions: the author's call is final, so
+nothing here judges what a verdict says. A login counts as a reviewer only after `review
+requested from`, written `@leo` or `` `@leo` ``, several joined by `,` or `and`
+(backticks keep saving the body from notifying them before the author's go). The colon
+form's text sends every decision to the logins it names that way.
 """
 from __future__ import annotations
 
+import re
 from typing import NamedTuple, Sequence
 
 
@@ -32,27 +35,143 @@ class GatedLine(NamedTuple):
     verdicts: dict[str, Verdict]
 
 
+# A carriage return stays outside the match, so a body GitHub saved with CRLF keeps it.
+LINE = re.compile(r'^[ \t]*\*\*Gated([:.])\*\*[ \t]*(.*?)[ \t\r]*$', re.M)
+# A segment: its IDs (`D1`, `D1, D2`, `D1–D3`), then its text.
+SEGMENT = re.compile(r'\s*(D\d+(?:\s*[–-]\s*D\d+)?(?:\s*,\s*D\d+(?:\s*[–-]\s*D\d+)?)*)\s*:?\s*(.*)', re.S | re.I)
+LOGIN = r'`?@[A-Za-z0-9-]+`?'
+REQUESTED = re.compile(rf'review requested from\s+({LOGIN}(?:\s*(?:,\s*(?:and\s+)?|and\s+){LOGIN})*)', re.I)
+TABLE_ROW = re.compile(r'^\s*\|\s*D\d+\s*\|')
+SEPARATOR = ' · '
+
+
+def _once(logins) -> list[str]:
+    """Each login once, ignoring case, in its first spelling."""
+    seen = {}
+    for login in logins:
+        seen.setdefault(login.lower(), login)
+    return list(seen.values())
+
+
+def _logins(text: str) -> tuple[str, ...]:
+    """The logins text sends its decisions to: those after `review requested from`."""
+    return tuple(_once(login for match in REQUESTED.finditer(text)
+                       for login in re.findall(r'@([A-Za-z0-9-]+)', match[1])))
+
+
+def _ids(text: str) -> list[str]:
+    """`D1, D3–D5` as ['D1', 'D3', 'D4', 'D5']; ValueError for a range that runs backwards."""
+    ids = []
+    for part in re.split(r'\s*,\s*', text.strip()):
+        numbers = [int(number) for number in re.findall(r'\d+', part)]
+        if numbers[-1] < numbers[0]:
+            raise ValueError(f'the Gated line names the range {part} backwards')
+        ids += [f'D{number}' for number in range(numbers[0], numbers[-1] + 1)]
+    return ids
+
+
+def _segments(text: str) -> dict[str, Verdict]:
+    """The period form's text as {D<n>: Verdict}, a later segment winning per D-number."""
+    verdicts = {}
+    for segment in text.split(SEPARATOR.strip()):
+        if not segment.strip():
+            continue
+        found = SEGMENT.fullmatch(segment)
+        if not found or not found[2].strip():
+            raise ValueError(f"the Gated line's segment {segment.strip()!r} isn't `D<n>(, D<n>)* <verdict>`")
+        words = found[2].strip()
+        for decision in _ids(found[1]):
+            verdicts.pop(decision, None)
+            verdicts[decision] = Verdict(words, _logins(words))
+    return verdicts
+
+
+def _parse(form: str, text: str) -> GatedLine:
+    if not text.strip():
+        raise ValueError(f'the Gated line `**Gated{form}**` has no verdict')
+    return GatedLine(text.strip(), {}) if form == ':' else GatedLine(None, _segments(text))
+
+
 def read(body: str) -> GatedLine | None:
     """The body's last Gated line, or None without one. ValueError naming a segment it can't read."""
-    raise NotImplementedError("not implemented")
+    lines = LINE.findall(body or '')
+    return _parse(*lines[-1]) if lines else None
 
 
 def fold(line: GatedLine | None, segments: Sequence[str]) -> GatedLine:
     """line with segments applied in order: a later segment wins per D-number, and a colon-form
-    segment replaces the whole line."""
-    raise NotImplementedError("not implemented")
+    segment replaces the whole line. A segment starting `D<n>` is per decision, and may hold
+    several joined by ` · `; one written as a whole line, `**Gated:** …` or `**Gated.** …`, is
+    read as that line; any other text is the colon form's. A per-decision segment on a
+    colon-form line starts the period form afresh, so the whole-PR verdict no longer covers
+    the rest. ValueError for an empty segment, or for nothing to write."""
+    for segment in segments:
+        if not segment.strip():
+            raise ValueError('a Gated segment is empty')
+        whole = LINE.fullmatch(segment.strip())
+        if whole:
+            given = _parse(*whole.groups())
+        elif re.match(r'\s*D\d', segment, re.I):
+            given = GatedLine(None, _segments(segment))
+        else:
+            given = GatedLine(segment.strip(), {})
+        if given.everything is not None or line is None or line.everything is not None:
+            line = given
+        else:
+            kept = {decision: verdict for decision, verdict in line.verdicts.items() if decision not in given.verdicts}
+            line = GatedLine(None, {**kept, **given.verdicts})
+    if line is None:
+        raise ValueError('no Gated verdict to write')
+    return line
+
+
+def _number(decision: str) -> int:
+    return int(decision[1:])
+
+
+def _ticked(text: str) -> str:
+    """text with each login after `review requested from` in backticks."""
+    return REQUESTED.sub(lambda match: match[0][:match.start(1) - match.start()]
+                         + re.sub(r'`?@([A-Za-z0-9-]+)`?', r'`@\1`', match[1]), text)
 
 
 def render(line: GatedLine) -> str:
-    """The line as the body writes it, reviewers in backticks."""
-    raise NotImplementedError("not implemented")
+    """The line as the body writes it, reviewers in backticks: decisions with one verdict share
+    a segment, in D-number order."""
+    if line.everything is not None:
+        return f'**Gated:** {_ticked(line.everything)}'
+    groups = {}
+    for decision in sorted(line.verdicts, key=_number):
+        groups.setdefault(line.verdicts[decision], []).append(decision)
+    return '**Gated.** ' + SEPARATOR.join(f'{", ".join(decisions)} {_ticked(verdict.text)}'
+                                          for verdict, decisions in groups.items())
 
 
 def put(body: str, line: GatedLine) -> str:
-    """body with its Gated line replaced, or added under the Decisions table when it has none."""
-    raise NotImplementedError("not implemented")
+    """body with its Gated line replaced, or added under the Decisions table when it has none,
+    or at its end when it has no table either."""
+    rendered, body = render(line), body or ''
+    found = list(LINE.finditer(body))
+    if found:
+        return body[:found[-1].start()] + rendered + body[found[-1].end():]
+    lines = body.split('\n')
+    rows = [index for index, text in enumerate(lines) if TABLE_ROW.match(text)]
+    if not rows:
+        text = body.rstrip('\n')
+        return (text + '\n\n' if text else '') + rendered + '\n'
+    end = rows[-1] + 1
+    # The table can run on past its last D row, such as a row naming the decisions past its cap.
+    while end < len(lines) and lines[end].lstrip().startswith('|'):
+        end += 1
+    after = [''] if end < len(lines) and lines[end].strip() else []
+    return '\n'.join(lines[:end] + ['', rendered] + after + lines[end:])
 
 
 def reviewers(line: GatedLine | None) -> list[str]:
     """Each login a verdict sends a decision to, once, in order."""
-    raise NotImplementedError("not implemented")
+    if line is None:
+        return []
+    if line.everything is not None:
+        return list(_logins(line.everything))
+    return _once(login for decision in sorted(line.verdicts, key=_number)
+                 for login in line.verdicts[decision].reviewers)
