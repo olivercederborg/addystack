@@ -83,6 +83,13 @@ class LogSh(unittest.TestCase):
             ("gated", "**Gated.** D1 within my expertise", f"{plan}:6", ""),
         ])
 
+    def test_import_skips_a_gated_line_in_a_code_fence(self):
+        plan = self.dir / "plan.md"
+        plan.write_text("**Gated.** D1 review requested from `@leo`\n```markdown\n**Gated:** skipped by author\n```\n"
+                        "~~~\n- **Gated:** none\n~~~\n")
+        self.assertEqual(self.run_log("import", str(self.log), str(plan)).returncode, 0)
+        self.assertEqual([row[2] for row in self.rows()[1:]], ["**Gated.** D1 review requested from `@leo`"])
+
     def test_an_old_six_column_log_keeps_its_shape_and_refuses_pr(self):
         self.log.write_text(HEADER6 + "\n")
         self.assertEqual(self.run_log(str(self.log), "b", "x", "y", "a.ts:1", "z").returncode, 0)
