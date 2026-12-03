@@ -93,7 +93,10 @@ see in the diff.
   entry under its `D<n>`, and a person makes each call once: a row that only scopes,
   enforces, helps or repeats another gated row gets `gate: null` with `why: part of
   <label>`, the label being that row's `D<n>`, or the review's own label for a decision the
-  table lacks, and that row's `decision` names the folded one. A one-way door on money
+  table lacks. That row's `decision` then carries each folded row's substance as the table
+  words it: its reach, every exception and limit, and how it's enforced. The review prints
+  only `decision` and the person answers only what it says, so a label alone, such as
+  "with D3", drops the row. A one-way door on money
   movement and a feature-flag change are never folded: each keeps its own ask and its own
   area's reviewer. `gates.py check` refuses any folded row at changed money movement's
   `code`, so anchor a folded helper there at its own line.

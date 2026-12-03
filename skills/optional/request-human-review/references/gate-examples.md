@@ -52,7 +52,10 @@ decision to the closest case by what it changes, not by the files it touches.
 - One tweak to an existing agent flow that adds no rule anyone must follow, or one more
   recipe in an existing list.
 - The scope, exceptions, enforcement or shared helper of a rule another row already gates,
-  such as JSDoc allowed on exports under a ban on comments: folded into that row.
+  such as JSDoc allowed on exports under a ban on comments: folded into that row, whose
+  `decision` then spells each one out, such as "Ban code comments in every preset; JSDoc
+  stays on members, private ones included, on exported API and on the declarations exports
+  reach; no file can disable the ban".
 
 ## Interface
 
