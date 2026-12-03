@@ -6,14 +6,14 @@ verify-work's store (verdicts.py `review`): the rounds it ran, or a skip with it
 A result matches on patch-id, as a verdict does, so a clean rebase keeps it and a new
 commit needs another. A skip passes, and the user sees its reason.
 In a checkout whose policy names a review App (resolved.py), a `gh pr ready` whose PR body
-has Decisions-table rows also needs the author's Gated line (gated_line.py), and each login
-it sends a decision to needs a live review request, or a review after a request for theirs,
-as the PR's timeline orders them. A verdict that asks for review without naming anyone
-needs the author's handoff comment, whose v2 block names each reviewer, and they're checked
-the same way. `gh stack submit --open` checks each open PR it readies the same way. There, a
-PR that would open ready (`gh pr create` without `--draft`, or a stack submit's new layer)
-is denied unless its `--body-file` shows no Decisions rows: it opens as a draft, takes the
-mark-ready step, then `gh pr ready`. The author's agent writes the line and the requests
+has Decisions-table rows also needs the author's Gated line (gated_line.py). When the line
+sends any decision to review, the author's last handoff comment must send each such decision
+to the logins the line names, and each of its reviewers needs a live review request, or a
+request made since the author's previous handoff that they answered with a review, in the
+PR's timeline order. `gh stack submit --open` checks each open PR it readies the same way.
+There, a PR that would open ready (`gh pr create` without `--draft`, or a stack submit's new
+layer) is denied unless its `--body-file` shows no Decisions rows: it opens as a draft, takes
+the mark-ready step, then `gh pr ready`. The author's agent writes the line and the requests
 with request-human-review's mark-ready step, which the denial names.
 In Nov 2026, R58 found no review-loop at all on three work-repo PRs a teammate later
 caught bugs in, and on a doc stack it ran on one layer but not the ones the teammate
@@ -299,37 +299,38 @@ def timeline(pr, cwd):
     return [json.loads(event) for event in events.splitlines() if event.strip()]
 
 
-def answered(events, login):
-    """Whether login reviewed the PR after a request for their review: an older review asked for
-    nothing this PR's author sends them."""
-    asked = False
-    for event in events:
-        if (event.get("login") or "").lower() == login.lower():
-            if event["event"] == "review_requested":
-                asked = True
-            elif event["event"] == "reviewed" and asked:
-                return True
-    return False
-
-
-def handoff_reviewers(events, author):
-    """Each login the PR author's last handoff comment sends a decision to, or None without one."""
-    found = None
-    for event in events:
+def handoffs(events, author):
+    """[(index, block)] for each comment the PR's author wrote that ends in a v2 handoff block,
+    in the timeline's order: its own index orders it against each request and review."""
+    found = []
+    for index, event in enumerate(events):
         if event["event"] == "commented" and (event.get("login") or "").lower() == author.lower():
             for block in HANDOFF.findall(event.get("body") or "")[-1:]:
                 try:
-                    found = [login for decision in json.loads(block)["decisions"] for login in decision["reviewers"]]
+                    decisions = json.loads(block)["decisions"]
+                    found.append((index, {decision["id"]: decision["reviewers"] for decision in decisions}))
                 except (ValueError, KeyError, TypeError):
                     pass
     return found
 
 
+def asked_for(events, login, since):
+    """Whether login's latest review request comes after index since, and a review of theirs
+    after it: a request made for the author's last handoff, which they answered."""
+    requests = [index for index, event in enumerate(events) if event["event"] == "review_requested"
+                and (event.get("login") or "").lower() == login.lower()]
+    return bool(requests) and requests[-1] > since and any(
+        event["event"] == "reviewed" and (event.get("login") or "").lower() == login.lower()
+        for event in events[requests[-1] + 1:])
+
+
 def ungated(label, pr, cwd):
     """Why a PR can't go ready yet in a checkout whose policy names a review App: a body with
-    Decisions-table rows needs the author's Gated line, and each login it sends a decision to
-    needs a live review request, or a review after a request for theirs. A verdict that asks for
-    review without naming anyone needs the author's handoff, whose reviewers count the same way."""
+    Decisions-table rows needs the author's Gated line. When it sends any decision to review,
+    the author's last handoff must hold each such decision, with the logins the line names;
+    and each reviewer it names needs a live request, or a request made since the author's
+    previous handoff, which they answered with a review. The timeline's order, not its times,
+    says what came after what."""
     body = pr.get("body") or ""
     if not any(gated_line.TABLE_ROW.match(row) for row in body.splitlines()) or not resolved.policy(cwd).review:
         return []
@@ -339,26 +340,47 @@ def ungated(label, pr, cwd):
         return [f"{label}'s Gated line can't be read ({error})"]
     if line is None:
         return [f"{label} has Decisions rows but no Gated line, the author's verdict on each gated decision"]
-    verdicts_given = ([(line.everything, gated_line.reviewers(line))] if line.everything is not None
-                      else [(verdict.text, verdict.reviewers) for verdict in line.verdicts.values()])
-    unnamed = any(gated_line.ASKS.match(text) and not logins for text, logins in verdicts_given)
-    needed = gated_line.reviewers(line)
-    if not needed and not unnamed:
+    # {decision: logins the line names} for each verdict that asks for review; None stands for
+    # every decision the handoff holds, as the colon form sends them all.
+    if line.everything is not None:
+        asking = {None: gated_line.reviewers(line)} if gated_line.ASKS.match(line.everything) else {}
+    else:
+        asking = {decision: list(verdict.reviewers) for decision, verdict in line.verdicts.items()
+                  if gated_line.ASKS.match(verdict.text)}
+    if not asking:
         return []
     events = timeline(pr, cwd)
-    if unnamed:
-        sent = handoff_reviewers(events, (pr.get("author") or {}).get("login") or "")
-        if sent is None:
-            return [f"{label}'s Gated line asks for review without naming whom, and the author's handoff, which names "
-                    "them, hasn't posted"]
-        once = {}
-        for login in needed + sent:
+    posted = handoffs(events, (pr.get("author") or {}).get("login") or "")
+    if not posted:
+        return [f"{label}'s Gated line sends decisions to review, but the author's handoff, which names each reviewer, "
+                "hasn't posted"]
+    sent = posted[-1][1]
+    since = posted[-2][0] if len(posted) > 1 else -1
+    if None in asking:
+        # The colon form sends every decision the handoff holds, each to whom it names.
+        if not sent:
+            return [f"{label}'s last handoff sends no decision to review, though the Gated line does: run the handoff "
+                    "again"]
+        wanted, lines = dict(sent), {decision: asking[None] for decision in sent}
+    else:
+        wanted, lines = {decision: sent.get(decision) or [] for decision in asking}, asking
+        lacking = [decision for decision, logins in wanted.items() if not logins]
+        if lacking:
+            return [f"{label}'s last handoff doesn't send {', '.join(lacking)} to anyone, though the Gated line sends "
+                    f"{'them' if len(lacking) > 1 else 'it'} to review: run the handoff again"]
+    named = lambda logins: sorted(login.lower() for login in logins)
+    differing = [f"{decision} to {', '.join(logins)}, where the Gated line names {', '.join(lines[decision])}"
+                 for decision, logins in wanted.items() if lines[decision] and named(logins) != named(lines[decision])]
+    if differing:
+        return [f"{label}'s last handoff sends {'; '.join(differing)}: run the handoff again"]
+    once = {}
+    for logins in wanted.values():
+        for login in logins:
             once.setdefault(login.lower(), login)
-        needed = list(once.values())
     live = {(request.get("login") or "").lower() for request in pr.get("reviewRequests") or []}
-    waiting = [login for login in needed if login.lower() not in live and not answered(events, login)]
-    return [f"{label}'s Gated line sends decisions to {', '.join(waiting)}, with no live review request, nor a "
-            "review after one"] if waiting else []
+    waiting = [login for login in once.values() if login.lower() not in live and not asked_for(events, login, since)]
+    return [f"{label}'s handoff sends decisions to {', '.join(waiting)}, with no live review request, nor a review "
+            "after a request made for it"] if waiting else []
 
 
 def unready(label, pr, cwd):
