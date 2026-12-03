@@ -742,8 +742,12 @@ def _when(stamp: str | None) -> float | None:
         return None
 
 
-def _task(task: dict) -> str:
-    """A pending background task as T3 names it: its description's first line, or its kind."""
+def _task(tasks: list[dict]) -> str:
+    """The first pending background task that holds its thread `waiting`, as T3 decides: an
+    awaited one, a subagent, or a background task. Named by its description's first line, or
+    its kind."""
+    task = next((task for task in tasks if task.get("awaited") or task.get("kind") in ("subagent", "background_task")),
+                tasks[0])
     return ((task.get("description") or "").strip().splitlines() or [task.get("kind", "?")])[0][:80]
 
 
@@ -824,7 +828,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                                                    "wait, or question will wake it, so send it its next step"))
         elif (status == "running" or status == "waiting" and tasks) and now - since >= STALL[status]:
             found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"
-                          + (f" while it waits on `{_task(tasks[0])}`: if that can't end, send it what to stop and "
+                          + (f" while it waits on `{_task(tasks)}`: if that can't end, send it what to stop and "
                              "its next step" if status == "waiting" else "")))
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)

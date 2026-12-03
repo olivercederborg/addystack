@@ -197,7 +197,8 @@ class Tick(unittest.TestCase):
         # The 13:42Z tick of a real stall: waiting 38 min on its own build-slot loop, and nothing sent.
         task = {"taskId": "b1", "kind": "command", "description": "/tmp/checks.sh > /tmp/checks.out\nsecond line",
                 "awaited": True}
-        self.threads["w1"] = thread("waiting", 11, 363, pendingBackgroundTasks=[task])
+        server = {"taskId": "b0", "kind": "command", "description": "dev server"}  # listed, but holds nothing
+        self.threads["w1"] = thread("waiting", 11, 363, pendingBackgroundTasks=[server, task])
         self.tick("--send")
         self.age(1700)
         self.tick("--send")
