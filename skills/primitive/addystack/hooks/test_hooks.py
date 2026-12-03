@@ -6196,6 +6196,15 @@ class CardCheckSubject(unittest.TestCase):
         self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
                                                   self.STRIP), wrapped))
 
+    def test_words_that_dont_pick_an_option_pass(self):
+        # Review of r217, round 3: the user asked "Can a probe settle this?", a probe settled item 4, and the next
+        # card went back as if the user had answered it.
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        self.assertIsNotNone(self.run_hook(cited))
+        for prompt in ("Can a probe settle this?", "a, but only the first two", "yes"):
+            with self.subTest(prompt):
+                self.assertIsNone(self.run_hook(cited, prompt=(prompt, "user")))
+
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.
         cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")

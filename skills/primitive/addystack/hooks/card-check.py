@@ -428,9 +428,9 @@ def marks(under, gone, needs):
 def subject_gap(reply, event):
     """Why a coordinator's card on another item than the one the user just answered doesn't
     say so at a glance, or None. It counts as one when its block names a project, its
-    headline is 🟡, and no need of the card the user's own latest prompt answered
-    (user_turn.answered) is among this card's needs or standing: the prompt answered them,
-    rather than asked about one. That prompt may sit before messages another agent sent in
+    headline is 🟡, the user's own latest prompt is a key that picks an option of the card it
+    answers (user_turn.answered, turn_block.picked), and no need of that card is among this
+    card's needs or standing. That prompt may sit before messages another agent sent in
     the turn it started, while no reply between them showed a card (user_turn.shows_none).
     Queue ids are never reused, so those needs
     are gone from the queue. Such a card goes back when the line under its headline isn't the
@@ -453,8 +453,10 @@ def subject_gap(reply, event):
     if at < 0 or not found[at].prompt or found[at].agent:
         return None
     before = user_turn.answered(found[:at + 1])
+    if not turn_block.picked(before, found[at].prompt):
+        return None  # words, not a key: a question may leave the item to a probe, so nothing says it was answered
     try:
-        shown = turn_block.parse(before) if before else None
+        shown = turn_block.parse(before)
     except turn_block.Malformed:
         shown = None
     if not shown or shown.project != turn.project or not shown.needs \
