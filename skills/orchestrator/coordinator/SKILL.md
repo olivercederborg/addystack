@@ -197,7 +197,7 @@ finish, a failure, or an eta off by half.
 words, and run `queue done <id> --answer "<the pick> · the user: '<their words>'"` per
 item. In the same reply, show the next item's card, its headline that question alone and
 the strip `queue done` printed under it: its ✅ is all it says of the answered item.
-With the queue empty, the reply is one line: a ⏳ line while any worker runs, else a
+With the queue empty, no strip: the reply is one ⏳ line while a worker runs, else a
 **Done** line.
 
 **Done when:** every answer is sent and off the queue, and the reply ends on the queue's
