@@ -24,14 +24,16 @@ request when their own decisions changed against that handoff, or when no review
 them follows the author's last handoff comment. So a pick whose review came before this ask
 is asked again, a run that commented and then failed to request finishes on a retry, a rerun
 asks nobody twice, and a request the author removed stays removed while the decisions don't
-change. A login whose own decisions changed while their request is live is removed, then
-requested again, at any head, so the Slack walk their request opened starts afresh. `--send`
+change. A login the last handoff sent decisions to and this one sends none is removed while
+their request is live. A login whose own decisions changed while their request is live is
+removed, then requested again, at any head, so the Slack walk their request opened starts afresh. `--send`
 removes first, then comments, then requests, so a retry after any partial send finishes it;
 it refuses unless the signed-in login wrote the PR.
 
 review-decisions reads which of the author's last handoff's decisions a reviewer walks:
 
-    handoff.py N --for LOGIN   print them as one JSON array; null without an author handoff
+    handoff.py N --for LOGIN   print them as one JSON array, [] when it sends LOGIN none;
+                               null without an author handoff
 
 The block, the comment's last lines; a field added later keeps v2, a renamed or removed one
 is v3, and a reader takes the last block it trusts:
@@ -89,22 +91,14 @@ def key(decision: dict) -> str:
 
 def mine(number: int, login: str) -> list | None:
     """The decisions login walks, from reads only: in the last handoff block a comment by the
-    PR's author holds, those whose `reviewers` hold login; for a login named on none, those
-    in areas where REVIEWERS at the block's base lists them, else every one. None when the
-    author has posted no handoff."""
+    PR's author holds, those whose `reviewers` hold login, [] when it sends them none. None
+    when the author has posted no handoff."""
     repo = 'repos/{owner}/{repo}'
     author = _author(repo, number)
     blocks = [handoff['block'] for handoff in _handoffs(repo, number) if handoff['login'].lower() == author.lower()]
     if not blocks:
         return None
-    block = blocks[-1]
-    named = [decision for decision in block['decisions'] if reviewers.has(decision['reviewers'], login)]
-    if named:
-        return named
-    rules = reviewers.parse(_reviewers_at(repo, block['base']) or '')
-    listed = [decision for decision in block['decisions']
-              if decision['domain'] and reviewers.has(reviewers.names(rules, decision['domain']), login)]
-    return listed or block['decisions']
+    return [decision for decision in blocks[-1]['decisions'] if reviewers.has(decision['reviewers'], login)]
 
 
 def plan(number: int, verdict: dict, disclosure: str) -> dict:
@@ -150,6 +144,11 @@ def plan(number: int, verdict: dict, disclosure: str) -> dict:
                 request.append(login)
         elif theirs or last is None or not any(at >= last['at'] for at in facts['asked'].get(login.lower(), [])):
             request.append(login)
+    # Someone the last handoff sent decisions to, and this one sends none, still holds a walk of
+    # them while requested: their request goes, so it neither holds the merge nor asks again.
+    remove += [login for login in reviewers.unique(login for decision in earlier for login in decision['reviewers'])
+               if reviewers.has(facts['requested'], login)
+               and not any(reviewers.has(decision['reviewers'], login) for decision in sent)]
     why = ('decisions changed' if last else 'first handoff') if changed else \
         'requesting again' if request else 'nothing new'
     block = {'pr': number, 'base': facts['base'], 'head': facts['head'], 'by': facts['viewer'], 'decisions': sent}
