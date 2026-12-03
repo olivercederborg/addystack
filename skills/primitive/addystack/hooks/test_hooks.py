@@ -6136,7 +6136,10 @@ class CardCheckUnanswerable(unittest.TestCase):
         for reply in ("#12's approval still waits on your **a** or **b**.\n",
                       "Still open: choose `a` or `b` from two replies back.\n",
                       "Reply with “**a**” or “**b**” for the App call.\n",
-                      "Next: choose **a** (recommended) or **b** (alternative) for the App call.\n"):
+                      "Next: choose **a** (recommended) or **b** (alternative) for the App call.\n",
+                      # verify-work on the PR review's fix: the ask word after the letter, in the same sentence.
+                      "Done with the restack. The `a`/`b` from my last reply still stands.\n",
+                      "Your `a` or `b` on pushing #153 is still open above.\n"):
             with self.subTest(reply=reply):
                 self.assertIn("asks for `a` and `b`", self.reason(reply, options=None))
 

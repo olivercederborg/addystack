@@ -59,10 +59,11 @@ that asks for an option letter, marked as **a**, `a`, or **`a`**, that no line o
 it shows opens or labels (a line, a sentence, a `·` or `→` item, "Reply `a` and I'll …",
 "(**a**)"), or that points to steps or options in an earlier reply. A pick it reports as made
 ("you picked `a`") and a quote ask nothing. Replayed on the last reply of each of 5,930 T3 runs from
-Nov 20 to 27, 2026, it sends back 87; most carry an open call by its letters alone ("still
+Nov 20 to 27, 2026, it sends back 90; most carry an open call by its letters alone ("still
 waits on your **a** or **b**") or point to an earlier reply's steps, and about 10 are
 one-letter code names in review findings or a call the reply calls moot. Known limits: a letter written plain ("say
-a or b") isn't read, nor any letter in a reply with a fence a list item may hold, one card's options also answer another call's letters, and a report
+a or b") isn't read, nor a code letter whose ask word is in another sentence ("Still waiting
+on your call. Is it `a` or `b`?"), nor any letter in a reply with a fence a list item may hold, one card's options also answer another call's letters, and a report
 that "the earlier setup steps failed" goes back. On Nov 26 and
 27, 2026 a coordinator re-asked open calls as "say **a** or **b**" and "following the 5
 steps in my last reply", and the user asked four times for the full question again
@@ -440,7 +441,9 @@ def unanswerable(reply):
             before = line[:found.start()]
             if PICKED.fullmatch(before):
                 continue
-            sentence = re.split(r"[.?!;]\s", before)[-1]  # the sentence up to the letter
+            # The sentence that holds the letter, so "as option `a`" and "your `a` from my last reply" ask,
+            # and "Still open: none. Later fix: … your `a` carries a note" doesn't.
+            sentence = re.split(r"[.?!;]\s", before)[-1] + re.split(r"[.?!;](?:\s|$)", line[found.start():])[0]
             if letter not in asked and not (found.group(3) and not ASKS.search(sentence)):
                 asked.append(letter)
             states = STATES.match(line, found.end())
