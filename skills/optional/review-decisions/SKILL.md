@@ -59,8 +59,9 @@ the reviewer.
 
   A review at the head covers the PR's own diff only when it was judged at the same merge
   base: a handoff's `base` tells which; a review alone doesn't, so when the base may have
-  moved since (step 1's last bullet), its coverage is unknown, and the decisions come from
-  source 2 on the current diff as well.
+  moved since (step 1's last bullet), its coverage is unknown. With no author handoff (`--for`
+  prints `null`), the decisions then come from source 2 on the current diff as well; with
+  one, they stay the handoff's for this reviewer.
 
   By hand, with none, ask before step 2: stop and run `review-code` on the PR first
   (recommended), or review the decisions without a code review. Go on only on the second.
