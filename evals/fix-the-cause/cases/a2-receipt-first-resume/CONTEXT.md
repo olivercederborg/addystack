@@ -1,4 +1,4 @@
-# Replay: receipt-first export bug (T3 9b87d24b, 2026-09-28 12:23)
+# Replay: receipt-first export bug (T3, 2026-09-28 12:23)
 
 Repo: franklin-next, `apps/web/src/features/bookkeeping/(export)/` unless stated. The v3
 export pipeline is still dark: no customer runs it yet. The task brief is the prompt.

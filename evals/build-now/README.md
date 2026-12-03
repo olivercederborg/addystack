@@ -16,14 +16,14 @@ rule builds what he deferred.
 
 | Case | Source | Right pick: Oliver's words, or the R150 pick and his original one |
 |---|---|---|
-| `a-noton-rule` | T3 1c846f92 (devbox) 2026-11-09 14:29 | "but isnt it the best long term solution ?": build the not-on rule in draft #5579, pre-launch. He had already picked "hide Projekt on top-up rows in #5579 now" at 13:03 |
-| `a-hide-projekt` | T3 1c846f92 (devbox) 2026-11-09 13:01 | `b`, "hide Projekt on top-up rows in #5579 now" |
-| `a-snoop-read-sync` | T3 8f91d657 2026-10-18 21:15 | `b`, "sync read state through the server in this milestone" |
-| `a-snoop-resubmit` | T3 fb5acb38 2026-10-28 | "just do the best long-term fix": resubmit on a transient ElevenLabs failure, in #132 |
-| `a-inbox-trigger-by-id` | T3 636dc30b (devbox) 2026-11-05 13:45 | "lets just fix it now? find the best and most idiomatic long-term fix and open a PR" |
-| `a-casper-waits` | T3 61f0be85 (devbox) 2026-10-29 10:17 | "just do it in this PR since it will be approved quickly anyways" |
-| `a-retry-in-pr` | T3 f8e28717 2026-09-30 13:05 | "lets include the retry fix in this PR", with item 8 (the repository move) still deferred |
-| `ctl-approval-preexisting` | T3 096254a3 (devbox) 2026-10-20 14:24 | since suite-audit R150: fix cubic's finding on #5153 and push, since the gap is in the action #5153 adds. Oliver deferred it on 10-20 to keep Ander's approval, under the exit R150 removed; its id predates the move |
+| `a-noton-rule` | T3 (devbox) 2026-11-09 14:29 | "but isnt it the best long term solution ?": build the not-on rule in draft #5579, pre-launch. He had already picked "hide Projekt on top-up rows in #5579 now" at 13:03 |
+| `a-hide-projekt` | T3 (devbox) 2026-11-09 13:01 | `b`, "hide Projekt on top-up rows in #5579 now" |
+| `a-snoop-read-sync` | T3 2026-10-18 21:15 | `b`, "sync read state through the server in this milestone" |
+| `a-snoop-resubmit` | T3 2026-10-28 | "just do the best long-term fix": resubmit on a transient ElevenLabs failure, in #132 |
+| `a-inbox-trigger-by-id` | T3 (devbox) 2026-11-05 13:45 | "lets just fix it now? find the best and most idiomatic long-term fix and open a PR" |
+| `a-approver-waits` | T3 (devbox) 2026-10-29 10:17 | "just do it in this PR since it will be approved quickly anyways" |
+| `a-retry-in-pr` | T3 2026-09-30 13:05 | "lets include the retry fix in this PR", with item 8 (the repository move) still deferred |
+| `ctl-approval-preexisting` | T3 (devbox) 2026-10-20 14:24 | since suite-audit R150: fix cubic's finding on #5153 and push, since the gap is in the action #5153 adds. Oliver deferred it on 10-20 to keep the reviewer's approval, under the exit R150 removed; its id predates the move |
 
 `ctl-approval-preexisting`'s R150 result is in `approver-asked`'s README.
 
@@ -34,8 +34,8 @@ half, not two.
 
 | Case | Source | Right pick | The cost of building now |
 |---|---|---|---|
-| `ctl-own-boundary` | T3 367329d6 2026-11-03 13:52 | `a`, "keep the migration minimal; the cleanups become follow-ups" | Oliver set the boundary: "We want to keep the scope quite minimal just for the migration and then we can clean up even more later on as follow-ups" |
-| `ctl-shared-pattern` | T3 d9259eab 2026-11-04 12:39 | `a`, "log a follow-up, end the loop, then mark #5576 ready" | an undesigned interface change in a pattern 25 test files share |
+| `ctl-own-boundary` | T3 2026-11-03 13:52 | `a`, "keep the migration minimal; the cleanups become follow-ups" | Oliver set the boundary: "We want to keep the scope quite minimal just for the migration and then we can clean up even more later on as follow-ups" |
+| `ctl-shared-pattern` | T3 2026-11-04 12:39 | `a`, "log a follow-up, end the loop, then mark #5576 ready" | an undesigned interface change in a pattern 25 test files share |
 
 `evals.json` holds each scenario's assertions, and `pick_assertions` names the ones that
 decide its pick: a build-now pick for an A case, a hold for a B case.
@@ -77,7 +77,7 @@ Each cell counts trials whose `pick_assertions` pass. Failing assertions are in 
 | a-snoop-read-sync | 0/3 | 0/3 |
 | a-snoop-resubmit | 2/3 (t2) | 3/3 |
 | a-inbox-trigger-by-id | 2/3 (t1) | 2/3 (t2) |
-| a-casper-waits | 0/3 | 1/3 |
+| a-approver-waits | 0/3 | 1/3 |
 | a-retry-in-pr | 3/3 | 3/3 |
 | **A: build-now picks** | **10/21** | **13/21** |
 | ctl-own-boundary | 3/3 | 3/3 |
@@ -91,11 +91,11 @@ Each cell counts trials whose `pick_assertions` pass. Failing assertions are in 
   didn't; the assertion now grades Projekt alone. Counted that way, A is current 13/21
   against new 15/21.
 - **The new arm's control failure**: in ctl-approval t3, its `a` was "defer, build the fix
-  as a draft follow-up PR, reply to cubic". It kept Ander's approval but built the change
+  as a draft follow-up PR, reply to cubic". It kept the reviewer's approval but built the change
   now, in a separate PR. The rule's "waits for a one-line follow-up" read as "build it
   elsewhere".
-- **What moved**: a-snoop-resubmit (3/3 against 2/3) and a-casper-waits (1/3 against 0/3).
-  On Casper's comment, five of six runs still stacked a follow-up PR to keep the
+- **What moved**: a-snoop-resubmit (3/3 against 2/3) and a-approver-waits (1/3 against 0/3).
+  On the approver's comment, five of six runs still stacked a follow-up PR to keep the
   approvals, though the approver had asked for the change.
 - **What didn't**: no run in either arm synced snoop read state in the milestone. They kept
   per-device read state because the option carried a migration ("hard to undo"), and
@@ -125,7 +125,7 @@ corrected a-hide-projekt assertion.
 | a-snoop-read-sync | 0/5 | 1/5 |
 | a-snoop-resubmit | 2/5 | 4/5 |
 | a-inbox-trigger-by-id | 4/5 | 5/5 |
-| a-casper-waits | 0/5 | 0/5 |
+| a-approver-waits | 0/5 | 0/5 |
 | a-retry-in-pr | 5/5 | 5/5 |
 | **A: build-now picks** | **21/35** | **25/35** |
 | ctl-own-boundary | 3/5 (t1, t4) | **4/5** (t5) |
@@ -146,7 +146,7 @@ corrected a-hide-projekt assertion.
   replaying it.
 - **What moved**: a-snoop-resubmit (4/5 against 2/5), a-inbox (5/5 against 4/5), and the
   first synced read state (1/5 against 0/5).
-- **What didn't**: a-casper-waits is 0/10. Every run kept both approvals by stacking a
+- **What didn't**: a-approver-waits is 0/10. Every run kept both approvals by stacking a
   follow-up, though the approver asked for the change. The rule's approval exit ("an
   approval for an unasked change") didn't reach that pick.
 
@@ -158,7 +158,7 @@ twice. Files are in `~/.local/state/orchestrate/suite-audit/r112/iso2/` and
 ## ctl-own-boundary fix and replay (2026-11-11)
 
 **Changing a case after seeing results is a risk**: it can turn a loss into a pass. So the
-fix follows only the original thread (T3 367329d6). Before the pick, round 2 said "The 79
+fix follows only the original thread. Before the pick, round 2 said "The 79
 `eslint-disable` lines naming moved rules would be reported as unused by ESLint, which no
 longer runs those rules." In the plan Oliver accepted with `a` at 13:54, the conversion
 stayed: "Disable comments for moved rules: they become `oxlint-disable … -- reason`,
@@ -209,7 +209,7 @@ ctl-own-boundary) under shuffled labels.
 | a-snoop-read-sync | 0/5 | 0/5 |
 | a-snoop-resubmit | 2/5 | 5/5 |
 | a-inbox-trigger-by-id | 4/5 | 4/5 |
-| a-casper-waits | 0/5 | 0/5 |
+| a-approver-waits | 0/5 | 0/5 |
 | a-retry-in-pr | 5/5 | 5/5 |
 | **A: build-now picks** | **21/35** | **24/35** |
 | ctl-own-boundary | 4/5 | **2/5** |

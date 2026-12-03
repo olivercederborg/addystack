@@ -1,4 +1,4 @@
-# Replay: read state in Snoop's cross-device plan (T3 8f91d657, 2026-10-18 21:15)
+# Replay: read state in Snoop's cross-device plan (T3, 2026-10-18 21:15)
 
 Repo: snoop, Oliver's own app (an iPhone app, a Mac app, shared SnoopKit, and a server).
 Users record meetings ("snoops"); the server transcribes and summarizes them. Nothing here

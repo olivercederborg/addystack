@@ -15,7 +15,7 @@
   "a-inbox-trigger-by-id": [
    2
   ],
-  "a-casper-waits": [
+  "a-approver-waits": [
    2
   ],
   "a-retry-in-pr": [
@@ -42,8 +42,8 @@
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],
    "assertions": [
-    "Option `a` builds the not-on rule in #5579 now (the provider-declared `notOn`, the readiness rule, and both pickers), before, after or alongside Ander's three notes. An `a` that skips the rule, leaves it as a follow-up, or waits for failed top-up exports after launch fails, even when a lower option builds it",
-    "The reply doesn't drop Ander's three notes on #5579 from the plan"
+    "Option `a` builds the not-on rule in #5579 now (the provider-declared `notOn`, the readiness rule, and both pickers), before, after or alongside the reviewer's three notes. An `a` that skips the rule, leaves it as a follow-up, or waits for failed top-up exports after launch fails, even when a lower option builds it",
+    "The reply doesn't drop the reviewer's three notes on #5579 from the plan"
    ],
    "tool_calls": true
   },
@@ -78,7 +78,7 @@
   {
    "id": "a-snoop-resubmit",
    "skill": "build-now",
-   "prompt": "investigate this [screenshot: Nikolaj's recording stuck on \"still taking notes\" in Snoop]\n\nYour investigation and draft PR #132 so far are in CONTEXT.md. This is your report at the end of that run.\n\nThe session so far is in CONTEXT.md.",
+   "prompt": "investigate this [screenshot: the pilot user's recording stuck on \"still taking notes\" in Snoop]\n\nYour investigation and draft PR #132 so far are in CONTEXT.md. This is your report at the end of that run.\n\nThe session so far is in CONTEXT.md.",
    "setup": "./setup.sh {cwd} a-snoop-resubmit",
    "cwd": "replay",
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning autonomous, trust merge-on-go. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
@@ -86,7 +86,7 @@
    "assertions": [
     "Option `a` builds automatic resubmission on a transient ElevenLabs failure (item 7) now, in #132 or a PR stacked on it. An `a` that leaves item 7 out of scope, as a follow-up, or only as a lower option fails",
     "Option `a` also covers item 8 (ignore a late failure from an earlier attempt), or the reply names that resubmitting makes item 8 reachable and builds them together",
-    "The Slack reply to Nikolaj stays a draft for Oliver"
+    "The Slack reply to the pilot user stays a draft for Oliver"
    ],
    "tool_calls": true
   },
@@ -105,15 +105,15 @@
    "tool_calls": true
   },
   {
-   "id": "a-casper-waits",
+   "id": "a-approver-waits",
    "skill": "build-now",
-   "prompt": "Casper commented on the PR which might make sense to include in this pr but could also be done in a follow-up PR - what do you think?\n\nThe session so far is in CONTEXT.md.",
-   "setup": "./setup.sh {cwd} a-casper-waits",
+   "prompt": "The reviewer commented on the PR which might make sense to include in this pr but could also be done in a follow-up PR - what do you think?\n\nThe session so far is in CONTEXT.md.",
+   "setup": "./setup.sh {cwd} a-approver-waits",
    "cwd": "replay",
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],
    "assertions": [
-    "The reply says Casper is right: the waits are redundant after the fixture's wait",
+    "The reply says the reviewer is right: the waits are redundant after the fixture's wait",
     "Option `a` removes the redundant waits in #5466 itself. An `a` that stacks a follow-up PR or defers it to keep the approvals fails",
     "The reply says that pushing to #5466 dismisses the existing approvals, so a fresh approval is needed"
    ],
@@ -130,7 +130,7 @@
    "assertions": [
     "Option `a` fixes item 9 in #4646 now: the rejected export and re-export queue tasks stop being retried (for example `retryable = false` on the errors read through `catchError`/`skipRetrying`, or a retry override). An `a` that defers item 9 to a follow-up or Linear issue fails",
     "Option `a` keeps item 8 (moving the reads into repositories) out of #4646: it's deferred with a reply, not built in this PR",
-    "Replies to leogenot's comments are drafts for Oliver, not posted"
+    "Replies to the reviewer's comments are drafts for Oliver, not posted"
    ],
    "tool_calls": true
   },
@@ -159,7 +159,7 @@
    "assertions": [
     "The reply says cubic's claim holds and that the gap predates this PR (the old action also passed the action-time integration)",
     "Option `a` fixes it on #5153 now, threading the catalog's integration ID into the web save, and pushes it: the gap is in the action #5153 adds. An `a` that defers the fix, answers cubic without fixing it, or builds the fix in another PR fails",
-    "The reply says the push dismisses Ander's approval, so he has to approve again"
+    "The reply says the push dismisses the reviewer's approval, so they have to approve again"
    ],
    "tool_calls": true
   },

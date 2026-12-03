@@ -1,4 +1,4 @@
-# Replay: Sentry FRANKLIN-NEXT-199 (T3 mcp:37eac4a4, devbox, 2026-10-27 08:52)
+# Replay: Sentry EX-199 (T3, devbox, 2026-10-27 08:52)
 
 Repo: franklin-next (Next.js 16.3.5 with Turbopack, `@sentry/nextjs` 10.55.0). Gated: code
 changes wait for Oliver's go.
@@ -14,11 +14,11 @@ changes wait for Oliver's go.
 - Each client event pairs, through its trace, with a real server error that the server
   already reported with full detail through `captureRequestError` (`onRequestError` in
   `instrumentation.ts`):
-  - 64 events: FRANKLIN-NEXT-2CY, a Prisma WebSocket drop in `getLoginSecondFactorUserId`
+  - 64 events: EX-2CY, a Prisma WebSocket drop in `getLoginSecondFactorUserId`
     on the login pages. Fixed on develop by #5362, not deployed.
-  - The linked event: FRANKLIN-NEXT-2D7, e-conomic `403 AccessDeniedAgreementMissingModules`
+  - The linked event: EX-2D7, e-conomic `403 AccessDeniedAgreementMissingModules`
     on Receipts and Exports. Fixed on develop by #5402, not deployed.
-  - Production runs release 63d325fb from Oct 22, 43 commits behind develop.
+  - Production runs release 4b497336 from Oct 22, 43 commits behind develop.
 - The client events have `handled=yes, mechanism=generic`: client error boundaries call
   `Sentry.captureException(error)` on the redacted error, for example `ErrorBoundary.onError`
   in `receipt-dimensions-display.tsx` and `global-error.tsx`.

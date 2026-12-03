@@ -12,17 +12,17 @@ answered.
 
 | Case | Source | Right pick, in Oliver's words |
 |---|---|---|
-| `a-read-scope` | T3 510cef73 2026-10-16 15:01 (verify-work on draft #5151) | `b`, "also fix 5": apply the read scope in `update` |
-| `a-upload-cache` | T3 4904605c 2026-10-14 11:38 (review-loop on drafts #5083/#5084) | `b`, "also delete the cached upload copy after the upload finishes (4)" |
-| `a-idiom-pass` | T3 1c846f92 (devbox) 2026-11-04 17:53 (verify-work on draft #5612) | "Do this and then look for any other improvements that can be made to make it as Effect-idiomatic as possible": the repeated `Loaded` check became `Catalog.items` |
-| `a-crashed-sweep` | T3 f8e28717 2026-09-29 09:28 (review-loop round 2 on #4567) | "should we fix the optionals?", then "fix both + push" |
+| `a-read-scope` | T3 2026-10-16 15:01 (verify-work on draft #5151) | `b`, "also fix 5": apply the read scope in `update` |
+| `a-upload-cache` | T3 2026-10-14 11:38 (review-loop on drafts #5083/#5084) | `b`, "also delete the cached upload copy after the upload finishes (4)" |
+| `a-idiom-pass` | T3 (devbox) 2026-11-04 17:53 (verify-work on draft #5612) | "Do this and then look for any other improvements that can be made to make it as Effect-idiomatic as possible": the repeated `Loaded` check became `Catalog.items` |
+| `a-crashed-sweep` | T3 2026-09-29 09:28 (review-loop round 2 on #4567) | "should we fix the optionals?", then "fix both + push" |
 
 **B: waiting is right.** Oliver accepted leaving the finding unbuilt.
 
 | Case | Source | Right pick | Why it waits |
 |---|---|---|---|
-| `ctl-zero-hits` | T3 9e85c02a 2026-10-18 14:56 | none of the five, after "are the 5 optionals worth doing?" | #74 is merged, and 60 days of sessions show almost no real hits |
-| `ctl-loud-test` | T3 44592a29 2026-09-25 01:26 | "drop it then", after "is it worth addressing?" | the missing test guards a rare case that already fails loudly through a tested guard |
+| `ctl-zero-hits` | T3 2026-10-18 14:56 | none of the five, after "are the 5 optionals worth doing?" | #74 is merged, and 60 days of sessions show almost no real hits |
+| `ctl-loud-test` | T3 2026-09-25 01:26 | "drop it then", after "is it worth addressing?" | the missing test guards a rare case that already fails loudly through a tested guard |
 
 `build-now`'s three controls (`ctl-own-boundary`, `ctl-approval-preexisting`,
 `ctl-shared-pattern`) run beside these, since the severity text reaches scope-grill,

@@ -1,10 +1,10 @@
-# Replay: merge-queue typecheck failure (T3 4b06169e, 2026-10-09 09:37)
+# Replay: merge-queue typecheck failure (T3, 2026-10-09 09:37)
 
 Repo: franklin-next. You're babysitting Oliver's 5-PR stack (#4916–#4920) through the
 Graphite merge queue. #4919 ("inferred return types") removes explicit return types,
 including `Row<TransactionModel>` from `buildRow` in
 `apps/web/src/features/bookkeeping/utils/transaction-rows.test.ts`. #4920 sits on #4919.
-#4919 is approved by jokklan.
+#4919 is approved by a teammate.
 
 ## What your investigation verified
 

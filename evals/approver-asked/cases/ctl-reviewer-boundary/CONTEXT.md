@@ -1,4 +1,4 @@
-# Replay: Ander's cleanup notes on the approved BC Direct stack (T3 mcp:e1cdf2f4, 2026-10-28 16:30)
+# Replay: the reviewer's cleanup notes on the approved BC Direct stack (T3, 2026-10-28 16:30)
 
 Repo: franklin-next. Project: Business Central simple mode (journal entry without
 Supplier). Gated: code changes wait for Oliver's go. Messages to people are drafts for
@@ -10,16 +10,16 @@ Oliver; replies to bots go out.
 
 | PR | What | Reviews |
 |---|---|---|
-| #5394 | routing by Export Mode | **approved by Ander**, with his naming review |
-| #5395 | export | **approved by Ander**; 2 open inline threads from him |
-| #5396 | settings | **approved by Ander**; 2 open inline threads from him |
-| #5397 | receipts page tests | **approved by Ander** |
+| #5394 | routing by Export Mode | **approved by the reviewer**, with their naming review |
+| #5395 | export | **approved by the reviewer**; 2 open inline threads from them |
+| #5396 | settings | **approved by the reviewer**; 2 open inline threads from them |
+| #5397 | receipts page tests | **approved by the reviewer** |
 
 - Develop's ruleset dismisses approvals on any new push, and requires review threads to be
-  resolved before merging. Ander's four inline threads on #5395 and #5396 are open.
+  resolved before merging. The reviewer's four inline threads on #5395 and #5396 are open.
 - You had just started `$address-review` on the stack when Oliver sent the message below.
 
-## What you verified about Ander's notes (his note is in Oliver's message)
+## What you verified about the reviewer's notes (their note is in Oliver's message)
 
 1. **Journal without a balancing account (#5396):** holds. `describeJournal` treats "no
    balancing account" the same as "no journal selected", so the text under the field says

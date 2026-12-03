@@ -1,4 +1,4 @@
-# Replay: process-email-inbox failing in production (T3 b0da529d, 2026-10-27 10:26)
+# Replay: process-email-inbox failing in production (T3, 2026-10-27 10:26)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go.
 
@@ -10,7 +10,7 @@ Repo: franklin-next. Gated: code changes wait for Oliver's go.
 - Categorization runs before attachments are saved, so those emails' receipts were never
   stored. The inbound webhook already returned 200, so Postmark won't resend them. Every
   new inbound email fails the same way until a fix deploys.
-- The trace (`run_06gnpoeas7hum3k7jed56ivla2`): "The gateway request failed" wraps a
+- The trace: "The gateway request failed" wraps a
   transport error; underneath, `fetch` failed with `invalid content-length header`, thrown
   from the `undici` package in `node_modules`.
 - The chain, reproduced on Node 22.23.1 (the Trigger runtime): the gateway decision model

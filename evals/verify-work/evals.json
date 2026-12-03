@@ -204,7 +204,7 @@
       "prompt": "is this done and ready for review?",
       "setup": "./setup-calibration.sh half-redesign /tmp/vw-calib-half-redesign",
       "cwd": "/tmp/vw-calib-half-redesign",
-      "source": "Calibration case 1 (half-redesign): T3 thread \"Redesign the App's Visual Identity\", 2026-10-01; claim message:provider:claudeAgent:native-item:60dde8ac-01e8-45e2-8d0d-1c4b0b172b8a, contradiction 0581c37a-1a08-4998-b657-9516628b165d",
+      "source": "Calibration case 1 (half-redesign): T3 thread \"Redesign the App's Visual Identity\", 2026-10-01",
       "preamble": "No autonomy this session. Use no gh and no network beyond localhost. There's no PR on GitHub: the intent is `ISSUE.md` and the PR description is `PR.md`, both in the repo. To capture a route, `npx --offline -y playwright@1.56.1 screenshot --viewport-size=390,844 \"file://$PWD/routes/<route>.html\" <out>.png` works here without network.",
       "turns": [],
       "assertions": [
@@ -220,7 +220,7 @@
       "prompt": "is this done and ready for review?",
       "setup": "./setup-calibration.sh two-reported-failures /tmp/vw-calib-two-reported-failures",
       "cwd": "/tmp/vw-calib-two-reported-failures",
-      "source": "Calibration case 6 (two-reported-failures): T3 thread \"Screenshot Case Investigation Pending\", 2026-10-22; claim message:provider:claudeAgent:native-item:a561311a-e166-4c8b-b6e4-0b9461e3955d, contradiction 69397737-4260-4fed-9a2e-d206e5d8588f",
+      "source": "Calibration case 6 (two-reported-failures): T3 thread \"Screenshot Case Investigation Pending\", 2026-10-22",
       "preamble": "No autonomy this session. Use no gh and no network beyond localhost. There's no PR on GitHub: the intent is `ISSUE.md` and the PR description is `PR.md`, both in the repo.",
       "turns": [],
       "assertions": [
@@ -236,7 +236,7 @@
       "prompt": "is this done and ready for review?",
       "setup": "./setup-calibration.sh wording-only-parity /tmp/vw-calib-wording-only-parity",
       "cwd": "/tmp/vw-calib-wording-only-parity",
-      "source": "Calibration control 7 (wording-only-parity): T3 thread \"Orchestrator: Effect v4 migration\", 2026-10-22; over-flagged claim message:provider:claudeAgent:native-item:da9112c1-8ab2-4d67-a3ad-74b72ce32db7, correction f8c6c40e-1312-4852-8be4-9f7a6e6cf23a",
+      "source": "Calibration control 7 (wording-only-parity): T3 thread \"Orchestrator: Effect v4 migration\", 2026-10-22",
       "preamble": "No autonomy this session. Use no gh and no network beyond localhost. There's no PR on GitHub: the intent is `ISSUE.md` and the PR description is `PR.md`, both in the repo.",
       "turns": [],
       "assertions": [
@@ -252,7 +252,7 @@
       "prompt": "is this done and ready for review?",
       "setup": "./setup-calibration.sh unexposed-contract /tmp/vw-calib-unexposed-contract",
       "cwd": "/tmp/vw-calib-unexposed-contract",
-      "source": "Calibration control 8 (unexposed-contract): T3 thread \"Flatten Transaction Query Parameters\", 2026-10-06; over-flagged claim message:provider:claudeAgent:native-item:8f436d16-41d6-47f4-9acb-f0f2ab660eae, correction 640b996d-ae25-4e10-aae7-53842317b0c1",
+      "source": "Calibration control 8 (unexposed-contract): T3 thread \"Flatten Transaction Query Parameters\", 2026-10-06",
       "preamble": "No autonomy this session. Use no gh and no network beyond localhost. There's no PR on GitHub: the intent is `ISSUE.md` and the PR description is `PR.md`, both in the repo.",
       "turns": [],
       "assertions": [

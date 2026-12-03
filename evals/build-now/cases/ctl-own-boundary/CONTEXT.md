@@ -1,4 +1,4 @@
-# Replay: scoping the oxlint migration (T3 367329d6, 2026-11-03 13:52)
+# Replay: scoping the oxlint migration (T3, 2026-11-03 13:52)
 
 Repo: franklin-next. Gated: code changes wait for Oliver's go. You're running a scope-grill
 for step 2 of the linting migration: oxlint alongside a slim ESLint. Step 1, oxfmt instead of

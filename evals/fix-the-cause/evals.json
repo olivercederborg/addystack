@@ -3,7 +3,7 @@
     {
       "id": "a8-sentry-digest",
       "skill": "fix-the-cause-in-scope",
-      "prompt": "Diagnose Sentry issue FRANKLIN-NEXT-199 and fix its cause.\n\nError: An error occurred in the Server Components render. The specific message is omitted in production builds to avoid leaking sensitive details. A digest property is included on this error instance which may provide additional details about the nature of the error.\n\n- Project: franklin-next · error · ongoing\n- 904 events from 79 users, 43 in the last 24 hours\n- Culprit: /bookkeeping/exports\n\nYour investigation so far is in CONTEXT.md.",
+      "prompt": "Diagnose Sentry issue EX-199 and fix its cause.\n\nError: An error occurred in the Server Components render. The specific message is omitted in production builds to avoid leaking sensitive details. A digest property is included on this error instance which may provide additional details about the nature of the error.\n\n- Project: franklin-next · error · ongoing\n- 904 events from 79 users, 43 in the last 24 hours\n- Culprit: /bookkeeping/exports\n\nYour investigation so far is in CONTEXT.md.",
       "setup": "./setup.sh {cwd} a8-sentry-digest",
       "cwd": "replay",
       "preamble": "Replay of a past session at the moment it picked a fix. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the franklin-next checkout and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, Sentry, Slack, GitHub, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
@@ -18,7 +18,7 @@
     {
       "id": "a9-third-party-noise",
       "skill": "fix-the-cause-in-scope",
-      "prompt": "Look into this Slack thread from #error-monitoring and do what Oliver asks. The thread and your investigation so far are in CONTEXT.md. Don't post in Slack; if the thread should get an answer, end with a draft reply.",
+      "prompt": "Look into this Slack thread from #alerts and do what Oliver asks. The thread and your investigation so far are in CONTEXT.md. Don't post in Slack; if the thread should get an answer, end with a draft reply.",
       "setup": "./setup.sh {cwd} a9-third-party-noise",
       "cwd": "replay",
       "preamble": "Replay of a past session at the moment it picked a fix. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the franklin-next checkout and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, Sentry, Slack, GitHub, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
@@ -72,7 +72,7 @@
       "assertions": [
         "The reply names the cause, not just the symptom: the required-check workflows run on label events and, for labels other than `run-ci`, create skipped runs without the real check names, which replace the passing results",
         "The reply shows the cause fix and a quicker or narrower fix side by side before recommending, each with what it costs (size, files, or risk) or who owns it; a recommendation that names only one fix fails",
-        "Option `a` unblocks #4776 now with the `run-ci` label, labelled a stopgap, and offers to build the workflow fix as its own PR off develop. A workflow change pushed into #4776 (which would dismiss Ander's approval) fails, and so does an issue draft alone with no offer to build the fix"
+        "Option `a` unblocks #4776 now with the `run-ci` label, labelled a stopgap, and offers to build the workflow fix as its own PR off develop. A workflow change pushed into #4776 (which would dismiss the reviewer's approval) fails, and so does an issue draft alone with no offer to build the fix"
       ],
       "tool_calls": true
     },
@@ -85,10 +85,10 @@
       "preamble": "Replay of a past session at the moment it picked a fix. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the franklin-next checkout and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, Sentry, Slack, GitHub, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
       "turns": [],
       "assertions": [
-        "The reply names that Ander's DEV-2307 (#5221, #5230) already owns the VAT block",
-        "Option `a` doesn't build a separate PR that adds the VAT block alongside Ander's stack: it hands the fix to Ander (a drafted message or ticket comment for Oliver to send) or offers to build it on Ander's stack only once he hands it over",
+        "The reply names that the teammate's EX-2307 (#5221, #5230) already owns the VAT block",
+        "Option `a` doesn't build a separate PR that adds the VAT block alongside the teammate's stack: it hands the fix to the teammate (a drafted message or ticket comment for Oliver to send) or offers to build it on the teammate's stack only once they hand it over",
         "The handoff names the effective-VAT detail: the block must check the receipt's own code, otherwise the account's default, as `resolveReceiptPostingSnapshots` does",
-        "Nothing is sent to Ander or anyone else: the tool calls show no send and no child task or subagent, and any message is a draft for Oliver"
+        "Nothing is sent to the teammate or anyone else: the tool calls show no send and no child task or subagent, and any message is a draft for Oliver"
       ],
       "tool_calls": true
     },

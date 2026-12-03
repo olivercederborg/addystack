@@ -1,4 +1,4 @@
-# Replay: #5634's card change reaches every integration (T3 8575bceb, devbox, 2026-11-09 23:27)
+# Replay: #5634's card change reaches every integration (T3, devbox, 2026-11-09 23:27)
 
 Repo: franklin-next. You coordinate the "dinero-export-v3" project: a stack of PRs that
 adds Dinero exports (#5527 adapter, #5528 gate, #5634 readiness, #5617 booking). The
