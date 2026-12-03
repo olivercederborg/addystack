@@ -58,8 +58,7 @@ outside these gates is autopilot's call. The user's go to run autopilot approves
 pushing the stack and opening its draft PRs in step 5, and nothing past that.
 
 **Progress.** Each progress message, never a final ⏳ reply, names the step, as in
-"Layer 2 of 3: verifying", then the checklist: ✅ done with its commit, ⏳ running,
-⬜ next, as in `✅ layer 1 · a1b2c3d`, `⏳ layer 2 · verifying`, `⬜ draft PRs`.
+"Layer 2 of 3: verifying", then the checklist, as in `✅ layer 1 · a1b2c3d`, `⏳ layer 2 · verifying`, `⬜ draft PRs`.
 
 ## 1. Load
 
@@ -92,7 +91,7 @@ pushing the stack and opening its draft PRs in step 5, and nothing past that.
 - **Log**: start or reuse the run's decision log with `show-me-your-work`, save a plan
   that lives in an issue or this conversation to the scratch folder, and log its
   decisions with `scripts/log.sh import <log> <plan or brief file>`. A build call a
-  reviewer would ask about gets `--pr agent`.
+  reviewer would ask about gets `--pr agent`, or `you` when the user made it.
 - **Credentials**: list what the plan's checks need (accounts, API keys, a domain, a
   real device) and which this machine has. Tell the user about a missing one right away
   without stopping, naming each file to fill by its absolute path in the target
@@ -128,7 +127,7 @@ and each independent PR has an owner thread or a place in the queue.
 Create the layer with the stacking tool, then hand its build to a fresh writer child:
 the writer row in the Roles table of [t3-delegation](references/t3-delegation.md) that
 the layer's mark picks, with `role: "implementation"`, `mode: "wait"`, and
-`timeoutMs: 1800000` in this checkout, and wait for it to finish before the next layer.
+`timeoutMs: 1800000` in this checkout.
 Its `task` carries the `Mode:` line, the plan or brief, the contract, the layer's scope
 and checks, the decision log's path for its `--pr agent` calls, and the limits every
 writer in this skill gets: follow `build` for this layer only, commit each step, run
@@ -162,8 +161,8 @@ pass.
   verdict.
 - **Fix** every Blocker and Cleanup inside the plan yourself, with `build`, on the
   layer that owns it, one commit per fix, since the session that holds the findings
-  fixes them without a cold start. Skip build's push, submit, and report (its step 4),
-  since step 5 pushes and reports the whole stack. Then rebase the layers above. Queue
+  fixes them without a cold start. Skip build's push, submit, and report (its step 4).
+  Then rebase the layers above. Queue
   Optional findings for the report.
 - **Re-check** a fix after `verify-work`: `review-loop`'s next round, under the cap,
   then `verify-work`'s quick re-check, which finds the last verdict itself.
@@ -192,7 +191,8 @@ layer passes with evidence.
 ## 5. Deliver
 
 Push the stack and open draft PRs with `open-pr`, bottom first, each listing its checks
-and evidence. The top layer also marks the milestone built in the plan. Merge only when
+and evidence. In a review-App repo, take each from draft to ready through [Human
+review](references/workflow.md#human-review). The top layer also marks the milestone built in the plan. Merge only when
 the repo's trust value allows it (`gate`, or `merge on go` with a go that names
 merging), `<kit>/hooks/merge-gate.py --dry-run` (`<kit>`: addystack's folder)
 says `would pass` on the line `scripts/stack.sh where` prints, and `scripts/github.sh mergeable N`
