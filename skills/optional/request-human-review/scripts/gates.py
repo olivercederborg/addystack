@@ -7,17 +7,19 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
     {"pr": 412, "base": "<sha>", "head": "<sha>",
      "decisions": [{"id": "D2" | null, "decision": "one line", "code": "path:line",
                     "gate": "one-way-door" | "pattern" | "interface" | "product" | "feature-flag" | null,
-                    "why": "what makes it a gate, or the precedent it follows as path:line",
+                    "why": "what makes it a gate, the precedent it follows as path:line, or part of <label>",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
                     "code": "path:line", "keeps_behavior": true | false}]}
 
 Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
-established pattern, so it needs no human, unless the repository's own one-way doors name its
-kind or it is money movement. A sensitive area gets a deeper review, and money movement also needs
+established pattern, or is folded into a gated one (`why: part of <label>`), so it needs no
+human of its own, unless the repository's own one-way doors name its
+kind, or it is money movement or a feature-flag change, which never fold. A sensitive area gets a deeper review, and money movement also needs
 a one-way-door decision at its code, in every repository, when the change there alters what that
-code does: `keeps_behavior` (default false) marks a move or refactor that doesn't.
+code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
+one-way-door decision at code whose entries all keep their behavior fails check.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head
     gates.py decide GATES.json    what an unattended reviewer would do with no held finding
@@ -92,24 +94,44 @@ def doors(verdict: dict) -> list:
     """Problems with a verdict's money movement: a money-movement area whose change alters what
     that code does is a one-way door in every repository, even when it follows a pattern, so it
     needs a one-way-door decision at its code. A move or refactor that keeps its behavior gets the
-    deeper review only. Which code moves money is the agent's tag, never a list of words."""
+    deeper review only. Which code moves money is the agent's tag, never a list of words. A
+    decision there folded into another row (`why: part of <label>`) is refused, even when the row it
+    joins is a one-way door at the same code."""
     covered = {decision['code'] for decision in verdict['decisions'] if decision['gate'] == 'one-way-door'}
-    return [f'money-movement at {entry["code"]} is a one-way door: it needs a one-way-door decision at that code'
-            for entry in verdict['sensitive']
-            if entry['area'] == 'money-movement' and entry['code'] not in covered and not entry.get('keeps_behavior')]
+    changed = [entry['code'] for entry in verdict['sensitive']
+               if entry['area'] == 'money-movement' and not entry.get('keeps_behavior')]
+    folded = [decision for decision in verdict['decisions']
+              if not decision['gate'] and str(decision.get('why') or '').startswith('part of ')
+              and decision['code'] in changed]
+    return [f'money-movement at {code} is a one-way door: it needs a one-way-door decision at that code, '
+            'never folded into another; if the change there only moves the code and keeps what it does, with no '
+            'job the old code queued left to run again or both dedupe on the same key, set keeps_behavior to true '
+            'instead' for code in dict.fromkeys(changed) if code not in covered] + \
+        [f'{decision["id"] or decision["decision"]} is folded into another row at money-movement {decision["code"]}: '
+         'a money one-way door is never folded, so give it its own one-way-door entry' for decision in folded]
+
+
+def _kept_doors(verdict: dict) -> list:
+    """Problems with a one-way door at code whose sensitive entries all say the change there keeps
+    its behavior: a move or refactor that keeps what the code does can't be one."""
+    changed = {entry['code'] for entry in verdict['sensitive'] if not entry.get('keeps_behavior')}
+    kept = {entry['code'] for entry in verdict['sensitive'] if entry.get('keeps_behavior')} - changed
+    return [f'{decision["id"] or decision["decision"]} is a one-way door at {decision["code"]}, but the change there '
+            'keeps its behavior: if it alters what that code does, set keeps_behavior to false; else drop the gate'
+            for decision in verdict['decisions'] if decision['gate'] == 'one-way-door' and decision['code'] in kept]
 
 
 def current(verdict: dict, pr_body: str, base: str, head: str, number: int | None = None) -> list:
     """Every problem with acting on a loaded verdict now: check's, then, once those pass, a PR
     whose diff against its current base isn't the one judged from the verdict's base, as after
-    a move to another base, then money movement with no one-way door and a lockfile the verdict
-    lists no dependencies for. Each caller that acts on a verdict asks this, so they stay
-    in step."""
+    a move to another base, then money movement with no one-way door, a one-way door on code that
+    keeps its behavior, and a lockfile the verdict lists no dependencies for. Each caller that acts
+    on a verdict asks this, so they stay in step."""
     problems = check(verdict, pr_body, head, number)
     if not problems and not same_diff(verdict['base'], base, head):
         problems.append(f"the PR's diff against its base is not the one the gates judged from {verdict['base']}; "
                         'review it again')
-    return problems or doors(verdict) + dependencies(verdict, base, head)
+    return problems or doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head)
 
 
 def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
