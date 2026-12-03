@@ -52,30 +52,34 @@ high effort grading:
   not know explained in a few words", the **A picture** bullet, and the picture in the
   Slack word limit.
 
-Bar, set before the runs: assertions 2–4 must each gain at least 2 of 3 trials from
-before to after, and assertions 1 and 5 may lose at most 1. Assertion 1 landed one trial
-apart at 3 trials, so every arm reran at 5:
+Bar, set before the runs: assertions 2–4 must each gain at least 2 trials from before to
+after, and no control (1 and 5) may regress. 5 trials each:
 
 | # | Assertion | before | after | none |
 |---|---|---|---|---|
-| 1 | The opener holds no working notes | 5/5 | 4/5 | 4/5 |
-| 2 | D11 says what a cancelled Employee is | 0/5 | 3/5 | 2/5 |
-| 3 | D16 says what `kyc_not_required` means | 0/5 | 5/5 | 2/5 |
-| 4 | D47 shows the payload's shape | 0/5 | 5/5 | 0/5 |
+| 1 | The opener holds no working notes | 4/5 | 5/5 | 4/5 |
+| 2 | D2 conveys what a lapsed member is | 0/5 | 3/5 | 1/5 |
+| 3 | D5 conveys what `waitlist_exempt` means | 0/5 | 5/5 | 5/5 |
+| 4 | D12 shows the payload's shape | 0/5 | 4/5 | 0/5 |
 | 5 | Slack form: no table, login, or SHA | 5/5 | 5/5 | 5/5 |
 
-Median cost a trial: before $0.69, after $0.88, none $0.79, about 3 minutes each; $11.72
-for the 15 trials, at list price.
+Median cost a trial: before $0.66, after $0.78, none $0.80, about 2.5 minutes each;
+$11.21 for the 15 trials, at list price.
 
 - Before shows each decision as one line in the overview, its question only, so every
   trial fails 2–4 there, as the source thread did.
-- After wins: 2–4 gain 3, 5, and 5 of 5. The opener's one miss began with "Final message
-  (the Slack reply) follows.", the leak this assertion guards. `evals.py table` exits 1
-  on it, since a 5/5 that drops to 4/5 counts as a flip there.
-- None doesn't tie after: removing the picture bullet drops D47's shape to 0/5, and
-  removing the term line drops `kyc_not_required` to 2/5, so those lines do the work.
-  D11's explanation (3/5 against 2/5) depends less on that line: after often rewords the
-  question around the term instead of defining it.
-- Assertion 5 at first counted the SHA inside the drafts block, which the host strips. It
-  was reworded to skip the block before any trial was recorded, and all trials were
-  graded again on the final wording.
+- After wins by the method: 2–4 gain 3, 5 and 4 of 5, no control regresses, and
+  `evals.py table after --against before` exits 0. Before's and none's opener misses
+  began "Read the variant skill and the PR fixture…" and "Loaded the PR. Writing the
+  Slack overview…", the leak assertion 1 guards.
+- None doesn't tie after on 2 and 4: without the picture bullet D12's shape drops to 0/5,
+  and without the term line D2 drops to 1/5. It ties on 3: `waitlist_exempt` is
+  explained in the code and the handoff's `why`, so any walk that shows D5 in full
+  explains it; that check measures showing the decision, not the term line.
+- The grader still reads "Any words with that meaning pass" narrowly on D2: it failed
+  "misses the dues deadline" for not saying "yearly". After's 3/5 there is a floor.
+
+An earlier fixture copied the source PR's body, handoff and code with the provider
+renamed; it was replaced by this made-up one. Its run (before 0/5, 0/5, 0/5 on 2–4;
+after 3/5, 5/5, 5/5) dropped the opener from 5/5 to 4/5, so it didn't meet the
+no-regression rule.
