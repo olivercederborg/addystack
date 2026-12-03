@@ -25,6 +25,15 @@ a manifest script from the kit path the last build recorded, when the checkout h
 each of addystack's is removed once it's no longer selected. A disabled host's earlier hooks are removed too, when its file exists.
 A settings file that isn't a JSON object stops the run before anything is written.
 
+Git hooks: the manifest's `git` rows hookset.git_hooks selects, whichever hosts are
+enabled, go into the global git config as one `hook.addystack-<id>-<event>` section each
+(githooks.py), beside each repository's own hooks. plan() reports githooks.drift()'s `+`
+and `-` lines as one `git-hooks` change on githooks.config_file(), and run() makes it
+with githooks.sync() after the file writes. The kit owns every `hook.addystack-*` section
+in that scope, so the sections, not the ledger, say what install wrote, and every other
+key in the file stays. A global git config git can't read stops the run before anything
+is written.
+
 Instructions: before build replaces Claude Code's CLAUDE.md or ~/.codex/AGENTS.md for an
 enabled host, text there that addystack didn't build (its first line isn't a build header)
 moves into the user's instructions file: the one the config's `instructions` names, or
@@ -77,6 +86,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 import config
+import githooks
 import guard
 import hookset
 import render
@@ -112,8 +122,8 @@ _GLOBAL = config.GLOBAL
 class Change:
     """One change run() makes, or plan() would make; with left, a path it reports but
     won't touch."""
-    kind: Literal["hooks", "adopt-instructions", "agent", "command", "skill", "skill-link", "renamed-skill",
-                  "guard", "shell-limit", "status-page"]
+    kind: Literal["hooks", "git-hooks", "adopt-instructions", "agent", "command", "skill", "skill-link",
+                  "renamed-skill", "guard", "shell-limit", "status-page"]
     target: Path
     detail: str
     left: bool = False
@@ -145,7 +155,9 @@ def run(resolved: Resolved) -> List[Change]:
     for path, text in writes.items():
         _write(path, text)
     for change in changes:
-        if change.kind == "agent" and not change.left:
+        if change.kind == "git-hooks":
+            githooks.sync(resolved)
+        elif change.kind == "agent" and not change.left:
             _link(change.target, agent_source())
         elif change.kind in ("command", "skill-link") and not change.left:
             os.unlink(change.target)
@@ -172,6 +184,8 @@ def plan(resolved: Resolved) -> Tuple[List[Change], Dict[Path, Union[str, bytes]
         changes += [change] if change else []
         if pairs:
             recorded[runtime] = pairs
+    git = _git_hooks(resolved)
+    changes += [git] if git else []
     ledger_data = _read_json(LEDGER.expanduser())
     ledger_keys = ledger_data if isinstance(ledger_data, dict) else {}
     guard_changes, guard_owned = guard.plan(resolved, writes, ledger_keys.get("guard") is True)
@@ -407,6 +421,14 @@ def _hooks(resolved: Resolved, runtime: hookset.Runtime, earlier: List[Tuple[str
     lines += [f"- {event} {command}" for event, command in sorted(before - after)]
     writes[path] = json.dumps(merged, indent=2, ensure_ascii=False) + "\n"
     return Change("hooks", path, "\n".join(lines) or "regroups its hooks"), pairs
+
+
+def _git_hooks(resolved: Resolved) -> Optional[Change]:
+    """The change to the global git config that wires the selected git hooks, its detail
+    githooks.drift()'s `+` and `-` lines, or None when there are none. run() makes it with
+    githooks.sync(), so neither the writes nor the ledger hold it."""
+    lines = githooks.drift(resolved)
+    return Change("git-hooks", githooks.config_file(), "\n".join(lines)) if lines else None
 
 
 def _moved_kits(resolved: Resolved) -> List[str]:

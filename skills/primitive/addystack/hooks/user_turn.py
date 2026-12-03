@@ -95,20 +95,20 @@ def shows_none(exchange):
     return not exchange.ended and not turn_block.block_starts(turn_block.lines_ended(reply))
 
 
-def letter_miss(reply, key):
-    """Why the key picks no option of the reply."""
+def letter_miss(reply, key, subject="your reply before it"):
+    """Why the key picks no option of the reply, which subject names."""
     if reply is None:
         return ("no reply of yours came before it, or one with only its turn block offered options the card "
                 "above it doesn't")
     try:
         offered = turn_block.options(reply)
     except turn_block.Malformed as error:
-        return f"your reply before it has no valid turn block ({error})"
+        return f"{subject} has no valid turn block ({error})"
     option = next((option for option in offered if option.key == key), None)
     if option is None:
-        return f"your reply before it offers no option {key}"
+        return f"{subject} offers no option {key}"
     if not turn_block.shows(reply, option):
-        return (f'your reply before it doesn\'t show option {key}\'s text "{option.text}" on its own line, as '
+        return (f'{subject} doesn\'t show option {key}\'s text "{option.text}" on its own line, as '
                 f'"- `{key}` → {option.text}", where the user sees it: offer it again that way')
     return ("the gate can't be sure your reply's turn block was hidden: it has raw HTML that can hide it, "
             "such as an open <title>, a comment, or a line that starts an HTML block and has no blank line after it, "

@@ -17,8 +17,8 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
   artifact rather than showing it. Text pictures (code, a `diff`, a walked example) stay
   inline.
 - End each message that waits on the reviewer with one prompt line, before the drafts block,
-  built from step 3's answers spelled as they are, and `go` only to draft the approval when
-  nothing needs a call.
+  built from step 3's answers spelled as they are, and `go` only to draft step 4's verdict
+  when nothing needs a call.
 - Call the reviewer "you", with no mention, and anyone else who writes by the Slack name
   their relayed message gives, or its mention form to answer them directly. Name anyone
   who hasn't written, such as the author or another reviewer, by their GitHub profile
@@ -27,9 +27,9 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
   undone" beside a gate once; no "triage", "handoff", "merge base", or SHAs.
 - Only the reviewer decides; bring what others say to them when it bears on a call. A
   message `in Slack, not to you` is context only: use it, and leave it unanswered.
-- GitHub is read-only here: run only `gh` reads and `github.sh`'s read commands. Only the
-  reviewer's press of **Post** under the block posts: the host posts the drafts as them,
-  through the GitHub account they connected to it.
+- GitHub is read-only here: run only `gh` reads, `github.sh`'s read commands, and
+  `handoff.py --for`. Only the reviewer's press of **Post** under the block posts: the host
+  posts the drafts as them, through the GitHub account they connected to it.
 
 ## After a push
 

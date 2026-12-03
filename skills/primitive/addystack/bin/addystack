@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """addystack: install, configure, build, and check the addystack skills kit.
 
-    addystack install [--dry-run]      merge hooks, adopt instruction files, link the work-verifier agent,
-                                       unlink skills the kit dropped, set up the macOS memory guard
-                                       and the coordinator status page, build, doctor; never adds a skill
+    addystack install [--dry-run]      merge hooks, wire git hooks into the global git config, adopt
+                                       instruction files, link the work-verifier agent, unlink skills
+                                       the kit dropped, set up the macOS memory guard and the
+                                       coordinator status page, build, doctor; never adds a skill
     addystack update [--to TAG]        update the kit and its skills, then install
     addystack init [--yes] [--force]   write ~/.config/addystack/addystack.jsonc
     addystack build [--check|--dry-run]
@@ -62,10 +63,10 @@ import status_page as _status_page  # noqa: E402
 
 
 def install(args: argparse.Namespace) -> int:
-    """Validates the config, reconciles hooks, instruction files, Claude Code's
-    work-verifier agent link, links to skills the kit dropped, the macOS memory guard
-    (guard.py), and the coordinator status page (status_page.py), builds, then runs doctor
-    (D10). --dry-run prints each change,
+    """Validates the config, reconciles hooks, the git hooks in the global git config
+    (githooks.py), instruction files, Claude Code's work-verifier agent link, links to
+    skills the kit dropped, the macOS memory guard (guard.py), and the coordinator status
+    page (status_page.py), builds, then runs doctor (D10). --dry-run prints each change,
     and build's diffs from the state those changes would leave, and writes nothing."""
     value = _resolve()
     if value is None:

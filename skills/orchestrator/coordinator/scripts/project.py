@@ -48,7 +48,7 @@ of the file byte for byte and replaces the file atomically.
                                     With --thread, DIR is the orchestrate folder, and the project
                                     is the one whose Coordinator line links thread ID;
                                     --this-thread takes T3's T3CODE_THREAD_ID, as the
-                                    project-status skill does, and lists the projects when none
+                                    coordinator-status skill does, and lists the projects when none
                                     names that thread. Never writes DIR
 
 TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
@@ -621,7 +621,10 @@ ACTIVE = {"preparing", "queued", "starting", "running", "waiting"}  # T3's run s
 PR_ROW = re.compile(r"(running|overdue|unknown|waiting|stuck)\b")  # a row whose PR is still open work
 LINK, PR_REF, THREAD_ROW = project_md.LINK, project_md.PR_REF, project_md.THREAD_ROW
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
-STALL = 3600  # seconds with no new thread item before a running worker counts as stalled
+# Seconds with no new thread item before a worker counts as stalled, by its thread's status. A
+# waiting worker's background work wakes it when it ends: of 938 such waits on both machines
+# (2026-11-03 to 12-03), 9 ran 30 min or more, and three stalls ran 40 to 60.
+STALL = {"running": 3600, "waiting": 1800}
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
@@ -842,6 +845,15 @@ def _when(stamp: str | None) -> float | None:
         return None
 
 
+def _task(tasks: list[dict]) -> str:
+    """The first pending background task that holds its thread `waiting`, as T3 decides: an
+    awaited one, a subagent, or a background task. Named by its description's first line, or
+    its kind."""
+    task = next((task for task in tasks if task.get("awaited") or task.get("kind") in ("subagent", "background_task")),
+                tasks[0])
+    return ((task.get("description") or "").strip().splitlines() or [task.get("kind", "?")])[0][:80]
+
+
 def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_pr,
          hold: bool = True, user=gh_user) -> tuple[list[tuple[str, str]], dict] | None:
     """What changed since the last tick that T3 doesn't tell the coordinator, as (key, line)
@@ -851,8 +863,9 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     settles first; hold=False, for a dry run, checks as if it were idle. A read that fails
     is named on stderr, which the timer logs. A row's thread is news when
     it stopped, or has a question, through two ticks while its row says running, since a
-    completion T3 delivers gets its row fixed by then; when it runs with no new item for
-    STALL since its `updatedAt`; or when it's on another machine, which `t3 thread show` can't read. Each of
+    completion T3 delivers gets its row fixed by then; when it runs or waits with no new item for
+    its status's STALL since its `updatedAt`; or when it's on another machine, which
+    `t3 thread show` can't read. Each of
     these repeats every REPEAT until its row changes. A PR on an open row or under Watches
     is news once when it merges, closes, reopens, or turns ready or draft against what the
     tick last saw, and a merged or closed PR still under Watches repeats like a row: T3's watch sends
@@ -866,7 +879,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     if not lead or lead.get("archived"):
         _warn(f"tick: can't read the coordinator's thread, or it's archived: {_header(lines, 'Coordinator')}")
         return None
-    busy = hold and lead.get("status") in ACTIVE
+    # `waiting` is a finished turn whose background work, such as its workers, holds the thread.
+    busy = hold and lead.get("status") in ACTIVE - {"waiting"}
     origin = _origin(_checkout(lines))
     seen, threads, prs, found = state.get("threads", {}), {}, {}, []
     watched: set[str] = set()
@@ -916,6 +930,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
         before = seen.get(thread, {})
         status, runs, items = now_seen.get("status"), now_seen.get("runCount"), now_seen.get("itemCount")
         asked = now_seen.get("pendingRequestCount") or 0
+        tasks = now_seen.get("pendingBackgroundTasks") or []
         # The item count dates activity; updatedAt, which metadata such as a title also moves,
         # dates only a new count or the first look.
         since = before["since"] if before.get("items") == items and "since" in before else (
@@ -926,8 +941,10 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((f"ended:{thread}:{runs}", f"{slug}: its thread stopped ({status}) while its row says {row_state}"))
         elif asked and held and before.get("asked") == asked:
             found.append((f"asked:{thread}:{asked}", f"{slug}: its thread waits on {asked} question(s) its row doesn't show"))
-        elif status == "running" and now - since >= STALL:
-            found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"))
+        elif status in STALL and now - since >= STALL[status]:
+            found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"
+                          + (f" while it waits on `{_task(tasks)}`: if that can't end, send it what to stop and "
+                             "its next step" if status == "waiting" and tasks else "")))
     unwaited = {ref for ref in unwaited if ref.lower() not in named}  # a wait on any row names its PR
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)
@@ -1075,7 +1092,11 @@ def _seen(path: Path) -> tuple[dict, dict, dict]:
     found = [state.get(key, {}) if isinstance(state, dict) else None for key in ("threads", "prs", "prsAt")]
     if not all(isinstance(part, dict) for part in found):
         raise ValueError(f"{path} doesn't hold the tick's threads and prs")
-    lower = lambda refs: {ref.lower(): value for ref, value in refs.items()}  # as status_data's refs are
+    # Keyed lowercase, as status_data's refs are. Two spellings of one ref keep the newer look,
+    # one with no number read time counting as the oldest.
+    at = lambda ref: found[2][ref] if isinstance(found[2].get(ref), (int, float)) else float("-inf")
+    newest = sorted([*found[1], *(ref for ref in found[2] if ref not in found[1])], key=at)  # last wins below
+    lower = lambda refs: {ref.lower(): refs[ref] for ref in newest if ref in refs}
     return found[0], lower(found[1]), lower(found[2])
 
 
@@ -1255,16 +1276,10 @@ def _coordinator_link(path: Path) -> str | None:
     """The thread link the Coordinator line of the project.md at path holds, or None."""
     try:
         line = next((text for text in path.read_text().split("\n") if text.startswith("Coordinator:")), "")
-    except OSError:
+    except (OSError, UnicodeError):
         return None
     link = LINK.search(line)
     return link.group(0) if link else None
-
-
-def _coordinator(path: Path) -> str | None:
-    """The thread id the Coordinator line of the project.md at path links, or None."""
-    link = _coordinator_link(path)
-    return LINK.match(link).group(2) if link else None
 
 
 def _repos(lines: list[str], origin: str) -> set[str]:
@@ -1532,12 +1547,11 @@ def main(argv: list[str]) -> int:
         if not args.thread:
             showing.error("--this-thread needs T3CODE_THREAD_ID, which T3 sets in its threads")
     if args.command == "status" and args.thread:
-        coordinated = [found.parent for found in sorted(args.dir.glob("*/project.md"))
-                       if _coordinator(found) == args.thread]
+        coordinated = [found.parent for found, _, _ in project_md.coordinated(args.thread, args.dir)]
         if len(coordinated) > 1:  # a thread that closed one project and started the next: the open one
             coordinated = [folder for folder in coordinated
                            if "## Result" not in (folder / "project.md").read_text().split("\n")]
-        if not coordinated and args.this_thread:  # /project-status outside a coordinator thread: the projects
+        if not coordinated and args.this_thread:  # /coordinator-status outside a coordinator thread: the projects
             print("No coordinator project names this thread. The projects on this machine:")
             for found in sorted(args.dir.glob("*/project.md")):
                 print(f"- {found.parent.name}: coordinator {_coordinator_link(found) or 'unknown'}")

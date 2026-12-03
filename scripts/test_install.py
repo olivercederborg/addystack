@@ -12,7 +12,7 @@ from pathlib import Path
 from addystack_home import BIN, KIT, SKILLS, Home
 
 sys.path[:0] = [str(KIT / "lib"), str(KIT / "hooks")]
-import reconcile, sent_skills  # noqa: E402
+import githooks, reconcile, sent_skills  # noqa: E402
 
 UNRELATED = {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/bin/my-guard.sh", "timeout": 5}]}
 
@@ -715,6 +715,83 @@ class FreshUser(Home):
                 self.assertTrue(command.startswith(f"{KIT}/hooks/"), command)
                 self.assertTrue(pathlib.Path(command.split()[0]).is_file(), command)
 
+
+
+class GitHooks(Home):
+    """K2 and K3: install wires the selected git hooks into the global git config
+    (GIT_CONFIG_GLOBAL, a scratch file here), and git then runs them beside a repository's
+    own hooks."""
+    # A user's own global config, which every install keeps byte for byte.
+    THEIRS = "# mine\n[user]\n\tname = t\n\temail = t@acme.com\n[alias]\n\tst = status\n"
+    V = {"GIT_AUTHOR_NAME": "v", "GIT_AUTHOR_EMAIL": "v@x", "GIT_COMMITTER_NAME": "v", "GIT_COMMITTER_EMAIL": "v@x"}
+
+    def setUp(self):
+        super().setUp()
+        self.gitconfig = pathlib.Path(self.env["GIT_CONFIG_GLOBAL"])
+
+    def sections(self):
+        """The kit's keys and values in the global git config."""
+        done = subprocess.run(["git", "config", "--global", "-z", "--get-regexp", "^hook[.]addystack-"],
+                              capture_output=True, text=True, env=self.env)
+        return [tuple(record.split("\n", 1)) for record in done.stdout.split("\0") if record]
+
+    def test_a_fresh_install_writes_the_wiring_and_a_second_changes_nothing(self):
+        out = self.ok("install").stdout
+        script = f"{KIT}/hooks/git-identity.py"
+        self.assertIn(f"changed {self.gitconfig} (git-hooks)\n"
+                      "  + hook.addystack-git-identity-pre-commit.event pre-commit\n"
+                      f"  + hook.addystack-git-identity-pre-commit.command test -f {script} && test -x {script} || exit 0; {script} pre-commit\n"
+                      "  + hook.addystack-git-identity-pre-push.event pre-push\n"
+                      f"  + hook.addystack-git-identity-pre-push.command test -f {script} && test -x {script} || exit 0; {script} pre-push\n",
+                      out)
+        self.assertEqual([key for key, _ in self.sections()], [
+            "hook.addystack-git-identity-pre-commit.event", "hook.addystack-git-identity-pre-commit.command",
+            "hook.addystack-git-identity-pre-push.event", "hook.addystack-git-identity-pre-push.command"])
+        before = self.gitconfig.read_bytes()
+        self.assertNotIn("git-hooks", self.ok("install").stdout)
+        self.assertEqual(self.gitconfig.read_bytes(), before)
+
+    def test_disable_removes_the_wiring_and_leaves_the_users_git_config_alone(self):
+        self.write(self.gitconfig, self.THEIRS)
+        self.ok("install")
+        self.assertTrue(self.gitconfig.read_text().startswith(self.THEIRS))
+        self.write(self.config, '{ "hooks": { "disable": ["git-identity"] } }')
+        out = self.ok("install").stdout
+        self.assertIn(f"changed {self.gitconfig} (git-hooks)\n  - hook.addystack-git-identity-pre-commit.event pre-commit\n",
+                      out)
+        self.assertEqual(self.gitconfig.read_text(), self.THEIRS)
+
+    def test_dry_run_prints_the_change_and_writes_nothing(self):
+        before = self.snapshot()
+        out = self.ok("install", "--dry-run").stdout
+        self.assertIn(f"would change {self.gitconfig} (git-hooks)\n  + hook.addystack-git-identity-pre-commit.event "
+                      "pre-commit\n", out)
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse(self.gitconfig.exists())
+
+    @unittest.skipUnless(githooks.unsupported() is None, "the git on PATH doesn't run hooks from config")
+    def test_a_placeholder_commit_fails_in_a_repo_whose_own_hooks_path_hook_still_runs(self):
+        self.ok("install")
+        repo, own = self.home / "repo", self.home / "own-hooks"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, env=self.env)
+        # A remote on another machine, so git-identity checks the commit.
+        subprocess.run(["git", "remote", "add", "origin", "https://origin.invalid/r.git"], cwd=repo, check=True,
+                       env=self.env)
+        ran = self.home / "own-hook-ran"
+        self.write(own / "pre-commit", f"#!/bin/sh\necho ran >> {ran}\n").chmod(0o755)
+        subprocess.run(["git", "config", "core.hooksPath", str(own)], cwd=repo, check=True, env=self.env)
+
+        def commit(**identity):
+            return subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, capture_output=True,
+                                  text=True, env={**self.env, **identity})
+        done = commit(**self.V)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("git-identity: refused this commit, since it would record a placeholder email", done.stderr)
+        self.assertEqual(ran.read_text(), "ran\n")  # git runs the repository's own hook beside the kit's
+        done = commit(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@acme.com", GIT_COMMITTER_NAME="t",
+                      GIT_COMMITTER_EMAIL="t@acme.com")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(ran.read_text(), "ran\nran\n")
 
 
 @unittest.skipUnless(sys.platform == "darwin", "the guard is macOS-only")

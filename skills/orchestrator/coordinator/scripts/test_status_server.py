@@ -116,6 +116,15 @@ class Snapshot(Folders, unittest.TestCase):
         build = self.units(project.snapshot(folder))["build"]
         self.assertEqual((build["prs"][0]["state"], build["prs"][0]["draft"]), ("OPEN", True))
 
+    def test_two_spellings_of_one_tick_json_ref_keep_the_newer_look(self):
+        folder = self.write()
+        now = time.time()
+        # The newer look is listed first, so the one listed last isn't the one kept.
+        self.tick(folder, {**TICK, "prs": {"acme/app#12": ["MERGED", False], "Acme/App#12": ["OPEN", True]},
+                           "prsAt": {"acme/app#12": now - 60, "Acme/App#12": now - 3600}})
+        build = self.units(project.snapshot(folder))["build"]
+        self.assertEqual((build["prs"][0]["state"], build["prs"][0]["draft"]), ("MERGED", False))
+
     def test_a_state_the_tick_kept_from_an_older_look_dates_the_card(self):
         folder = self.write()
         now = time.time()

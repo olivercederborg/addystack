@@ -11,7 +11,11 @@ removed one removed; with the claude host enabled and verify-work in its skill f
 agents/work-verifier.md in Claude Code's folder is the work-verifier agent, as install links
 it (reconcile.agent()), or a file holding verify-work's copy's text; the installed hooks match the selection
 (hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
-enables each kit hook in its hooks.json (_codex_skips); on macOS, while its hook is
+enables each kit hook in its hooks.json (_codex_skips); the global git config holds a
+section for each selected git hook and no other kit section (githooks.drift), and each
+selected hook's script is there to run (githooks.missing), while a git on PATH that
+doesn't run hooks from config passes, saying the hooks are off and what turns them on
+(githooks.unsupported), since install exits with doctor's code; on macOS, while its hook is
 selected, the agent memory guard's plist matches the kit's and is loaded, and a new agent
 shell gets a process limit of 3,000 or less (guard.problems); on macOS, while
 `coordinator.statusPage` is on, the status page's plist matches the kit's, is loaded, and
@@ -33,6 +37,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import config
+import githooks
 import guard
 import hookset
 import notes
@@ -243,6 +248,33 @@ def _hooks(value: Optional[Resolved]) -> Check:
     return Check("hooks", True, "match the selection" if _enabled(value) else "no host enabled", None)
 
 
+def _git_hooks(value: Optional[Resolved]) -> Check:
+    if value is None:
+        return Check("git hooks", True, _SKIPPED, None)
+    selected = hookset.git_hooks(value)
+    try:
+        wiring = githooks.drift(value)
+    except ValueError as error:
+        return Check("git hooks", False, str(error), "fix the file git names, then run addystack install")
+    gone = githooks.missing(value)
+    if not selected and not wiring:
+        return Check("git hooks", True, "not needed: no git hook is selected", None)
+    if wiring or gone:
+        fixes = (["addystack install"] if wiring else []) + (
+            [f"restore each script, executable, in the kit, or add its hook to hooks.disable in {config.CONFIG}"]
+            if gone else [])
+        return Check("git hooks", False, "; ".join(wiring + gone), "; ".join(fixes))
+    events: Dict[str, List[str]] = {}
+    for hook in selected:
+        events.setdefault(hook.id, []).append(hook.event)
+    reason = githooks.unsupported()
+    if reason:
+        # Not a failure: the wiring is in place, and git runs it once it can.
+        get = "install" if shutil.which("git") is None else "upgrade"
+        return Check("git hooks", True, f"off: {reason}; {get} git to turn {' and '.join(events)} on", None)
+    return Check("git hooks", True, "; ".join(f"{id_} on {' and '.join(on)}" for id_, on in events.items()), None)
+
+
 _CODEX_FIX = ("trust and enable each in codex's /hooks; for one that isn't loaded, check "
               "`[features] hooks` in its config.toml and that hooks.json parses")
 
@@ -327,4 +359,5 @@ def run(resolved: Optional[Resolved]) -> List[Check]:
     """Every check. With resolved None, the config didn't resolve, so the config check
     fails with its issues and the checks that need a resolved config are skipped."""
     return [_config(resolved), _fresh(resolved), _notes(resolved), _hosts(resolved), _skill_links(resolved),
-            _agent(resolved), _hooks(resolved), _guard(resolved), _status_page(resolved), _policy_tools(resolved)]
+            _agent(resolved), _hooks(resolved), _git_hooks(resolved), _guard(resolved), _status_page(resolved),
+            _policy_tools(resolved)]

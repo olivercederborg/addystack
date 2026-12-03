@@ -3,7 +3,7 @@
 When the user asks where the project stands, show the overview inline and change nothing
 else: no plan change, no message, no retry.
 
-In Claude Code, `/project-status` runs step 1 itself, with `--this-thread`, and hands you
+In Claude Code, `/coordinator-status` runs step 1 itself, with `--this-thread`, and hands you
 the page.
 
 1. Run `scripts/project.py <folder> status --html` once. It prints the whole page. Its

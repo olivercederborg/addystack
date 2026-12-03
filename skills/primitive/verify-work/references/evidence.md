@@ -27,10 +27,20 @@ first bytes match its type.
 ## parity
 
 For a refactor, migration, port, or upgrade that keeps behavior. Run the same tests or
-fixture inputs on base and head, with base in a `git worktree add /tmp/<name>
-<base-sha>`, so the reviewed tree stays as it is. Compare outcomes: accept or reject,
-status, branch taken, rows written, outbound payloads. Changed message text, log format,
-and doc wording are notes, not breaks.
+fixture inputs on base and head, with base in a throwaway clone, so the reviewed tree
+stays as it is. A clone has its own config and refs, so an identity or setting you give
+it stays in it:
+
+```sh
+git clone --shared --no-checkout <repo> /tmp/<name> && git -C /tmp/<name> checkout --detach <base-sha>
+```
+
+A partial clone lacks files this clone can't fetch, and the checkout then names each as
+`unable to read`. There, use `git -C <repo> worktree add --detach /tmp/<name> <base-sha>`,
+and run no `git config` in it: a linked worktree writes the repo's own config.
+
+Compare outcomes: accept or reject, status, branch taken, rows written, outbound
+payloads. Changed message text, log format, and doc wording are notes, not breaks.
 
 Show: a table with a row per input, with base's and head's outcome for each, however
 long the log.
@@ -52,11 +62,11 @@ Ref: the diff.
 
 For money, auth, and migration paths. Make 3 to 5 mutants in the changed functions, such
 as a flipped condition or a dropped branch or clause. Run the tests against each in a
-temp worktree, and log one line per mutant: `killed: <mutant>` when a test fails,
-`survived: <mutant>` when they all pass. Name the file in the line, as in
-`survived: money.ts drops toFixed(2)`. A survivor is a Blocker on these paths and a
-Cleanup elsewhere; the recorder refuses Done while the log has one, unless every file it
-names is one the change deletes.
+clone made as **parity** makes its base, at the head, and log one line per mutant:
+`killed: <mutant>` when a test fails, `survived: <mutant>` when they all pass. Name the
+file in the line, as in `survived: money.ts drops toFixed(2)`. A survivor is a Blocker
+on these paths and a Cleanup elsewhere; the recorder refuses Done while the log has one,
+unless every file it names is one the change deletes.
 
 Show: the `killed:` and `survived:` lines, as logged.
 
