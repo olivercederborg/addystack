@@ -99,7 +99,7 @@ def _bootout(label: str) -> Optional[bool]:
     gets an answer. Whether launchd has it after, as _loaded."""
     accepted = _launchctl("bootout", f"{_domain()}/{label}") == 0
     deadline = time.monotonic() + _STOP_SECONDS
-    state = _loaded(label)
+    state = _loaded(label, timeout=_STOP_SECONDS)
     while accepted and state is True and deadline - time.monotonic() > 0.1:
         time.sleep(0.1)
         state = _loaded(label, timeout=max(deadline - time.monotonic(), 1))

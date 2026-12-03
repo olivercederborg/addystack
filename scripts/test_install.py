@@ -1264,15 +1264,21 @@ class LaunchdStop(Home):
         # A print slower than the time left for the poll after the last sleep.
         self.stub("launchctl", "case $1 in print) sleep 0.2 ;; esac")
         error, seconds = self.timed(self.agent.unload)
-        self.assertIn("is still loaded after launchctl bootout", str(error))
+        self.assertEqual(str(error), "addystack.test-agent is still loaded after launchctl bootout, so it may still "
+                                     "run, and its plist stays as it was; run addystack install again")
         self.assertLess(seconds, 2.5)
 
     def test_a_hanging_print_ends_the_wait_near_its_bound(self):
-        count = self.home / "prints"
-        self.stub("launchctl", f'case $1 in print) echo >> {count}; if [ "$(wc -l < {count})" -gt 1 ]; then sleep 5; fi ;; esac')
-        error, seconds = self.timed(self.agent.unload)
-        self.assertIn("couldn't say whether", str(error))
-        self.assertLess(seconds, 3)
+        for first in (1, 2):
+            with self.subTest(hangs_from_print=first):
+                count = self.home / f"prints-{first}"
+                self.stub("launchctl", f'case $1 in print) echo >> {count}; '
+                                       f'if [ "$(wc -l < {count})" -ge {first} ]; then sleep 5; fi ;; esac')
+                error, seconds = self.timed(self.agent.unload)
+                self.assertEqual(str(error), "launchctl couldn't say whether addystack.test-agent stopped, so its "
+                                             f"plist stays as it was; launchctl print gui/{os.getuid()}/"
+                                             "addystack.test-agent says whether it runs; run addystack install again")
+                self.assertLess(seconds, 3)
 
     def test_a_start_over_an_exiting_agent_waits_and_loads_it(self):
         stopping, plist = self.home / "stopping", self.home / "agent.plist"
