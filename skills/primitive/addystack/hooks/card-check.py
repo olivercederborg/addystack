@@ -137,8 +137,9 @@ def unpickable(reply, event):
     """(key, text, why) for each option of the reply that a gate takes as the user's go,
     whose key the user can't pick (turn_block.picked), with why (user_turn.letter_miss):
     each stop:push or stop:merge option, and each line offering by its key, unless the key
-    picks that line's option in the class its gate needs, or with no block in a session that
-    has written one (writes_blocks), whose text a gate takes as a go (gate_go). A gate then
+    picks that line's option in the class its gate needs, with text a gate takes as a go, or
+    with no block in a session that has written one (writes_blocks), whose text a gate takes
+    as a go (gate_go). A gate then
     refuses the user's key and they pick again. A quiet reply passes: a key typed next
     answers the card on screen (user_turn.answered), which the quiet check compares it with.
     So does a reply in a session where no key is a go (user_turn.exchanges), such as a T3
