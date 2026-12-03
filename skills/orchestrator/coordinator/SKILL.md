@@ -159,7 +159,7 @@ inputs or one of Parallel by default's three reasons.
 - **A duty tick**, a `duty <name>` row's result, or the user starting, changing, or
   stopping a recurring check: follow [duties](references/duties.md).
 
-**Stuck**: a worker the tick reports stalled or idle. Read its thread's activity for the
+**Stuck**: a worker the tick reports stalled. Read its thread's activity for the
 cause; follow a waiting one's line, or `task_cancel` it. That returns
 `cancel_requested`, so `t3_thread_wait` on its thread until the run ends (end the turn
 when it returns `next`) before the retry, or the send steers the dying turn. A task that ended `completed` or

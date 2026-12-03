@@ -760,9 +760,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     settles first; hold=False, for a dry run, checks as if it were idle. A read that fails
     is named on stderr, which the timer logs. A row's thread is news when
     it stopped, or has a question, through two ticks while its row says running, since a
-    completion T3 delivers gets its row fixed by then; when it waits through a tick on no background
-    task, thread wait, or question, so nothing will wake it; when it runs, or waits on one, with no
-    new item for its STALL since its `updatedAt`; or when it's on another machine, which
+    completion T3 delivers gets its row fixed by then; when it runs or waits with no new item for
+    its status's STALL since its `updatedAt`; or when it's on another machine, which
     `t3 thread show` can't read. Each of
     these repeats every REPEAT until its row changes. A PR on an open row or under Watches
     is news once when it merges, closes, reopens, or turns ready or draft against what the
@@ -812,7 +811,6 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
         status, runs, items = now_seen.get("status"), now_seen.get("runCount"), now_seen.get("itemCount")
         asked = now_seen.get("pendingRequestCount") or 0
         tasks = now_seen.get("pendingBackgroundTasks") or []
-        idle = status == "waiting" and not (tasks or now_seen.get("blockedOnThreadWait") or asked)
         # The item count dates activity; updatedAt, which metadata such as a title also moves,
         # dates only a new count or the first look.
         since = before["since"] if before.get("items") == items and "since" in before else (
@@ -823,13 +821,10 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((f"ended:{thread}:{runs}", f"{slug}: its thread stopped ({status}) while its row says {row_state}"))
         elif asked and held and before.get("asked") == asked:
             found.append((f"asked:{thread}:{asked}", f"{slug}: its thread waits on {asked} question(s) its row doesn't show"))
-        elif idle and held:
-            found.append((f"idle:{thread}:{items}", f"{slug}: its thread waits on nothing: no background task, thread "
-                                                   "wait, or question will wake it, so send it its next step"))
-        elif (status == "running" or status == "waiting" and tasks) and now - since >= STALL[status]:
+        elif status in STALL and now - since >= STALL[status]:
             found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"
                           + (f" while it waits on `{_task(tasks)}`: if that can't end, send it what to stop and "
-                             "its next step" if status == "waiting" else "")))
+                             "its next step" if status == "waiting" and tasks else "")))
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)
         found.append((f"owner:{ref}", f"{ref.lstrip('?/')}: the tick can't tell its repo from the checkout's origin, so "

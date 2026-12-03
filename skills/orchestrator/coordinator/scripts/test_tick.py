@@ -168,31 +168,6 @@ class Tick(unittest.TestCase):
         self.tick("--send")
         self.assertEqual(self.sent(), [], "a new item ends the stall")
 
-    def test_a_worker_waiting_on_nothing_for_a_tick_is_idle(self):
-        self.threads["w1"] = thread("waiting")
-        self.tick("--send")
-        self.assertEqual(self.sent(), [], "a state seen for the first time waits a tick")
-        self.tick("--send")
-        [sent] = self.sent()
-        self.assertIn("- build: its thread waits on nothing: no background task, thread wait, or question will "
-                      "wake it, so send it its next step\n", sent["message"])
-        self.tick("--send")
-        self.assertEqual(self.sent(), [], "sent once an hour, not each tick")
-
-    def test_a_worker_waiting_on_a_task_a_thread_or_a_question_is_not_idle(self):
-        task = {"taskId": "b1", "kind": "command", "description": "bun install", "awaited": True}
-        for holder in ({"pendingBackgroundTasks": [task]}, {"blockedOnThreadWait": True}, {"asked": 1}):
-            with self.subTest(holder=holder):
-                self.setUp()
-                self.threads["w1"] = thread("waiting", **holder)
-                self.tick("--send")
-                self.tick("--send")
-                self.assertNotIn("waits on nothing", "".join(m["message"] for m in self.sent()))
-                self.threads["w1"] = thread("waiting")
-                self.tick("--send")
-                self.tick("--send")
-                self.assertIn("waits on nothing", "".join(m["message"] for m in self.sent()), "the control: let go, it's idle")
-
     def test_a_waiting_worker_whose_task_makes_no_new_item_for_half_an_hour_is_stalled(self):
         # The 13:42Z tick of a real stall: waiting 38 min on its own build-slot loop, and nothing sent.
         task = {"taskId": "b1", "kind": "command", "description": "/tmp/checks.sh > /tmp/checks.out\nsecond line",
@@ -215,17 +190,24 @@ class Tick(unittest.TestCase):
         self.tick("--send")
         self.assertEqual(self.sent(), [], "a running thread still gets the hour")
 
-    def test_only_a_thread_waiting_on_a_task_is_timed_as_waiting(self):
-        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 2400))
-        self.threads["w1"] = thread("waiting", asked=1, updatedAt=stamp)
+    def test_a_waiting_thread_with_nothing_listed_is_timed_like_any_waiting_thread(self):
+        self.threads["w1"] = thread("waiting")
         self.tick("--send")
-        self.assertEqual(self.sent(), [], "a question waits a tick for the Asked line")
+        self.age(1700)
+        self.tick("--send")
+        self.assertEqual(self.sent(), [])
+        self.age(120)
+        self.tick("--send")
+        [sent] = self.sent()
+        self.assertIn("- build: no new thread item in 30 min\n", sent["message"], "no task to name")
+
+    def test_a_running_thread_never_waits_on_a_task(self):
         task = {"taskId": "b1", "kind": "command", "description": "dev server"}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3660))
         self.threads["w1"] = thread("running", 1, 11, updatedAt=stamp, pendingBackgroundTasks=[task])
         self.tick("--send")
         [sent] = self.sent()
-        self.assertIn("- build: no new thread item in 61 min\n", sent["message"], "a running thread waits on nothing")
+        self.assertIn("- build: no new thread item in 61 min\n", sent["message"])
 
     def test_a_question_the_row_doesnt_show_wakes_it(self):
         self.tick("--send")

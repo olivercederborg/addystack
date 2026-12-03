@@ -21,8 +21,6 @@ the rest:
 - **Stuck**: a thread with no new item for an hour while it runs, or for half an hour
   while it waits on a background task, which the line names: one that can't end, such as
   a loop that matches its own shell or a command a restart killed, never wakes it.
-- **Idle**: a thread that stayed `waiting` through a whole tick on no background task,
-  thread wait, or question, so nothing will wake it.
 - **Elsewhere**: a live row whose link names another machine's environment, which
   `t3 thread show` can't read: an hourly reminder to read it.
 - **PR**: a PR on an open row (`running`, `waiting`, `overdue`, `unknown`, or `stuck`) or
