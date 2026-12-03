@@ -319,7 +319,8 @@ class Tick(unittest.TestCase):
         self.prs["acme/app#22"] = saved
 
     def test_a_wait_names_its_pr_in_any_case(self):
-        self.write_project(rows={"| `export` · #12 | running | #12 ← review |": "| `export` · #12 | running | acme/App#12 ← review |"})
+        self.prs["acme/app#13"] = {"state": "OPEN", "isDraft": False}  # a second PR, so the row's free text names neither
+        self.write_project(rows={"| `export` · #12 | running | #12 ← review |": "| `export` · #12 · #13 | running | acme/App#12 ← review |"})
         self.tick("--send")
         self.age(1900)
         self.tick("--send")
