@@ -175,7 +175,7 @@ class Tick(unittest.TestCase):
         self.tick("--send")
         [sent] = self.sent()
         self.assertIn("- build: its thread waits on nothing: no background task, thread wait, or question will "
-                      "wake it\n", sent["message"])
+                      "wake it, so send it its next step\n", sent["message"])
         self.tick("--send")
         self.assertEqual(self.sent(), [], "sent once an hour, not each tick")
 
@@ -205,8 +205,8 @@ class Tick(unittest.TestCase):
         self.age(580)
         self.tick("--send")
         [sent] = self.sent()
-        self.assertIn("- build: no new thread item in 38 min while it waits on `/tmp/checks.sh > /tmp/checks.out`\n",
-                      sent["message"])
+        self.assertIn("- build: no new thread item in 38 min while it waits on `/tmp/checks.sh > /tmp/checks.out`: if "
+                      "that can't end, send it what to stop and its next step\n", sent["message"])
         self.threads["w1"] = thread("running", 12, 364)
         self.tick("--send")
         self.assertEqual(self.sent(), [], "a new item ends the stall")

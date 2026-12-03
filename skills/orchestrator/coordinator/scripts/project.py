@@ -820,10 +820,11 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((f"asked:{thread}:{asked}", f"{slug}: its thread waits on {asked} question(s) its row doesn't show"))
         elif idle and held:
             found.append((f"idle:{thread}:{items}", f"{slug}: its thread waits on nothing: no background task, thread "
-                                                   "wait, or question will wake it"))
+                                                   "wait, or question will wake it, so send it its next step"))
         elif not idle and status in STALL and now - since >= STALL[status]:
             found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"
-                          + (f" while it waits on `{_task(tasks[0])}`" if tasks else "")))
+                          + (f" while it waits on `{_task(tasks[0])}`: if that can't end, send it what to stop and "
+                             "its next step" if tasks else "")))
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)
         found.append((f"owner:{ref}", f"{ref.lstrip('?/')}: the tick can't tell its repo from the checkout's origin, so "
