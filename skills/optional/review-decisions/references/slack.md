@@ -33,9 +33,9 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
 
 ## After a push
 
-A message that commits were pushed, or the base moved, names the App's review at the new
-head, or that none came, and voids every earlier block. Redo the own diff and the
-decisions from that review (step 1), keeping each F-label with its key (step 3).
+A message that commits were pushed, or the base moved, names the App's code review at the
+new head, or that none came, and voids every earlier block. Redo the own diff and the
+decisions from step 1's sources, keeping each F-label with its key (step 3).
 
 - Reply only about the reviewer's decisions that changed or are new: their blocks again,
   each led by what changed, grouped as step 3 groups them, one group now and the rest in
