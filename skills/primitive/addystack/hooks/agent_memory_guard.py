@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Launchd watchdog: kill a coding agent's runaway command before it freezes the Mac.
+"""Launchd watchdog: kill a coding agent's runaway command before it freezes the Mac. On
+Linux, a systemd user service that runs only the check queue below.
 
 Each command a `claude` or `codex` process starts is its direct child, and everything
 that child spawns is that command's. Every half second this reads the user's processes
@@ -29,6 +30,12 @@ scripts Codex started without a shell spun at 100% CPU for 9 and 11 hours under 
 Codex, long after their threads finished. Claude Code in a terminal sets no time limit on
 a background command, so 2 hours is a budget, not an agent's cap: in November 2026 no Codex
 rollout on one Mac polled one command for more than 37 minutes.
+
+On Linux it reads processes from /proc and logs to agent-memory-guard.log in the state
+folder (ADDYSTACK_STATE, else ~/.local/state/addystack). The kill rules, the per-command
+and total budgets and the CPU rule above, run on macOS only (KILL_RULES): there a cgroup,
+such as the slice T3 Code runs agents in, bounds memory, and no rule kills a spinning
+leftover. Nothing notifies; the log and agent-memory-guard-notice.py carry every kill.
 
 It also queues heavy checks (tsc, tsgo, tsgolint, oxlint, eslint, jest, vitest not
 watching): at most checkQueue.maxChecks busy ones run at once across every agent's
@@ -66,7 +73,10 @@ Known limits:
   with a cleared environment, escapes too.
 - Codex counts as an agent only when T3 Code starts it, or its process is named codex.
 - Processes are signalled by pid right after their kernel id is rechecked; only a pid
-  reused within those microseconds would be hit.
+  reused within those microseconds would be hit. Linux has no kernel id: there it's the
+  start time, in clock ticks, with the pid.
+- On Linux an exec is seen by a change in argv, so a shell that execs the same command
+  line keeps its version.
 - A process running as another user (a `sudo` child) isn't seen.
 - An agent's direct child that isn't a shell counts as a service, such as an MCP server:
   it gets the per-command budgets, and only its use past 1 GB and 10 processes counts

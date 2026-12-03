@@ -119,8 +119,9 @@ denies with "not a git repository" or checks the wrong PR, and `stack-gate.py` l
 
 ## Agent memory guard
 
-`agent_memory_guard.py` isn't a hook: it's a launchd agent that kills an agent's runaway
-command before it freezes the Mac. Every half second it attributes each process to the
+`agent_memory_guard.py` isn't a hook: on macOS it's a launchd agent that kills an agent's
+runaway command before it freezes the Mac, and on Linux a systemd user service that runs
+only its check queue, below. Every half second it attributes each process to the
 `claude` or `codex` command that started it and SIGKILLs a command over 600 processes or
 20 GB of footprint, or the biggest when agent commands together pass 1,500 processes or
 28 GB. On Oct 15, 2026 a stress script with a broken parallelism limit started about
@@ -134,8 +135,8 @@ minutes: on Nov 27, 2026 two `bun` probe scripts Codex ran without a shell spun 
 11 hours under a live Codex. Run a longer CPU-heavy job in a terminal, outside the agent.
 Its docstring lists the known limits.
 
-`addystack install` sets it up on macOS while the `agent-memory-guard-notice` hook is
-selected (the `machine` tag, so `hooks.preset` `all`, or `hooks.enable`): it writes
+`addystack install` sets it up while the `agent-memory-guard-notice` hook is selected (the
+`machine` tag, so `hooks.preset` `all`, or `hooks.enable`). On macOS it writes
 `~/Library/LaunchAgents/addystack.agent-memory-guard.plist` from `agent-memory-guard.plist`
 with the kit's path and the guard script's SHA-256, starts it with `launchctl`, and records
 it in its ledger. The guard reads its script once, so the hash restarts it when an update
@@ -163,6 +164,16 @@ limit, such as after an early `return` in `.zshenv`. An older install may run th
 under another label: `launchctl list | grep agent-memory-guard`, then `launchctl bootout
 gui/$(id -u)/<that label>` and remove its plist.
 
+On Linux, install writes `~/.config/systemd/user/addystack.agent-memory-guard.service`
+from `agent-memory-guard.service`, with the same path and hash, then enables and restarts
+it with `systemctl --user`, and records it in its ledger; it writes no process limit.
+Deselected, it stops, disables, and removes a service its ledger records. Doctor fails
+while the unit is missing, differs from the kit's, or isn't running. There the guard reads
+`/proc`, runs only the check queue, since a cgroup, such as T3 Code's agent slice, bounds
+memory, and logs to `~/.local/state/addystack/agent-memory-guard.log`. A sandbox
+(`SBX_SANDBOX=1`) gets the hook and no service. Its stderr goes to the user journal:
+`journalctl --user -u addystack.agent-memory-guard`.
+
 It also queues heavy checks across every agent: at most `checkQueue.maxChecks` (4) busy
 tsc, tsgo, tsgolint, oxlint, eslint, jest, or vitest runs at once, and a new one waits while
 running checks use `checkQueue.maxCores` (10) cores or more over 2 seconds, one admitted
@@ -181,5 +192,8 @@ stops, on `"checkQueue": { "enabled": false }`, which applies after `addystack b
 without a restart, and on any queue error. Stops and resumes go to the guard's log with an
 `event` field.
 
-Kills go to `~/Library/Logs/agent-memory-guard.log`, a notification, and, through
-`agent-memory-guard-notice.py`, the agent. After editing the guard, run `addystack install`, or restart it with `launchctl kickstart -k gui/$(id -u)/addystack.agent-memory-guard`.
+Kills go to `~/Library/Logs/agent-memory-guard.log` (on Linux, the state folder's), a
+notification on macOS, and, through `agent-memory-guard-notice.py`, the agent. After
+editing the guard, run `addystack install`, or restart it with `launchctl kickstart -k
+gui/$(id -u)/addystack.agent-memory-guard`, or on Linux `systemctl --user restart
+addystack.agent-memory-guard`.

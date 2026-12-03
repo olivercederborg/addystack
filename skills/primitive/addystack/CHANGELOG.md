@@ -12,6 +12,16 @@ you had.
   hour. The coordinator's Stuck step sends such a worker what to stop and its next step.
   The tick also stops holding its news while the coordinator's finished turn waits on its
   workers.
+- **The check queue runs on Linux**: `addystack install` now sets up the agent memory
+  guard on Linux too, as a systemd user service
+  (`~/.config/systemd/user/addystack.agent-memory-guard.service`, enabled and started with
+  `systemctl --user`), while the `agent-memory-guard-notice` hook is selected, and stops,
+  disables, and removes it once the hook is off. There it runs only the check queue, the
+  same `checkQueue.maxChecks` and `checkQueue.maxCores` as on macOS, reading processes
+  from `/proc`; the memory and CPU kill rules stay macOS's, since a cgroup bounds agents'
+  memory on Linux. Its log is `~/.local/state/addystack/agent-memory-guard.log`, which the
+  notice hook reads. `addystack doctor` fails while the unit is missing, stale, or not
+  running. A sandbox gets no service.
 - **A placeholder git identity stops at `git commit` and at the push**: a `git-identity`
   hook, on with the `recommended` preset, refuses a `git commit` whose author or committer
   would carry an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local`
