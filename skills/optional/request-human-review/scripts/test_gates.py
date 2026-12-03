@@ -115,7 +115,8 @@ class Check(unittest.TestCase):
         crowded = verdict(*(decision(f'D{n}', 'interface') for n in range(1, 7)))
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
-            self.assertEqual(gates.current(crowded, '**Gated:** skipped by author', BASE, HEAD),
+            rows = ''.join(f'| D{n} | call |\n' for n in range(1, 7))
+            self.assertEqual(gates.current(crowded, rows + '**Gated:** skipped by author', BASE, HEAD),
                              ['6 decisions need a person: name a direction to split the PR in split'])
 
     def test_a_pr_without_a_table_needs_only_what_the_diff_shows(self):
@@ -131,7 +132,7 @@ class Unsettled(unittest.TestCase):
 
     def test_skipped_by_author_settles_every_gated_decision(self):
         self.assertEqual(self.unsettled('**Gated:** skipped by author'), [])
-        many = verdict(*(decision(f'D{n}', 'pattern') for n in range(1, 9)), decision(None, 'product'))
+        many = verdict(*(decision(f'D{n}', 'pattern') for n in range(1, 9)))
         self.assertEqual(self.unsettled('**Gated:** skipped by author', many), [])
 
     def test_a_verdict_the_agent_disagrees_with_still_settles_it(self):
@@ -155,13 +156,26 @@ class Unsettled(unittest.TestCase):
         self.assertEqual(self.unsettled('**Gated.** D1–D2 agreed with Casper in person'), [])
         self.assertEqual(self.unsettled('**Gated.** D1-D2 review requested from `@leo`'), [])
 
-    def test_a_gated_decision_without_a_decisions_row_needs_one(self):
+    def test_a_gated_decision_without_a_decisions_row_needs_one_whatever_the_verdict(self):
+        # DEV-4326 review: a colon-form verdict let a gated decision with no D-number through.
         found = verdict(decision('D1', 'interface'), decision(None, 'pattern', 'lint.ts:4'))
-        self.assertEqual(self.unsettled('**Gated.** D1 mine', found),
-                         ['"found call" at lint.ts:4 (new or changed pattern) needs a person but has no Decisions row: '
-                          'give it a row, then ask the author for its verdict'])
-        # A verdict for the whole PR settles it too.
-        self.assertEqual(self.unsettled('**Gated:** skipped by author', found), [])
+        no_row = ('"found call" at lint.ts:4 (new or changed pattern) needs a person but has no Decisions row: give it '
+                  'the next free D<n> and a row, then ask the author for its verdict')
+        for line in ('**Gated.** D1 mine', '**Gated:** skipped by author', '**Gated:** review requested from @leo',
+                     '**Gated:** none', None):
+            with self.subTest(line=line):
+                self.assertEqual(self.unsettled(line or '', found)[:1], [no_row])
+        self.assertEqual(self.unsettled('', verdict(decision(None, 'pattern', 'lint.ts:4'))), [no_row])
+
+    def test_a_gated_d_number_without_a_row_in_the_table_fails_check_whatever_the_verdict(self):
+        judged = verdict(decision('D1', 'interface'), decision('D2'), decision('D3', 'product', 'app.tsx:9'))
+        missing = 'D3 needs a person but has no row in the Decisions table: add its row'
+        for line in ('**Gated.** D1 mine · D3 review requested from @leo', '**Gated:** skipped by author',
+                     '**Gated:** review requested from @leo'):
+            with self.subTest(line=line):
+                self.assertEqual(gates.check(judged, BODY + '\n' + line + '\n', HEAD), [missing])
+        # An ungated decision with no row needs none.
+        self.assertEqual(gates.check(verdict(decision('D1', 'interface'), decision('D2'), decision('D3')), BODY, HEAD), [])
 
     def test_current_names_a_line_it_cannot_read(self):
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
@@ -492,19 +506,20 @@ class Cli(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = pathlib.Path(folder.name) / 'GATES.json'
         sensitive = [{'area': 'money-movement', 'code': 'pay.ts:3'}]
-        pr = json.dumps({'body': '**Gated:** skipped by author', 'headRefOid': HEAD, 'baseRefOid': BASE})
+        settled = '| D1 | Pay out on approval |\n\n**Gated:** skipped by author'
+        pr = json.dumps({'body': settled, 'headRefOid': HEAD, 'baseRefOid': BASE})
         gh = lambda *arguments, **options: subprocess.CompletedProcess(arguments, 0, stdout=pr)
         with patch.object(gates.subprocess, 'run', gh), patch.object(gates, 'same_diff', lambda *arguments: True), \
                 patch('sys.stdout', new_callable=io.StringIO) as printed:
-            path.write_text(json.dumps(verdict(decision(None, code='pay.ts:3'), sensitive=sensitive)))
+            path.write_text(json.dumps(verdict(decision('D1', code='pay.ts:3'), sensitive=sensitive)))
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
             # Only a one-way-door gate covers it.
-            path.write_text(json.dumps(verdict(decision(None, 'pattern', 'pay.ts:3'), sensitive=sensitive)))
+            path.write_text(json.dumps(verdict(decision('D1', 'pattern', 'pay.ts:3'), sensitive=sensitive)))
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
-            path.write_text(json.dumps(verdict(decision(None, 'one-way-door', 'pay.ts:3'), sensitive=sensitive)))
+            path.write_text(json.dumps(verdict(decision('D1', 'one-way-door', 'pay.ts:3'), sensitive=sensitive)))
             self.assertEqual(gates.main(['check', '7', str(path)]), 0)
             # A gated verdict for an older head still fails.
-            pr = json.dumps({'body': '**Gated:** skipped by author', 'headRefOid': BASE, 'baseRefOid': BASE})
+            pr = json.dumps({'body': settled, 'headRefOid': BASE, 'baseRefOid': BASE})
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
         self.assertIn('money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision', printed.getvalue())
 

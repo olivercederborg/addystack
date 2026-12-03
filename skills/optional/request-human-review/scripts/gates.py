@@ -15,7 +15,8 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
 
 Every row of the PR's Decisions table has an entry under its `D<n>` id, and a decision found
 in the diff that the table lacks gets the next free `D<n>` and a row of its own, so every
-gated decision has one; check names a gated entry with `"id": null`. A decision whose gate
+gated decision has one; check names a gated entry with `"id": null`, or whose `D<n>` has no
+row, whatever the Gated line says. A decision whose gate
 is null follows an established pattern, or is folded into a gated one (`why: part of
 <D<n>>`), so it needs no human of its own, unless the repository's own one-way doors name its
 kind, or it is money movement or a feature-flag change, which never fold. A sensitive area gets a deeper review, and money movement also needs
@@ -92,13 +93,16 @@ def load(path) -> dict:
 
 
 def check(verdict: dict, pr_body: str, head: str, number: int | None = None) -> list:
-    """Problems with a loaded verdict against the PR now: another PR's verdict, a moved head, or a
-    Decisions-table row with no entry of its own."""
+    """Problems with a loaded verdict against the PR now: another PR's verdict, a moved head, a
+    Decisions-table row with no entry of its own, or a gated entry whose `D<n>` has no row, which
+    the Gated line's verdict on it would name."""
     problems = [] if number is None or verdict['pr'] == number else [f'the verdict is for #{verdict["pr"]}, not #{number}']
     problems += [] if verdict['head'] == head else [f'the verdict judged {verdict["head"]}, but the head is {head}']
     covered = {decision['id'] for decision in verdict['decisions']}
-    problems += [f'{row} from the Decisions table has no entry' for row in dict.fromkeys(TABLE_ROW.findall(pr_body))
-                 if row not in covered]
+    rows = list(dict.fromkeys(TABLE_ROW.findall(pr_body)))
+    problems += [f'{row} from the Decisions table has no entry' for row in rows if row not in covered]
+    problems += [f'{decision["id"]} needs a person but has no row in the Decisions table: add its row'
+                 for decision in gated(verdict) if decision['id'] and decision['id'] not in rows]
     return problems
 
 
@@ -211,19 +215,19 @@ def unsettled(verdict: dict, line: gated_line.GatedLine | None) -> list[str]:
     with no `D<n>` (give it a Decisions row), and for `none` while something is gated. Never
     what a verdict says: any author verdict settles its decision, `skipped by author` all."""
     needing = gated(verdict)
-    if not needing:
-        return []
+    # Whatever the line's form: a decision the Gated line can't name can't be settled.
+    problems = [f'"{decision["decision"]}" at {decision["code"]} ({GATES[decision["gate"]]}) needs a person but has '
+                'no Decisions row: give it the next free D<n> and a row, then ask the author for its verdict'
+                for decision in needing if not decision['id']]
+    named = [decision for decision in needing if decision['id']]
     if line is not None and line.everything is not None:
-        if line.everything.strip().lower() != 'none':
-            return []
-        return [f"the Gated line says none, but {len(needing)} decision{'s' * (len(needing) != 1)} need a person: "
-                + ', '.join(decision['id'] or decision['decision'] for decision in needing)]
+        if line.everything.strip().lower() != 'none' or not needing:
+            return problems
+        return problems + [f"the Gated line says none, but {len(needing)} decision{'s' * (len(needing) != 1)} need "
+                           'a person: ' + ', '.join(decision['id'] or decision['decision'] for decision in needing)]
     given = line.verdicts if line is not None else {}
-    return [f'{decision["id"]} ({GATES[decision["gate"]]}) has no verdict on the Gated line: ask the author'
-            if decision['id'] else
-            f'"{decision["decision"]}" at {decision["code"]} ({GATES[decision["gate"]]}) needs a person but has no '
-            'Decisions row: give it a row, then ask the author for its verdict'
-            for decision in needing if not decision['id'] or decision['id'] not in given]
+    return problems + [f'{decision["id"]} ({GATES[decision["gate"]]}) has no verdict on the Gated line: ask the author'
+                       for decision in named if decision['id'] not in given]
 
 
 def settle(number: int, segments: Sequence[str], log: Path | None = None) -> str:
