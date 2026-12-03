@@ -153,9 +153,11 @@ person it names is requested, and merge-gate holds the merge until the line is t
    author made it.
 3. **Verify.** verify-work names each gated decision the agent made alone, and each one
    with no verdict yet, without holding back Done.
-4. **Draft PR.** After open-pr writes the Decisions table, `scripts/gates.py settle <PR>
-   --log <decision log>` writes the logged verdicts under it. The report asks the author
-   for each verdict still missing, as a **Decide**.
+4. **Draft PR.** After open-pr writes the Decisions table, write the logged verdicts that
+   belong to this PR under it, with `scripts/gates.py settle <PR> '<verdict>'…`: each
+   `gated` row's verdict on a decision this PR makes, or the plan's skip as it is. With
+   none, write nothing. The report asks the author for each verdict still missing, as a
+   **Decide**.
 5. **Mark ready.** Before `gh pr ready`, run that skill's mark-ready step on the draft. A
    review request it sends is a Stop: show whom the handoff asks for which decisions, and
    send it on the author's go, then mark the PR ready.
@@ -164,8 +166,9 @@ person it names is requested, and merge-gate holds the merge until the line is t
 
 **Skipped at planning**: a plan whose Gated line is `**Gated:** skipped by author` settles
 every gated decision of the PR, including any the build adds. Steps 3 to 6 then ask
-nothing and run no gates: step 4's settle writes that line, step 5 marks the PR ready, and
-a push needs nothing more. A partial skip, or no answer at planning, keeps every step.
+nothing and run no gates: step 4's settle writes that line, step 5 asks nothing before `gh
+pr ready`, and a push needs nothing more. A partial skip, or no answer at planning, keeps
+every step.
 
 ## Two tracks
 
