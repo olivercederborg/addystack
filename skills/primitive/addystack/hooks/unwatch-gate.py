@@ -22,9 +22,10 @@ skills lock's source, as upstream.md finds it) the denial names requesting the o
 router's one exception to its reviewer stop; in another person's repo it names offering
 the user that request. Rules come from the default branch, where a stack's layers merge,
 so a PR based on another long-lived branch is judged by the default branch's. The denial names `gh pr ready
-<N>` and a re-watch with `until: "checks"`, since ready starts CI and any review App, with
-review-loop first when the diff has no result from it, since ready-gate.py denies a ready
-without one. At its Done step, babysit runs the dry run below with `--session none` on
+<N>` and a re-watch with `until: "checks"`, since ready starts CI and any review App. When the
+diff has no review-loop result, it names review-loop and then this dry run again instead,
+since ready-gate.py checks only that result, so the ready waits for a Done and a review
+result on the same diff. At its Done step, babysit runs the dry run below with `--session none` on
 each draft of the user's and does what a denial names, so the rule lives only here; `none`
 is no session, so a T3 child's or worker's run, which would pass as its own, still checks
 the draft. On Dec 2, 2026, 10 verified drafts of the user's
@@ -236,8 +237,10 @@ def due(pr, me):
     if verdicts.find_review(checkout, diff) is None:
         return [f"#{n} has a Done verdict for its current diff in a `gate` repo, so it's due for ready, not an unwatch, "
                 "but no review-loop result: run review-loop on it first, since the ready gate denies a ready without "
-                "one, and verify-work's quick re-check if review-loop changes the diff; only once that says Done",
-                *ask, f"then {ready}"]
+                "one, and verify-work's quick re-check if review-loop changes the diff",
+                f"then run this dry run again (`unwatch-gate.py --dry-run '{pr['url']}' --session none` from its "
+                "checkout), which names the ready only once a Done verdict and a review-loop result cover the same "
+                "diff, since the ready gate checks only the review-loop result"]
     return [f"#{n} has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due "
             "for ready, not an unwatch", *ask, f"then {ready}"]
 

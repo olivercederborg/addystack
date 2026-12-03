@@ -147,7 +147,7 @@ to stop watching, then run
 `<kit>/hooks/unwatch-gate.py --dry-run '<PR url>' --session none` from its checkout
 (`<kit>`: the addystack skill's folder; `none` checks it as no session, so a worker's run
 counts too). When it says the draft is due for ready (a `gate` repo, Done on its current diff), do what it names:
-review-loop and the quick re-check first when it says so, then `gh pr ready N`, and a
+review-loop and the quick re-check when it says so, then the dry run again; `gh pr ready N`, and a
 request for the owner when it names one, the router's one exception to its reviewer
 stop. Ready starts CI and the review App, so the PR is **Not done yet** and is watched
 with `until: "checks"`. When it passes, the draft is unwatched as at **Done**, since no

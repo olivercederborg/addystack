@@ -782,7 +782,11 @@ class UnwatchGateDue(unittest.TestCase):
         reason = self.reason()
         self.assertIn("run review-loop on it first", reason)
         self.assertIn("verify-work's quick re-check if review-loop changes the diff", reason)
-        self.assertIn("`gh pr ready 12`", reason)
+        # The ready and any owner request wait for a dry run in which Done and the review
+        # result cover the same diff, since ready-gate reads only review-loop's result.
+        self.assertNotIn("gh pr ready", reason)
+        self.assertNotIn("--add-reviewer", reason)
+        self.assertIn("then run this dry run again", reason)
 
     def test_a_draft_without_a_done_for_its_current_diff_passes(self):
         self.reviewed()
