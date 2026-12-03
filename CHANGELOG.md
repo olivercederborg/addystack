@@ -5,6 +5,22 @@ you had.
 
 ## Unreleased
 
+- **The PR's author asks for human review**: request-human-review is now the author's
+  mark-ready step. The author's agent finds the gated decisions, and the author gives each
+  a verdict on the PR's Gated line under the Decisions table, such as `**Gated.** D1, D2
+  agreed with a teammate in person · D4 review requested from `@leo``, or `**Gated:**
+  skipped by author`. `gates.py settle` writes the line, and `gates.py check` fails until
+  every gated decision has a verdict, whatever it says. A verdict that asks for review sends
+  the handoff on the author's go, while the PR is still a draft: a comment with a v2 block
+  that gives each decision its reviewer, then a review request; `review requested` alone
+  asks the first candidate `.github/REVIEWERS` lists for the area, or the second when the
+  first wrote the PR. In a repo whose policy names a review App, `ready-gate` denies `gh pr
+  ready` on a PR body with Decisions-table rows and no Gated line, or one naming someone
+  not yet requested, and `merge-gate` holds a merge with no Gated line. review-decisions
+  walks each reviewer through the decisions the author sent them. The unattended
+  reviewer's path goes: `gates.py decide`, the scored reviewer pick and `standing.py`,
+  REVIEWERS' settings block (still read as comments), and v1 handoff blocks, which are no
+  longer read.
 - **Updating the memory guard restarts it** (macOS): when an update changed the agent
   memory guard, `addystack install` stopped the old guard, then failed with "launchctl
   couldn't stop addystack.agent-memory-guard, or couldn't say" and started nothing, since
