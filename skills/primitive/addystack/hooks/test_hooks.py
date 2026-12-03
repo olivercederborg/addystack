@@ -6205,6 +6205,15 @@ class CardCheckSubject(unittest.TestCase):
             with self.subTest(prompt):
                 self.assertIsNone(self.run_hook(cited, prompt=(prompt, "user")))
 
+    def test_the_same_item_renumbered_by_queue_import_passes(self):
+        # Review of r217, round 3: `queue import` gave the card on screen's item 63 the id 1, and the next card on
+        # that same item went back.
+        before = {**self.ANSWERED, "needs": [{"id": 63, "kind": "decide", "name": "invoice journal scope"}]}
+        imported = {**self.NEXT, "needs": [{"id": 1, "kind": "decide", "name": "invoice journal  scope"}],
+                    "standing": self.NEXT["needs"]}
+        self.assertIsNone(self.run_hook(self.card("Take my five answers for the invoice journal scope?", "", imported),
+                                        before))
+
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.
         cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")

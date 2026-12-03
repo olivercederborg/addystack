@@ -430,7 +430,7 @@ def subject_gap(reply, event):
     say so at a glance, or None. It counts as one when its block names a project, its
     headline is 🟡, the user's own latest prompt is a key that picks an option of the card it
     answers (user_turn.answered, turn_block.picked), and no need of that card is among this
-    card's needs or standing. That prompt may sit before messages another agent sent in
+    card's needs or standing, by id or, since `queue import` renumbers, by name. That prompt may sit before messages another agent sent in
     the turn it started, while no reply between them showed a card (user_turn.shows_none).
     Queue ids are never reused, so those needs
     are gone from the queue. Such a card goes back when the line under its headline isn't the
@@ -459,9 +459,11 @@ def subject_gap(reply, event):
         shown = turn_block.parse(before)
     except turn_block.Malformed:
         shown = None
+    named = lambda needs: {" ".join(need.name.split()) for need in needs}
     if not shown or shown.project != turn.project or not shown.needs \
-            or {need.id for need in shown.needs} & {need.id for need in turn.items}:
-        return None  # another queue's ids, the same item, or one the prompt only asked about: still open
+            or {need.id for need in shown.needs} & {need.id for need in turn.items} \
+            or named(shown.needs) & named(turn.items):
+        return None  # another queue's ids, or the same item, by id or, after `queue import` renumbers, by name
     gone, now = shown.needs, turn.needs[0]
     if marks(lines[1] if len(lines) > 1 else "", gone, turn.needs):
         return None
