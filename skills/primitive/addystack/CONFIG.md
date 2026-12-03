@@ -42,7 +42,8 @@ agent stopped, run `addystack policy --repo <checkout> --explain`.
 
 ## Check queue
 
-On macOS and Linux, the agent memory guard runs at most `checkQueue.maxChecks` busy heavy checks
+On macOS and Linux, while its `agent-memory-guard-notice` hook is selected (`hooks.preset`
+`all`, or `hooks.enable`), the agent memory guard runs at most `checkQueue.maxChecks` busy heavy checks
 (tsc, tsgo, tsgolint, oxlint, eslint, jest, vitest) at once across every agent, and holds
 a new one while running checks use `checkQueue.maxCores` cores or more. A held check waits,
 stopped, and resumes when a check finishes or goes idle (under 0.1 cores for 30 seconds);
