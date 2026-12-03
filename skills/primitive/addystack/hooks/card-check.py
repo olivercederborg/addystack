@@ -427,22 +427,22 @@ def marks(under, gone, now):
 
 def subject_gap(reply, event):
     """Why a coordinator's card on another item than the one the user just answered doesn't
-    say so at a glance, or None. It counts as one when its block names a project, as a
-    coordinator's does, its headline is 🟡, and no need of the card the user's own latest
+    say so at a glance, or None. It counts as one when its block names a project, its headline is 🟡, and no need of the card the user's own latest
     prompt answered (user_turn.answered) is among this card's needs or standing: the prompt
     answered them, rather than asked about one. Queue ids are never reused, so those needs
     are gone from the queue. Such a card goes back when its headline holds a sentence before
     its question, or the line under it isn't the strip `project.py queue done` prints, which
     marks an answered item ✅ (after a batch, the one done last) and this card's 🟡 (marks).
-    Outside a queue, ids restart each card, so a card without a project passes."""
-    import turn_block, user_turn
+    Outside a queue, ids restart each card, so a card without a project passes, as does one
+    in a thread no project.md names its Coordinator (project_md.coordinated)."""
+    import project_md, turn_block, user_turn
     turn = turn_block.parse(reply)
     if turn.state != "stop" or not turn.project or not turn.needs or turn_block.quiet(reply):
         return None
     lines = [line for line in turn_block.before_block(reply).split("\n") if line.strip()]
     head = HEADLINE.fullmatch(lines[0]) if lines else None
-    if not head:
-        return None
+    if not head or not any(project_md.coordinated(os.environ.get("T3CODE_THREAD_ID", ""))):
+        return None  # a worker's block names its project too: only a coordinator holds a queue
     found = user_turn.exchanges(event)
     if not found or not found[-1].prompt or found[-1].agent:
         return None

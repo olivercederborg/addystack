@@ -6047,9 +6047,14 @@ class CardCheckSubject(unittest.TestCase):
         return (f"🟡 **{headline}**\n\n" + (f"{under}\n\n" if under else "") + self.TABLE
                 + next_lines(value["options"]) + block(value))
 
-    def run_hook(self, reply, earlier=None, prompt=("a", "user")):
+    THREAD = "thread-books"
+
+    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        books = pathlib.Path(folder.name) / "orchestrate" / "books"
+        books.mkdir(parents=True)
+        (books / "project.md").write_text(f"# ◆ books\n\nCoordinator: <t3-thread://v2/local/{self.THREAD}>\n")
         path = pathlib.Path(folder.name) / f"{self.SESSION}.jsonl"
         answered = claude_wrote("🟡 **Take my five answers for the invoice journal scope?**\n\n"
                                 + next_lines(self.ANSWERED["options"]) + block(earlier or self.ANSWERED))
@@ -6057,8 +6062,10 @@ class CardCheckSubject(unittest.TestCase):
                                                                         claude_wrote(reply)]))
         db = t3_state(folder.name, [prompt], self.SESSION)
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
-            {"hook_event_name": "Stop", "last_assistant_message": reply, "transcript_path": str(path)}),
-            env={**{k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}, "T3_STATE_DB": db}).stdout
+            {"hook_event_name": "Stop", "last_assistant_message": reply, "transcript_path": str(path),
+             "session_id": self.SESSION}),
+            env={**{k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}, "T3_STATE_DB": db,
+                 "T3CODE_THREAD_ID": thread, "ADDYSTACK_ORCHESTRATE": str(books.parent)}).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_the_cited_card_goes_back_for_its_headline_and_its_missing_strip(self):
@@ -6150,6 +6157,12 @@ class CardCheckSubject(unittest.TestCase):
         for name, (reply, earlier, prompt) in cases.items():
             with self.subTest(name):
                 self.assertIsNone(self.run_hook(reply, earlier, prompt))
+
+    def test_a_worker_thread_naming_the_project_passes(self):
+        # Review of r217: a worker's block carries its project too, but it holds no queue.
+        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "")
+        self.assertIsNotNone(self.run_hook(cited))
+        self.assertIsNone(self.run_hook(cited, thread="thread-r13"))
 
 
 class CardCheckWakes(unittest.TestCase):
