@@ -399,8 +399,14 @@ def sent_back(path):
 # worker. Take my three answers for <another item>?", so the reader couldn't tell which
 # item it was about.
 HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
-# A sentence end inside a headline: . or ! then space, past an abbreviation such as "e.g.".
-SENTENCE = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\betc)[.!](?=\s+\S)", re.I)
+# A sentence end inside a headline: . ! or ? then space and a capital or markup that opens one,
+# so "Nov. 3" and "e.g. at noon" end none, and two questions do.
+SENTENCE = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\betc)[.!?]\s+(?P<next>\S)")
+
+
+def ends_sentence(text):
+    """Whether text holds a sentence end before its last character."""
+    return any(match["next"].isupper() or match["next"] in "#`[*\"“'" for match in SENTENCE.finditer(text))
 
 
 BATCH = re.compile(r"\d+ of \d+ need you, on one card 🟡 · ")
@@ -449,7 +455,7 @@ def subject_gap(reply, event):
         return None  # the same item, or one the prompt only asked about: still open on this card
     gone, now = shown.needs, turn.needs[0]
     text, wrong = head.group("text").strip(), []
-    if SENTENCE.search(text.rstrip("?")):
+    if ends_sentence(text):
         wrong.append(f'its headline holds a sentence before its question: "{text}"')
     if not marks(lines[1] if len(lines) > 1 else "", gone, now):
         wrong.append("the line under its headline doesn't mark the answered item ✅ and this card's 🟡")

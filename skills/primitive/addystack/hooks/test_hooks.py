@@ -6091,6 +6091,14 @@ class CardCheckSubject(unittest.TestCase):
                                                   self.STRIP)))
         self.assertIsNone(self.run_hook(self.card("Use the rate the bank publishes, e.g. at noon?", self.STRIP)),
                           "an abbreviation's period ends no sentence")
+        self.assertIsNone(self.run_hook(self.card("Use the Nov. 3 exchange rate?", self.STRIP)),
+                          "a date's period ends no sentence")
+
+    def test_a_question_before_the_question_is_a_sentence_too(self):
+        # Review of r217: only . and ! ended a sentence, so a headline asking about the answered item first passed.
+        sent = self.run_hook(self.card("Is invoice journal scope with R12? Take my three answers for multi-currency "
+                                       "exports?", self.STRIP))
+        self.assertIn("its headline holds a sentence before its question", sent)
 
     def test_the_strip_must_name_the_answered_item_and_this_one(self):
         # Review of r217: a strip with its subjects swapped had ✅ before 🟡, and passed.
