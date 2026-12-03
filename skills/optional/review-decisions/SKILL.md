@@ -74,8 +74,9 @@ the reviewer.
   you compare, each handoff's too, and stop and say so when one can't be fetched. A
   retarget, or a base branch that took in part of a stack, moves the merge base with the
   same head and base name. When a handoff's decisions were judged at another own diff (its
-  `base` and `head`), read the delta, find the decisions in it as in source 2, walk each
-  new or changed one, and mark each decision it touched.
+  `base` and `head`), read the delta, and walk and mark each of the reviewer's decisions it
+  touched. A decision the delta adds is the author's to settle and send, so find and walk
+  new ones only without an author handoff (source 2).
 
 **Done when:** the head, every decision with its `code` if it has one, the artifacts, and
 the code review's state are known.

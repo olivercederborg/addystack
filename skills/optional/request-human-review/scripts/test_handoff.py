@@ -159,6 +159,18 @@ class Plan(unittest.TestCase):
                                             requested=['leo']))
         self.assertEqual((pushed['remove'], pushed['request']), (['leo'], ['leo', 'casper']))
 
+    def test_someone_the_last_handoff_sent_decisions_to_and_this_one_does_not_loses_their_request(self):
+        last = self.earlier()
+        moved = '**Gated.** D1 mine · D4, D5 review requested from @casper'
+        drafted = self.plan(facts=self.facts(moved, handoffs=[last], requested=['leo', 'casper']))
+        self.assertEqual((drafted['post'], drafted['remove'], drafted['request']), (True, ['casper', 'leo'], ['casper']))
+        # leo's request is already gone: nothing to remove.
+        gone = self.plan(facts=self.facts(moved, handoffs=[last], requested=['casper']))
+        self.assertEqual((gone['remove'], gone['request']), (['casper'], ['casper']))
+        # No verdict asks for review now: the empty handoff posts and removes both.
+        none = self.plan(facts=self.facts('**Gated:** skipped by author', handoffs=[last], requested=['leo', 'casper']))
+        self.assertEqual((none['post'], none['remove'], none['request']), (True, ['leo', 'casper'], []))
+
     def test_a_retry_after_a_partial_send_finishes_it(self):
         last = self.earlier('**Gated.** D1 mine · D4, D5 review requested from `@leo`')
         # send() removed leo, then the comment failed: leo has no live request, and no new comment.
@@ -241,7 +253,7 @@ class Facts(unittest.TestCase):
 
 
 class Mine(unittest.TestCase):
-    """mine() reads the PR author's last v2 handoff, and REVIEWERS at that handoff's base."""
+    """mine() reads the PR author's last v2 handoff, and gives a login only what it sends them."""
     OLD_BASE = 'd' * 40
 
     def entry(self, key, domain, *logins):
@@ -249,16 +261,8 @@ class Mine(unittest.TestCase):
                 'code': 'x.ts:1', 'domain': domain, 'reviewers': list(logins)}
 
     def mine(self, login, comments):
-        answers = {
-            'comments': '\n'.join(comments),
-            'contents': '## billing\n/packages/billing/ @alice @bob\n\n## auth\n/packages/auth/ @Dave\n',
-            'pulls/7': json.dumps({'user': {'login': 'carol'}})}
-        def gh(*arguments, missing_ok=False):
-            path = next(argument for argument in arguments if argument.startswith('repos/'))
-            # REVIEWERS as the handoff read it, at its base, not the PR's base now.
-            if 'contents' in path and not path.endswith(f'ref={self.OLD_BASE}'):
-                raise AssertionError(f'REVIEWERS read at the wrong commit: {path}')
-            return gh_answering(answers)(*arguments)
+        answers = {'comments': '\n'.join(comments), 'pulls/7': json.dumps({'user': {'login': 'carol'}})}
+        gh = gh_answering(answers)
         def write(*arguments):
             raise AssertionError(f'mine() only reads, but ran github.sh {arguments}')
         with patch.object(handoff, '_gh', gh), patch.object(handoff, 'github', write):
@@ -275,11 +279,14 @@ class Mine(unittest.TestCase):
         self.assertEqual(self.mine('leo', comments), ['D4:interface'])
         self.assertEqual(self.mine('CASPER', comments), ['D5:interface'])
 
-    def test_someone_named_on_none_gets_their_areas_else_every_decision(self):
+    def test_someone_named_on_none_gets_nothing_even_in_their_area(self):
         comments = [comment('carol', self.block(self.entry('D4:interface', 'billing', 'leo'),
                                                 self.entry('D5:interface', 'auth', 'casper')))]
-        self.assertEqual(self.mine('dave', comments), ['D5:interface'])
-        self.assertEqual(self.mine('erin', comments), ['D4:interface', 'D5:interface'])
+        self.assertEqual(self.mine('dave', comments), [])
+        # Reassigned from leo to casper: the old block named leo, the last one doesn't.
+        moved = comments + [comment('carol', self.block(self.entry('D4:interface', 'billing', 'casper')))]
+        self.assertEqual(self.mine('leo', moved), [])
+        self.assertEqual(self.mine('casper', moved), ['D4:interface'])
 
     def test_without_an_author_handoff_it_gives_none(self):
         sent = self.block(self.entry('D4:interface', 'billing', 'leo'))
