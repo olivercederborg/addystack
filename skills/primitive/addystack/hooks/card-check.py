@@ -52,18 +52,7 @@ nothing, so the card on screen stays the card above it. It goes back when its bl
 watch T3 ended, since a block names no PR. Of 544 quiet `running` turns in a replay of
 Nov 23-27, 2026, 101 had named a PR in their own text that the card on screen didn't.
 From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads showed
-again a card the user already had.
-
-It also sends back a coordinator's card once the user's key answered the card above and
-took an item off the Queue, unless the reply matches what `project.py queue done` printed
-for it (subject_gap). The line above the live 🟡 headline opens with project_queue.opening
-of the answered item's name, or that name cut at a word's end, and a sentence follows; the
-line under it is project_queue.marked_strip for this card's needs, its count no
-more than the Queue holds. Both are compared as text, not read for words. On Dec 3, 2026
-a user answered one item's scope card with `a`, got "<it> scope is with its worker. Take
-my three answers for the export fix scope?", and asked "is this still for <it> or is it a
-different one?". From Nov 1 to Dec 3, 2026, on two machines, 199 such cards followed a
-key, and none was in this shape, which `queue done` started printing then."""
+again a card the user already had."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -395,104 +384,6 @@ def sent_back(path):
     return sent
 
 
-# A coordinator's card after the user's answer shows the next queue item, often on another
-# subject. Its 🟡 headline opened on the answered item's outcome, as in "<item> is with its
-# worker. Take my answers for <another item>?", and nothing said the subject changed. The
-# reply now opens on a line confirming the answered item, then the card, whose strip names
-# only its own item. Both lines are what `project.py queue done` prints, so the check
-# builds them with the same code (project_queue, a copy) and compares, rather than reading
-# names out of prose; a headline's wording is step 5's prose, since a punctuation check was
-# right on 28 of 81 real cards it would send back.
-HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
-
-
-def live_card(reply):
-    """(the line above, the line under) the reply's first 🟡 headline the user sees, each the
-    nearest line that renders something, "" for none; or None with no such headline. A line
-    in fenced code, a fold, or a comment alone on its line renders nothing here, as
-    turn_block reads them (shown_lines, UNSEEN), so an example's headline isn't the card."""
-    import turn_block
-    lines = turn_block.before_block(reply).split("\n")
-    seen = [line for line, shown in zip(lines, turn_block.shown_lines(lines))
-            if shown and turn_block.UNSEEN.sub("", line).strip()]
-    at = next((i for i, line in enumerate(seen) if HEADLINE.fullmatch(line)), None)
-    if at is None:
-        return None
-    return (seen[at - 1].strip() if at else ""), (seen[at + 1].strip() if at + 1 < len(seen) else "")
-
-
-def subject_gap(reply, event):
-    """Why a coordinator's card on another item than the one the user just answered doesn't
-    open as `project.py queue done` printed, or None. It counts as one when its block names
-    a project whose project.md in a thread it names its Coordinator holds a Queue (a
-    worker's block names the project too), the reply shows a 🟡 headline (live_card), the
-    user's own latest prompt is a key that picks an option of the card it answers
-    (user_turn.answered, turn_block.picked; words may leave the item to a probe), and a need
-    of that card has left the Queue while this card leads with another item. Items compare
-    by name, each whitespace run one space, since `queue import` renumbers and may hand an
-    old id to another item. That prompt may sit before messages another agent sent in the
-    turn it started, while no reply between them showed a card (user_turn.shows_none). Such
-    a card goes back unless the line above its headline opens with project_queue.openings
-    for an item that left, with text after it, and the line under it is
-    project_queue.marked_strip for this card's needs, each the Queue item of its id and
-    name, counting no more than the Queue holds now (a later `queue add` only raises it).
-    The needs are the ones `queue done` printed, so they carry the user's priority line,
-    which only project.py reads."""
-    import project_md, project_queue, turn_block, user_turn
-    turn = turn_block.parse(reply)
-    if turn.state != "stop" or not turn.project or not turn.needs or turn_block.quiet(reply):
-        return None
-    card = live_card(reply)
-    projects = list(project_md.coordinated(os.environ.get("T3CODE_THREAD_ID", ""))) if card else []
-    lines = next((text for path, _, text in projects
-                  if path.parent.name == turn.project or text[:1] == [f"# ◆ {turn.project}"]), None)
-    try:
-        queue = project_queue.read(lines) if lines is not None else None
-    except project_queue.QueueError:
-        queue = None
-    if queue is None:
-        return None
-    found = user_turn.exchanges(event)
-    last = len(found or []) - 1
-    while last > 0 and found[last].agent and user_turn.shows_none(found[last]):
-        last -= 1  # a worker's notice that landed after the user's prompt, in the turn it started
-    if last < 0 or not found[last].prompt or found[last].agent:
-        return None
-    before = user_turn.answered(found[:last + 1])
-    if not turn_block.picked(before, found[last].prompt):
-        return None
-    try:
-        shown = turn_block.parse(before)
-    except turn_block.Malformed:
-        return None
-    named = lambda name: " ".join(name.split())
-    waiting = {named(item.name) for item in queue}
-    gone = [named(need.name) for need in shown.needs if named(need.name) not in waiting]
-    if shown.project != turn.project or not gone or named(turn.needs[0].name) in {named(n.name) for n in shown.needs}:
-        return None  # nothing answered left the Queue, or this card stays on the card above's item
-    by_id = {item.id: item for item in queue}
-    shows = [by_id.get(need.id) for need in turn.needs]  # the needs `queue done` printed, in the user's priority
-    above, under = card
-    wrong = []
-    if not any(above.startswith(opening) and above[len(opening):].strip()
-               for name in gone for opening in project_queue.openings(name)):
-        wrong.append(f"the line right above its 🟡 headline doesn't open with `{project_queue.opening(gone[0])}` (or "
-                     "that name cut at a word's end) and a sentence after it")
-    if any(item is None or named(item.name) != named(need.name) for item, need in zip(shows, turn.needs)):
-        wrong.append("its needs aren't the Queue items `queue done` printed, by id and name, so its strip can't be "
-                     "the one printed for them")
-    elif under not in {project_queue.marked_strip(shows, n) for n in range(len(shows), len(queue) + 1)}:
-        wrong.append(f"the line under its headline isn't the strip `queue done` printed for it, "
-                     f"`{project_queue.marked_strip(shows, len(queue))}`, counting at most the {len(queue)} items "
-                     "the Queue holds")
-    if not wrong:
-        return None
-    return (f'this card is about "{turn.needs[0].name}" (need {turn.needs[0].id}), but the user just answered '
-            + " or ".join(f'"{name}"' for name in gone) + f", and {' and '.join(wrong)}. Open the reply on the "
-            "confirmation line `queue done` printed, ended with one sentence on what happens to the answered item "
-            "now, then this card: its headline the question alone and the strip under it")
-
-
 def main():
     try:
         event = json.loads(sys.stdin.read())
@@ -520,10 +411,6 @@ def main():
     except Exception:
         mismatch = None
     try:
-        subject = subject_gap(reply, event) if turn else None
-    except Exception:  # the transcript or T3's database unread: pass
-        subject = None
-    try:
         import t3_child
         gap = wake_gap(turn, reply, os.environ.get("T3CODE_THREAD_ID", ""), time.time()) \
             if turn and t3_child.in_t3() else None
@@ -535,10 +422,9 @@ def main():
         reason, step = mismatch[0].upper() + mismatch[1:], "as the card or as its block"
     elif gap:
         reason, step = gap[0].upper() + gap[1:], "with the wake set"
-    elif found or unpicked or subject:
-        # One send-back a turn, so it names each: a wording the gate refuses, a key that picks nothing, and a
-        # change of subject the card doesn't show.
-        reasons = [subject[0].upper() + subject[1:]] if subject else []
+    elif found or unpicked:
+        # One send-back a turn, so it names both: a wording the gate refuses, and a key that picks nothing.
+        reasons = []
         if found:
             reasons.append("; ".join(f'option {option.key}, "{option.text}", is stop:push, but push-gate would refuse '
                                      f"it if the user picked it" for option in found) + f". Write it as {SHAPE}")
@@ -548,10 +434,8 @@ def main():
                            + ". End the reply with its turn block, and show each option's text, as the block writes "
                            'it, on its own Next line, as "- `a` → <text>"')
         reason = ". Also, ".join(reasons)
-        steps = [("with the card's options and turn block fixed" if unpicked
-                  else "with only that option reworded, or its other steps split into their own option" if found
-                  else None), "with the lines around its headline fixed" if subject else None]
-        step = ", and ".join(part for part in steps if part)
+        step = ("with only that option reworded, or its other steps split into their own option" if not unpicked
+                else "with the card's options and turn block fixed")
     else:
         return
     # Claude Code continues a Stop through additionalContext, shown as "Stop hook feedback";

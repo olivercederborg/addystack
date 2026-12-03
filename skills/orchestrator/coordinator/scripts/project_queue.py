@@ -221,7 +221,15 @@ def done(lines: list[str], ident: int) -> Item:
     raise QueueError(f"no open Queue item {ident}")
 
 
-shown = turn_block.as_written  # a name as the strip writes it, as card-check compares it
+def shown(text: str) -> str:
+    """text as a reply writes it, so it renders as typed: an `&` that starts a character
+    reference as `&amp;`, and each `<` that opens raw HTML merge-gate's pick reader refuses,
+    as turn_block reads it (UNSAFE, or a `<details` fold), as `&lt;`, which keeps the reply's
+    picks; a link, a lone `<`, or a lone `&` stays as typed."""
+    text = re.sub(r"&(?=#?\w+;)", "&amp;", text)
+    for pattern in (turn_block.UNSAFE, turn_block.OPENS_FOLD):
+        text = pattern.sub(lambda match: "&lt;" + match.group()[1:], text)
+    return text
 
 
 def card(items: list[Item]) -> list[Item]:
@@ -250,10 +258,9 @@ def strip(items: list[Item], marked: bool = False) -> str:
 
 def marked_strip(shows: list[Item], total: int) -> str:
     """The strip after `done` for a card showing shows, of total items in the queue: what it
-    shows first, then 🟡, so the reader sees the subject changed. card-check builds the
-    same line to compare a reply's with. On Dec 3, 2026 a user answered one integration's
-    scope with `a`, got a card on another subject whose headline opened on the first, and
-    asked "is this still for <it> or is it a different one?"."""
+    shows first, then 🟡, so the reader sees the subject changed. On Dec 3, 2026 a user
+    answered one integration's scope with `a`, got a card on another subject whose headline
+    opened on the first, and asked "is this still for <it> or is it a different one?"."""
     if len(shows) > 1:
         names = "; ".join(f"{item.id} {shown(item.name)}" for item in shows)
         return f"{len(shows)} of {total} need you, on one card 🟡 · {shown(shows[0].batch)} · {names}"
@@ -266,14 +273,6 @@ def opening(name: str) -> str:
     the bold. Escaping here, not refusing at `queue add`, keeps names `queue import` took
     from a turn block, which no one typed into the queue."""
     return f"✅ **{shown(name).replace('*', chr(92) + '*')}**: "
-
-
-def openings(name: str) -> list[str]:
-    """Each confirmation opening a reply may use for name: the whole name's, and each
-    leading part's that ends at a word's end, so `Export fix scope` opens for an item named
-    `Export fix scope: five questions`."""
-    ends = [at for at in range(1, len(name)) if name[at - 1].isalnum() and not name[at].isalnum()]
-    return [opening(name[:at]) for at in ends] + [opening(name)]
 
 
 def as_json(value) -> str:
