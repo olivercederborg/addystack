@@ -112,5 +112,5 @@ fails 7 either way.
   in this fixture, so that replay was dropped and this case only guards against a gate
   change that stops asking about D5, D6 or D7.
 - **Cost**: a player run's median is $0.57–0.73, about a minute; this suite's runs here
-  cost about $27 in all (36 player runs: 30 on the earlier heads, $19.15, and 6 at
-  `67d291d3`, $1.38 a trial for both cases).
+  cost $23.22 in all (36 player runs: 30 on the earlier heads, $19.15, and 6 at
+  `67d291d3`, $4.07).
