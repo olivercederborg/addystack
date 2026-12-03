@@ -6240,7 +6240,7 @@ class CardCheckSubject(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         project = pathlib.Path(folder.name) / "orchestrate" / "books"
         project.mkdir(parents=True)
-        script = HOOKS.parent.parent.parent / "orchestrator" / "coordinator" / "scripts" / "project.py"
+        script = HOOKS.parents[3] / "skills" / "orchestrator" / "coordinator" / "scripts" / "project.py"
         run = lambda *args: subprocess.run([sys.executable, str(script), str(project), *args], capture_output=True,
                                            text=True, check=True).stdout
         run("init", "--project", "books", "--coordinator", f"<t3-thread://v2/local/{self.THREAD}>", "--checkout",
