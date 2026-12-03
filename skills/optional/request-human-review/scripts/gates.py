@@ -33,8 +33,8 @@ author's verdict on the Gated line, whatever it says.
                                   write the author's verdicts into the PR's Gated line: LOG's
                                   `gated` rows, then the body's own line, then each SEGMENT, such as
                                   'D4 review requested from `@leo`' or 'skipped by author'; prints the line.
-                                  LOG's every `gated` row is folded, so pass only a log that holds
-                                  this PR's rows alone; a run's log shared by a stack holds others'
+                                  Every `gated` row in LOG is folded, so pass only a log that holds
+                                  this PR's rows alone, never a run's log that a stack shares
     gates.py line N               the PR's Gated line as JSON; exit 1 without one
     gates.py own-diff BASE HEAD   the PR's own-diff fingerprint, run in the repository's checkout
 """
