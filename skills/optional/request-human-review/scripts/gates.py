@@ -32,7 +32,9 @@ author's verdict on the Gated line, whatever it says.
     gates.py settle N [--log LOG] SEGMENT...
                                   write the author's verdicts into the PR's Gated line: LOG's
                                   `gated` rows, then the body's own line, then each SEGMENT, such as
-                                  'D4 review requested from `@leo`' or 'skipped by author'; prints the line
+                                  'D4 review requested from `@leo`' or 'skipped by author'; prints the line.
+                                  LOG's every `gated` row is folded, so pass only a log that holds
+                                  this PR's rows alone; a run's log shared by a stack holds others'
     gates.py line N               the PR's Gated line as JSON; exit 1 without one
     gates.py own-diff BASE HEAD   the PR's own-diff fingerprint, run in the repository's checkout
 """
@@ -233,7 +235,9 @@ def unsettled(verdict: dict, line: gated_line.GatedLine | None) -> list[str]:
 def settle(number: int, segments: Sequence[str], log: Path | None = None) -> str:
     """Writes the author's verdicts into PR number's body, its Gated line's only writer: the
     log's `gated` rows, then the body's own line, then segments, folded in that order so the
-    body wins over the log. Returns the line as written."""
+    body wins over the log. Returns the line as written. Every `gated` row in log is folded,
+    whatever PR it's about, so pass only a log that holds this PR's rows alone: a run's log,
+    shared by every PR in its stack, would write other PRs' verdicts here."""
     body = json.loads(_gh('pr', 'view', str(number), '--json', 'body'))['body'] or ''
     own = gated_line.read(body)
     line = gated_line.fold(None, [*_logged(log), *([gated_line.render(own)] if own else []), *segments])
