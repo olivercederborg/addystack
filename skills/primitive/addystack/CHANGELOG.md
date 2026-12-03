@@ -8,8 +8,8 @@ you had.
 
 - **The PR's author asks for human review**: request-human-review is now the author's
   mark-ready step. The author's agent finds the gated decisions, and the author gives each
-  a verdict on the PR's Gated line under the Decisions table, such as `**Gated.** D1, D2
-  agreed with a teammate in person · D4 review requested from `@leo``, or `**Gated:**
+  a verdict on the PR's Gated line under the Decisions table, such as ``**Gated.** D1, D2
+  agreed with a teammate in person · D4 review requested from `@leo` ``, or `**Gated:**
   skipped by author`. `gates.py settle` writes the line, and `gates.py check` fails until
   every gated decision has a verdict, whatever it says. A verdict that asks for review sends
   the handoff on the author's go, while the PR is still a draft: a comment with a v2 block
