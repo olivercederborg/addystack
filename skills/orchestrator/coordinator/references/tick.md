@@ -28,14 +28,23 @@ the rest:
   saw it. The first look at a PR only records it.
 - **Watch left on**: a PR under Watches that's merged or closed, even at the first look,
   since its watch should go.
+- **Unwatched worker PR**: a PR a worker's thread lists, in a repo project.md names, open on
+  GitHub, and neither under Watches nor on a row: a worker can't watch it, so its reviews
+  wake no one. Sent each tick, not hourly, until it's watched and listed under Watches.
+- **Idle draft**: an open draft `gh`'s user opened, on an open row, at one head for 30
+  minutes, that no Waits on entry on any row names as `<PR> ← <blocker>`; a one-PR row's
+  Waits on names its PR whatever it says, unless it's empty or `none`. Mark it ready, or
+  name what it waits on. A push, or leaving draft, restarts its clock.
+- **Blocker done**: an open PR whose `<PR> ← <blocker PR>` entry names a PR that merged
+  or closed. Clear the entry, then ready or rebase the PR.
 - **Owner**: a `#N` or `repo#N` the tick can't resolve, since the checkout is gone or has
   no GitHub origin. With an origin, `#N`, `repo#N`, a range `#20–#22`, and a URL all
   resolve to one `owner/repo#N`, which needs no checkout.
 - **Unreadable**: a row with a cell that starts with a live state but whose cells don't
   match the Workers header, or a live row with no thread link.
 
-Each finding except a PR change repeats hourly while it holds, so fixing the row or
-Watches stops it.
+Each finding except a PR change repeats while it holds, hourly, or each tick for an
+unwatched worker PR, so fixing the row or Watches stops it.
 While the coordinator's own thread runs, the tick still times its workers but sends
 nothing and leaves PRs for later, so its turn settles first. `tick.json` beside
 `project.md` holds what it last saw, and when it last read each thread and PR (the

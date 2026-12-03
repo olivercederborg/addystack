@@ -41,11 +41,21 @@ when). Its sections:
   (`<t3-thread://…>`), the link every card for that worker carries. Add the `taskId`
   beside it for `task_status` and `task_cancel`.
 - **State**: `queued`, `overdue` (launched, not started by the startup deadline),
-  `unknown` (its status read failed), `running`, `waiting` (on a call), `stuck`, `done`,
+  `unknown` (its status read failed), `running`, `waiting` (on a call, a merge, or a
+  review), `stuck`, `done` (its PR merged or closed, or it has none of its own),
   `replaced by <worker>`, `absorbed into <worker>`, or `dropped` (after two retries,
-  with the replan in Decisions). Add `retry <n>` while a unit is on a retry.
+  with the replan in Decisions). Add `retry <n>` while a unit is on a retry. For a PR
+  `gh`'s user opened on the row, `worker` refuses `done` while it's open, and a Waits on
+  naming a review of it while it's a draft no reviewer is requested on: request the
+  reviewer, or write what comes first, such as review-loop or the user's okay, as `the
+  user: …`.
 - **Waits on**: the call, credential, slot, shared resource, or worker it waits for,
-  with the time it started waiting. The queue of cards reads this column.
+  with the time it started waiting. The queue of cards reads this column. Name the PR a
+  wait blocks as `<PR> ← <blocker>`, such as `#21 ← acme/tools#138 (since 10:00)` or
+  `#20 ← sandbox tests`, with `;` between entries; any other entry stays free text, which
+  names a one-PR row's PR. The tick flags an open draft `gh`'s user opened that no entry
+  names once it sits at one head for 30 minutes, and an entry whose blocker is a PR that
+  merged or closed.
 - **Last side effect**: the newest commit, push, or PR event seen, with its time, or for
   a report-only worker its thread's `itemCount`.
 - **Issue** (optional): the unit's issue links, one or more, as written, from any

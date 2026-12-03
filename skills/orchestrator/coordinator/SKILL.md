@@ -142,20 +142,20 @@ inputs or one of Parallel by default's three reasons.
   (`list`, then `read`) on the worker's thread, set its State to `waiting`, so the stuck
   rule passes it over, and queue it (step 5). A worker on another machine
   wakes no one ([across machines](references/across-machines.md)).
-- **A PR watch**: once a worker opens a PR, `watch_pull_request` and `link_pull_requests`
-  it, and list it under Listening. On a wake, send the event to the PR's owner once step
-  3 lets its task start, telling it to run babysit's pass and that you keep the watch.
-  When the owner reports maintenance done, `unwatch_pull_request` that PR unless it's
-  open, ready, and the user's.
-- **The tick**: while any worker is running, waiting, `overdue`, or `unknown`, or a PR
-  is under Watches, Listening's Heartbeat is `tick` (`scripts/project.py <folder> listen
-  Heartbeat tick`), and `none` once neither holds. A Heartbeat line that holds an older
-  scheduled task's id: `delete_scheduled_task` it first. This machine's
+- **A PR watch**: once a worker's thread lists a PR, `watch_pull_request` and
+  `link_pull_requests` it, and list it under Watches. On a wake, send the event to the
+  PR's owner once step 3 lets its task start, telling it to run babysit's pass; you keep
+  the watch. When the owner reports maintenance done, `unwatch_pull_request` that PR
+  unless it's open, ready, and the user's.
+- **The tick**: while any worker is running, waiting, stuck, `overdue`, or `unknown`, or
+  a PR is under Watches, Listening's Heartbeat is `tick` (`scripts/project.py <folder>
+  listen Heartbeat tick`), and `none` once neither holds. A Heartbeat line that holds an
+  older scheduled task's id: `delete_scheduled_task` it first. This machine's
   [tick](references/tick.md) timer then checks the project every 10 minutes, and
   messages this thread only with news T3 doesn't send. Its message opens
   `<coordinator-tick>`: handle each line as this step says and fix its row, or the line
-  repeats hourly. When you set `tick`, run `project.py <folder> tick` once. A wait for
-  a time, such as a rate-limit reset, gets a `once` `schedule_task` then, and an `eta`.
+  repeats. When you set `tick`, run `project.py <folder> tick` once. A wait for a time,
+  such as a rate-limit reset, gets a `once` `schedule_task` then, and an `eta`.
 - **A duty tick**, a `duty <name>` row's result, or the user starting, changing, or
   stopping a recurring check: follow [duties](references/duties.md).
 
@@ -177,10 +177,10 @@ set first with `t3_thread_configure`. After two retries, drop the unit and repla
 the standing rules, or running something settles it: a probe subthread runs it, and you
 answer from its report. Record it under Decisions and **send the answer**: a pending
 question gets `t3_pending_request` `respond`; a card gets `t3_thread_send` once step
-3 lets its task start, and until then the worker stays `waiting`, with Waits on naming
-the slot or resource. Once sent, set the worker `running`, Waits on cleared. A real
-call is one of the stops in the user's instructions, or a product call no probe
-settles; only those reach the user.
+3 lets its task start, and until then the worker stays `waiting`, Waits on naming the
+slot or resource. Once sent, set it `running`. Clear each Waits on entry a send or
+decision ends. Only a real call reaches the user: a stop in the user's instructions or a
+product call no probe settles.
 
 **The queue**: each real call, stuck run, and Do the user owes goes into project.md's
 Queue as it arises, with `scripts/project.py <folder> queue add <kind> "<name>" --from

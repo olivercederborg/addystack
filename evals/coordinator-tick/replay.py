@@ -83,8 +83,13 @@ def pr_at(events, at):
 
 
 def view(ref, at):
+    """The PR as project.view_pr reads it. The timelines hold no pushes or authors, so its head
+    never moves and the coordinator's user opened it."""
     repo, n = ref.split("#")[0], int(ref.split("#")[1])
-    return pr_at(timelines[(repo, n)], at) if timelines.get((repo, n)) is not None else None
+    if timelines.get((repo, n)) is None:
+        return None
+    state, draft = pr_at(timelines[(repo, n)], at)
+    return project.Pull(state, bool(draft), ref, "replay")
 
 
 rows_out = []
@@ -161,7 +166,8 @@ for sess in sorted(files):
                   # tracked PRs on an open row: the coordinator unwatches a finished PR on its first wake
                   f"| prs | — | {' · '.join(refs) or '—'} | waiting | — | — |", "",
                   "## Listening", "", "- Heartbeat: tick", "- Watches: none", ""]
-            result = project.tick(md, state, g, show=lambda i: show.get(i), view=lambda ref: view(ref, g))
+            result = project.tick(md, state, g, show=lambda i: show.get(i), view=lambda ref: view(ref, g),
+                                  user=lambda: "replay")
             if result is None:
                 continue
             due, state = result

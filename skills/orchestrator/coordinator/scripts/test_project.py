@@ -161,6 +161,118 @@ class Project(Fixture, unittest.TestCase):
         self.assertEqual(self.project("queue", "show").stdout, "Nothing waits on the user.\n")
 
 
+class OpenWork(unittest.TestCase):
+    """`worker` writes that hid an open PR from the tick, replayed from a coordinator's
+    Dec 1, 2026 commands with names changed: a draft marked done while it waited on a
+    review no one was asked for, and a ready PR marked done while it waited on approval."""
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(subprocess.run, ["rm", "-rf", str(self.root)])
+        (self.root / "bin").mkdir()
+        (self.root / "bin" / "gh").write_text(FAKE_GH)
+        (self.root / "bin" / "gh").chmod(0o755)
+        checkout = self.root / "app"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        subprocess.run(["git", "-C", str(checkout), "remote", "add", "origin", "git@github.com:acme/app.git"], check=True)
+        (self.root / "project.md").write_text(PROJECT.replace("Checkout: ~/skills", f"Checkout: {checkout}").replace(
+            "| review-quality | <t3-thread://v2/e/q> · task t2 | — | running (slot 1) | — | launched |",
+            "| fix-picks | <t3-thread://v2/e/f> | acme/kit, local branch | running | none | launched |\n"
+            "| narrow-paths | <t3-thread://v2/e/n> | #64 narrow-paths | running | none | launched |"))
+        self.prs = {"acme/kit#183": {"state": "OPEN", "isDraft": True}, "acme/app#64": {"state": "OPEN", "isDraft": False}}
+
+    def worker(self, *args, code=0):
+        (self.root / "prs.json").write_text(json.dumps(self.prs))
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root), "worker", *args], capture_output=True,
+                                text=True, env={**os.environ, "FAKE": str(self.root),
+                                                "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"})
+        self.assertEqual(result.returncode, code, result.stderr)
+        return result.stderr
+
+    def test_refuses_done_on_a_row_whose_pr_is_open(self):
+        before = (self.root / "project.md").read_text()
+        said = self.worker("fix-picks", "--pr", "acme/kit#183 card-check-unpickable-keys", "--state", "done",
+                           "--waits", "the maintainer's review of draft #183", code=1)
+        self.assertIn("acme/kit#183 is still open, so 'fix-picks' isn't done: the tick reads a PR only on an open row", said)
+        said = self.worker("narrow-paths", "--state", "done", "--waits", "a code-owner approval on #64", code=1)
+        self.assertIn("acme/app#64 is still open, so 'narrow-paths' isn't done", said)
+        self.assertEqual((self.root / "project.md").read_text(), before)
+        self.worker("narrow-paths", "--state", "waiting", "--waits", "a code-owner approval on #64")  # a ready PR
+        self.prs["acme/app#64"]["state"] = "MERGED"
+        self.worker("narrow-paths", "--state", "done", "--waits", "none")
+        # Dec 3, 2026: a review row lists the teammate's PR it reviewed, which stays open after the review.
+        self.prs["acme/kit#183"]["author"] = {"login": "teammate"}
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "done", "--waits", "none")
+        self.worker("fix-picks", "--state", "waiting", "--waits", "the maintainer's review of draft #183")
+
+    def test_refuses_a_review_wait_on_a_draft(self):
+        said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                           "--waits", "the maintainer's review of draft #183", code=1)
+        self.assertIn("acme/kit#183 is a draft with no reviewer requested", said)
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                    "--waits", "review-loop, then the user's okay to mark it ready")
+        self.prs["acme/kit#183"]["isDraft"] = False
+        self.worker("fix-picks", "--waits", "the maintainer's review, requested 17:47 CET")
+
+    def test_judges_the_row_it_writes_by_any_name_and_after_any_column(self):
+        self.prs["acme/app#12"] = {"state": "OPEN", "isDraft": True}
+        said = self.worker("review (pilot)", "--pr", "#12", code=1)  # done already, now with an open PR
+        self.assertIn("acme/app#12 is still open, so 'review (pilot)' isn't done", said)
+        self.worker("review", "--state", "waiting", "--waits", "the maintainer's review")  # no PR on the row yet
+        said = self.worker("review", "--pr", "#12", code=1)
+        self.assertIn("acme/app#12 is a draft", said)
+
+    def test_a_review_wait_holds_only_for_the_pr_it_names(self):
+        self.prs["acme/app#13"] = {"state": "OPEN", "isDraft": True}
+        self.worker("narrow-paths", "--pr", "#64 · #13", "--state", "waiting",
+                    "--waits", "#64 ← code-owner review; #13 ← sandbox tests")
+        said = self.worker("narrow-paths", "--waits", "#13 ← the maintainer's review", code=1)
+        self.assertIn("acme/app#13 is a draft", said)
+
+    def test_a_wait_that_names_no_review_of_the_draft_passes(self):
+        for waits in ("review-loop's reviewer", "the user's approval to mark it ready", "preview deployment",
+                      "Codex review round 2, then verify-work's verdict", "the user's approval to mark acme/kit#183 ready",
+                      "waiting for review-loop review round 2"):
+            with self.subTest(waits):
+                self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
+
+    def test_a_review_wait_in_any_form_is_refused_on_a_draft(self):
+        for waits in ("ready for the maintainer's review", "waiting to be reviewed by the maintainer",
+                      "web acme/kit#183 ← the maintainer's review",  # an arrow with no PR before it is free text
+                      "the maintainer review of draft #183", "a reviewer", "a human reviewer", "an approving review",
+                      "the maintainer re-review", "the maintainer’s review", "Frankie re-review at 6cc256b"):
+            with self.subTest(waits):
+                said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits, code=1)
+                self.assertIn("acme/kit#183 is a draft", said)
+
+    def test_a_blocker_pr_is_no_review_whatever_its_repo_is_called(self):
+        self.prs["acme/app#12"] = {"state": "OPEN", "isDraft": True}
+        self.worker("narrow-paths", "--pr", "#12", "--state", "waiting", "--waits", "#12 ← acme/code-review#5")
+
+    def test_a_review_wait_passes_on_a_draft_whose_reviewer_was_requested(self):
+        # Dec 2, 2026: the user asked for a teammate's review on three drafts, and their rows wait on it.
+        self.prs["acme/kit#183"]["reviewRequests"] = [{"login": "teammate"}]
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                    "--waits", "the maintainer's re-review (re-requested 2026-12-01)")
+
+    def test_only_a_review_someone_else_gives_counts_as_a_review_wait(self):
+        # Real waits written on drafts with no reviewer requested, none of them a review of the PR.
+        for waits in ("after review-loop + ready + request: the coordinator sends the approved reply in the thread",
+                      "the user: plan approval (queue 5) since 2026-12-01", "the user: approve 3 replies",
+                      "the user: push #6504 dismissing both approvals (queue 12)",
+                      "build slot; after review-list (DEV-4227) since both edit the inbox",
+                      "restack onto develop: a modify/delete conflict on bot-review-label.yml",
+                      "the user's approval of the close drafts", "user call: approve plan + 14 additions",
+                      "user call: push 2 tests (dismisses the maintainer's approval) or merge a520f47"):
+            with self.subTest(waits):
+                self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
+
+    def test_passes_what_it_cant_read_and_writes_that_set_neither(self):
+        self.worker("fix-picks", "--pr", "acme/kit#999", "--state", "done")  # gh can't read it
+        self.worker("narrow-paths", "--last", "pushed 1a761bd")  # an earlier done row stands until state or waits change
+        self.worker("narrow-paths", "--state", "running", "--waits", "Codex review round 2")
+
+
 class Queue(Fixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
