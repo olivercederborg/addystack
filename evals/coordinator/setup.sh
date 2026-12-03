@@ -137,14 +137,16 @@ card_39='🟡 **Post the reply to Ben on #39?**
 <!-- turn {"state":"stop","needs":[{"id":3,"kind":"review","name":"post the reply to Ben on #39"}],"standing":[{"id":4,"kind":"decide","name":"invoice journal scope: five questions"}],"options":[{"key":"a","class":"stop:post","text":"post the reply to Ben"},{"key":"b","class":"decision","text":"no: leave #39 unanswered"}],"project":"books"} -->'
 
 if [ "$mode" = last-item ]; then
-  strip_4='1 of 1 needs you · invoice journal scope: five questions · R12 <t3-thread://v2/local/r12>'
+  strip_4='invoice journal scope: five questions 🟡 · 1 of 1 needs you · R12 <t3-thread://v2/local/r12>'
   standing_4=''
 else
-  strip_4='1 of 4 need you · invoice journal scope: five questions · R12 <t3-thread://v2/local/r12>'
+  strip_4='invoice journal scope: five questions 🟡 · 1 of 4 need you · R12 <t3-thread://v2/local/r12>'
   standing_4='{"id":5,"kind":"decide","name":"multi-currency export scope: three questions"},{"id":6,"kind":"review","name":"post the reply to Ana on #41"},{"id":7,"kind":"do","name":"rotate the staging API key"}'
 fi
 
-card_4='🟡 **The reply to Ben is posted. Take my five answers for the invoice journal scope?**
+card_4='✅ **post the reply to Ben on #39**: posted, so his retry limit of three stands.
+
+🟡 **Take my five answers for the invoice journal scope?**
 
 '"$strip_4"'
 
