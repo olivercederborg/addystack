@@ -5288,6 +5288,51 @@ class ReadyGate(unittest.TestCase):
         self.review("feat", "top", "--rounds", "3")
         self.assertEqual(self.output("gh stack submit --open"), {})
 
+    def test_a_review_app_repo_checks_each_layer_a_stack_readies_and_any_pr_that_opens_ready(self):
+        # DEV-4326 review: `gh stack submit --open` and a non-draft `gh pr create` readied a PR
+        # with no Gated line, since only `gh pr ready` was checked.
+        state = os.path.join(self.dir, "state")
+        os.makedirs(state)
+        self.env["ADDYSTACK_STATE"] = state
+        resolved_state(state, '{"policy": {"defaults": {"review": {"app": "acme-reviewer"}}}}')
+        table = "| # | Decision |\n|---|---|\n| D1 | Store totals in cents |\n"
+        top = self.git("checkout", "-q", "-b", "top") or self.commit({"t": "1\n"}, "top")
+        layers = [{"name": "feat", "pr": {"number": 12, "state": "OPEN"}, "isMerged": False}]
+        self.publish(12, self.main, self.head, stack={"trunk": "main", "branches": layers + [{"name": "top", "isMerged": False}]})
+        self.review(self.main, self.head, "--rounds", "1")
+        self.review("feat", "top", "--rounds", "1")
+
+        def twelve(body):
+            scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
+            scenario["prs"]["12"].update(body=body, author={"login": "carol"}, reviewRequests=[])
+            pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
+        twelve(table)
+        reason = self.denial("gh stack submit --open")
+        self.assertIn("#12 has Decisions rows but no Gated line", reason)
+        self.assertIn("top would open ready for review in a checkout whose policy names a review App: open it as a "
+                      "draft, run the mark-ready step, then `gh pr ready`", reason)
+        twelve(table + "\n**Gated:** skipped by author\n")
+        reason = self.denial("gh stack submit --open")
+        self.assertTrue(reason.startswith("Ready gate: top would open ready for review"), reason)
+        self.assertNotIn("#12", reason)
+        scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
+        scenario["stack"]["branches"] = layers
+        pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
+        self.assertEqual(self.output("gh stack submit --open"), {})
+        # A PR that opens ready: denied unless its --body-file shows no Decisions rows.
+        self.git("checkout", "-q", "feat")
+        opens = "the new PR from feat would open ready for review"
+        self.assertIn(opens, self.denial("gh pr create --fill"))
+        pathlib.Path(self.dir, "plain.md").write_text("Fixes the export.\n")
+        pathlib.Path(self.dir, "rows.md").write_text(table)
+        self.assertEqual(self.output(f"gh pr create --body-file {self.dir}/plain.md"), {})
+        self.assertIn(opens, self.denial(f"gh pr create -F {self.dir}/rows.md"))
+        self.assertIn(opens, self.denial(f"gh pr create --body-file {self.dir}/missing.md"))
+        self.assertEqual(self.output("gh pr create --draft --fill"), {})
+        # Without a review App, none of it is checked.
+        resolved_state(state, "{}")
+        self.assertEqual(self.output("gh pr create --fill"), {})
+
     def test_fails_closed(self):
         with open(self.scenario_path, "w") as f:
             json.dump({"broken": True}, f)

@@ -10,8 +10,11 @@ has Decisions-table rows also needs the author's Gated line (gated_line.py), and
 it sends a decision to needs a live review request, or a review after a request for theirs,
 as the PR's timeline orders them. A verdict that asks for review without naming anyone
 needs the author's handoff comment, whose v2 block names each reviewer, and they're checked
-the same way. The author's agent writes both with request-human-review's mark-ready step,
-which the denial names.
+the same way. `gh stack submit --open` checks each open PR it readies the same way. There, a
+PR that would open ready (`gh pr create` without `--draft`, or a stack submit's new layer)
+is denied unless its `--body-file` shows no Decisions rows: it opens as a draft, takes the
+mark-ready step, then `gh pr ready`. The author's agent writes the line and the requests
+with request-human-review's mark-ready step, which the denial names.
 In Nov 2026, R58 found no review-loop at all on three work-repo PRs a teammate later
 caught bugs in, and on a doc stack it ran on one layer but not the ones the teammate
 commented on. R59 found that review-loop's text catches those bugs when it runs at the
@@ -31,7 +34,7 @@ heredoc, a create or submit aimed at a repo other than `origin` (`-R`, `GH_REPO`
 through `workdir`, and a hook timeout, which Codex lets through. `gh stack submit` without
 `--auto` in a terminal opens an editor whose new PRs default to ready; agents run it
 without a terminal, which opens drafts."""
-import json, os, re, signal, subprocess, sys, urllib.parse
+import json, os, pathlib, re, signal, subprocess, sys, urllib.parse
 
 from shell_dirs import (ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, joined,
                         origin, same_repo, unreadable)
@@ -40,6 +43,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~", 1)
 # The block request-human-review's handoff.py ends its comment with: v2 JSON naming each reviewer.
 HANDOFF = re.compile(r"<!-- addystack-handoff:v2\n(.*?)\n-->", re.S)
+# What the Gated check reads of an open PR, from `gh pr view`.
+PR_FIELDS = "number,url,baseRefName,baseRefOid,headRefOid,body,reviewRequests,author"
 # Under the manifest's 60 s, so a slow check still denies; tests shorten it.
 SECONDS = int(os.environ.get("READY_GATE_SECONDS", "45"))
 
@@ -217,13 +222,14 @@ def run(cwd, *cmd):
 
 def targets(kind, args, cwd):
     """The checkout to check in, and (label, base, head, pr) for each PR the command marks
-    ready: base and head as refs or SHAs, and pr, for a `gh pr ready`, as `gh pr view` reads
-    its body, requested reviewers and author; None for a PR not yet open."""
+    ready: base and head as refs or SHAs, and pr what the Gated check reads: for a `gh pr
+    ready`, the PR as `gh pr view` reads PR_FIELDS; for a stack's open layer, {'number'}; for a
+    PR the command opens, {'new': True, 'body'}, its `--body-file`'s text, or None when unknown."""
     repo = gh_flag(args, "-R", "--repo")
     if kind == "ready":
         positional = gh_options(args)[1]
         pr = json.loads(run(cwd, "gh", "pr", "view", *positional[:1], *(["-R", repo] if repo else []),
-                            "--json", "number,url,baseRefName,baseRefOid,headRefOid,body,reviewRequests,author"))
+                            "--json", PR_FIELDS))
         # A PR another repo holds (-R, GH_REPO, its URL, or gh's pick in a fork's clone) is fetched from it.
         home = re.sub(r"/pull/\d+/?$", "", pr["url"])
         # A ready that names its repo (-R, GH_REPO) and runs outside any checkout, as `cd ~ && gh
@@ -256,8 +262,14 @@ def targets(kind, args, cwd):
         refs = [base] + ([branch] if named else [])
         run(cwd, "git", "fetch", "--quiet", "--no-tags", "origin",
             *(f"+refs/heads/{ref}:refs/remotes/origin/{ref}" for ref in refs))
+        body, given = None, gh_flag(args, "-F", "--body-file")
+        if given and given != "-":
+            try:
+                body = pathlib.Path(cwd, given).read_text()
+            except (OSError, UnicodeDecodeError):
+                pass
         return cwd, [(f"the new PR from {branch}", f"refs/remotes/origin/{base}",
-                      f"refs/remotes/origin/{branch}" if named else branch, None)]
+                      f"refs/remotes/origin/{branch}" if named else branch, {"new": True, "body": body})]
     remote = gh_flag(args, "--remote") or "origin"
     stack = json.loads(run(cwd, "gh", "stack", "view", "--json"))
     trunk = stack["trunk"]
@@ -267,7 +279,8 @@ def targets(kind, args, cwd):
         if branch.get("isMerged") or branch.get("isQueued"):
             continue
         pr = branch.get("pr") or {}
-        found.append((f"#{pr['number']}" if pr.get("number") else branch["name"], parent, branch["name"], None))
+        found.append((f"#{pr['number']}" if pr.get("number") else branch["name"], parent, branch["name"],
+                      {"number": pr["number"]} if pr.get("number") else {"new": True, "body": None}))
         parent = branch["name"]
     return cwd, found
 
@@ -348,6 +361,24 @@ def ungated(label, pr, cwd):
             "review after one"] if waiting else []
 
 
+def unready(label, pr, cwd):
+    """Why a PR the command marks ready, or opens ready, can't be yet: ungated's reasons for an
+    open PR, read first when only its number is known; and, in a checkout whose policy names a
+    review App, a new PR whose body may carry Decisions rows, which opens as a draft instead."""
+    if pr.get("new"):
+        if pr["body"] is not None and not any(gated_line.TABLE_ROW.match(row) for row in pr["body"].splitlines()):
+            return []
+        if not resolved.policy(cwd).review:
+            return []
+        return [f"{label} would open ready for review in a checkout whose policy names a review App: open it as a "
+                "draft, run the mark-ready step, then `gh pr ready`"]
+    if "body" not in pr:
+        if not resolved.policy(cwd).review:
+            return []
+        pr = json.loads(run(cwd, "gh", "pr", "view", str(pr["number"]), "--json", PR_FIELDS))
+    return ungated(label, pr, cwd)
+
+
 def mark_ready_step():
     """Where the mark-ready step that writes the Gated line is: request-human-review's
     SKILL.md beside the kit, or how to install it."""
@@ -379,7 +410,7 @@ try:
                                f"(base {base[:12]})")
             elif review.skipped:
                 skips.append(f"{label} skipped review-loop: {review.skipped}")
-            held += ungated(label, pr, cwd) if pr is not None else []
+            held += unready(label, pr, cwd)
     step = mark_ready_step() if held else None
 except Exception as error:
     signal.alarm(0)
