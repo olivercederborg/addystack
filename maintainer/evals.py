@@ -259,8 +259,9 @@ NOTICE_BREAK = "\n\n--- after a harness notice ---\n"
 def messages(path, sent):
     """Yields ("turn", text) for the first message the user sent, then for each that is the
     next of `sent`, the scenario's later turns; ("notice", text) for any other user text,
-    such as T3's restart notice, a delegated task's result, or a reminder; ("reply", text)
-    for each assistant text; and ("tool", None) for each tool call or result. T3 delivers a
+    such as T3's restart notice, a delegated task's result, or a reminder; ("queued", text)
+    for one that arrived while the player was working; ("reply", text) for each assistant
+    text; and ("tool", None) for each tool call or result. T3 delivers a
     sent turn word for word, and a notice can say anything a turn can, so only the
     scenario's own list tells them apart. transcript.claude_events already drops
     sidechains; a skill load or compaction summary yields nothing, since a compaction can
@@ -271,6 +272,12 @@ def messages(path, sent):
             yield "reply", text
         elif role in ("tool", "result", "error"):
             yield "tool", None
+        elif role == "queued":
+            if later and T3_SENDER.sub("", text, count=1).strip() == later[0].strip():
+                later.pop(0)
+                yield "turn", text
+            else:
+                yield "queued", text
         elif role != "user" or text.startswith(INTERRUPTED) or line == user_line:
             continue
         elif user_line is None:
@@ -301,8 +308,9 @@ def turn_replies(path, sent):
     """Returns, for each turn, the replies the user saw before the next: the last assistant
     text before each notice that came after a reply, then the last before the next turn.
     A notice that arrives after the report, such as a late child's result, so keeps the
-    report beside the reply to the notice. A notice after a tool call came mid-work, and
-    splits nothing."""
+    report beside the reply to the notice. A notice after a tool call, or one queued while
+    the player worked, came mid-work, and splits nothing: the text before it wasn't a
+    reply the user saw."""
     turns, ended = [], False
     for kind, text in messages(path, sent):
         if kind == "turn":
@@ -311,7 +319,8 @@ def turn_replies(path, sent):
             turns[-1][-1] = text
         elif turns and kind == "notice" and ended:
             turns[-1].append(None)
-        ended = kind == "reply"
+        if kind != "queued":
+            ended = kind == "reply"
     if not turns:
         raise EvalError(f"no user message in {path}")
     for n, replies in enumerate(turns, 1):
@@ -379,7 +388,7 @@ def notices(path, sent):
     running. Each is cut at TOOL_RESULT_LIMIT, as a tool result is."""
     return [text if len(text) <= TOOL_RESULT_LIMIT
             else text[:TOOL_RESULT_LIMIT] + f" …[{len(text) - TOOL_RESULT_LIMIT} more chars in {path}]"
-            for kind, text in messages(path, sent) if kind == "notice"]
+            for kind, text in messages(path, sent) if kind in ("notice", "queued")]
 
 
 def save_replies(out, scenario, transcript_path):

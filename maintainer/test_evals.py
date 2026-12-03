@@ -888,6 +888,22 @@ class SaveRepliesTest(unittest.TestCase):
         self.assertNotIn("No findings, 9/10.", plain)
         self.assertIn('< {"status":"running"}\n\n=== harness notices ===\n' + result + "\n", saved)
 
+    def test_a_notice_queued_mid_work_keeps_the_text_before_it_out_of_the_replies(self):
+        # Text the player wrote before a tool call is not a reply the user saw, even when a
+        # queued notice lands between them.
+        rows = [
+            user("review PR 12"),
+            assistant(text("A blocker may exist; checking.")),
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "Child done."}},
+            assistant({"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "node probe.ts"}}),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": "pass"}]),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            self.assertEqual(evals.turn_replies(path, []), [["✅ **Approve.**"]])
+            self.assertEqual(evals.notices(path, []), ["Child done."])
+
     def test_tool_calls_keep_a_child_result_that_arrives_mid_work(self):
         # A notice that lands while the player is working is stored as a queued_command
         # attachment, not as a user record, and splits no turn.
