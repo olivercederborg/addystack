@@ -58,7 +58,8 @@ outside these gates is autopilot's call. The user's go to run autopilot approves
 pushing the stack and opening its draft PRs in step 5, and nothing past that.
 
 **Progress.** Each progress message, never a final ⏳ reply, names the step, as in
-"Layer 2 of 3: verifying", then the checklist, as in `✅ layer 1 · a1b2c3d`, `⏳ layer 2 · verifying`, `⬜ draft PRs`.
+"Layer 2 of 3: verifying", then the checklist, as in `✅ layer 1 · a1b2c3d`,
+`⏳ layer 2 · verifying`, `⬜ draft PRs`.
 
 ## 1. Load
 

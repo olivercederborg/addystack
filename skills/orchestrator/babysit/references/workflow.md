@@ -111,11 +111,11 @@ own `.agents/addystack.jsonc` can only make it stricter.
 ## Review App
 
 A repo whose policy sets `review`, as `"review": {"app": "<slug>"}` from the repo's own
-`.agents/addystack.jsonc`, is reviewed by that GitHub App: it reviews the code of every ready
-PR, and its approval is the one the repo requires. A person reviews only the decisions the
-PR's author sends them, as [Human review](#human-review) says. After a PR is marked ready,
-the next wait is that App's review. Watch the PR, then read the App's review at once,
-since it may have posted before the watch, and again on each wake, with
+`.agents/addystack.jsonc`, is reviewed by that GitHub App: it reviews the code of every
+ready PR, and its approval is the one the repo requires. A person reviews only the
+decisions the PR's author sends them, as [Human review](#human-review) says. After a PR is
+marked ready, the next wait is that App's review. Watch the PR, then read the App's review
+at once, since it may have posted before the watch, and again on each wake, with
 `scripts/github.sh reviewed <N> '<slug>[bot]'`:
 
 - **Approved**: `active` is an approval whose `commit_id` is `scripts/github.sh head <N>`.
@@ -144,8 +144,8 @@ In a repo whose policy names a review App, with `<kit>/../request-human-review/S
 installed (`<kit>`: the addystack skill's folder), the PR's author decides which of its
 decisions a person reviews, and their call is final. That skill's **The gates** say which
 decisions need a verdict, and its scripts are `<kit>/../request-human-review/scripts/`.
-ready-gate holds `gh pr ready` until the PR body has the author's Gated line and each person
-it names is requested, and merge-gate holds the merge until the line is there.
+ready-gate holds `gh pr ready` until the PR body has the author's Gated line and each
+person it names is requested, and merge-gate holds the merge until the line is there.
 
 1. **Plan.** scope-grill tags each decision with its gate, and the author may give a
    verdict on each now or skip them all. The saved plan keeps it as its Gated line, which
@@ -164,9 +164,9 @@ it names is requested, and merge-gate holds the merge until the line is there.
    needs a verdict, and a new request needs the author's go.
 
 **Skipped at planning**: a plan whose Gated line is `**Gated:** skipped by author` settles
-every gated decision of the PR, including any the build adds. Steps 3 to 6 then ask nothing
-and run no gates: step 4's settle writes that line, step 5 marks the PR ready, and a push
-needs nothing more. A partial skip, or no answer at planning, keeps every step.
+every gated decision of the PR, including any the build adds. Steps 3 to 6 then ask
+nothing and run no gates: step 4's settle writes that line, step 5 marks the PR ready, and
+a push needs nothing more. A partial skip, or no answer at planning, keeps every step.
 
 ## Two tracks
 
