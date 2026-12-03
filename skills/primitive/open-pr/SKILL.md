@@ -163,8 +163,8 @@ show the test that fails on the base and passes here, or the command output.
   `Shape-Alternative`.
 - **Gated line**, where the repo's policy names a review App and
   `<kit>/../request-human-review/SKILL.md` is installed (`<kit>`: the addystack skill's
-  folder): the author's verdicts sit on one line under the Decisions table, or at the end
-  of the Review guide without one. Keep it, and each Decisions row the table lacked that
+  folder): the author's verdicts sit on one line under the Decisions table, or at the
+  body's end without one. Keep it, and each Decisions row the table lacked that
   the mark-ready step added, word for word when the body changes. On a PR with no Gated
   line, write one after publishing only with that skill's `scripts/gates.py settle <PR>
   '<verdict>'…`: each verdict the log's `gated` rows give a decision this PR makes, or a
