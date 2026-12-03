@@ -6078,7 +6078,7 @@ class CardCheckSubject(unittest.TestCase):
                                        "multi-currency exports?", "1 of 3 need you · multi-currency export scope · R13"))
         self.assertIn('This card is about "multi-currency export scope" (need 5), but the user just answered '
                       '"invoice journal scope" (need 4)', sent)
-        self.assertIn("its headline holds a sentence before its question", sent)
+        self.assertIn("its headline holds a sentence or clause before its question", sent)
         self.assertIn("doesn't mark the answered item ✅ and this card's 🟡", sent)
         self.assertIn("with its headline and the line under it fixed", sent)
 
@@ -6109,7 +6109,7 @@ class CardCheckSubject(unittest.TestCase):
         # Review of r217: only . and ! ended a sentence, so a headline asking about the answered item first passed.
         sent = self.run_hook(self.card("Is invoice journal scope with R12? Take my three answers for multi-currency "
                                        "exports?", self.STRIP))
-        self.assertIn("its headline holds a sentence before its question", sent)
+        self.assertIn("its headline holds a sentence or clause before its question", sent)
 
     def test_the_strip_must_name_the_answered_item_and_this_one(self):
         # Review of r217: a strip with its subjects swapped had ✅ before 🟡, and passed.
@@ -6170,6 +6170,32 @@ class CardCheckSubject(unittest.TestCase):
         self.assertIsNotNone(self.run_hook(cited, notices=[("Handing item 4 to R12.", False, notice)]))
         self.assertIsNone(self.run_hook(cited, notices=[("⏳ **R12 is building the journal fix**", True, notice)]),
                           "the user saw a reply end the turn their answer started")
+
+    def test_round_2_review_cases(self):
+        # Review of r217, round 2: each case the first fixes still got wrong.
+        clean = "Take my three answers for the multi-currency export scope?"
+        url = "review https://app.test/?enabled=1&notifications=0"
+        with self.subTest("a card before the queue's, with no project, answered no queue item"):
+            self.assertIsNone(self.run_hook(self.card(clean, "1 of 3 need you · multi-currency export scope · R13"),
+                                            unprojected(self.ANSWERED)))
+        with self.subTest("a name holding & as the strip prints it, answered"):
+            answered = {**self.ANSWERED, "needs": [{"id": 4, "kind": "decide", "name": url}]}
+            self.assertIsNone(self.run_hook(self.card(clean, f"{url} ✅ · multi-currency export scope 🟡 · 1 of 1 needs you · "
+                                                             "coordinator"), answered))
+        with self.subTest("a name holding & as the strip prints it, shown"):
+            shown = {**self.NEXT, "needs": [{"id": 5, "kind": "decide", "name": url}]}
+            self.assertIsNone(self.run_hook(self.card("Approve the review?", f"invoice journal scope ✅ · {url} 🟡 · 1 of 1 "
+                                                                             "needs you · coordinator", shown)))
+        two = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 6, "kind": "decide", "name": "ledger rounding"}]}
+        with self.subTest("another batch's strip"):
+            self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(
+                "Settle both export calls?", "invoice journal scope ✅ · 2 of 2 need you, on one card 🟡 · post · "
+                "7 reply to Ana; 8 reply to Ben", two)))
+        with self.subTest("a title's period"):
+            self.assertIsNone(self.run_hook(self.card("Should Dr. Olsen review the export scope?", self.STRIP)))
+        with self.subTest("the answered item in a clause before the question"):
+            self.assertIn("sentence or clause before its question", self.run_hook(self.card(
+                "Invoice journal scope is with R12; take my answers for exports?", self.STRIP)))
 
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.

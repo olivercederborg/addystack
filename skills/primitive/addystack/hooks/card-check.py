@@ -61,9 +61,9 @@ done` prints, marking an answered item ✅ and this card's 🟡 (subject_gap). O
 3, 2026 a user answered one integration's scope card with `a`, got "<it> scope is with its
 worker. Take my three answers for cross-currency exports?", and asked "is this still for
 <it> or is it a different one?".
-Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 231 cards, all in
-coordinator threads, since none carried the strip, 77 of them with a sentence before the
-question too."""
+Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 230 cards, all in
+coordinator threads, since none carried the strip, 81 of them with a sentence or clause
+before the question too."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -400,29 +400,43 @@ def sent_back(path):
 # worker. Take my three answers for <another item>?", so the reader couldn't tell which
 # item it was about.
 HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
-# A sentence end inside a headline: . ! or ? then space and a capital or markup that opens one,
-# so "Nov. 3" and "e.g. at noon" end none, and two questions do.
-SENTENCE = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\betc)[.!?]\s+(?P<next>\S)")
+# A sentence or clause end inside a headline: . ! or ? then space and a capital or markup that
+# opens a sentence, or a ; then anything, so "Nov. 3", "e.g. at noon", and "Dr. Olsen" end
+# none, and "<item> is with R12; take my answers?" and two questions do.
+SENTENCE = re.compile(r"(?P<word>[\w.]*)(?P<mark>[.!?;])\s+(?P<next>\S)")
+ABBREVIATIONS = {"e.g", "i.e", "vs", "etc", "cf", "approx", "dr", "mr", "mrs", "ms", "mx", "prof", "st", "jr", "sr", "no"}
 
 
 def ends_sentence(text):
-    """Whether text holds a sentence end before its last character."""
-    return any(match["next"].isupper() or match["next"] in "#`[*\"“'" for match in SENTENCE.finditer(text))
+    """Whether text holds a sentence or clause end before its last character."""
+    return any(match["mark"] == ";" or match["word"].lower() not in ABBREVIATIONS
+               and (match["next"].isupper() or match["next"] in "#`[*\"“'") for match in SENTENCE.finditer(text))
 
 
-BATCH = re.compile(r"\d+ of \d+ need you, on one card 🟡 · ")
+def typed(name):
+    """name as `project.py queue done` writes it in the strip (project_queue.shown, which this
+    hook's layer can't import): an `&` that starts a character reference as `&amp;`, and a
+    `<` that opens raw HTML turn_block refuses, or a `<details` fold, as `&lt;`."""
+    import turn_block
+    name = re.sub(r"&(?=#?\w+;)", "&amp;", name)
+    for pattern in (turn_block.UNSAFE, turn_block.OPENS_FOLD):
+        name = pattern.sub(lambda match: "&lt;" + match.group()[1:], name)
+    return name
 
 
-def marks(under, gone, now):
+def marks(under, gone, needs):
     """Whether under opens as the strip `project.py queue done` prints: an item the user just
-    answered, one of gone, then ✅, then now's name or the card's batch, then 🟡. Names are
-    compared as typed, with the &lt; and &amp; the strip writes read back."""
-    import html
-    line = html.unescape(under.strip())
+    answered, one of gone, then ✅, then the one need this card shows, or the batch of its
+    needs by id and name, in order, then 🟡. Names compare as the strip writes them (typed)."""
+    line = under.strip()
     for need in gone:
-        if line.startswith(f"{need.name} ✅ · "):
-            rest = line[len(need.name) + 5:]
-            return rest.startswith(f"{now.name} 🟡 · ") or bool(BATCH.match(rest))
+        lead = f"{typed(need.name)} ✅ · "
+        if line.startswith(lead):
+            rest = line[len(lead):]
+            if len(needs) == 1:
+                return rest.startswith(f"{typed(needs[0].name)} 🟡 · ")
+            names = "; ".join(f"{need.id} {typed(need.name)}" for need in needs)
+            return bool(re.fullmatch(rf"{len(needs)} of \d+ need you, on one card 🟡 · .* · {re.escape(names)}", rest))
     return False
 
 
@@ -457,13 +471,14 @@ def subject_gap(reply, event):
         shown = turn_block.parse(before) if before else None
     except turn_block.Malformed:
         shown = None
-    if not shown or not shown.needs or {need.id for need in shown.needs} & {need.id for need in turn.items}:
-        return None  # the same item, or one the prompt only asked about: still open on this card
+    if not shown or shown.project != turn.project or not shown.needs \
+            or {need.id for need in shown.needs} & {need.id for need in turn.items}:
+        return None  # another queue's ids, the same item, or one the prompt only asked about: still open
     gone, now = shown.needs, turn.needs[0]
     text, wrong = head.group("text").strip(), []
     if ends_sentence(text):
-        wrong.append(f'its headline holds a sentence before its question: "{text}"')
-    if not marks(lines[1] if len(lines) > 1 else "", gone, now):
+        wrong.append(f'its headline holds a sentence or clause before its question: "{text}"')
+    if not marks(lines[1] if len(lines) > 1 else "", gone, turn.needs):
         wrong.append("the line under its headline doesn't mark the answered item ✅ and this card's 🟡")
     if not wrong:
         return None
