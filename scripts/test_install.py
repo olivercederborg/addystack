@@ -1283,6 +1283,20 @@ class GuardService(Home):
                 self.guard.start(self.unit)
         self.assertFalse(self.unit.exists())
 
+    def test_a_start_that_fails_disables_it_and_a_failed_disable_keeps_the_unit(self):
+        name = "addystack.agent-memory-guard.service"
+        self.write(self.unit, "unit")
+        self.stub("systemctl", f'echo "$*" >> {self.systemctl_log}\n'
+                               'case $2 in restart|disable) exit 1 ;; is-active) exit 3 ;; esac')
+        with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.stubs / "systemctl")}):
+            with self.assertRaises(OSError):
+                self.guard.start(self.unit)
+            self.assertIn(f"--user disable {name}", self.calls())
+            self.write(self.unit, "unit")
+            with self.assertRaisesRegex(OSError, "couldn't disable"):
+                self.guard.stop(self.unit)
+        self.assertTrue(self.unit.exists())
+
     def test_a_systemctl_that_cant_run_never_passes_for_a_stop(self):
         with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.home / "none")}):
             self.assertIsNone(self.guard.loaded())

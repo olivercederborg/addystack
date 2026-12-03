@@ -59,10 +59,11 @@ class Unit:
 
     def start(self, path: Optional[Path] = None) -> None:
         """Enables the service and (re)starts it from its unit file, so a changed unit takes
-        effect. When systemd won't, the file goes too, so the next install writes it and
-        tries again. Raises OSError then."""
+        effect. When systemd won't, it's disabled and the file goes too, so the next
+        install writes it and tries again. Raises OSError then."""
         if not all(_systemctl(*args) == 0 for args in (("daemon-reload",), ("enable", self.service()),
                                                         ("restart", self.service()))):
+            _systemctl("disable", self.service())
             launchd._remove(path or self.path())
             _systemctl("daemon-reload")
             raise OSError(f"systemctl couldn't start {self.service()}; run addystack install again")
@@ -75,8 +76,9 @@ class Unit:
 
     def stop(self, path: Optional[Path] = None) -> None:
         """Stops and disables the service and removes its unit file. Raises OSError while
-        it still runs."""
+        it still runs or stays enabled, keeping the file, so the next install retries."""
         self.unload()
-        _systemctl("disable", self.service())
+        if _systemctl("disable", self.service()) != 0:
+            raise OSError(f"systemctl couldn't disable {self.service()}; run addystack install again")
         launchd._remove(path or self.path())
         _systemctl("daemon-reload")
