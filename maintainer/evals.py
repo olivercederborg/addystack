@@ -340,12 +340,15 @@ def delegate_calls(path):
 
 
 TOOL_RESULT_LIMIT = 8000  # keeps probe output whole; cuts a skill file the player read
+# The T3 tools whose result can be a delegated child's whole review, which assertions grade,
+# so it is never cut: the call itself, and the two ways shared/t3-delegation.md reads it after.
+CHILD_RESULT_TOOLS = ("delegate_task", "task_status", "t3_thread_read")
 
 
 def tool_calls(path):
     """Each tool call the player and its native subagents made, once, as `> name: input`,
     with its result under it as `<` (`<!` when it errored). A result longer than
-    TOOL_RESULT_LIMIT, other than a delegated task's, is cut, and the transcript it came from is named, so a grader can
+    TOOL_RESULT_LIMIT, other than a CHILD_RESULT_TOOLS one, is cut, and the transcript it came from is named, so a grader can
     check that a probe ran instead of trusting the reply. Subagents write their own files
     under <session>/subagents/; only user and assistant rows count, since a request
     snapshot repeats earlier calls."""
@@ -376,8 +379,7 @@ def tool_calls(path):
                 lines.append(f"{label}< (no result)")
                 continue
             text = transcript.block_text(result.get("content"))
-            # A delegated task's result is a child's whole review, which assertions grade.
-            if len(text) > TOOL_RESULT_LIMIT and not (name or "").endswith("delegate_task"):
+            if len(text) > TOOL_RESULT_LIMIT and not (name or "").endswith(CHILD_RESULT_TOOLS):
                 text = text[:TOOL_RESULT_LIMIT] + f" …[{len(text) - TOOL_RESULT_LIMIT} more chars in {file}]"
             lines.append(f"{label}{'<!' if result.get('is_error') else '<'} {text}")
     return lines

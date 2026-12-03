@@ -905,6 +905,31 @@ class SaveRepliesTest(unittest.TestCase):
             self.assertIn(f"< {review}", evals.tool_calls(path))
             self.assertEqual(evals.notices(path, []), [review])
 
+    def test_a_child_result_read_after_its_notice_stays_whole(self):
+        # A completion notice can name the task without its result; the player then reads
+        # the review with task_status or t3_thread_read.
+        review = "x" * 8100 + "\nBlocker: false finding"
+        for name, args in [("task_status", {"taskId": "review-r1"}), ("t3_thread_read", {"threadId": "review-r1"})]:
+            rows = [
+                user("review PR 12"),
+                assistant({"type": "tool_use", "id": "t1", "name": f"mcp__t3-code__{name}", "input": args}),
+                user([{"type": "tool_result", "tool_use_id": "t1", "content": json.dumps({"summary": review})}]),
+                assistant(text("✅ **Approve.**")),
+            ]
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+                self.assertIn("< " + json.dumps({"summary": review}), evals.tool_calls(path))
+        # Any other long result is still cut.
+        rows = [
+            user("review PR 12"),
+            assistant({"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "SKILL.md"}}),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": review}]),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            self.assertNotIn("Blocker: false finding", "\n".join(evals.tool_calls(path)))
+
     def test_a_notice_queued_mid_work_keeps_the_text_before_it_out_of_the_replies(self):
         # Text the player wrote before a tool call is not a reply the user saw, even when a
         # queued notice lands between them.
