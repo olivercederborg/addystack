@@ -11,7 +11,7 @@ const csvField = (value: string | number) => {
 export const toCsv = (rows: Row[]) =>
   ["amount,currency", ...rows.map((r) => `${csvField(r.amount)},${csvField(r.currency)}`)].join("\n")
 
-// Names the download after the export's date range, both YYYY-MM-DD.
+// Names the file after the export's date range, both YYYY-MM-DD.
 const fileName = (from: string, to: string) => `top-ups-${from}-${to}.csv`
 
 export const downloadExport = (from: string, to: string, topUps: Row[]) => ({
