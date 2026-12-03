@@ -30,10 +30,12 @@ other's. Only the log's last TAIL_BYTES are read, so a kill buried under more qu
 than that goes unreported."""
 import hashlib, json, os, subprocess, sys, time
 
-LOG = os.path.expanduser("~/Library/Logs/agent-memory-guard.log")
-REPORTED = os.path.expanduser("~/Library/Logs/agent-memory-guard.reported")  # kill times
-QUEUE = os.path.join(os.path.expanduser(os.environ.get("ADDYSTACK_STATE", "~/.local/state/addystack")),
-                     "check-queue.json")
+STATE = os.path.expanduser(os.environ.get("ADDYSTACK_STATE", "~/.local/state/addystack"))
+QUEUE = os.path.join(STATE, "check-queue.json")
+# Where the guard logs: the user's logs on macOS, beside the queue elsewhere.
+LOGS = os.path.expanduser("~/Library/Logs") if sys.platform == "darwin" else STATE
+LOG = os.path.join(LOGS, "agent-memory-guard.log")
+REPORTED = os.path.join(LOGS, "agent-memory-guard.reported")  # kill times
 TAIL_BYTES = 256 * 1024
 # An earlier command's kill is told on a later Bash call only within this long, so a kill
 # whose agent never ran another command doesn't send every later call to `ps`.

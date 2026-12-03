@@ -12,10 +12,11 @@ gh api "repos/{owner}/{repo}/issues/<PR>/comments" --paginate --jq '.[]
   | select(.handoff != null)'
 ```
 
-A handoff's `decisions` each hold `id` (`D<n>` or null), `gate`, `decision`, `ask` (the
-question the person answers), `why`, `code` (`path:line`), and `domain`. Its `reviewers`
-lists who was asked, each with the `domains` they cover, and `base` and `head` are the own
-diff it judged. A block that doesn't parse is skipped, not the whole scan.
+A handoff's `decisions` each hold `key`, `id` (`D<n>` or null), `gate`, `decision`, `ask`
+(the question the person answers), `why`, `code` (`path:line`), and `domain`. Its
+`reviewers` lists who was asked, each with the `domains` they cover, `main` who holds the
+PR's main area (or null), and `base` and `head` are the own diff it judged. A block that
+doesn't parse is skipped, not the whole scan.
 
 ## Reviews at the head
 

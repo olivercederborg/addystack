@@ -54,9 +54,10 @@ without agent_source(), since a link to it would dangle. Without verify-work, no
 into the agent, so install does nothing, and a disabled host's link stays too. No ledger
 entry: a link is always install's to replace and anything else never is.
 
-Guard: on macOS, while the agent-memory-guard-notice hook is selected, install writes the
-agent memory guard's launchd plist and starts it, appends the agent-shell process limit to
-.zshenv when a new agent shell has none, and records the guard in the ledger as
+Guard: while the agent-memory-guard-notice hook is selected, install writes the agent
+memory guard's launchd plist on macOS, or its systemd user unit on Linux, and starts it,
+on macOS appends the agent-shell process limit to .zshenv when a new agent shell has none,
+and records the guard in the ledger as
 `"guard": true`; once deselected, it stops only a guard the ledger records, and removes
 its unchanged process limit from .zshenv (guard.py).
 
@@ -128,8 +129,8 @@ class Change:
     detail: str
     left: bool = False
     # For a renamed skill: its new folder, which a link of its new name points at. For the
-    # guard or the status page: its plist to start the agent from, or None to stop it and
-    # remove the plist.
+    # guard or the status page: its plist (or the guard's systemd unit) to start the agent
+    # from, or None to stop it and remove the file.
     source: Optional[Path] = None
 
 

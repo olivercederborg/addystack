@@ -1,0 +1,11 @@
+[Unit]
+Description=addystack agent memory guard: queues agents' heavy checks
+
+[Service]
+ExecStart=/usr/bin/python3 {{guard}}
+Environment=ADDYSTACK_GUARD_SHA256={{guard_sha256}}
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

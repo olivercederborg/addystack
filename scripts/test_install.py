@@ -1215,6 +1215,179 @@ class Guard(Home):
         self.assertFalse(self.starts())
 
 
+class GuardService(Home):
+    """The guard's systemd user service on the linux profile, in-process on any system:
+    the unit text, its plan, and its starts and stops through Home's systemctl stub."""
+
+    def setUp(self):
+        super().setUp()
+        import guard
+        self.guard = guard
+        self.unit = self.home / ".config/systemd/user/addystack.agent-memory-guard.service"
+        for patch in (unittest.mock.patch.dict(os.environ, self.env),
+                      unittest.mock.patch.object(guard.hookset, "host_profile", return_value="linux"),
+                      unittest.mock.patch.object(guard.hookset, "guard_wanted", return_value=True)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def calls(self):
+        return self.systemctl_log.read_text().splitlines() if self.systemctl_log.exists() else []
+
+    def test_the_unit_runs_the_guard_by_its_quoted_path_and_names_its_hash(self):
+        kit = self.home / 'my kit %h $HOME "q" \\x'
+        (kit / "hooks").mkdir(parents=True)
+        shutil.copy(KIT / "hooks" / "agent_memory_guard.py", kit / "hooks")
+        text = self.guard.unit_text({"kit": str(kit)})
+        digest = hashlib.sha256((kit / "hooks" / "agent_memory_guard.py").read_bytes()).hexdigest()
+        quoted = str(kit).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
+        self.assertIn(f'ExecStart=/usr/bin/python3 "{quoted}/hooks/agent_memory_guard.py"\n', text)
+        self.assertIn(f"Environment=ADDYSTACK_GUARD_SHA256={digest}\n", text)
+        self.assertIn("WantedBy=default.target", text)
+        self.assertNotIn("{{", text)
+
+    def test_the_unit_goes_where_the_user_manager_reads_whatever_the_shell_exports(self):
+        with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.home / "elsewhere")}):
+            self.assertEqual(self.guard.plist(), self.unit)
+
+    def test_plan_writes_the_unit_and_no_process_limit(self):
+        writes = {}
+        changes, owned = self.guard.plan({"kit": str(KIT)}, writes, False)
+        self.assertEqual(changes, [("guard", self.unit, "writes the agent memory guard's systemd unit and starts it", True)])
+        self.assertTrue(owned)
+        self.assertEqual(list(writes), [self.unit])
+        self.assertFalse((self.home / ".zshenv").exists())
+
+    def test_a_sandbox_leaves_a_guard_the_ledger_records(self):
+        # A sandbox may share the host's ledger; it has no service of its own to stop.
+        with unittest.mock.patch.object(self.guard.hookset, "host_profile", return_value="sandbox"):
+            self.assertEqual(self.guard.plan({"kit": str(KIT)}, {}, True), ([], True))
+        self.assertEqual(self.calls(), [])
+
+    def test_start_enables_and_restarts_and_stop_disables_and_removes(self):
+        self.write(self.unit, "unit")
+        self.guard.start(self.unit)
+        name = "addystack.agent-memory-guard.service"
+        self.assertEqual(self.calls(), ["--user daemon-reload", f"--user enable {name}", f"--user restart {name}"])
+        self.assertTrue(self.guard.loaded())
+        self.guard.stop(self.unit)
+        self.assertEqual(self.calls()[4:], [f"--user stop {name}", f"--user is-active --quiet {name}",
+                                            f"--user disable {name}", "--user daemon-reload"])
+        self.assertIs(self.guard.loaded(), False)
+        self.assertFalse(self.unit.exists())
+
+    def test_a_service_systemd_wont_start_loses_its_unit(self):
+        self.write(self.unit, "unit")
+        self.stub("systemctl", 'case $2 in restart) exit 1 ;; esac')
+        with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.stubs / "systemctl")}):
+            with self.assertRaisesRegex(OSError, "couldn't start"):
+                self.guard.start(self.unit)
+        self.assertFalse(self.unit.exists())
+
+    def test_a_start_that_fails_disables_it_and_a_failed_disable_keeps_the_unit(self):
+        name = "addystack.agent-memory-guard.service"
+        self.write(self.unit, "unit")
+        self.stub("systemctl", f'echo "$*" >> {self.systemctl_log}\n'
+                               'case $2 in restart|disable) exit 1 ;; is-active) exit 3 ;; esac')
+        with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.stubs / "systemctl")}):
+            with self.assertRaises(OSError):
+                self.guard.start(self.unit)
+            self.assertIn(f"--user disable {name}", self.calls())
+            self.write(self.unit, "unit")
+            with self.assertRaisesRegex(OSError, "couldn't disable"):
+                self.guard.stop(self.unit)
+        self.assertTrue(self.unit.exists())
+
+    def test_a_unit_already_gone_and_disabled_counts_as_stopped(self):
+        # The ledger still records it, as after a start that failed and removed the unit.
+        self.stub("systemctl", f'echo "$*" >> {self.systemctl_log}\n'
+                               'case $2 in disable|is-enabled) exit 1 ;; is-active) exit 4 ;; esac')
+        with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.stubs / "systemctl")}):
+            self.guard.stop(self.unit)
+        self.assertFalse(self.unit.exists())
+
+    def test_a_systemctl_that_cant_run_never_passes_for_a_stop(self):
+        with unittest.mock.patch.dict(os.environ, {"ADDYSTACK_SYSTEMCTL": str(self.home / "none")}):
+            self.assertIsNone(self.guard.loaded())
+            with self.assertRaises(OSError):
+                self.guard.unload()
+
+    def test_doctor_names_a_missing_stale_or_stopped_unit(self):
+        resolved = {"kit": str(KIT)}
+        self.assertEqual(self.guard.problems(resolved, None), [f"{self.unit} is missing"])
+        self.write(self.unit, "old")
+        self.assertEqual(self.guard.problems(resolved, None), [f"{self.unit} differs from the kit's"])
+        self.write(self.unit, self.guard.unit_text(resolved))
+        self.assertEqual(self.guard.problems(resolved, None), ["the agent memory guard isn't loaded"])
+        self.guard.start(self.unit)
+        self.assertEqual(self.guard.problems(resolved, None), [])
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "the systemd service is the guard's on Linux")
+class LinuxGuard(Home):
+    """On Linux, install writes the guard's systemd user unit, enables and starts it, and
+    records it; doctor checks it; once deselected, install stops and removes it."""
+
+    def setUp(self):
+        super().setUp()
+        self.env.pop("SBX_SANDBOX", None)
+        self.unit = self.home / ".config/systemd/user/addystack.agent-memory-guard.service"
+
+    def select(self, on=True):
+        hooks = {"preset": "all"} if on else {"preset": "all", "disable": ["agent-memory-guard-notice"]}
+        self.write(self.config, json.dumps({"hooks": hooks}))
+
+    def calls(self):
+        return self.systemctl_log.read_text().splitlines() if self.systemctl_log.exists() else []
+
+    def test_installs_and_starts_it_then_a_second_install_changes_nothing(self):
+        self.select()
+        out = self.ok("install").stdout
+        self.assertIn(f"changed {self.unit} (guard)", out)
+        self.assertIn(f"{KIT}/hooks/agent_memory_guard.py", self.unit.read_text())
+        self.assertIn("--user restart addystack.agent-memory-guard.service", self.calls())
+        self.assertIn("ok    memory guard: running, with its check queue", out)
+        self.assertIn('"guard": true', (self.state / "installed.json").read_text())
+        self.assertFalse((self.home / ".zshenv").exists())
+        before = len(self.calls())
+        self.assertNotIn("(guard)", self.ok("install").stdout)
+        self.assertFalse([call for call in self.calls()[before:] if call.split()[1] in ("restart", "stop")])
+
+    def test_dry_run_names_the_unit_and_writes_nothing(self):
+        self.select()
+        out = self.ok("install", "--dry-run").stdout
+        self.assertIn("writes the agent memory guard's systemd unit and starts it", out)
+        self.assertFalse(self.unit.exists())
+        self.assertEqual([call for call in self.calls() if "is-active" not in call], [])
+
+    def test_doctor_fails_while_the_service_doesnt_run(self):
+        self.select()
+        self.ok("install")
+        (self.home / "systemctl.active").unlink()
+        result = self.cli("doctor")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the agent memory guard isn't loaded", result.stdout)
+        self.assertIn("starts the agent memory guard, which isn't loaded", self.ok("install").stdout)
+
+    def test_stops_and_removes_it_once_deselected(self):
+        self.select()
+        self.ok("install")
+        self.select(False)
+        out = self.ok("install").stdout
+        self.assertIn("stops the agent memory guard and removes its unit", out)
+        self.assertFalse(self.unit.exists())
+        self.assertIn("--user disable addystack.agent-memory-guard.service", self.calls())
+        self.assertIn("ok    memory guard: not needed", out)
+        self.assertNotIn('"guard"', (self.state / "installed.json").read_text())
+
+    def test_a_sandbox_gets_no_service(self):
+        self.env["SBX_SANDBOX"] = "1"
+        self.select()
+        out = self.ok("install").stdout
+        self.assertNotIn("(guard)", out)
+        self.assertFalse(self.unit.exists())
+        self.assertIn("ok    memory guard: not needed: a sandbox runs no service", out)
+
+
 @unittest.skipUnless(sys.platform == "darwin", "the status page is macOS-only")
 class StatusPage(Home):
     """While coordinator.statusPage is on, macOS install writes the status page's launchd

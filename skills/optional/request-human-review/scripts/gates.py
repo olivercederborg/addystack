@@ -10,7 +10,8 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
                     "why": "what makes it a gate, the precedent it follows as path:line, or part of <label>",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
-                    "code": "path:line", "keeps_behavior": true | false}]}
+                    "code": "path:line", "keeps_behavior": true | false}],
+     "split": "one or two lines naming a direction to split the PR in" | null}
 
 Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
 the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
@@ -19,9 +20,12 @@ human of its own, unless the repository's own one-way doors name its
 kind, or it is money movement or a feature-flag change, which never fold. A sensitive area gets a deeper review, and money movement also needs
 a one-way-door decision at its code, in every repository, when the change there alters what that
 code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
-one-way-door decision at code whose entries all keep their behavior fails check.
+one-way-door decision at code whose entries all keep their behavior fails check. `split`
+(absent is null) is the review's suggestion to split the PR, by topic or area: check fails
+when more than SPLIT_OVER decisions are gated and it is empty.
 
-    gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head
+    gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head;
+                                  once it passes, the review areas when 3 or more change, as a hint
     gates.py decide GATES.json    what an unattended reviewer would do with no held finding
     gates.py own-diff BASE HEAD   the PR's own-diff fingerprint, run in the repository's checkout
 """
@@ -34,6 +38,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import reviewers
 import verdicts
 
 GATES = {'one-way-door': 'one-way door', 'pattern': 'new or changed pattern',
@@ -74,6 +79,9 @@ def load(path) -> dict:
             problems.append(f'sensitive entry {entry} needs an area from {", ".join(AREAS)} and its code')
         if type(entry.get('keeps_behavior', False)) is not bool:
             problems.append(f'sensitive entry {entry}: keeps_behavior is true or false')
+    split = verdict.get('split')
+    if split is not None and (type(split) is not str or len(split.strip().splitlines()) > 2):
+        problems.append('split is one or two lines of text, or null')
     if problems:
         raise ValueError('GATES.json: ' + '; '.join(problems))
     return verdict
@@ -125,13 +133,14 @@ def current(verdict: dict, pr_body: str, base: str, head: str, number: int | Non
     """Every problem with acting on a loaded verdict now: check's, then, once those pass, a PR
     whose diff against its current base isn't the one judged from the verdict's base, as after
     a move to another base, then money movement with no one-way door, a one-way door on code that
-    keeps its behavior, and a lockfile the verdict lists no dependencies for. Each caller that acts
+    keeps its behavior, a lockfile the verdict lists no dependencies for, and too many gated
+    decisions with no split named. Each caller that acts
     on a verdict asks this, so they stay in step."""
     problems = check(verdict, pr_body, head, number)
     if not problems and not same_diff(verdict['base'], base, head):
         problems.append(f"the PR's diff against its base is not the one the gates judged from {verdict['base']}; "
                         'review it again')
-    return problems or doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head)
+    return problems or doors(verdict) + _kept_doors(verdict) + dependencies(verdict, base, head) + crowded(verdict)
 
 
 def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
@@ -144,12 +153,20 @@ def dependencies(verdict: dict, base: str, head: str, cwd: str = '.') -> list:
 
 def lockfiles(base: str, head: str, cwd: str = '.') -> list:
     """The lockfiles the PR's own diff, from the merge base of base and head, changes."""
-    def git(*arguments):
-        return subprocess.run(['git', '-C', cwd, *arguments], capture_output=True, text=True, check=True,
-                              timeout=120).stdout
-    fork = git('merge-base', base, head).strip()
-    return [path for path in git('diff', '--name-only', '--no-renames', '-z', fork, head).split('\0')
-            if path.rsplit('/', 1)[-1] in LOCKFILES]
+    return [path for path in _changed(base, head, cwd) if path.rsplit('/', 1)[-1] in LOCKFILES]
+
+
+def _git(cwd: str, *arguments, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(['git', '-C', cwd, *arguments], capture_output=True, text=True, check=check, timeout=120)
+
+
+def _changed(base: str, head: str, cwd: str) -> dict:
+    """{path: whether it's a submodule} for the PR's own diff, from the merge base of base and head."""
+    fork = _git(cwd, 'merge-base', base, head).stdout.strip()
+    # A submodule set to ignore changes would otherwise drop out of the diff, as in own_diff.
+    fields = _git(cwd, 'diff', '--raw', '--no-renames', '--ignore-submodules=none', '-z', fork, head).stdout.split('\0')
+    # -z --raw gives ':<old mode> <new mode> <old id> <new id> <status>', then the path; 160000 is a submodule.
+    return {path: '160000' in meta.lstrip(':').split()[:2] for meta, path in zip(fields[::2], fields[1::2]) if path}
 
 def same_diff(judged_base: str, base: str, head: str, cwd: str = '.') -> bool:
     """Whether head's own diff against base is the one judged against judged_base: a PR moved to
@@ -179,6 +196,35 @@ def gated(verdict: dict) -> list:
     return [decision for decision in verdict['decisions'] if decision['gate']]
 
 
+# More gated decisions than this, and the review suggests a split.
+SPLIT_OVER = 5
+
+
+def crowded(verdict: dict) -> list:
+    """Problems with a verdict that gates more than SPLIT_OVER decisions and names no direction
+    in its `split`, the one or two lines the review suggests splitting the PR along."""
+    count = len(gated(verdict))
+    if count <= SPLIT_OVER or str(verdict.get('split') or '').strip():
+        return []
+    return [f'{count} decisions need a person: name a direction to split the PR in split']
+
+
+def areas(base: str, head: str, cwd: str = '.') -> dict:
+    """{review area: changed files} for the PR's own diff, from REVIEWERS at base; {} without it.
+    A hint for the split rule's 3+ areas, never a problem: paths can't tell a behavior change
+    from a rename, a test or a doc."""
+    found = _git(cwd, 'show', f'{base}:{reviewers.PATH}', check=False)
+    if found.returncode:
+        return {}
+    rules, changed = reviewers.parse(found.stdout), {}
+    for path, submodule in _changed(base, head, cwd).items():
+        # A submodule is a folder too: one at an area's root, such as `payments`, is in `/payments/`.
+        if area := reviewers.domain(rules, *([path, path + '/'] if submodule else [path])):
+            changed.setdefault(area, []).append(path)
+    return changed
+
+
+
 def second_opinion_needs_human(verdict: dict, second_opinion: str) -> bool:
     """Whether a second opinion that didn't run needs a person in its place: only on a PR that
     touches a sensitive area. Elsewhere the review names it and stands without it."""
@@ -206,15 +252,35 @@ def line(decision: dict) -> str:
 
 
 def section(verdict: dict, no_second_opinion: str | None = None) -> str:
-    """The review's "Needs a human" Markdown, naming each gated decision, and, given why, that
-    the review's second opinion didn't run."""
-    lines = ['**Needs a human.** ' + ("These decisions need a person's approval; the rest of the PR follows "
-                                     'established patterns:' if gated(verdict) else 'A person approves this PR:'), '']
-    lines += [line(decision) for decision in gated(verdict)]
-    if no_second_opinion is not None:
-        lines.append(f"- **Second opinion** · the other provider's review didn't run ({no_second_opinion}), "
-                     'so a person reviews in its place')
-    return '\n'.join(lines) + '\n'
+    """The review's Markdown for a person: the "Needs a human" list, naming each gated decision
+    and, given why, that the review's second opinion didn't run, when either applies; then the
+    split, as a paragraph of its own so no reader takes it for a decision. '' when none applies."""
+    parts = []
+    if gated(verdict) or no_second_opinion is not None:
+        lines = ['**Needs a human.** ' + ("These decisions need a person's approval; the rest of the PR follows "
+                                         'established patterns:' if gated(verdict) else 'A person approves this PR:'), '']
+        lines += [line(decision) for decision in gated(verdict)]
+        if no_second_opinion is not None:
+            lines.append(f"- **Second opinion** · the other provider's review didn't run ({no_second_opinion}), "
+                         'so a person reviews in its place')
+        parts.append('\n'.join(lines) + '\n')
+    # One line, so a second line can't start a list item.
+    if split := ' '.join(text.strip() for text in str(verdict.get('split') or '').splitlines() if text.strip()):
+        parts.append(f'**Consider splitting.** {split}\n')
+    return '\n'.join(parts)
+
+
+def _area_hint(base: str, head: str):
+    """Prints the PR's review areas when 3 or more change, as a hint for the split rule; never a failure."""
+    try:
+        changed = areas(base, head)
+    except (ValueError, subprocess.SubprocessError) as error:
+        print(f'no review-area hint: {error}')
+        return
+    if len(changed) >= 3:
+        counts = ', '.join(f'{area} {len(files)}' for area, files in sorted(changed.items(), key=lambda item: -len(item[1])))
+        print(f'files changed in {len(changed)} review areas ({counts}): suggest a split in `split` if 3 or more change '
+              "behavior and it isn't one rename")
 
 
 def main(arguments):
@@ -224,6 +290,8 @@ def main(arguments):
                                        capture_output=True, text=True, check=True, timeout=60).stdout)
         problems = current(verdict, pr['body'], pr['baseRefOid'], pr['headRefOid'], int(arguments[1]))
         print('\n'.join(problems) or f'{arguments[2]} covers the PR at {verdict["head"]}')
+        if not problems:
+            _area_hint(pr['baseRefOid'], pr['headRefOid'])
         return 1 if problems else 0
     if len(arguments) == 3 and arguments[0] == 'own-diff':
         print(own_diff(arguments[1], arguments[2]))

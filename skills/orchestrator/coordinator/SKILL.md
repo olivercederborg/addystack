@@ -90,12 +90,12 @@ List each lesson a sibling worker should know under `## Learnings` in your repor
 ```
 
 - **Slots**: at most two workers or subthreads on this machine (one on a smaller one) build
-  or run heavy checks at once, whatever their unit. A worker holds a slot while its task
-  runs, even while a question waits; one whose task ended holds none, even waiting on
-  a review, CI, or a call. Every later task you send a worker goes into a free slot
-  ahead of queued units, since it finishes an open PR. A task that only reads, reviews code, or drives
-  an app without building takes none, and starts once Parallel by default lets it.
-  Queue the rest; a freed slot starts `queue show`'s units, then the oldest.
+  or run heavy checks at once. A worker holds a slot while its task runs, even as a
+  question waits; none once it ends, even awaiting review, CI, or a call. A worker's later
+  task takes a free slot before queued units, as it finishes an open PR. A task that only
+  reads, reviews, or drives a built app takes none, and starts per Parallel by default.
+  Queue the rest; a freed slot starts `queue show`'s units, then the oldest. No brief has
+  a worker wait for a slot: the guard's check queue, where on, paces heavy checks.
 - **Parallel by default**: start every step whose inputs exist now, so verifies, in-app
   checks, the next PR, and probes overlap. A test-only fix leaves running checks
   standing: follow it with a delta check. Serialize only for a shared resource (the one
@@ -159,8 +159,8 @@ inputs or one of Parallel by default's three reasons.
 - **A duty tick**, a `duty <name>` row's result, or the user starting, changing, or
   stopping a recurring check: follow [duties](references/duties.md).
 
-**Stuck**: a running worker the tick reports with no new thread item for an hour. Read
-its thread's activity for the cause, and `task_cancel` it. That returns
+**Stuck**: a worker the tick reports stalled. Read its thread's activity for the
+cause; follow a waiting one's line, or `task_cancel` it. That returns
 `cancel_requested`, so `t3_thread_wait` on its thread until the run ends (end the turn
 when it returns `next`) before the retry, or the send steers the dying turn. A task that ended `completed` or
 `failed` meanwhile keeps its result: handle it as a worker result instead. Retry by
