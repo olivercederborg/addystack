@@ -19,7 +19,8 @@ command would merge, and deny it unless
   until they're requested again), and no team's requested review is pending: a base that
   keeps stale approvals would otherwise merge a head the App hasn't reviewed, and GitHub
   drops a request once its reviewer leaves any review, so one approval would pass a
-  handoff that named several people.
+  handoff that named several people; and a PR body with Decisions-table rows holds the
+  author's Gated line (gated_line.py), their verdict on each gated decision.
 GitHub can't require checks on these private repos on a free plan (branch protection and
 rulesets return HTTP 403), so nothing on GitHub's side stops a red merge. On Oct 11, 2026
 a Strict stack merged 11 minutes after main went red, and a noyer PR merged with no CI,
@@ -210,6 +211,19 @@ def review_reasons(n, pull, app):
                        "review App's review (shared/workflow.md, Review App)")
     return reasons
 
+def gated_reasons(n, body):
+    """Why PR n can't merge yet in a checkout whose policy names a review App: a body with
+    Decisions-table rows holds the author's Gated line, which request-human-review's
+    mark-ready step writes."""
+    if not any(gated_line.TABLE_ROW.match(row) for row in body.splitlines()):
+        return []
+    try:
+        found = gated_line.read(body)
+    except ValueError as error:
+        return [f"#{n}'s Gated line can't be read ({error}): fix it with request-human-review's mark-ready step"]
+    return [] if found else [f"#{n} has Decisions rows but no Gated line, the author's verdict on each gated "
+                             "decision: get it with request-human-review's mark-ready step"]
+
 def base_overlap(pull):
     """Paths both the PR and its base branch changed since the PR branched, against the
     fetched base tip: GitHub's baseRefOid stays where the PR last synced."""
@@ -330,7 +344,7 @@ try:
         if not clone or clone.lower() != url(repo).lower():
             deny(f"this merge runs outside a checkout of {owner}/{name}, so the gate can't read its verdicts: run "
                  f"it from one, as `cd <checkout of {owner}/{name}> && gh {kind} merge {' '.join(args)}`", WHERE)
-    prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state baseRefName baseRefOid headRefOid "
+    prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state body baseRefName baseRefOid headRefOid "
                    "potentialMergeCommit { oid } stack { number } "
                    "reviewRequests { totalCount } "
                    "latestOpinionatedReviews(first: 100) { nodes { state authorCanPushToRepository "
@@ -348,7 +362,7 @@ try:
              f"{prs} }} }}")
     data = json.loads(run("gh", "api", "graphql", *HOST, "-f", f"query={query}"))["data"]["repository"]
 
-    import resolved, verdicts  # here, so a broken module blocks only merges
+    import gated_line, resolved, verdicts  # here, so a broken module blocks only merges
     # An unresolved policy can still read gate, when every rule is gate, so it never counts.
     policy = resolved.policy(cwd)
     gate = bound and policy.trust == "gate" and "unresolved" not in policy.matched
@@ -411,6 +425,7 @@ for n in numbers:
                        "diff: run /verify-work")
     if policy.review:
         reasons.extend(review_reasons(n, pr, policy.review.app))
+        reasons.extend(gated_reasons(n, pr.get("body") or ""))
     if overlap[n]:
         paths = ", ".join(f"`{path}`" for path in overlap[n][:3])
         more = f", and {len(overlap[n]) - 3} more" if len(overlap[n]) > 3 else ""
