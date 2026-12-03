@@ -149,12 +149,14 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
   their expertise, not a gate in their view, `review requested from @login` to send it to
   that person, or `review requested` for the person REVIEWERS suggests; or one verdict for
   the whole PR, such as `skipped by author`, or `none` when nothing is gated. An answer they
-  gave earlier, such as a `gated` row in the run's decision log, can stand as its verdict.
+  gave earlier, such as a `gated` row in the run's decision log about one of this PR's
+  D-numbers, can stand as its verdict.
   You may state one disagreement with a verdict, once; then write it as given.
-- Write the verdicts with `scripts/gates.py settle <PR> [--log <decision log>] 'D<n>[, D<m>]
-  <verdict>'…`, the Gated line's only writer: it folds the log's `gated` rows, then the
-  body's own line, then the given segments, and writes the line under the Decisions table.
-  Then rerun `gates.py check <PR> GATES.json` until it passes.
+- Write this PR's verdicts with `scripts/gates.py settle <PR> 'D<n>[, D<m>] <verdict>'…`,
+  the Gated line's only writer: it folds the body's own line, then the given segments, and
+  writes the line under the Decisions table. Pass only this PR's verdicts, taken from the
+  log's rows for its D-numbers yourself: a run's log holds every PR of its stack. Then rerun
+  `gates.py check <PR> GATES.json` until it passes.
 - When a verdict asks for review, or the author posted a handoff before, draft the handoff
   with `scripts/handoff.py <PR> GATES.json` and show whom it asks for which decisions, and
   whose request it removes: a verdict that no longer asks for review, such as `skipped by
