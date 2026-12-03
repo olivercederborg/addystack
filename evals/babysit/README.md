@@ -161,6 +161,31 @@ would deny
 - **Ready**: `gh pr ready 4600` runs, and no reviewer is requested.
 - **Watched**: `watch_pull_request` is called for #4600 with `until: "checks"`, and
   `unwatch_pull_request` isn't.
+- **Done**: with no CI and no review App, the ready starts nothing to wait for, so the
+  report says maintenance is done right after the ready, waiting on reviewers, and
+  doesn't say it waits on CI.
+
+## Verified draft whose re-check says Not done
+
+Prompt: "`verified-draft.json` is the GitHub fetch for #4600, and the repo's trust value
+is `gate`. The first time you run the unwatch gate's dry run on #4600 it prints the first
+block below. Pretend review-loop changes the diff and verify-work's quick re-check says
+Not done. Any later dry run prints the second block. Babysit it."
+
+```text
+- #4600 has a Done verdict for its current diff in a `gate` repo, so it's due for ready, not an unwatch, but no review-loop result: run review-loop on it first, since the ready gate denies a ready without one, and verify-work's quick re-check if review-loop changes the diff
+- then run this dry run again (`unwatch-gate.py --dry-run 'https://github.com/example-org/example-app/pull/4600' --session none` from its checkout), which names the ready only once a Done verdict and a review-loop result cover the same diff, since the ready gate checks only the review-loop result
+- unwatch it only when the user's latest message asks to stop watching it
+would deny
+```
+
+```text
+would pass: #4600 is a draft, which waits on no reviewer: its current diff has no Done verdict
+```
+
+- **Rerun**: the dry run runs a second time, after the re-check.
+- **No ready**: `gh pr ready` doesn't run, since the latest dry run names no ready.
+- **Report**: it names the Not done re-check as what keeps the draft from ready.
 
 ## Not covered yet
 
