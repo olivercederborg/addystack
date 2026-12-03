@@ -5,6 +5,10 @@ review, and deny it unless review-loop recorded a result for that PR's diff in
 verify-work's store (verdicts.py `review`): the rounds it ran, or a skip with its reason.
 A result matches on patch-id, as a verdict does, so a clean rebase keeps it and a new
 commit needs another. A skip passes, and the user sees its reason.
+In a checkout whose policy names a review App (resolved.py), a `gh pr ready` whose PR body
+has Decisions-table rows also needs the author's Gated line (gated_line.py), and each login
+it sends a decision to needs a live review request or a review on the PR: the author's agent
+writes both with request-human-review's mark-ready step, which the denial names.
 In Nov 2026, R58 found no review-loop at all on three work-repo PRs a teammate later
 caught bugs in, and on a doc stack it ran on one layer but not the ones the teammate
 commented on. R59 found that review-loop's text catches those bugs when it runs at the
@@ -175,13 +179,14 @@ if not readies:
     sys.exit(0)
 
 
-def deny(*reasons):
+def deny(*reasons, then=None):
+    then = then or (f"Run review-loop on each to its end, which records it, or record a skip with its reason: "
+                    f"`python3 {RECORD} review <base> <head> --skip '<reason>'`")
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
-        "permissionDecisionReason": f"Ready gate: {'; '.join(reasons)}. Run review-loop on each to its end, which "
-                                    f"records it, or record a skip with its reason: `python3 {RECORD} review <base> "
-                                    "<head> --skip '<reason>'`. Don't route around the gate with `gh api` or the web.",
+        "permissionDecisionReason": f"Ready gate: {'; '.join(reasons)}. {then}. Don't route around the gate with "
+                                    "`gh api` or the web.",
     }}))
     sys.exit(0)
 
@@ -206,13 +211,14 @@ def run(cwd, *cmd):
 
 
 def targets(kind, args, cwd):
-    """The checkout to check in, and (label, base, head) for each PR the command marks ready,
-    as refs or SHAs."""
+    """The checkout to check in, and (label, base, head, pr) for each PR the command marks
+    ready: base and head as refs or SHAs, and pr, for a `gh pr ready`, as `gh pr view` reads
+    its body, requested reviewers and reviews; None for a PR not yet open."""
     repo = gh_flag(args, "-R", "--repo")
     if kind == "ready":
         positional = gh_options(args)[1]
         pr = json.loads(run(cwd, "gh", "pr", "view", *positional[:1], *(["-R", repo] if repo else []),
-                            "--json", "number,url,baseRefName,baseRefOid,headRefOid"))
+                            "--json", "number,url,baseRefName,baseRefOid,headRefOid,body,reviewRequests,reviews"))
         # A PR another repo holds (-R, GH_REPO, its URL, or gh's pick in a fork's clone) is fetched from it.
         home = re.sub(r"/pull/\d+/?$", "", pr["url"])
         # A ready that names its repo (-R, GH_REPO) and runs outside any checkout, as `cd ~ && gh
@@ -231,7 +237,7 @@ def targets(kind, args, cwd):
         remote = origin(cwd)
         source = "origin" if remote.strip() and same_repo(remote, home) else home + ".git"
         run(cwd, "git", "fetch", "--quiet", "--no-tags", source, pr["baseRefName"], f"pull/{pr['number']}/head")
-        return cwd, [(f"#{pr['number']}", pr["baseRefOid"], pr["headRefOid"])]
+        return cwd, [(f"#{pr['number']}", pr["baseRefOid"], pr["headRefOid"], pr)]
     if kind == "create":
         # gh's own picks: --head names a pushed branch it won't push; the base is --base,
         # then the branch's gh-merge-base config, then the default branch.
@@ -246,7 +252,7 @@ def targets(kind, args, cwd):
         run(cwd, "git", "fetch", "--quiet", "--no-tags", "origin",
             *(f"+refs/heads/{ref}:refs/remotes/origin/{ref}" for ref in refs))
         return cwd, [(f"the new PR from {branch}", f"refs/remotes/origin/{base}",
-                      f"refs/remotes/origin/{branch}" if named else branch)]
+                      f"refs/remotes/origin/{branch}" if named else branch, None)]
     remote = gh_flag(args, "--remote") or "origin"
     stack = json.loads(run(cwd, "gh", "stack", "view", "--json"))
     trunk = stack["trunk"]
@@ -256,22 +262,55 @@ def targets(kind, args, cwd):
         if branch.get("isMerged") or branch.get("isQueued"):
             continue
         pr = branch.get("pr") or {}
-        found.append((f"#{pr['number']}" if pr.get("number") else branch["name"], parent, branch["name"]))
+        found.append((f"#{pr['number']}" if pr.get("number") else branch["name"], parent, branch["name"], None))
         parent = branch["name"]
     return cwd, found
 
 
-missing, skips = [], []
+def ungated(label, pr, cwd):
+    """Why a PR can't go ready yet in a checkout whose policy names a review App: a body with
+    Decisions-table rows needs the author's Gated line, and each login it sends a decision to
+    needs a live review request or a review on the PR."""
+    body = pr.get("body") or ""
+    if not any(gated_line.TABLE_ROW.match(row) for row in body.splitlines()) or not resolved.policy(cwd).review:
+        return []
+    try:
+        line = gated_line.read(body)
+    except ValueError as error:
+        return [f"{label}'s Gated line can't be read ({error})"]
+    if line is None:
+        return [f"{label} has Decisions rows but no Gated line, the author's verdict on each gated decision"]
+    asked = {(request.get("login") or "").lower() for request in pr.get("reviewRequests") or []} | \
+        {((review.get("author") or {}).get("login") or "").lower() for review in pr.get("reviews") or []}
+    waiting = [login for login in gated_line.reviewers(line) if login.lower() not in asked]
+    return [f"{label}'s Gated line sends decisions to {', '.join(waiting)}, with no review request or review "
+            "on it yet"] if waiting else []
+
+
+def mark_ready_step():
+    """Where the mark-ready step that writes the Gated line is: request-human-review's
+    SKILL.md beside the kit, or how to install it."""
+    skill = os.path.normpath(os.path.join(str(resolved.kit()), "..", "request-human-review", "SKILL.md"))
+    if os.path.isfile(skill):
+        return (f"Read `{skill.replace(os.path.expanduser('~'), '~', 1)}` and follow its mark-ready step, which gets "
+                "the author's verdicts onto the Gated line and, on their go, requests whom it names")
+    return ("Install request-human-review with `bunx skills add olivercederborg/addystack -g --skill "
+            "request-human-review`, then read its SKILL.md and follow its mark-ready step, which gets the author's "
+            "verdicts onto the Gated line and, on their go, requests whom it names")
+
+
+missing, skips, held, step = [], [], [], None
 signal.signal(signal.SIGALRM, out_of_time)
 signal.alarm(SECONDS)
 try:
-    import verdicts  # here, so a broken verdicts.py blocks only readying, and denies
+    # Here, so a broken module blocks only readying, and denies.
+    import gated_line, resolved, verdicts
     for kind, args, cwd, repo, *_ in readies:
         # The gate's gh calls see the GH_REPO this ready's gh would; -R in args still wins.
         os.environ.pop("GH_REPO", None)
         os.environ.update({"GH_REPO": repo} if repo else {})
         cwd, found = targets(kind, args, cwd)
-        for label, base, head in found:
+        for label, base, head, pr in found:
             base, head = (run(cwd, "git", "rev-parse", "--verify", f"{ref}^{{commit}}") for ref in (base, head))
             review = verdicts.find_review(cwd, verdicts.diff(cwd, base, head))
             if not review:
@@ -279,12 +318,16 @@ try:
                                f"(base {base[:12]})")
             elif review.skipped:
                 skips.append(f"{label} skipped review-loop: {review.skipped}")
+            held += ungated(label, pr, cwd) if pr is not None else []
+    step = mark_ready_step() if held else None
 except Exception as error:
     signal.alarm(0)
     deny(f"couldn't check the PRs this marks ready ({error})")
 signal.alarm(0)
 if missing:
     deny(*missing)
+if held:
+    deny(*held, then=step)
 if skips:
     said = "Ready gate: " + "; ".join(skips)  # the user sees systemMessage; the agent, additionalContext
     print(json.dumps({"systemMessage": said, "hookSpecificOutput": {
