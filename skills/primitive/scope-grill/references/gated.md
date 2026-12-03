@@ -9,8 +9,9 @@ verdict, and the author can give it while planning.
 - **Tag** each decision a gate names in the Summary's **Gated** list, as `D3 · interface`,
   or write `none`.
 - **Ask** in the plan-ready round for the author's verdict on each, in any words: agreed
-  with someone in person, within their expertise, or `review requested from @login`; or one
-  for them all, such as `skip all`. Answering is optional, and a decision left without one
+  with someone in person, within their expertise, or a request for someone's review, which
+  you write as `review requested from @login`, or `review requested` for the suggested
+  reviewer, since only that form sends one; or one for them all, such as `skip all`. Answering is optional, and a decision left without one
   is asked again at mark-ready. The author's call is final: state one disagreement at most,
   then write the verdict as given.
 - **Save** the answers as the plan's Gated line, under its Decisions: ``**Gated.** D1, D2
