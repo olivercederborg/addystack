@@ -154,6 +154,7 @@ def queue(lines: list[str], action: str, *, kind: str | None = None, name: str |
     it, in the priority line's order, after a line naming the item an add or done touched,
     and then the priority's note. `done` records the item, who asked it, and the answer
     under Decisions, so a resolved call keeps its trail."""
+    answered = None  # done's item, which the strip leads with
     try:
         if action == "add":
             item = project_queue.add(lines, kind, name, source or "coordinator", batch=batch or "")
@@ -165,7 +166,7 @@ def queue(lines: list[str], action: str, *, kind: str | None = None, name: str |
                 raise ProjectError("--answer takes the answer: the pick in words and the user's own")
             item = project_queue.done(lines, ident)
             decide(lines, f"{item.source} asked: {item.name} (queue {item.id}, {item.kind}) → {answer.strip()}")
-            head = [f"done {item.id}: {item.kind} · {item.name}"]
+            head, answered = [f"done {item.id}: {item.kind} · {item.name}"], item
         elif action == "import":
             asked = {}
             for pair in sources or []:
@@ -178,7 +179,7 @@ def queue(lines: list[str], action: str, *, kind: str | None = None, name: str |
         else:
             head = []
         note = priority_note(lines, line)
-        shown = project_queue.show(project_queue.read(lines, _ahead(line, lines), held_since=_said(line)))
+        shown = project_queue.show(project_queue.read(lines, _ahead(line, lines), held_since=_said(line)), answered)
         return "\n".join([*head, shown, *([note] if note else [])])
     except project_queue.QueueError as error:
         raise ProjectError(str(error))
