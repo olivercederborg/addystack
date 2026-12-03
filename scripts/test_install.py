@@ -1385,6 +1385,7 @@ class LinuxGuard(Home):
         out = self.ok("install").stdout
         self.assertNotIn("(guard)", out)
         self.assertFalse(self.unit.exists())
+        self.assertIn("ok    memory guard: not needed: a sandbox runs no service", out)
 
 
 @unittest.skipUnless(sys.platform == "darwin", "the status page is macOS-only")

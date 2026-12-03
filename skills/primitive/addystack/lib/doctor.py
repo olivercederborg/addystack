@@ -313,6 +313,8 @@ def _codex_skips(value: Resolved) -> List[str]:
 def _guard(value: Optional[Resolved]) -> Check:
     if value is None:
         return Check("memory guard", True, _SKIPPED, None)
+    if hookset.host_profile() == "sandbox":
+        return Check("memory guard", True, "not needed: a sandbox runs no service", None)
     if not hookset.guard_wanted(value):
         return Check("memory guard", True, "not needed: its hook isn't selected on this machine", None)
     if hookset.host_profile() != "darwin":
