@@ -155,8 +155,10 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
 - Write this PR's verdicts with `scripts/gates.py settle <PR> 'D<n>[, D<m>] <verdict>'…`,
   the Gated line's only writer: it folds the body's own line, then the given segments, and
   writes the line under the Decisions table. Pass only this PR's verdicts, taken from the
-  log's rows for its D-numbers yourself: a run's log holds every PR of its stack. Then rerun
-  `gates.py check <PR> GATES.json` until it passes.
+  log's rows for its D-numbers yourself: a run's log holds every PR of its stack. When the
+  gates found nothing to gate, write `none` (`gates.py settle <PR> none`): in a repo whose
+  policy names a review App, ready-gate and merge-gate need a Gated line on every PR. Then
+  rerun `gates.py check <PR> GATES.json` until it passes.
 - When a verdict asks for review, or the author posted a handoff before, draft the handoff
   with `scripts/handoff.py <PR> GATES.json` and show whom it asks for which decisions, and
   whose request it removes: a verdict that no longer asks for review, such as `skipped by
