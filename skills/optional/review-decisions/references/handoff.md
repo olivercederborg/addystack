@@ -1,22 +1,22 @@
 # Handoff and reviews queries
 
-`review-decisions` reads every handoff on the PR with this, from the repository's
-checkout:
+`review-decisions` reads the PR author's handoffs with this, from the repository's checkout,
+and takes the last one whose `by` is the PR's author, as `handoff.py --for` does:
 
 ```sh
 gh api "repos/{owner}/{repo}/issues/<PR>/comments" --paginate --jq '.[]
-  | select(.body | contains("<!-- addystack-handoff:v1\n"))
-  | {by: .user.login, app: (.user.type == "Bot"), url: .html_url,
-     handoff: (.body | [match("<!-- addystack-handoff:v1\n([^\n]*)\n-->"; "g")] | last | .captures[0].string
+  | select(.body | contains("<!-- addystack-handoff:v2\n"))
+  | {by: .user.login, url: .html_url,
+     handoff: (.body | [match("<!-- addystack-handoff:v2\n([^\n]*)\n-->"; "g")] | last | .captures[0].string
        | try fromjson catch null)}
   | select(.handoff != null)'
 ```
 
 A handoff's `decisions` each hold `key`, `id` (`D<n>` or null), `gate`, `decision`, `ask`
-(the question the person answers), `why`, `code` (`path:line`), and `domain`. Its
-`reviewers` lists who was asked, each with the `domains` they cover, `main` who holds the
-PR's main area (or null), and `base` and `head` are the own diff it judged. A block that
-doesn't parse is skipped, not the whole scan.
+(the question the person answers), `why`, `code` (`path:line`), `domain`, and `reviewers`,
+the logins the author sent it to; `base` and `head` are the own diff it judged. A block
+that doesn't parse is skipped, not the whole scan. A block of another version, such as an
+App's v1 handoff from before the author sent them, isn't read.
 
 ## Reviews at the head
 
