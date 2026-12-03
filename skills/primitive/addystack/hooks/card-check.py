@@ -62,8 +62,8 @@ this card's 🟡 (subject_gap). On Dec
 worker. Take my three answers for cross-currency exports?", and asked "is this still for
 <it> or is it a different one?".
 From Nov 1 to Dec 3, 2026, on two machines, a replay of its rule finds at most
-230 cards to send back (116 on one, 114 on the other), all in coordinator threads, since
-none carried the strip; run on the first machine's 116, the hook itself sends back 95."""
+152 cards to send back (74 on one, 78 on the other), all in coordinator threads, since
+none carried the strip."""
 import json, os, re, sys, time
 from datetime import datetime
 
