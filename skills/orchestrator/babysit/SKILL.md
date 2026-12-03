@@ -156,7 +156,9 @@ owner when it names one, the router's one exception to its reviewer stop. Where 
 starts CI or a review App, the PR is **Not done yet** and is watched with
 `until: "checks"`; in a repo with neither, judge done right after the ready, as a ready
 PR that waits only on reviewers. When it passes, the draft is unwatched as at **Done**, since no
-CI would wake the watch, and the report offers marking it ready.
+CI would wake the watch. The report offers marking it ready only when it passed on the
+repo's trust value (`this repo's trust is …, not gate`), not when the draft lacks a Done
+or a review-loop result, so a Not done re-check leaves no ready to offer.
 
 - **Not done yet**, such as CI still running after the push: before ending the turn,
   call `watch_pull_request` on each unfinished PR in scope that this thread isn't
