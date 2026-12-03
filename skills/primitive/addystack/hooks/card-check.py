@@ -438,7 +438,8 @@ def unanswerable(reply):
             before = line[:found.start()]
             if PICKED.fullmatch(before):
                 continue
-            if letter not in asked and not (found.group(3) and not ASKS.search(line)):
+            sentence = re.split(r"[.?!;]\s", before)[-1]  # the sentence up to the letter
+            if letter not in asked and not (found.group(3) and not ASKS.search(sentence)):
                 asked.append(letter)
             states = STATES.match(line, found.end())
             previous = bool(states and (OPENS.fullmatch(before) or PICKS.fullmatch(before)

@@ -6117,7 +6117,10 @@ class CardCheckUnanswerable(unittest.TestCase):
                       "- **a**) approve #12\n- **b**) hold it\n",
                       "Choose **a** or **b**.\n\n- **a)** approve #12\n- **b)** hold it\n",
                       "Choose **a** or **b**.\n\n- a) approve #12\n- b) hold it\n",
-                      "Choose **a** or **b**.\n\n- a: approve #12\n- b: hold it\n"):
+                      "Choose **a** or **b**.\n\n- a: approve #12\n- b: hold it\n",
+                      # PR review on #159: a code key that only a later sentence of its line asks about.
+                      "✅ **Done: #12 merged.**\n\nStill open: none. Later fix: the merge gate's extra send when "
+                      "your `a` carries a note.\n"):
             # A card whose Next line offers "merge #12" gives it the class merge-gate needs, or
             # unpickable sends it back.
             merges = reply.startswith(self.CARD.split("\n")[0])
