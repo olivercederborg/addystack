@@ -149,15 +149,27 @@ class Plan(unittest.TestCase):
                                                                                                   'casper': [AFTER]}))
                 self.assertEqual((fixed['post'], fixed['request']), (True, ['leo']))
 
-    def test_reassigning_at_the_same_head_removes_and_requests_a_live_reviewer_again(self):
+    def test_a_live_reviewer_whose_decisions_changed_is_removed_and_requested_again_at_any_head(self):
         both = '**Gated.** D1 mine · D4, D5 review requested from `@leo`'
         last = self.earlier(both)
         drafted = self.plan(facts=self.facts(SENT, handoffs=[last], requested=['leo']))
         self.assertEqual((drafted['post'], drafted['remove'], drafted['request']), (True, ['leo'], ['leo', 'casper']))
-        # After a push, a live request already covers the new head: nobody is removed.
+        # After a push too: the walk their live request opened still holds the old decisions.
         pushed = self.plan(facts=self.facts(SENT, handoffs=[self.earlier(both, OLD_HEAD, verdict(D1, D4, D5) | {'head': OLD_HEAD})],
                                             requested=['leo']))
-        self.assertEqual((pushed['remove'], pushed['request']), ([], ['casper']))
+        self.assertEqual((pushed['remove'], pushed['request']), (['leo'], ['leo', 'casper']))
+
+    def test_a_retry_after_a_partial_send_finishes_it(self):
+        last = self.earlier('**Gated.** D1 mine · D4, D5 review requested from `@leo`')
+        # send() removed leo, then the comment failed: leo has no live request, and no new comment.
+        failed_comment = self.plan(facts=self.facts(SENT, handoffs=[last], asked={'leo': [BEFORE]}))
+        self.assertEqual((failed_comment['post'], failed_comment['remove'], failed_comment['request']),
+                         (True, [], ['leo', 'casper']))
+        # The comment posted after the removal, then the request failed: nobody was asked since.
+        posted = {'block': handoff.read(failed_comment['comment']), 'at': AFTER}
+        failed_request = self.plan(facts=self.facts(SENT, handoffs=[last, posted], asked={'leo': [BEFORE]}))
+        self.assertEqual((failed_request['post'], failed_request['remove'], failed_request['request']),
+                         (False, [], ['leo', 'casper']))
 
     def test_no_text_in_a_decision_can_close_the_block_and_a_v1_block_is_not_read(self):
         drafted = self.plan(verdict(D1, {**D4, 'decision': 'Stop at --> and <!-- here'}, D5))
@@ -179,11 +191,11 @@ class Send(unittest.TestCase):
         with patch.object(handoff, '_gh', lambda *arguments, **options: pr):
             return handoff.send(7, plan, github), writes
 
-    def test_the_comment_goes_out_then_removals_then_requests(self):
+    def test_removals_go_out_then_the_comment_then_requests(self):
         sent, writes = self.send({'post': True, 'comment': 'hand off', 'remove': ['leo'], 'request': ['leo', 'casper']})
         self.assertEqual(sent, {'comment': 'https://github.com/o/r/pull/7#issuecomment-1', 'requested': ['leo', 'casper'],
                                 'removed': ['leo']})
-        self.assertEqual(writes, [('comment', ['hand off']), ('unrequest', ['leo']), ('request', ['leo', 'casper'])])
+        self.assertEqual(writes, [('unrequest', ['leo']), ('comment', ['hand off']), ('request', ['leo', 'casper'])])
         sent, writes = self.send({'post': False, 'comment': '', 'remove': [], 'request': []}, viewer='Carol')
         self.assertEqual((sent, writes), ({'comment': None, 'requested': [], 'removed': []}, []))
 
