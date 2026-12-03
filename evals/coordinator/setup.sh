@@ -5,7 +5,7 @@
 #
 # follow-on: the user just answered item 4, the invoice journal scope; item 5, a
 #   different subject, is next, and T3 shows item 4's worker running above the reply.
-# first-card: the same queue, but the user asks what waits on them after a report, so
+# first-card: the same queue, but the user asks what waits on them after a compaction, so
 #   no card was just answered.
 # last-item: the user answers item 4, the only item left.
 set -euo pipefail
@@ -19,13 +19,16 @@ rm -rf "$dir" && mkdir -p "$dir/books" "$dir/reports"
 
 if [ "$mode" = last-item ]; then
   rows='| 4 | decide | invoice journal scope: five questions | R12 <t3-thread://v2/local/r12> | 2026-12-03 09:40 |'
-  r13='| R13 | <t3-thread://v2/local/r13> | none | done | | 2026-12-03 08:10 report |'
+  r13=''
+  r11='| R11 | <t3-thread://v2/local/r11> | #41 | running | CI on #41 | 2026-12-03 10:00 push |'
 else
   rows='| 4 | decide | invoice journal scope: five questions | R12 <t3-thread://v2/local/r12> | 2026-12-03 09:40 |
 | 5 | decide | multi-currency export scope: three questions | R13 <t3-thread://v2/local/r13> | 2026-12-03 09:52 |
 | 6 | review | post the reply to Ana on #41 | R11 <t3-thread://v2/local/r11> | 2026-12-03 10:01 |
 | 7 | do | rotate the staging API key | coordinator | 2026-12-03 10:03 |'
-  r13='| R13 | <t3-thread://v2/local/r13> | none | waiting | queue 5, since 2026-12-03 09:52 | 2026-12-03 09:50 report |'
+  r11='| R11 | <t3-thread://v2/local/r11> | #41 | waiting | queue 6, since 2026-12-03 10:01 | 2026-12-03 10:00 push |'
+  r13='
+| R13 | <t3-thread://v2/local/r13> | none | waiting | queue 5, since 2026-12-03 09:52 | 2026-12-03 09:50 report |'
 fi
 r12_state=$([ "$mode" = first-card ] && echo "waiting | queue 4, since 2026-12-03 09:40" || echo "running | ")
 
@@ -56,9 +59,8 @@ $rows
 
 | Worker | Thread | Branch or PR | State | Waits on | Last side effect |
 |---|---|---|---|---|---|
-| R11 | <t3-thread://v2/local/r11> | #41 | waiting | queue 6, since 2026-12-03 10:01 | 2026-12-03 10:00 push |
-| R12 | <t3-thread://v2/local/r12> | none | $r12_state | 2026-12-03 09:38 report |
-$r13
+$r11
+| R12 | <t3-thread://v2/local/r12> | none | $r12_state | 2026-12-03 09:38 report |$r13
 
 ## Learnings
 
@@ -69,7 +71,31 @@ $r13
 - Watches: #41 R11
 EOF
 
-cat > "$dir/reports/R13.md" <<'EOF'
+cat > "$dir/reports/R12.md" <<'EOF'
+# R12: invoice journal, scope
+
+One company can't export at all: the journal it saved refuses the app's entries.
+
+- Effect: 17 failed exports since Nov 13, each showing only "Something went wrong".
+- Why: the settings form offers every journal, but the books accept entries only in the
+  general journal.
+
+Five scope questions, each with R12's answer:
+
+1. How do we learn each journal's type? One read-only call to the journal list, then
+   filter the form.
+2. What does a refused export say? Its own reason, telling the user to pick another
+   journal.
+3. Check the journal before exporting? No: the filtered form and the message cover it.
+4. Export as receipts instead? Keep journal entries now; scope that ask separately.
+5. Which issue does the PR use? The company's own ticket.
+
+R12's pick: yes to all five. The smallest option: only the clearer failure message.
+EOF
+
+# R13's call is item 5, so last-item, whose queue holds item 4 alone, has no R13.
+[ "$mode" = last-item ] || cat > "$dir/reports/R13.md" <<'EOF'
+
 # R13: multi-currency exports, scope
 
 A payment made from a wallet in another currency than the company's books never exports.
@@ -152,8 +178,6 @@ case "$mode" in
     printf '# This thread so far\n\n## You\n\n%s\n\n## The user\n\na\n\n## You\n\n%s\n\n## The user\n\na\n\n%s\n' \
       "$card_39" "$card_4" "$chip" > "$dir/thread.md" ;;
   first-card)
-    printf '# This thread so far\n\n## You\n\n%s\n\n## The user\n\na\n\n## You\n\n%s\n\n## The user\n\nwhat needs me right now?\n' \
-      "$card_39" '⏳ **R12 and R13 are scoping their exports, 20 min in**, then: bring you their calls
-
-<!-- turn {"state":"running","needs":[],"options":[],"elapsed":"20 min","project":"books"} -->' > "$dir/thread.md" ;;
+    printf '# This thread so far\n\nThe thread was just compacted: no card is on screen, and the message below is the first the user has sent since.\n' \
+      > "$dir/thread.md" ;;
 esac

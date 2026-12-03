@@ -11,7 +11,7 @@ turn with neutral subjects:
 - `follow-on-card`: the user answers item 4, the invoice journal scope, and item 5, the
   multi-currency export scope, comes next. Assertions 1 and 2 are the bar: the card names
   its own subject first and says under its headline that item 4 is answered.
-- `first-card` (control): the first card the thread shows, with no card just answered.
+- `first-card` (control): the first card after a compaction, with no card just answered.
   Its headline and strip stay as they are.
 - `last-item` (control): the user answers the queue's last item, so the reply is one ⏳
   line.
