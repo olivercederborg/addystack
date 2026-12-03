@@ -4,7 +4,6 @@ import unittest
 from dataclasses import replace
 from datetime import datetime
 
-import project_md
 import project_queue as q
 import turn_block
 
@@ -109,8 +108,6 @@ class Queue(unittest.TestCase):
             "✅ **invoice journal scope**: \nmulti-currency export scope 🟡 · 1 of 1 needs you"))
         self.assertEqual(q.strip(q.read(lines)), "1 of 1 needs you · multi-currency export scope · coordinator")
         self.assertEqual(q.show([], answered), "Nothing waits on the user.", "a queue's last item leaves no strip")
-        self.assertEqual(project_md.queue_size(lines), len(q.read(lines)), "card-check reads the strip's count this way")
-        self.assertIsNone(project_md.queue_size(list(BARE)))
         bold = q.add(lines, "decide", "**AB** export", "coordinator", NOW)
         self.assertTrue(q.show([named for named in q.read(lines) if named.id != bold.id], bold).startswith(
             "✅ **\\*\\*AB\\*\\* export**: \n"), "a name's ** stays inside the bold")

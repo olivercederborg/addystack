@@ -1,6 +1,7 @@
 """Pipe tests for the PreToolUse hooks: feed each hook the JSON Claude Code sends and
 check whether it denies."""
 import contextlib, dataclasses, functools, hashlib, json, os, pathlib, random, re, shlex, shutil, sqlite3, subprocess, sys, tempfile, time, unicodedata, unittest, unittest.mock, warnings
+from datetime import datetime
 
 import hook_parity, merge_go, resolved, t3_child, transcripts, turn_block, verdicts, workflow_triggers
 
@@ -6031,40 +6032,69 @@ def unprojected(value):
 
 
 class CardCheckSubject(unittest.TestCase):
-    """card-check.py on a coordinator's card after the user answered one on another subject."""
-    ANSWERED = {"state": "stop", "needs": [{"id": 4, "kind": "decide", "name": "invoice journal scope"}],
-                "options": [{"key": "a", "class": "decision", "text": "yes to all five"}], "project": "books"}
-    NEXT = {"state": "stop", "needs": [{"id": 5, "kind": "decide", "name": "multi-currency export scope"}],
-            "options": [{"key": "a", "class": "decision", "text": "yes to all three"},
-                        {"key": "b", "class": "decision", "text": "no: the ledger connector only"}],
-            "project": "books"}
+    """card-check.py on a coordinator's card after the user answered one on another item. Each
+    project.md is written by the queue's own code, and each passing reply copies what `queue
+    done` printed, as a coordinator does."""
+    THREAD = "thread-books"
+    SESSION = "0c3e8a51-2b7d-4f19-8e6a-5d4c3b2a1f0e"
+    TABLE = "| Problem | A payment from a wallet in another currency never exports. |\n|---|---|\n\n"
+    ROWS = (("decide", "invoice journal scope", "R12", ""), ("decide", "multi-currency export scope", "R13", ""),
+            ("review", "post the reply to Ana on #41", "R11", ""), ("do", "rotate the staging API key", "coordinator", ""))
     CONFIRM = "✅ **invoice journal scope**: R12 is building its fix."
     STRIP = "multi-currency export scope 🟡 · 1 of 3 need you · R13"
-    TABLE = "| Problem | A payment from a wallet in another currency never exports. |\n|---|---|\n\n"
-    SESSION = "0c3e8a51-2b7d-4f19-8e6a-5d4c3b2a1f0e"
+    OPTIONS = [{"key": "a", "class": "decision", "text": "yes to all three"},
+               {"key": "b", "class": "decision", "text": "no: the ledger connector only"}]
 
-    def card(self, headline, under, value=None, confirm=CONFIRM):
-        value = value or self.NEXT
+    def queue(self, rows=ROWS, first=4, done=(4,)):
+        """project.md's lines with a Queue of rows, (kind, name, source, batch), numbered from
+        first, after `queue done` on each of done; its items, and what the last done printed."""
+        import project_queue as q
+        lines = ["# ◆ books", "", f"Coordinator: <t3-thread://v2/local/{self.THREAD}>", "", "## Decisions", ""]
+        q.create(lines)
+        lines[lines.index("Next id: 1")] = f"Next id: {first}"
+        items = [q.add(lines, kind, name, source, datetime(2026, 12, 3, 9, 40), batch=batch)
+                 for kind, name, source, batch in rows]
+        printed = ""
+        for ident in done:
+            answered = q.done(lines, ident)
+            printed = q.show(q.read(lines), answered)
+        return lines, items, printed
+
+    def block_of(self, needs, standing=(), options=None):
+        return {"state": "stop", "needs": [dict(n) for n in needs], "standing": [dict(n) for n in standing],
+                "options": options or self.OPTIONS, "project": "books"}
+
+    def need(self, ident, name, kind="decide"):
+        return {"id": ident, "kind": kind, "name": name}
+
+    def card(self, headline="Take my three answers for the multi-currency export scope?", under=STRIP, value=None,
+             confirm=CONFIRM):
+        value = value or self.block_of([self.need(5, "multi-currency export scope")])
         return ((f"{confirm}\n\n" if confirm else "") + f"🟡 **{headline}**\n\n" + (f"{under}\n\n" if under else "")
                 + self.TABLE + next_lines(value["options"]) + block(value))
 
-    THREAD = "thread-books"
+    def printed_card(self, printed, needs, sentence="it's with its worker now.", headline="Approve it?"):
+        """The reply a coordinator writes from what `queue done` printed: its opening and a
+        sentence, then the card with the printed strip under its headline."""
+        opening, strip = printed.split("\n")[:2]
+        return self.card(headline, strip, self.block_of(needs), confirm=opening + sentence)
 
-    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD, notices=(), queue=None, child=False):
-        """notices: (what the agent wrote before it, or None; whether that ended its turn; the
-        notice another agent sent), each after prompt. queue: how many rows the project's Queue holds.
-        child: T3's database says a delegated task owns the session."""
+    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD, notices=(), lines=None, child=False):
+        """earlier: the card above's block. notices: (what the agent wrote before it, or None;
+        whether that ended its turn; the notice another agent sent), each after prompt. lines:
+        project.md, the default queue after `queue done 4` by default. child: T3's database
+        says a delegated task owns the session."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         books = pathlib.Path(folder.name) / "orchestrate" / "books"
         books.mkdir(parents=True)
-        rows = "".join(f"| {5 + n} | decide | item {5 + n} | R13 | 2026-12-03 10:00 |\n" for n in range(queue or 0))
-        (books / "project.md").write_text(f"# ◆ books\n\nCoordinator: <t3-thread://v2/local/{self.THREAD}>\n" + (
-            f"\n## Queue\n\nNext id: 9\n\n| # | Kind | Name | From | Since |\n|---|---|---|---|---|\n{rows}\n## Decisions\n"
-            if queue is not None else ""))
+        (books / "project.md").write_text("\n".join(lines if lines is not None else self.queue()[0]) + "\n")
+        earlier = earlier or self.block_of([self.need(4, "invoice journal scope")],
+                                           options=[{"key": "a", "class": "decision", "text": "yes to all five"},
+                                                    {"key": "b", "class": "decision", "text": "approve invoice only"}])
         path = pathlib.Path(folder.name) / f"{self.SESSION}.jsonl"
         answered = claude_wrote("🟡 **Take my five answers for the invoice journal scope?**\n\n"
-                                + next_lines(self.ANSWERED["options"]) + block(earlier or self.ANSWERED))
+                                + next_lines(earlier["options"]) + block(earlier))
         later = [entry for wrote, ended, notice in notices
                  for entry in [*([claude_wrote(wrote)] if wrote else []), *([ENDED] if ended else []), claude_said(notice)]]
         path.write_text("".join(json.dumps(entry) + "\n" for entry in [answered, claude_said(prompt[0]), *later,
@@ -6079,193 +6109,167 @@ class CardCheckSubject(unittest.TestCase):
              "session_id": self.SESSION}),
             env={**{k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}, "T3_STATE_DB": db,
                  "T3CODE_THREAD_ID": thread, "ADDYSTACK_ORCHESTRATE": str(books.parent)}).stdout
-        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 
-    def test_the_cited_card_goes_back_for_its_missing_strip(self):
-        # Dec 3, 2026: the headline led with the answered item, and nothing under it said the subject changed.
-        sent = self.run_hook(self.card("Invoice journal scope is with its worker. Take my three answers for "
-                                       "multi-currency exports?", "1 of 3 need you · multi-currency export scope · R13",
-                                       confirm=None))
+    NO_CONFIRMATION = "doesn't open with `✅ **invoice journal scope**: `"
+    NO_STRIP = "isn't the strip `queue done` printed for it"
+
+    def test_the_printed_reply_passes(self):
+        lines, _, printed = self.queue()
+        self.assertEqual(printed.split("\n")[:2], ["✅ **invoice journal scope**: ", self.STRIP])
+        self.assertEqual(self.run_hook(self.printed_card(printed, [self.need(5, "multi-currency export scope")])), "")
+        self.assertEqual(self.run_hook(self.card(confirm="✅ **invoice journal**: R12 is building its fix.")), "",
+                         "the name cut at a word's end")
+
+    def test_the_cited_card_goes_back(self):
+        # Dec 3, 2026: the headline led with the answered item, and nothing said the subject changed.
+        sent = self.run_hook(self.card("Invoice journal scope is with its worker. Take my three answers?",
+                                       "1 of 3 need you · multi-currency export scope · R13", confirm=None))
         self.assertIn('This card is about "multi-currency export scope" (need 5), but the user just answered '
-                      '"invoice journal scope" (need 4)', sent)
-        self.assertIn("no line above its 🟡 headline confirms the answered item", sent)
-        self.assertIn("isn't the strip `project.py queue done` printed", sent)
+                      '"invoice journal scope"', sent)
+        self.assertIn(self.NO_CONFIRMATION, sent)
+        self.assertIn(self.NO_STRIP, sent)
         self.assertIn("with the lines around its headline fixed", sent)
 
-    def test_the_confirmation_must_be_the_line_above_and_name_the_answered_item(self):
-        # r217's third pass: the user wants a short confirmation of the answered item before the next card.
-        clean = "Take my three answers for the multi-currency export scope?"
-        for confirm in ("The invoice journal scope is with R12.", "✅ **ledger rounding**: done.",
-                        "✅ The invoice journal scope is with R12."):
+    def test_n1_a_confirmation_naming_the_next_item_goes_back(self):
+        # Review of #197 at d4addef5, n1: a shared word ("scope") let the next item pass as the answered one.
+        self.assertIn(self.NO_CONFIRMATION, self.run_hook(self.card(confirm="✅ **multi-currency export scope**: next.")))
+
+    def test_n2_an_opening_with_nothing_after_it_goes_back(self):
+        for confirm in ("✅ **invoice journal scope**: ", "✅ **invoice journal scope**", "✅ **invoice journal sc**: x"):
             with self.subTest(confirm):
-                self.assertIn("no line above its 🟡 headline confirms", self.run_hook(self.card(clean, self.STRIP,
-                                                                                              confirm=confirm)))
-        for confirm in ("✅ **Journal scope**: your five answers are with R12, and the issue is yours.",
-                        "✅ **invoice journal scope**: "):
-            with self.subTest(confirm):
-                self.assertIsNone(self.run_hook(self.card(clean, self.STRIP, confirm=confirm)))
+                self.assertIn(self.NO_CONFIRMATION, self.run_hook(self.card(confirm=confirm)))
+
+    def test_n3_a_strip_missing_its_count_and_asker_goes_back(self):
+        for under in ("multi-currency export scope 🟡", "multi-currency export scope 🟡 · 1 of 4 need you · R13",
+                      "invoice journal scope 🟡 · 1 of 3 need you · R12"):
+            with self.subTest(under):
+                self.assertIn(self.NO_STRIP, self.run_hook(self.card(under=under)))
+        self.assertEqual(self.run_hook(self.card(under="multi-currency export scope 🟡 · 1 of 2 need you · R13")), "",
+                         "a `queue add` after the printed strip only raises the Queue")
+
+    def test_n4_a_partly_answered_batch_still_needs_its_confirmation(self):
+        # n4: the card above held 3 and 4, the user's `b` approved 4 only, and a stuck run now leads.
+        rows = (("decide", "ledger scope", "R11", "follow-ups"), ("decide", "invoice journal scope", "R12", "follow-ups"),
+                ("stuck", "export worker stalled", "coordinator", ""))
+        lines, items, printed = self.queue(rows, first=3, done=(4,))
+        earlier = self.block_of([items[0].need(), items[1].need()],
+                                options=[{"key": "a", "class": "decision", "text": "approve both"},
+                                         {"key": "b", "class": "decision", "text": "approve invoice only"}])
+        now = self.block_of([items[2].need()], [items[0].need()])
+        bare = self.card("Retry the stalled export worker?", printed.split("\n")[1], now, confirm=None)
+        self.assertIn(self.NO_CONFIRMATION, self.run_hook(bare, earlier, ("b", "user"), lines=lines))
+        confirmed = self.card("Retry the stalled export worker?", printed.split("\n")[1], now,
+                              confirm=printed.split("\n")[0] + "approved; the ledger call still waits.")
+        self.assertEqual(self.run_hook(confirmed, earlier, ("b", "user"), lines=lines), "")
+
+    def test_n5_an_import_that_hands_the_old_id_to_another_item(self):
+        # n5: the card above's need 2 was the invoice scope; import renumbered, and id 2 is now the export scope.
+        rows = self.ROWS[:2]
+        lines, items, printed = self.queue(rows, first=1, done=(1,))
+        earlier = self.block_of([self.need(2, "invoice journal scope")], [self.need(10, "multi-currency export scope")])
+        now = [self.need(2, "multi-currency export scope")]
+        self.assertIn(self.NO_CONFIRMATION, self.run_hook(
+            self.card(under=printed.split("\n")[1], value=self.block_of(now), confirm=None), earlier, lines=lines))
+        self.assertEqual(self.run_hook(self.printed_card(printed, now), earlier, lines=lines), "")
+
+    def test_n6_lines_that_render_nothing_dont_hide_the_card(self):
+        # n6: two comments above the card pushed its headline past the lines the check read.
+        hidden = "<!-- internal note -->\n\n<!-- retained metadata -->\n\n" + self.card(confirm=None)
+        self.assertIn(self.NO_CONFIRMATION, self.run_hook(hidden))
+        example = "```\n🟡 **An example headline?**\n```\n\n" + self.card()
+        self.assertEqual(self.run_hook(example), "", "an example's headline in fenced code isn't the card")
+        self.assertEqual(self.run_hook("<!-- note -->\n\n" + self.card()), "")
+
+    def test_n7_a_name_holding_bold_marks_passes_as_printed(self):
+        # n7: `queue add` takes "**AB** export", and its printed confirmation went back.
+        rows = (("decide", "**AB** export", "R12", ""), ("decide", "ledger scope", "R13", ""))
+        lines, items, printed = self.queue(rows, done=(4,))
+        earlier = self.block_of([items[0].need()])
+        self.assertEqual(self.run_hook(self.printed_card(printed, [items[1].need()]), earlier, lines=lines), "")
+        self.assertTrue(printed.startswith("✅ **\\*\\*AB\\*\\* export**: \n"), "the name stays inside the bold")
+
+    def test_n8_a_middle_dot_in_a_batched_name_passes_as_printed(self):
+        rows = (("decide", "invoice journal scope", "R12", ""), ("review", "reply · Ana on #41", "R11", "post"),
+                ("review", "reply · Ben on #42", "R11", "post"))
+        lines, items, printed = self.queue(rows, done=(4,))
+        self.assertEqual(self.run_hook(self.printed_card(printed, [items[1].need(), items[2].need()]), lines=lines), "")
+
+    def test_n9_a_name_that_reads_like_a_count_passes_as_printed(self):
+        rows = (("decide", "invoice journal scope", "R12", ""), ("decide", "explain why 1 of 3 need you", "R13", ""))
+        lines, items, printed = self.queue(rows, done=(4,))
+        self.assertEqual(self.run_hook(self.printed_card(printed, [items[1].need()]), lines=lines), "")
+
+    def test_n10_a_name_case_folding_changes_passes_as_printed(self):
+        rows = (("decide", "İŞİ", "R12", ""), ("decide", "ledger scope", "R13", ""))
+        lines, items, printed = self.queue(rows, done=(4,))
+        self.assertEqual(self.run_hook(self.printed_card(printed, [items[1].need()]), self.block_of([items[0].need()]),
+                                       lines=lines), "")
+
+    def test_a_batch_card_after_one_confirmation(self):
+        rows = (("decide", "invoice journal scope", "R12", ""), ("decide", "multi-currency export scope", "R13", "exports"),
+                ("decide", "ledger rounding", "R13", "exports"))
+        lines, items, printed = self.queue(rows, done=(4,))
+        self.assertTrue(printed.split("\n")[1].startswith("2 of 2 need you, on one card 🟡 · exports · 5 "))
+        self.assertEqual(self.run_hook(self.printed_card(printed, [items[1].need(), items[2].need()]), lines=lines), "")
+        self.assertIn(self.NO_STRIP, self.run_hook(self.card(
+            "Settle both?", "2 of 2 need you, on one card 🟡 · post · 7 reply to Ana; 8 reply to Ben",
+            self.block_of([items[1].need(), items[2].need()])), lines=lines))
 
     def test_a_push_option_and_a_subject_gap_name_both_fixes(self):
-        pushing = {**self.NEXT, "options": [{"key": "a", "class": "stop:push",
-                                             "text": "push the fix, which dismisses Ana's approval"}]}
-        sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?", "", pushing))
+        pushing = self.block_of([self.need(5, "multi-currency export scope")],
+                                options=[{"key": "a", "class": "stop:push", "text": "push the fix, which dismisses Ana's approval"}])
+        sent = self.run_hook(self.card(under="", value=pushing))
         self.assertIn("push-gate would refuse it", sent)
-        self.assertIn("isn't the strip", sent)
+        self.assertIn(self.NO_STRIP, sent)
         self.assertIn("with only that option reworded, or its other steps split into their own option, and with the "
                       "lines around its headline fixed", sent)
 
-    def test_a_clean_headline_still_needs_the_strip(self):
-        sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
-                                       "1 of 3 need you · multi-currency export scope · R13"))
-        self.assertIn("isn't the strip", sent)
-        self.assertNotIn("no line above", sent)
-
-    def test_the_card_queue_done_shapes_passes(self):
-        self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
-                                                  self.STRIP)))
-        # r217's second pass: a punctuation check on the headline was right on 28 of 81 real cards it sent back,
-        # so the strip carries the subject and the headline's wording is step 5's prose.
-        for headline in ("Use the Nov. 3 exchange rate?", "Should we use the U.S. Treasury rate?",
-                         "Invoice journal scope is with its worker. Take my three answers?"):
-            with self.subTest(headline):
-                self.assertIsNone(self.run_hook(self.card(headline, self.STRIP)))
-
-    def test_the_strip_must_name_the_answered_item_and_this_one(self):
-        # Review of r217: a strip naming the wrong item passed.
-        swapped = "invoice journal scope 🟡 · 1 of 3 need you · R13"
-        self.assertIn("isn't the strip", self.run_hook(self.card(
-            "Take my three answers for the multi-currency export scope?", swapped)))
-        escaped = {**self.NEXT, "needs": [{"id": 5, "kind": "decide", "name": "<details> & export scope"}]}
-        self.assertIsNone(self.run_hook(self.card(
-            "Take my three answers for the export scope?", "&lt;details> & export scope 🟡 · 1 of 3 need you · R13",
-            escaped)), "the strip writes a name's < as &lt;")
-
-    def test_after_a_batch_the_strip_marks_the_item_done_last(self):
-        # `queue done` runs once per item of a batch card; one confirmation line may cover the batch.
-        batch = {**self.ANSWERED, "needs": self.ANSWERED["needs"] + [{"id": 3, "kind": "decide", "name": "ledger scope"}]}
-        self.assertIsNone(self.run_hook(self.card(
-            "Take my three answers for the multi-currency export scope?", self.STRIP, confirm=
-            "✅ **ledger and journal scope**: both are with R12."), batch))
-        two = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 6, "kind": "decide", "name": "ledger rounding"}]}
-        self.assertIsNone(self.run_hook(self.card(
-            "Settle both export calls?",
-            "2 of 3 need you, on one card 🟡 · exports · 5 multi-currency export scope; 6 ledger rounding", two)))
-
-    def test_a_card_that_doesnt_change_subject_passes(self):
+    def test_cards_that_dont_change_item_pass(self):
+        cited = self.card(confirm=None, under="")
+        same = self.block_of([self.need(4, "invoice journal scope")])
+        lines_open, _, _ = self.queue(done=())
         cases = {
-            "the same item again": (self.card("Item 4 is still open. Take my five answers?", "", self.ANSWERED), None,
-                                    ("why five?", "user")),
-            "a card with no project, whose ids restart each card": (
-                self.card("Group 1 is done. Settle group 2?", "Group 1 ✅ · 2 🟡", unprojected(self.NEXT)),
-                unprojected(self.ANSWERED), ("a", "user")),
-            "a report, not a card": (f"✅ **The invoice journal scope is with R12.**\n\n" + block(self.NEXT), None,
-                                     ("a", "user")),
-            "a prompt another agent sent": (self.card("R13 is back. Take its three answers?", ""), None,
-                                            ("R13 finished its report.", "agent")),
-            # Verify-work of r217: a question about the card got a card leading with another item, the
-            # asked-about one still open on it, and the check asked for a ✅ on it.
-            "a question, the asked-about item still standing": (
-                self.card("Item 4 waits on this. Take my three answers first?", "",
-                          {**self.NEXT, "standing": self.ANSWERED["needs"]}), None, ("why five questions?", "user")),
-            "a question, the asked-about item still a need": (
-                self.card("Item 4 waits on this. Take my three answers first?", "",
-                          {**self.NEXT, "needs": self.NEXT["needs"] + self.ANSWERED["needs"]}), None,
-                ("why five questions?", "user")),
-            "the queue's last item, answered": ("⏳ **R12 is building the journal fix, 1 min in**, then: report back\n\n"
-                                                + block({"state": "running", "elapsed": "1 min", "project": "books"}),
-                                                None, ("a", "user")),
+            "the same item, still open": (self.card(value=same, confirm=None, under=""), None, ("a", "user"), lines_open),
+            "the same item renumbered by `queue import`": (
+                self.card(value=self.block_of([self.need(1, "invoice journal  scope")]), confirm=None, under=""),
+                self.block_of([self.need(63, "invoice journal scope")]), ("a", "user"), lines_open),
+            "words instead of a key": (cited, None, ("Can a probe settle this?", "user"), None),
+            "a key and a tweak": (cited, None, ("a, but only the first two", "user"), None),
+            "a prompt another agent sent": (cited, None, ("R13 finished its report.", "agent"), None),
+            "a report, not a card": ("✅ **The invoice journal scope is with R12.**\n\n" + block(
+                {**self.block_of([self.need(5, "multi-currency export scope")])}), None, ("a", "user"), None),
+            "a card with no project": (self.card(value={k: v for k, v in self.block_of(
+                [self.need(5, "multi-currency export scope")]).items() if k != "project"}, confirm=None, under=""),
+                None, ("a", "user"), None),
         }
-        for name, (reply, earlier, prompt) in cases.items():
+        for name, (reply, earlier, prompt, lines) in cases.items():
             with self.subTest(name):
-                self.assertIsNone(self.run_hook(reply, earlier, prompt))
-
-    def test_a_notice_after_the_users_answer_doesnt_hide_it(self):
-        # Review of r217: a worker's notice landing after the user's `a` made the check pass.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
-        notice = "R12 started the invoice journal fix."
-        self.assertIsNotNone(self.run_hook(cited, notices=[(None, False, notice)]))
-        self.assertIsNotNone(self.run_hook(cited, notices=[("Handing item 4 to R12.", False, notice)]))
-        self.assertIsNone(self.run_hook(cited, notices=[("⏳ **R12 is building the journal fix**", True, notice)]),
-                          "the user saw a reply end the turn their answer started")
-
-    def test_round_2_review_cases(self):
-        # Review of r217, round 2: each case the first fixes still got wrong.
-        clean = "Take my three answers for the multi-currency export scope?"
-        url = "review https://app.test/?enabled=1&notifications=0"
-        with self.subTest("a card before the queue's, with no project, answered no queue item"):
-            self.assertIsNone(self.run_hook(self.card(clean, "1 of 3 need you · multi-currency export scope · R13"),
-                                            unprojected(self.ANSWERED)))
-        with self.subTest("a name holding & as the confirmation prints it, answered"):
-            answered = {**self.ANSWERED, "needs": [{"id": 4, "kind": "decide", "name": url}]}
-            self.assertIsNone(self.run_hook(self.card(clean, self.STRIP, confirm=f"✅ **{url}**: reviewed."), answered))
-        with self.subTest("a name holding & as the strip prints it, shown"):
-            shown = {**self.NEXT, "needs": [{"id": 5, "kind": "decide", "name": url}]}
-            self.assertIsNone(self.run_hook(self.card("Approve the review?", f"{url} 🟡 · 1 of 1 needs you · coordinator",
-                                                      shown)))
-        two = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 6, "kind": "decide", "name": "ledger rounding"}]}
-        with self.subTest("another batch's strip"):
-            self.assertIn("isn't the strip", self.run_hook(self.card(
-                "Settle both export calls?", "2 of 2 need you, on one card 🟡 · post · 7 reply to Ana; 8 reply to Ben",
-                two)))
-
-    def test_a_strip_with_a_blocking_need_after_it_or_a_wrapped_name_passes(self):
-        # Review of r217, round 3: a blocking Do after the queue's need read as a batch, and a name
-        # `queue import` stored with its line break folded didn't match the block's.
-        blocking = {**self.NEXT, "needs": self.NEXT["needs"] + [{"id": 8, "kind": "do", "name": "rotate the key"}]}
-        self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
-                                                  self.STRIP, blocking)))
-        wrapped = {**self.ANSWERED, "needs": [{"id": 4, "kind": "decide", "name": "invoice\n  journal scope"}]}
-        self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
-                                                  self.STRIP), wrapped))
-
-    def test_words_that_dont_pick_an_option_pass(self):
-        # Review of r217, round 3: the user asked "Can a probe settle this?", a probe settled item 4, and the next
-        # card went back as if the user had answered it.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
-        self.assertIsNotNone(self.run_hook(cited))
-        for prompt in ("Can a probe settle this?", "a, but only the first two", "yes"):
-            with self.subTest(prompt):
-                self.assertIsNone(self.run_hook(cited, prompt=(prompt, "user")))
-
-    def test_the_same_item_renumbered_by_queue_import_passes(self):
-        # Review of r217, round 3: `queue import` gave the card on screen's item 63 the id 1, and the next card on
-        # that same item went back.
-        before = {**self.ANSWERED, "needs": [{"id": 63, "kind": "decide", "name": "invoice journal scope"}]}
-        imported = {**self.NEXT, "needs": [{"id": 1, "kind": "decide", "name": "invoice journal  scope"}],
-                    "standing": self.NEXT["needs"]}
-        self.assertIsNone(self.run_hook(self.card("Take my five answers for the invoice journal scope?", "", imported),
-                                        before))
-
-    def test_a_strip_counts_the_queue_as_it_is_now(self):
-        # Review of r217, round 3: after a batch, an earlier `queue done` strip still counted the item done after it.
-        clean = "Take my three answers for the multi-currency export scope?"
-        self.assertIsNone(self.run_hook(self.card(clean, self.STRIP), queue=3))
-        self.assertIn("counts 3 items, but the project's Queue holds 2 now", self.run_hook(self.card(clean, self.STRIP),
-                                                                                         queue=2))
-        # Verify-work of r217's second pass: a `queue add` after `queue done` raises the Queue past the printed count.
-        self.assertIsNone(self.run_hook(self.card(clean, self.STRIP), queue=4))
+                self.assertNotIn("This card is about", self.run_hook(reply, earlier, prompt, lines=lines))
 
     def test_no_child_done_running_or_quiet_reply_goes_back(self):
-        # r217's second pass: the rule reads a key the user typed on a card they saw, so none of these can carry one.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
-        self.assertIsNotNone(self.run_hook(cited))
+        cited = self.card(confirm=None, under="")
+        self.assertIn("This card is about", self.run_hook(cited))
         cases = {
             "a T3 delegated child": (cited, {"child": True}),
+            "a worker's thread": (cited, {"thread": "thread-r13"}),
             "a done reply": ("✅ **Invoice journal scope is with R12.**\n\n" + block(
                 {"state": "done", "needs": [], "options": [], "project": "books"}), {}),
             "a running reply": ("⏳ **R12 is building the journal fix, 1 min in**\n\n" + block(
                 {"state": "running", "elapsed": "1 min", "project": "books"}), {}),
-            "a quiet tick, its block alone": (block(self.NEXT), {}),
+            "a quiet tick, its block alone": (block(self.block_of([self.need(5, "multi-currency export scope")])), {}),
         }
         for name, (reply, extra) in cases.items():
             with self.subTest(name):  # a quiet tick after a typed prompt goes back, but for the card on screen
-                self.assertNotIn("This card is about", self.run_hook(reply, **extra) or "")
+                self.assertNotIn("This card is about", self.run_hook(reply, **extra))
 
-    def test_a_worker_thread_naming_the_project_passes(self):
-        # Review of r217: a worker's block carries its project too, but it holds no queue.
-        cited = self.card("Invoice journal scope is with its worker. Take my three answers?", "", confirm=None)
-        self.assertIsNotNone(self.run_hook(cited))
-        self.assertIsNone(self.run_hook(cited, thread="thread-r13"))
+    def test_a_notice_after_the_users_answer_doesnt_hide_it(self):
+        cited = self.card(confirm=None, under="")
+        notice = "R12 started the invoice journal fix."
+        self.assertIn("This card is about", self.run_hook(cited, notices=[(None, False, notice)]))
+        self.assertIn("This card is about", self.run_hook(cited, notices=[("Handing item 4 to R12.", False, notice)]))
+        self.assertEqual(self.run_hook(cited, notices=[("⏳ **R12 is building the journal fix**", True, notice)]), "",
+                         "the user saw a reply end the turn their answer started")
 
 
 class CardCheckWakes(unittest.TestCase):
