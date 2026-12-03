@@ -4967,6 +4967,11 @@ class ReadyGate(unittest.TestCase):
         self.assertIsNone(ready(two, requests=["casper"], events=[
             ("review_requested", "leo"), first, ("reviewed", "leo"), ("review_requested", "casper"),
             ("review_requested", "leo"), reworded, ("reviewed", "leo")]))
+        # A range over a row folded into another: the handoff sends both, gated or not, so ready
+        # passes once leo is asked; a handoff missing the folded row still holds it.
+        ranged = table + "\n**Gated.** D1–D2 review requested from `@leo`\n"
+        self.assertIsNone(ready(ranged, requests=["leo"], events=[handoff(("D1", ["leo"]), ("D2", ["leo"]))]))
+        self.assertIn("doesn't send D2 to anyone", ready(ranged, requests=["leo"], events=[handoff(("D1", ["leo"]))]))
         # "review requested" with no login: the handoff's reviewers are checked the same way.
         unnamed = table + "\n**Gated.** D1 mine · D2 review requested\n"
         self.assertIn("hasn't posted", ready(unnamed, requests=["bob"]))

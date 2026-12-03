@@ -81,6 +81,30 @@ class Plan(unittest.TestCase):
         everything = self.plan(facts=self.facts('**Gated:** review requested from @leo'))
         self.assertEqual([entry['reviewers'] for entry in everything['decisions']], [['leo'], ['leo'], ['leo']])
 
+    def test_a_verdict_sends_an_ungated_decision_it_names_with_its_decision_as_its_ask(self):
+        # DEV-4326 verify-work: a range over a folded row asked for review on D2, which the handoff
+        # never sent, so ready-gate waited on it forever. The author's call is final.
+        folded = {'id': 'D2', 'decision': 'Round the export the same way', 'code': 'packages/billing/b.ts:2',
+                  'gate': None, 'why': 'part of D1'}
+        ranged = self.plan(verdict(D1, folded, D4, D5), self.facts('**Gated.** D1–D2 review requested from @leo · D4, D5 mine'))
+        self.assertEqual([(entry['id'], entry['reviewers'], entry['ask']) for entry in ranged['decisions']],
+                         [('D1', ['leo'], 'Should totals be a public RPC?'), ('D2', ['leo'], 'Round the export the same way')])
+        self.assertIn("### D2 · no gate; the author's verdict sends it", ranged['comment'])
+        self.assertEqual(ranged['request'], ['leo'])
+        lone = {'id': 'D3', 'decision': 'Reuse the export query', 'code': 'packages/billing/q.ts:4', 'gate': None,
+                'why': 'follows packages/billing/r.ts:9'}
+        alone = self.plan(verdict(D1, lone, D4, D5), self.facts('**Gated.** D1, D4, D5 mine · D3 review requested from @leo'))
+        self.assertEqual([(entry['id'], entry['reviewers']) for entry in alone['decisions']], [('D3', ['leo'])])
+        # A colon-form verdict still sends the gated decisions only.
+        everything = self.plan(verdict(D1, lone, D4, D5), self.facts('**Gated:** review requested from @leo'))
+        self.assertEqual([entry['id'] for entry in everything['decisions']], ['D1', 'D4', 'D5'])
+
+    def test_a_verdict_on_a_d_number_the_gates_never_listed_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "D7 isn't in the gates' list; add its entry"):
+            self.plan(facts=self.facts(SENT + ' · D7 review requested from @leo'))
+        with self.assertRaisesRegex(ValueError, "D7, D8 aren't in the gates' list; add their entries"):
+            self.plan(facts=self.facts(SENT + ' · D7, D8 mine'))
+
     def test_nobody_to_suggest_is_refused_naming_the_decision(self):
         body = '**Gated.** D1 mine · D4 mine · D5 review requested'
         with self.assertRaisesRegex(ValueError, 'D5 asks for review, but names nobody'):
