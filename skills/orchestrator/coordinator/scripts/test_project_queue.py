@@ -111,6 +111,12 @@ class Queue(unittest.TestCase):
         self.assertEqual(q.show([], answered), "Nothing waits on the user.", "a queue's last item leaves no strip")
         self.assertEqual(project_md.queue_size(lines), len(q.read(lines)), "card-check reads the strip's count this way")
         self.assertIsNone(project_md.queue_size(list(BARE)))
+        bold = q.add(lines, "decide", "**AB** export", "coordinator", NOW)
+        self.assertTrue(q.show([named for named in q.read(lines) if named.id != bold.id], bold).startswith(
+            "✅ **\\*\\*AB\\*\\* export**: \n"), "a name's ** stays inside the bold")
+        self.assertEqual(q.openings("Export fix scope: five questions")[:3],
+                         ["✅ **Export**: ", "✅ **Export fix**: ", "✅ **Export fix scope**: "])
+        self.assertEqual(q.openings("Export fix scope: five questions")[-1], "✅ **Export fix scope: five questions**: ")
         named = q.add(lines, "decide", "keep <pre> out", "coordinator", NOW)
         self.assertTrue(q.show([named], replace(named, name="drop <pre>")).startswith(
             "✅ **drop &lt;pre>**: \nkeep &lt;pre> out 🟡"))

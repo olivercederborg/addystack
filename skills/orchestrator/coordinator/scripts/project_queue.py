@@ -238,20 +238,42 @@ def strip(items: list[Item], marked: bool = False) -> str:
     """The line a reply carries while the queue holds items: which it shows of how many,
     and the name and asker of the one, or the batch and each name of a card that shows
     several, each by its id, the number its need and the card give it. After `done`,
-    marked, it leads with what the card shows and 🟡, under the line that confirms the
-    answered item (show), so the reader sees the subject changed. On Dec 3, 2026 a user
-    answered one integration's scope with `a`, got a card on another subject whose
-    headline opened on the first, and asked "is this still for <it> or is it a different
-    one?"."""
+    marked, it is marked_strip's, under the line confirming the answered item."""
     shows = card(items)
-    needs = f"need{'s' if len(items) == 1 else ''} you"
+    if marked:
+        return marked_strip(shows, len(items))
     if len(shows) > 1:
         names = "; ".join(f"{item.id} {shown(item.name)}" for item in shows)
-        mark = " 🟡" if marked else ""
-        return f"{len(shows)} of {len(items)} need you, on one card{mark} · {shown(shows[0].batch)} · {names}"
-    if marked:
-        return f"{shown(items[0].name)} 🟡 · 1 of {len(items)} {needs} · {shown(items[0].source)}"
-    return f"1 of {len(items)} {needs} · {shown(items[0].name)} · {shown(items[0].source)}"
+        return f"{len(shows)} of {len(items)} need you, on one card · {shown(shows[0].batch)} · {names}"
+    return f"1 of {len(items)} need{'s' if len(items) == 1 else ''} you · {shown(items[0].name)} · {shown(items[0].source)}"
+
+
+def marked_strip(shows: list[Item], total: int) -> str:
+    """The strip after `done` for a card showing shows, of total items in the queue: what it
+    shows first, then 🟡, so the reader sees the subject changed. card-check builds the
+    same line to compare a reply's with. On Dec 3, 2026 a user answered one integration's
+    scope with `a`, got a card on another subject whose headline opened on the first, and
+    asked "is this still for <it> or is it a different one?"."""
+    if len(shows) > 1:
+        names = "; ".join(f"{item.id} {shown(item.name)}" for item in shows)
+        return f"{len(shows)} of {total} need you, on one card 🟡 · {shown(shows[0].batch)} · {names}"
+    return f"{shown(shows[0].name)} 🟡 · 1 of {total} need{'s' if total == 1 else ''} you · {shown(shows[0].source)}"
+
+
+def opening(name: str) -> str:
+    """The confirmation line's opening for an answered item's name: `✅ **<name>**: `, the
+    name as a reply writes it with each `*` escaped, so a name holding `**` stays inside
+    the bold. Escaping here, not refusing at `queue add`, keeps names `queue import` took
+    from a turn block, which no one typed into the queue."""
+    return f"✅ **{shown(name).replace('*', chr(92) + '*')}**: "
+
+
+def openings(name: str) -> list[str]:
+    """Each confirmation opening a reply may use for name: the whole name's, and each
+    leading part's that ends at a word's end, so `Export fix scope` opens for an item named
+    `Export fix scope: five questions`."""
+    ends = [at for at in range(1, len(name)) if name[at - 1].isalnum() and not name[at].isalnum()]
+    return [opening(name[:at]) for at in ends] + [opening(name)]
 
 
 def as_json(value) -> str:
@@ -272,6 +294,6 @@ def show(items: list[Item] | None, answered: Item | None = None) -> str:
     shows = card(items)
     listed = [f"  {item.id} {item.kind} · {shown(item.name)} · {shown(item.source)} · since {item.since}"
               + (f" · {item.batch}" if item.batch else "") for item in items]
-    confirm = [f"✅ **{shown(answered.name)}**: "] if answered else []
+    confirm = [opening(answered.name)] if answered else []
     return "\n".join([*confirm, strip(items, answered is not None),
                       f"needs: [{','.join(as_json(item.need()) for item in shows)}]", "queue:", *listed])
