@@ -54,15 +54,15 @@ Nov 23-27, 2026, 101 had named a PR in their own text that the card on screen di
 From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads showed
 again a card the user already had.
 
-It also sends back a coordinator's card about another queue item than the card the user's
-own latest prompt answered (subject_gap): its 🟡 headline holds a sentence before its
-question, or the line under it isn't the strip `project.py queue done` prints, marking the
-answered item ✅ and this card's 🟡. On Dec 3, 2026 a user answered one integration's
-scope card with `a`, got "<it> scope is with its worker. Take my three answers for
-cross-currency exports?", and asked "is this still for <it> or is it a different one?".
-Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 252 cards, 1 outside a ◆
-thread: each whose lead item changed after a typed answer, since none carried the strip,
-and 80 with a sentence before the question too."""
+It also sends back a coordinator's card once the user's own latest prompt answered the item
+the card above led with, gone from this card's needs and standing, when its 🟡 headline
+holds a sentence before its question, or the line under it isn't the strip `project.py
+queue done` prints, marking the answered item ✅ and this card's 🟡 (subject_gap). On Dec
+3, 2026 a user answered one integration's scope card with `a`, got "<it> scope is with its
+worker. Take my three answers for cross-currency exports?", and asked "is this still for
+<it> or is it a different one?".
+Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 210 cards, all in ◆
+threads, since none carried the strip, 64 of them with a sentence before the question too."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -404,13 +404,14 @@ SENTENCE = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\betc)[.!](?=\s+\S)",
 
 
 def subject_gap(reply, event):
-    """Why a coordinator's card on another subject than the card the user just answered
-    doesn't say so at a glance, or None. It counts as one when its block names a project,
-    as a coordinator's does, its headline is 🟡, and its first need's id, which the queue
-    never reuses, differs from the first need's of the card the user's own latest prompt
-    answered (user_turn.answered). Such a card goes back when its headline holds a sentence
-    before its question, or the line under it isn't the strip `project.py queue done`
-    prints, which marks the answered item ✅ and this card's 🟡. Outside a queue, ids
+    """Why a coordinator's card on another item than the one the user just answered doesn't
+    say so at a glance, or None. It counts as one when its block names a project, as a
+    coordinator's does, its headline is 🟡, and the first need of the card the user's own
+    latest prompt answered (user_turn.answered) is in neither this card's needs nor its
+    standing: the prompt answered it, rather than asked about it. Queue ids are never reused,
+    so that need is gone from the queue. Such a card goes back when its headline holds a
+    sentence before its question, or the line under it isn't the strip `project.py queue
+    done` prints, which marks the answered item ✅ and this card's 🟡. Outside a queue, ids
     restart each card, so a card without a project passes."""
     import turn_block, user_turn
     turn = turn_block.parse(reply)
@@ -428,8 +429,8 @@ def subject_gap(reply, event):
         shown = turn_block.parse(before) if before else None
     except turn_block.Malformed:
         shown = None
-    if not shown or not shown.needs or shown.needs[0].id == turn.needs[0].id:
-        return None
+    if not shown or not shown.needs or shown.needs[0].id in {need.id for need in turn.items}:
+        return None  # the same item, or one the prompt only asked about: still open on this card
     was, now = shown.needs[0], turn.needs[0]
     text, wrong = head.group("text").strip(), []
     if SENTENCE.search(text.rstrip("?")):
@@ -500,9 +501,10 @@ def main():
                            + ". End the reply with its turn block, and show each option's text, as the block writes "
                            'it, on its own Next line, as "- `a` → <text>"')
         reason = ". Also, ".join(reasons)
-        step = ("with the card's options and turn block fixed" if unpicked
-                else "with only that option reworded, or its other steps split into their own option" if found
-                else "with its headline and the line under it fixed")
+        steps = [("with the card's options and turn block fixed" if unpicked
+                  else "with only that option reworded, or its other steps split into their own option" if found
+                  else None), "with its headline and the line under it fixed" if subject else None]
+        step = ", and ".join(part for part in steps if part)
     else:
         return
     # Claude Code continues a Stop through additionalContext, shown as "Stop hook feedback";

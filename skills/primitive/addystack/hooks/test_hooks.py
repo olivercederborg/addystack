@@ -6071,6 +6071,15 @@ class CardCheckSubject(unittest.TestCase):
         self.assertIn("doesn't mark the answered item ✅ and this card's 🟡", sent)
         self.assertIn("with its headline and the line under it fixed", sent)
 
+    def test_a_push_option_and_a_subject_gap_name_both_fixes(self):
+        pushing = {**self.NEXT, "options": [{"key": "a", "class": "stop:push",
+                                             "text": "push the fix, which dismisses Ana's approval"}]}
+        sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?", "", pushing))
+        self.assertIn("push-gate would refuse it", sent)
+        self.assertIn("doesn't mark the answered item ✅", sent)
+        self.assertIn("with only that option reworded, or its other steps split into their own option, and with its "
+                      "headline and the line under it fixed", sent)
+
     def test_a_clean_headline_still_needs_the_strip(self):
         sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
                                        "1 of 3 need you · multi-currency export scope · R13"))
@@ -6094,6 +6103,15 @@ class CardCheckSubject(unittest.TestCase):
                                      ("a", "user")),
             "a prompt another agent sent": (self.card("R13 is back. Take its three answers?", ""), None,
                                             ("R13 finished its report.", "agent")),
+            # Verify-work of r217: a question about the card got a card leading with another item, the
+            # asked-about one still open on it, and the check asked for a ✅ on it.
+            "a question, the asked-about item still standing": (
+                self.card("Item 4 waits on this. Take my three answers first?", "",
+                          {**self.NEXT, "standing": self.ANSWERED["needs"]}), None, ("why five questions?", "user")),
+            "a question, the asked-about item still a need": (
+                self.card("Item 4 waits on this. Take my three answers first?", "",
+                          {**self.NEXT, "needs": self.NEXT["needs"] + self.ANSWERED["needs"]}), None,
+                ("why five questions?", "user")),
             "the queue's last item, answered": ("⏳ **R12 is building the journal fix, 1 min in**, then: report back\n\n"
                                                 + block({"state": "running", "elapsed": "1 min", "project": "books"}),
                                                 None, ("a", "user")),
