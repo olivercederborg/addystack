@@ -212,7 +212,11 @@ class Queue(Fixture, unittest.TestCase):
                       "| 1 | do | pull the laptop's dotfiles | coordinator |", self.text())
         self.assertTrue(self.text().index("## Queue") < self.text().index("## Decisions"))
         done = self.project("queue", "done", "2", "--answer", "-", stdin='keep it one release · the user: "a"\n').stdout
-        self.assertTrue(done.startswith("done 2: decide · keep the v1 export\n1 of 1 needs you · pull the laptop's dotfiles · coordinator\n"))
+        # The next card is on another subject, so a line confirming the answered item comes first.
+        self.assertTrue(done.startswith("done 2: decide · keep the v1 export\n✅ **keep the v1 export**: \npull the "
+                                        "laptop's dotfiles 🟡 · 1 of 1 needs you · coordinator\n"))
+        self.assertTrue(self.project("queue", "show").stdout.startswith("1 of 1 needs you · pull the laptop's dotfiles"),
+                        "show, with nothing just answered, keeps the plain strip")
         self.assertIn(f"merged 31ddd00.\n- {TODAY} · export-v2 <t3-thread://v2/e/8f> asked: keep the v1 export (queue 2, "
                       "decide) → keep it one release · the user: \"a\"\n", self.text())
         self.project("queue", "done", "1", "--answer", "pulled · the user: \"done.\nBoth machines.\"")
@@ -226,7 +230,8 @@ class Queue(Fixture, unittest.TestCase):
         self.assertIn("| # | Kind | Name | From | Since | Batch |", self.text())
         self.assertIn("| 1 | decide | keep the v1 export | coordinator |", self.text())
         out = self.project("queue", "done", "1", "--answer", "keep · the user: \"a\"").stdout
-        self.assertIn("2 of 2 need you, on one card · post · 2 post the reply to Ana on #41; 3 re-request Ana on #42\n"
+        self.assertIn("✅ **keep the v1 export**: \n2 of 2 need you, on one card 🟡 · post · 2 post the reply to Ana on #41; "
+                      "3 re-request Ana on #42\n"
                       'needs: [{"id":2,"kind":"review","name":"post the reply to Ana on #41"},'
                       '{"id":3,"kind":"review","name":"re-request Ana on #42"}]', out)
         self.assertIn("--batch takes one word", self.project("queue", "add", "review", "post it", "--batch", "post it",

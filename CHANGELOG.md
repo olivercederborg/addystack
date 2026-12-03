@@ -21,6 +21,12 @@ you had.
   memory on Linux. Its log is `~/.local/state/addystack/agent-memory-guard.log`, which the
   notice hook reads. `addystack doctor` fails while the unit is missing, stale, or not
   running. A sandbox gets no service.
+- **A coordinator's next card says it's about another item**: after you answer a card,
+  the reply opens on a short confirmation of it, `✅ **<item>**: <one sentence>`, then the
+  next card, its headline that item's question alone and a strip naming only that item, as
+  in `multi-currency export scope 🟡 · 1 of 3 need you · R13`. `project.py queue done`
+  prints both. `queue show` and a card shown again with no answer in between are
+  unchanged.
 - **A placeholder git identity stops at `git commit` and at the push**: a `git-identity`
   hook, on with the `recommended` preset, refuses a `git commit` whose author or committer
   would carry an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local`

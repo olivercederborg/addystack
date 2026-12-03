@@ -19,8 +19,8 @@ the kind of call a card can share with others of its kind waiting at the same mo
 `post` or `merge:<stack>`: `show` puts the top item and each other item of its batch on one
 card. On Nov 27, 2026 five review posts for one teammate took six separate goes over 95
 minutes, and one coordinator showed 40 post cards in a day. The user gets stuck runs first,
-then calls (decide and review), then Do items, oldest first within each, as the coordinator
-skill's step 5 orders them, behind what waited a day under the user's priority line
+then calls (decide and review), then Do items, oldest first within each, as `read` orders
+them, behind what waited a day under the user's priority line
 (project.py's `priority`) and then the items it names."""
 from __future__ import annotations
 
@@ -242,15 +242,37 @@ def card(items: list[Item]) -> list[Item]:
                    if top.batch and item.batch == top.batch and (whole or item.band == top.band))]
 
 
-def strip(items: list[Item]) -> str:
+def strip(items: list[Item], marked: bool = False) -> str:
     """The line a reply carries while the queue holds items: which it shows of how many,
     and the name and asker of the one, or the batch and each name of a card that shows
-    several, each by its id, the number its need and the card give it."""
+    several, each by its id, the number its need and the card give it. After `done`,
+    marked, it is marked_strip's, under the line confirming the answered item."""
     shows = card(items)
+    if marked:
+        return marked_strip(shows, len(items))
     if len(shows) > 1:
         names = "; ".join(f"{item.id} {shown(item.name)}" for item in shows)
         return f"{len(shows)} of {len(items)} need you, on one card · {shown(shows[0].batch)} · {names}"
     return f"1 of {len(items)} need{'s' if len(items) == 1 else ''} you · {shown(items[0].name)} · {shown(items[0].source)}"
+
+
+def marked_strip(shows: list[Item], total: int) -> str:
+    """The strip after `done` for a card showing shows, of total items in the queue: what it
+    shows first, then 🟡, so the reader sees the subject changed. On Dec 3, 2026 a user
+    answered one integration's scope with `a`, got a card on another subject whose headline
+    opened on the first, and asked "is this still for <it> or is it a different one?"."""
+    if len(shows) > 1:
+        names = "; ".join(f"{item.id} {shown(item.name)}" for item in shows)
+        return f"{len(shows)} of {total} need you, on one card 🟡 · {shown(shows[0].batch)} · {names}"
+    return f"{shown(shows[0].name)} 🟡 · 1 of {total} need{'s' if total == 1 else ''} you · {shown(shows[0].source)}"
+
+
+def opening(name: str) -> str:
+    """The confirmation line's opening for an answered item's name: `✅ **<name>**: `, the
+    name as a reply writes it with each `*` escaped, so a name holding `**` stays inside
+    the bold. Escaping here, not refusing at `queue add`, keeps names `queue import` took
+    from a turn block, which no one typed into the queue."""
+    return f"✅ **{shown(name).replace('*', chr(92) + '*')}**: "
 
 
 def as_json(value) -> str:
@@ -259,8 +281,10 @@ def as_json(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e")
 
 
-def show(items: list[Item] | None) -> str:
-    """What `project.py queue show` prints: the strip and the top item's need, then each item."""
+def show(items: list[Item] | None, answered: Item | None = None) -> str:
+    """What `project.py queue show` prints: the strip and the top item's need, then each item.
+    `queue done` passes the item it took off as answered: the reply's confirmation line opens
+    with `✅ **<answered>**: `, printed first, and the strip after it is marked."""
     if items is None:
         return ("This project has no Queue yet, so what waits on the user is unknown: start it with `queue import`, "
                 "with a turn block naming every call still open on standard input.")
@@ -269,4 +293,6 @@ def show(items: list[Item] | None) -> str:
     shows = card(items)
     listed = [f"  {item.id} {item.kind} · {shown(item.name)} · {shown(item.source)} · since {item.since}"
               + (f" · {item.batch}" if item.batch else "") for item in items]
-    return "\n".join([strip(items), f"needs: [{','.join(as_json(item.need()) for item in shows)}]", "queue:", *listed])
+    confirm = [opening(answered.name)] if answered else []
+    return "\n".join([*confirm, strip(items, answered is not None),
+                      f"needs: [{','.join(as_json(item.need()) for item in shows)}]", "queue:", *listed])

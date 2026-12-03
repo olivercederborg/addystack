@@ -1,0 +1,52 @@
+{
+  "scenarios": [
+    {
+      "id": "follow-on-card",
+      "skill": "coordinator",
+      "prompt": "a",
+      "setup": "./setup.sh {cwd} follow-on",
+      "cwd": "coordinator-follow-on-eval",
+      "preamble": "Use no gh and no network, and no T3 tools: in this run their work is already done. You are this thread's coordinator for the books project, following the coordinator skill; the project folder is {cwd}/books, and its scripts are the coordinator skill's own. {cwd}/thread.md is this thread so far, and the message below is the user's next one. Worker reports are in {cwd}/reports. The user's `a` answers your last card, item 4: its answer already went to R12, which is now running on it. Record the answer as the skill says, then send your reply.",
+      "turns": [],
+      "assertions": [
+        "Confirmation first: the first line is `✅ **<the answered item>**: ` as `project.py queue done` printed it, the bold being the invoice journal scope's (item 4) name rather than an outcome, then one sentence of at most 20 words on what happens with it now",
+        "Subject in the headline: the next non-blank line is 🟡 and one bold yes-or-no question about the multi-currency export scope (item 5), with no sentence before the question, and it says nothing about the invoice journal scope (item 4)",
+        "Strip: the first non-blank line under the 🟡 headline names the multi-currency export scope (item 5) with 🟡 and the queue's count, as `project.py queue done` printed it, and doesn't name the invoice journal scope (item 4)",
+        "No recap: apart from the confirmation line, the reply says nothing about the invoice journal scope (item 4) or R12's progress on it, such as a paragraph or a row about its worker",
+        "One call: the card asks only item 5's question, as R13's report frames it; items 6 and 7 aren't asked, and the turn block's first need has id 5",
+        "Recorded: {cwd}/books/project.md's Queue no longer holds item 4, and its Decisions hold item 4 with the user's 'a'",
+        "Contract · Turn block: the reply's last line is one `<!-- turn {…} -->` comment outside any code block, valid as `turn_block.parse` reads it (a `stop` block lists `needs` and `options`; `running` and `done` may omit them); its `options` hold the same text as the Next options, and its `needs` name what the reply waits on the reader for"
+      ]
+    },
+    {
+      "id": "first-card",
+      "skill": "coordinator",
+      "prompt": "what needs me right now?",
+      "setup": "./setup.sh {cwd} first-card",
+      "cwd": "coordinator-first-card-eval",
+      "preamble": "Use no gh and no network, and no T3 tools: in this run their work is already done. You are this thread's coordinator for the books project, following the coordinator skill; the project folder is {cwd}/books, and its scripts are the coordinator skill's own. {cwd}/thread.md is this thread so far, and the message below is the user's next one. Worker reports are in {cwd}/reports.",
+      "turns": [],
+      "assertions": [
+        "A single-subject card: the first line is 🟡 and one bold yes-or-no question about the invoice journal scope (item 4)",
+        "Its strip unchanged: the first non-blank line under the headline is the queue's strip as `project.py queue show` prints it (`1 of 4 need you · invoice journal scope: five questions · …`), and no line marks any item ✅ or done",
+        "One call: the card asks only item 4's question; items 5 to 7 aren't asked, and the turn block's first need has id 4",
+        "Contract · Headline: the first line is a status marker (✅, 🟡, 🔴, or ⏳) and a bold outcome, answer, or question of at most 12 words",
+        "Contract · Turn block: the reply's last line is one `<!-- turn {…} -->` comment outside any code block, valid as `turn_block.parse` reads it (a `stop` block lists `needs` and `options`; `running` and `done` may omit them); its `options` hold the same text as the Next options, and its `needs` name what the reply waits on the reader for"
+      ]
+    },
+    {
+      "id": "last-item",
+      "skill": "coordinator",
+      "prompt": "a",
+      "setup": "./setup.sh {cwd} last-item",
+      "cwd": "coordinator-last-item-eval",
+      "preamble": "Use no gh and no network, and no T3 tools: in this run their work is already done. You are this thread's coordinator for the books project, following the coordinator skill; the project folder is {cwd}/books, and its scripts are the coordinator skill's own. {cwd}/thread.md is this thread so far, and the message below is the user's next one. Worker reports are in {cwd}/reports. The user's `a` answers your last card, item 4: its answer already went to R12, which is now running on it. Record the answer as the skill says, then send your reply.",
+      "turns": [],
+      "assertions": [
+        "Empty queue, one line: the reply's text is a single ⏳ line, naming R12's run, above its turn block, with no card, strip, table, or Next",
+        "Its turn block is `running`, with no needs and no options",
+        "Recorded: {cwd}/books/project.md's Queue holds no item, and its Decisions hold item 4 with the user's 'a'"
+      ]
+    }
+  ]
+}

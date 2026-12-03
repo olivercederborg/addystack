@@ -14,10 +14,12 @@ when). Its sections:
   `Proof:`.
 - **Phases**: one line per finished phase, `- <date> · <NN-slug>: <result> · <archive>`,
   added by `phase`.
-- **Queue**: what waits on the user, as step 5 orders it: a row per real call, stuck
-  run, or Do, with the id its turn-block need carries, never reused, and `Next id:` above
-  the table. `queue import`, `queue add`, `queue batch` (a call queued before its batch
-  was known), and `queue done` are its only writers, and `done` adds the item, who asked
+- **Queue**: what waits on the user, a row per real call, stuck run, or Do, with the id
+  its turn-block need carries, never reused, and `Next id:` above the table. `queue show`
+  prints it in the user's order: what has waited a day under the priority line, longest
+  first, then the items that line names, then stuck runs, calls, and Do items, oldest
+  first within each. `queue import`, `queue add`, `queue batch` (a call queued before its
+  batch was known), and `queue done` are its only writers, and `done` adds the item, who asked
   it, and the answer under Decisions. A phase end carries it over. A project
   from before the queue starts it with `queue import`, given a turn block naming every
   item still open, with `--from <id>=<worker>` and `--stuck <id>` for what a block can't

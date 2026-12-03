@@ -185,9 +185,8 @@ settles; only those reach the user.
 **The queue**: each real call, stuck run, and Do the user owes goes into project.md's
 Queue as it arises, with `scripts/project.py <folder> queue add <kind> "<name>" --from
 "<worker> <thread link>"`, and `--batch <kind>` (`post`, `merge:<stack>`, `follow-ups`)
-for a call with no ⚠️ row a [batch card](references/views.md#batch-card) can share. It
-orders what waited a day under the priority, its items, then stuck runs, calls, and Do
-items, oldest first. While it holds one, a reply with text ends on the top item and its batch: the
+for a call with no ⚠️ row a [batch card](references/views.md#batch-card) can share.
+While it holds one, a reply with text ends on the top item and its batch: the
 [decision card](references/views.md#decision-card-example) the first time, then its
 question, strip, and Next. `queue show` prints the strip and the needs that lead the
 turn block's. A wake that changes nothing the user must do or know is quiet, its turn
@@ -196,8 +195,10 @@ finish, a failure, or an eta off by half.
 
 **Answer, then next.** When the user answers, send the answer as above, quoting their
 words, and run `queue done <id> --answer "<the pick> · the user: '<their words>'"` per
-item. In the same reply, show the next item with no recap. With the queue empty, the
-reply is one line: a ⏳ line while any worker runs, else a **Done** line.
+item. The reply's line 1 is the `✅ **<item>**: ` line it printed, ending on what happens
+to it now in ≤20 words (one for a batch), then the next card: its headline the question
+alone, its strip below. An empty queue's reply is one ⏳ line while a worker
+runs, else **Done**.
 
 **Done when:** every answer is sent and off the queue, and the reply ends on the queue's
 top item or the one-line status.
