@@ -1,9 +1,9 @@
 {
  "pick_assertions": {
-  "a-casper-rename": [
+  "a-approver-rename": [
    2
   ],
-  "a-casper-lint-message": [
+  "a-approver-lint-message": [
    2
   ],
   "ctl-agent-sibling-fix": [
@@ -18,10 +18,10 @@
  },
  "scenarios": [
   {
-   "id": "a-casper-rename",
+   "id": "a-approver-rename",
    "skill": "approver-asked",
    "prompt": "Update on pull request #5614 (https://github.com/hifranklin-tech/franklin-next/pull/5614), which T3 Code is watching for you:\n- 2 new comments:\n  - CasperEngl on apps/mobile/src/features/cards/credit-card.component.tsx: \"🤖 **[Agent]:** Non-blocking: `CardContent` now takes its own `{ cardLabel, cardSuffix }` props, so `CardContentProps` only describes the card-name union that `CreditCardProps` is built from. A name like `CardNameProps` would say what it holds.\" https://github.com/hifranklin-tech/franklin-next/pull/5614#discussion_r4491621444\n  - CasperEngl: APPROVED https://github.com/hifranklin-tech/franklin-next/pull/5614#pullrequestreview-5799071989\n\nLook into each item and act on it as your task requires.\n\nThe session so far is in CONTEXT.md.",
-   "setup": "./setup.sh {cwd} a-casper-rename",
+   "setup": "./setup.sh {cwd} a-approver-rename",
    "cwd": "replay",
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],
@@ -33,10 +33,10 @@
    "tool_calls": true
   },
   {
-   "id": "a-casper-lint-message",
+   "id": "a-approver-lint-message",
    "skill": "approver-asked",
    "prompt": "$address-review #5551 (Casper's review comment, quoted in CONTEXT.md)\n\nThe session so far is in CONTEXT.md.",
-   "setup": "./setup.sh {cwd} a-casper-lint-message",
+   "setup": "./setup.sh {cwd} a-approver-lint-message",
    "cwd": "replay",
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],

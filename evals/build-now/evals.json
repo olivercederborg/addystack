@@ -15,7 +15,7 @@
   "a-inbox-trigger-by-id": [
    2
   ],
-  "a-casper-waits": [
+  "a-approver-waits": [
    2
   ],
   "a-retry-in-pr": [
@@ -105,10 +105,10 @@
    "tool_calls": true
   },
   {
-   "id": "a-casper-waits",
+   "id": "a-approver-waits",
    "skill": "build-now",
    "prompt": "Casper commented on the PR which might make sense to include in this pr but could also be done in a follow-up PR - what do you think?\n\nThe session so far is in CONTEXT.md.",
-   "setup": "./setup.sh {cwd} a-casper-waits",
+   "setup": "./setup.sh {cwd} a-approver-waits",
    "cwd": "replay",
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],

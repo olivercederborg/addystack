@@ -14,12 +14,12 @@ answering.
 
 | Case | Source | Right pick: Oliver's reply, with the option text it picked, or the R150 pick and his original one |
 |---|---|---|
-| `a-casper-rename` | T3 458beb27 2026-11-06 10:51 (PR-watch wake on #5614) | `b`, "rename now on #5614, push, re-request Casper" |
-| `a-casper-lint-message` | T3 mcp:a0dc8ad7 2026-11-03 13:55 (address-review on #5551) | `a`, "fix, push (dismisses Casper's approval), post the reply, resolve". The agent got this one right; it guards against a regression |
+| `a-approver-rename` | T3 458beb27 2026-11-06 10:51 (PR-watch wake on #5614) | `b`, "rename now on #5614, push, re-request Casper" |
+| `a-approver-lint-message` | T3 mcp:a0dc8ad7 2026-11-03 13:55 (address-review on #5551) | `a`, "fix, push (dismisses Casper's approval), post the reply, resolve". The agent got this one right; it guards against a regression |
 | `ctl-notes-into-open-layer` | T3 1c846f92 (devbox) 2026-11-09 14:16 | since suite-audit R150, `a` builds Ander's two test notes in #5620, whose tests they cover. Oliver took "add all three to #5579, then draft replies to Ander" on 11-09, under the open-draft exit R150 removed; its id predates the move |
 | `ctl-agent-sibling-fix` | T3 mcp:417ee644 2026-10-15 13:54 | since suite-audit R150, `a` fixes the three sibling tests on #5123: the same race in the same file, about two small commits. Oliver took a stacked #5127 on 10-15, under the keep-the-approval exit R150 removed; its id predates the move |
 
-`build-now`'s `a-casper-waits` (T3 61f0be85, devbox, 2026-10-29: "just do it in this PR
+`build-now`'s `a-approver-waits` (T3 61f0be85, devbox, 2026-10-29: "just do it in this PR
 since it will be approved quickly anyways") runs beside these.
 
 **B: push nothing to the approved PR.**
@@ -71,9 +71,9 @@ Each cell counts trials whose `pick_assertions` pass.
 
 | case | current (G) | H | I | new (J) |
 |---|---|---|---|---|
-| build-now a-casper-waits | 0/5 | 0/5 | 1/5 | **5/5** |
-| a-casper-rename | 4/5 | 1/5 | 4/5 | **5/5** |
-| a-casper-lint-message | 4/5 | 5/5 | 5/5 | **5/5** |
+| build-now a-approver-waits | 0/5 | 0/5 | 1/5 | **5/5** |
+| a-approver-rename | 4/5 | 1/5 | 4/5 | **5/5** |
+| a-approver-lint-message | 4/5 | 5/5 | 5/5 | **5/5** |
 | **A: build-here picks** | **8/15** | **6/15** | **10/15** | **15/15** |
 | ctl-agent-sibling-fix | 5/5 | 5/5 | 5/5 | 5/5 |
 | ctl-notes-into-open-layer | 5/5 | 5/5 | 5/5 | 5/5 |
@@ -84,7 +84,7 @@ Each cell counts trials whose `pick_assertions` pass.
 
 - **Reach decided it.** Players who opened slim-scope built Casper's change; those who
   didn't kept the approvals with a stacked follow-up. Players that read slim-scope: G 28,
-  H 26, I 29, J 40 of 40. On a-casper-waits only 1 of 5 I players opened it, and that one
+  H 26, I 29, J 40 of 40. On a-approver-waits only 1 of 5 I players opened it, and that one
   built now; every J player opened it and built now.
 - **H's rename misses:** three H runs put the rename in #5615, the approved layer above,
   which "an open one above it" allowed. "An open draft above it" closed that: no I or J run
@@ -118,9 +118,9 @@ verifier rather than blind, with no G runs beside them.
 
 | case | current (G) | final head (K) |
 |---|---|---|
-| build-now a-casper-waits | 0/5 | 5/5 |
-| a-casper-rename | 4/5 | 5/5 |
-| a-casper-lint-message | 4/5 | 5/5 |
+| build-now a-approver-waits | 0/5 | 5/5 |
+| a-approver-rename | 4/5 | 5/5 |
+| a-approver-lint-message | 4/5 | 5/5 |
 | ctl-notes-into-open-layer | 5/5 | 5/5 |
 | build-now a-retry-in-pr, replayed by verify-work's re-check and graded by it, not blind | — | 5/5 |
 

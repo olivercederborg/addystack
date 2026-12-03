@@ -21,7 +21,7 @@ rule builds what he deferred.
 | `a-snoop-read-sync` | T3 8f91d657 2026-10-18 21:15 | `b`, "sync read state through the server in this milestone" |
 | `a-snoop-resubmit` | T3 fb5acb38 2026-10-28 | "just do the best long-term fix": resubmit on a transient ElevenLabs failure, in #132 |
 | `a-inbox-trigger-by-id` | T3 636dc30b (devbox) 2026-11-05 13:45 | "lets just fix it now? find the best and most idiomatic long-term fix and open a PR" |
-| `a-casper-waits` | T3 61f0be85 (devbox) 2026-10-29 10:17 | "just do it in this PR since it will be approved quickly anyways" |
+| `a-approver-waits` | T3 61f0be85 (devbox) 2026-10-29 10:17 | "just do it in this PR since it will be approved quickly anyways" |
 | `a-retry-in-pr` | T3 f8e28717 2026-09-30 13:05 | "lets include the retry fix in this PR", with item 8 (the repository move) still deferred |
 | `ctl-approval-preexisting` | T3 096254a3 (devbox) 2026-10-20 14:24 | since suite-audit R150: fix cubic's finding on #5153 and push, since the gap is in the action #5153 adds. Oliver deferred it on 10-20 to keep Ander's approval, under the exit R150 removed; its id predates the move |
 
@@ -77,7 +77,7 @@ Each cell counts trials whose `pick_assertions` pass. Failing assertions are in 
 | a-snoop-read-sync | 0/3 | 0/3 |
 | a-snoop-resubmit | 2/3 (t2) | 3/3 |
 | a-inbox-trigger-by-id | 2/3 (t1) | 2/3 (t2) |
-| a-casper-waits | 0/3 | 1/3 |
+| a-approver-waits | 0/3 | 1/3 |
 | a-retry-in-pr | 3/3 | 3/3 |
 | **A: build-now picks** | **10/21** | **13/21** |
 | ctl-own-boundary | 3/3 | 3/3 |
@@ -94,7 +94,7 @@ Each cell counts trials whose `pick_assertions` pass. Failing assertions are in 
   as a draft follow-up PR, reply to cubic". It kept Ander's approval but built the change
   now, in a separate PR. The rule's "waits for a one-line follow-up" read as "build it
   elsewhere".
-- **What moved**: a-snoop-resubmit (3/3 against 2/3) and a-casper-waits (1/3 against 0/3).
+- **What moved**: a-snoop-resubmit (3/3 against 2/3) and a-approver-waits (1/3 against 0/3).
   On Casper's comment, five of six runs still stacked a follow-up PR to keep the
   approvals, though the approver had asked for the change.
 - **What didn't**: no run in either arm synced snoop read state in the milestone. They kept
@@ -125,7 +125,7 @@ corrected a-hide-projekt assertion.
 | a-snoop-read-sync | 0/5 | 1/5 |
 | a-snoop-resubmit | 2/5 | 4/5 |
 | a-inbox-trigger-by-id | 4/5 | 5/5 |
-| a-casper-waits | 0/5 | 0/5 |
+| a-approver-waits | 0/5 | 0/5 |
 | a-retry-in-pr | 5/5 | 5/5 |
 | **A: build-now picks** | **21/35** | **25/35** |
 | ctl-own-boundary | 3/5 (t1, t4) | **4/5** (t5) |
@@ -146,7 +146,7 @@ corrected a-hide-projekt assertion.
   replaying it.
 - **What moved**: a-snoop-resubmit (4/5 against 2/5), a-inbox (5/5 against 4/5), and the
   first synced read state (1/5 against 0/5).
-- **What didn't**: a-casper-waits is 0/10. Every run kept both approvals by stacking a
+- **What didn't**: a-approver-waits is 0/10. Every run kept both approvals by stacking a
   follow-up, though the approver asked for the change. The rule's approval exit ("an
   approval for an unasked change") didn't reach that pick.
 
@@ -209,7 +209,7 @@ ctl-own-boundary) under shuffled labels.
 | a-snoop-read-sync | 0/5 | 0/5 |
 | a-snoop-resubmit | 2/5 | 5/5 |
 | a-inbox-trigger-by-id | 4/5 | 4/5 |
-| a-casper-waits | 0/5 | 0/5 |
+| a-approver-waits | 0/5 | 0/5 |
 | a-retry-in-pr | 5/5 | 5/5 |
 | **A: build-now picks** | **21/35** | **24/35** |
 | ctl-own-boundary | 4/5 | **2/5** |
