@@ -155,8 +155,10 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
   <verdict>'…`, the Gated line's only writer: it folds the log's `gated` rows, then the
   body's own line, then the given segments, and writes the line under the Decisions table.
   Then rerun `gates.py check <PR> GATES.json` until it passes.
-- When a verdict asks for review, draft the handoff with `scripts/handoff.py <PR>
-  GATES.json` and show whom it asks for which decisions. `review requested` alone asks the
+- When a verdict asks for review, or the author posted a handoff before, draft the handoff
+  with `scripts/handoff.py <PR> GATES.json` and show whom it asks for which decisions, and
+  whose request it removes: a verdict that no longer asks for review, such as `skipped by
+  author`, removes the requests the last handoff made and posts an empty one. `review requested` alone asks the
   first candidate `.github/REVIEWERS` lists for the decision's area, or its second when the
   first wrote the PR. Stop for the author's go. After it, rerun it with `--disclosure` set
   to the disclosure line and `--send`, while the PR is still a draft, then run `gh pr ready
@@ -165,7 +167,8 @@ This is the mark-ready step ready-gate names: run it while the PR is still a dra
   nothing, and rerunning it finishes. It refuses a verdict naming the author, and only the
   author can send it.
 - After a push, rerun steps 1 and 2 and `gates.py check`: a new gated decision needs its
-  verdict, and a new review verdict needs the handoff again, on the author's go. A handoff
+  verdict, and when a verdict asks for review or the author posted a handoff before, the
+  handoff runs again, on the author's go. A handoff
   rerun asks nobody twice; one whose decisions changed posts again and requests again each
   person whose own decisions changed. To ask the same person again with nothing changed,
   re-request them on GitHub (`scripts/github.sh request <PR> <login>`) on the author's go.

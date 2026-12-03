@@ -159,9 +159,16 @@ class Plan(unittest.TestCase):
         # leo's request is already gone: nothing to remove.
         gone = self.plan(facts=self.facts(moved, handoffs=[last], requested=['casper']))
         self.assertEqual((gone['remove'], gone['request']), (['casper'], ['casper']))
-        # No verdict asks for review now: the empty handoff posts and removes both.
-        none = self.plan(facts=self.facts('**Gated:** skipped by author', handoffs=[last], requested=['leo', 'casper']))
-        self.assertEqual((none['post'], none['remove'], none['request']), (True, ['leo', 'casper'], []))
+
+    def test_skipped_by_author_after_a_handoff_removes_both_requests_and_posts(self):
+        # DEV-4326 review: once no verdict asked for review, the handoff never ran again, so the
+        # requests it made kept holding the merge.
+        last = self.earlier()
+        skipped = self.plan(facts=self.facts('**Gated:** skipped by author', handoffs=[last], requested=['leo', 'casper']))
+        self.assertEqual((skipped['post'], skipped['why'], skipped['remove'], skipped['request']),
+                         (True, 'decisions changed', ['leo', 'casper'], []))
+        self.assertEqual(handoff.read(skipped['comment'])['decisions'], [])
+        self.assertIn('**Needs a human** · 0 decisions at `aaaaaaa` · asking: nobody', skipped['comment'])
 
     def test_a_send_that_stops_partway_is_finished_by_the_next_plan(self):
         # The comment posts last, so until it does the author's last handoff is the old one.
