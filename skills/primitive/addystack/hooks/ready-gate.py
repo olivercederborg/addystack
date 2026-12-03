@@ -7,8 +7,11 @@ A result matches on patch-id, as a verdict does, so a clean rebase keeps it and 
 commit needs another. A skip passes, and the user sees its reason.
 In a checkout whose policy names a review App (resolved.py), a `gh pr ready` whose PR body
 has Decisions-table rows also needs the author's Gated line (gated_line.py), and each login
-it sends a decision to needs a live review request or a review on the PR: the author's agent
-writes both with request-human-review's mark-ready step, which the denial names.
+it sends a decision to needs a live review request, or a review after a request for theirs,
+as the PR's timeline orders them. A verdict that asks for review without naming anyone
+needs the author's handoff comment, whose v2 block names each reviewer, and they're checked
+the same way. The author's agent writes both with request-human-review's mark-ready step,
+which the denial names.
 In Nov 2026, R58 found no review-loop at all on three work-repo PRs a teammate later
 caught bugs in, and on a doc stack it ran on one layer but not the ones the teammate
 commented on. R59 found that review-loop's text catches those bugs when it runs at the
@@ -28,13 +31,15 @@ heredoc, a create or submit aimed at a repo other than `origin` (`-R`, `GH_REPO`
 through `workdir`, and a hook timeout, which Codex lets through. `gh stack submit` without
 `--auto` in a terminal opens an editor whose new PRs default to ready; agents run it
 without a terminal, which opens drafts."""
-import json, os, re, signal, subprocess, sys
+import json, os, re, signal, subprocess, sys, urllib.parse
 
 from shell_dirs import (ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, joined,
                         origin, same_repo, unreadable)
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~", 1)
+# The block request-human-review's handoff.py ends its comment with: v2 JSON naming each reviewer.
+HANDOFF = re.compile(r"<!-- addystack-handoff:v2\n(.*?)\n-->", re.S)
 # Under the manifest's 60 s, so a slow check still denies; tests shorten it.
 SECONDS = int(os.environ.get("READY_GATE_SECONDS", "45"))
 
@@ -213,12 +218,12 @@ def run(cwd, *cmd):
 def targets(kind, args, cwd):
     """The checkout to check in, and (label, base, head, pr) for each PR the command marks
     ready: base and head as refs or SHAs, and pr, for a `gh pr ready`, as `gh pr view` reads
-    its body, requested reviewers and reviews; None for a PR not yet open."""
+    its body, requested reviewers and author; None for a PR not yet open."""
     repo = gh_flag(args, "-R", "--repo")
     if kind == "ready":
         positional = gh_options(args)[1]
         pr = json.loads(run(cwd, "gh", "pr", "view", *positional[:1], *(["-R", repo] if repo else []),
-                            "--json", "number,url,baseRefName,baseRefOid,headRefOid,body,reviewRequests,reviews"))
+                            "--json", "number,url,baseRefName,baseRefOid,headRefOid,body,reviewRequests,author"))
         # A PR another repo holds (-R, GH_REPO, its URL, or gh's pick in a fork's clone) is fetched from it.
         home = re.sub(r"/pull/\d+/?$", "", pr["url"])
         # A ready that names its repo (-R, GH_REPO) and runs outside any checkout, as `cd ~ && gh
@@ -267,10 +272,51 @@ def targets(kind, args, cwd):
     return cwd, found
 
 
+def timeline(pr, cwd):
+    """The PR's review requests, reviews and comments, oldest first: [{event, login, body}]."""
+    url = pr["url"].rstrip("/")
+    owner, name = url.split("/")[-4:-2]
+    host = urllib.parse.urlparse(url).hostname
+    events = run(cwd, "gh", "api", *(["--hostname", host] if host and host != "github.com" else []), "--paginate",
+                 f"repos/{owner}/{name}/issues/{pr['number']}/timeline", "--jq",
+                 '.[] | select(.event == "review_requested" or .event == "reviewed" or .event == "commented") '
+                 '| {event, login: (if .event == "review_requested" then .requested_reviewer.login '
+                 'else (.user.login // .actor.login) end), body: (if .event == "commented" then .body else null end)} '
+                 '| tojson')
+    return [json.loads(event) for event in events.splitlines() if event.strip()]
+
+
+def answered(events, login):
+    """Whether login reviewed the PR after a request for their review: an older review asked for
+    nothing this PR's author sends them."""
+    asked = False
+    for event in events:
+        if (event.get("login") or "").lower() == login.lower():
+            if event["event"] == "review_requested":
+                asked = True
+            elif event["event"] == "reviewed" and asked:
+                return True
+    return False
+
+
+def handoff_reviewers(events, author):
+    """Each login the PR author's last handoff comment sends a decision to, or None without one."""
+    found = None
+    for event in events:
+        if event["event"] == "commented" and (event.get("login") or "").lower() == author.lower():
+            for block in HANDOFF.findall(event.get("body") or "")[-1:]:
+                try:
+                    found = [login for decision in json.loads(block)["decisions"] for login in decision["reviewers"]]
+                except (ValueError, KeyError, TypeError):
+                    pass
+    return found
+
+
 def ungated(label, pr, cwd):
     """Why a PR can't go ready yet in a checkout whose policy names a review App: a body with
     Decisions-table rows needs the author's Gated line, and each login it sends a decision to
-    needs a live review request or a review on the PR."""
+    needs a live review request, or a review after a request for theirs. A verdict that asks for
+    review without naming anyone needs the author's handoff, whose reviewers count the same way."""
     body = pr.get("body") or ""
     if not any(gated_line.TABLE_ROW.match(row) for row in body.splitlines()) or not resolved.policy(cwd).review:
         return []
@@ -280,11 +326,26 @@ def ungated(label, pr, cwd):
         return [f"{label}'s Gated line can't be read ({error})"]
     if line is None:
         return [f"{label} has Decisions rows but no Gated line, the author's verdict on each gated decision"]
-    asked = {(request.get("login") or "").lower() for request in pr.get("reviewRequests") or []} | \
-        {((review.get("author") or {}).get("login") or "").lower() for review in pr.get("reviews") or []}
-    waiting = [login for login in gated_line.reviewers(line) if login.lower() not in asked]
-    return [f"{label}'s Gated line sends decisions to {', '.join(waiting)}, with no review request or review "
-            "on it yet"] if waiting else []
+    verdicts_given = ([(line.everything, gated_line.reviewers(line))] if line.everything is not None
+                      else [(verdict.text, verdict.reviewers) for verdict in line.verdicts.values()])
+    unnamed = any(gated_line.ASKS.match(text) and not logins for text, logins in verdicts_given)
+    needed = gated_line.reviewers(line)
+    if not needed and not unnamed:
+        return []
+    events = timeline(pr, cwd)
+    if unnamed:
+        sent = handoff_reviewers(events, (pr.get("author") or {}).get("login") or "")
+        if sent is None:
+            return [f"{label}'s Gated line asks for review without naming whom, and the author's handoff, which names "
+                    "them, hasn't posted"]
+        once = {}
+        for login in needed + sent:
+            once.setdefault(login.lower(), login)
+        needed = list(once.values())
+    live = {(request.get("login") or "").lower() for request in pr.get("reviewRequests") or []}
+    waiting = [login for login in needed if login.lower() not in live and not answered(events, login)]
+    return [f"{label}'s Gated line sends decisions to {', '.join(waiting)}, with no live review request, nor a "
+            "review after one"] if waiting else []
 
 
 def mark_ready_step():

@@ -4794,6 +4794,8 @@ elif a[:2] == ["stack", "view"]:
     print(json.dumps(s["stack"]))
 elif a[:2] == ["repo", "view"]:
     print("main")
+elif a[:1] == ["api"] and any(arg.endswith("/timeline") for arg in a):
+    print("\n".join(json.dumps(event) for event in s.get("timeline", [])))
 else:
     sys.exit(1)
 """
@@ -4894,12 +4896,15 @@ class ReadyGate(unittest.TestCase):
         table = ("**Decisions.** D1–D2\n\n| # | Decision |\n|---|---|\n| D1 | Store totals in cents |\n"
                  "| D2 | Drop the legacy table |\n")
 
-        def ready(body, requests=(), reviews=()):
+        def ready(body, requests=(), events=()):
+            """`gh pr ready 12`'s denial with this body, live requests, and timeline, oldest first:
+            (event, login) or (event, login, body)."""
             scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
             for key in ("12", "current"):
-                scenario["prs"][key].update(body=body, reviewRequests=[{"__typename": "User", "login": login}
-                                                                       for login in requests],
-                                            reviews=[{"author": {"login": login}, "state": "COMMENTED"} for login in reviews])
+                scenario["prs"][key].update(body=body, author={"login": "carol"},
+                                            reviewRequests=[{"__typename": "User", "login": login} for login in requests])
+            scenario["timeline"] = [{"event": event, "login": login, "body": (rest or [None])[0]}
+                                    for event, login, *rest in events]
             pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
             return self.denial("gh pr ready 12")
 
@@ -4914,9 +4919,24 @@ class ReadyGate(unittest.TestCase):
         skill.write_text("---\nname: request-human-review\n---\n")
         self.assertIn(f"Read `{skill.resolve()}` and follow its mark-ready step", ready(table))
         line = table + "\n**Gated.** D1 mine · D2 review requested from `@leo`\n"
-        self.assertIn("#12's Gated line sends decisions to leo, with no review request or review on it yet", ready(line))
+        waiting = "#12's Gated line sends decisions to leo, with no live review request, nor a review after one"
+        self.assertIn(waiting, ready(line))
         self.assertIsNone(ready(line, requests=["Leo"]))
-        self.assertIsNone(ready(line, reviews=["leo"]))
+        # A review counts only after a request for it: an older review, or a request removed
+        # before any review, asked for nothing the author sends now.
+        self.assertIsNone(ready(line, events=[("review_requested", "leo"), ("reviewed", "Leo")]))
+        self.assertIn(waiting, ready(line, events=[("reviewed", "leo")]))
+        self.assertIn(waiting, ready(line, events=[("reviewed", "leo"), ("review_requested", "leo")]))
+        self.assertIn(waiting, ready(line, events=[("review_requested", "ann"), ("reviewed", "leo")]))
+        # "review requested" with no login: the author's handoff names whom, checked the same way.
+        unnamed = table + "\n**Gated.** D1 mine · D2 review requested\n"
+        handoff = 'Needs a human\n<!-- addystack-handoff:v2\n{"decisions": [{"id": "D2", "reviewers": ["bob"]}]}\n-->\n'
+        self.assertIn("#12's Gated line asks for review without naming whom, and the author's handoff, which names "
+                      "them, hasn't posted", ready(unnamed))
+        self.assertIn("asks for review without naming whom", ready(unnamed, events=[("commented", "dave", handoff)]))
+        self.assertIn("#12's Gated line sends decisions to bob, with no live review request",
+                      ready(unnamed, events=[("commented", "carol", handoff)]))
+        self.assertIsNone(ready(unnamed, requests=["bob"], events=[("commented", "carol", handoff)]))
         self.assertIsNone(ready(table + "\n**Gated:** skipped by author\n"))
         self.assertIn("#12's Gated line can't be read (the Gated line's segment 'agreed' isn't",
                       ready(table + "\n**Gated.** agreed\n"))
