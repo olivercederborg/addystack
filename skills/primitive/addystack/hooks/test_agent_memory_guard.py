@@ -23,6 +23,8 @@ CODEX = proc(90, 50, argv=("/x/bin/codex", "app-server"))
 MACOS = unittest.skipUnless(sys.platform == "darwin", "libproc is macOS-only")
 # Tests that read real processes through /proc.
 LINUX = unittest.skipUnless(sys.platform.startswith("linux"), "/proc is Linux's")
+# Tests of the kill rules, which run on macOS only, on any system.
+KILL_RULES = mock.patch.object(guard, "KILL_RULES", True)
 
 
 class Attribution(unittest.TestCase):
@@ -505,6 +507,7 @@ class AbandonedCommands(unittest.TestCase):
         found, _ = self.run_ticks(90, members)
         self.assertIsNone(found)
 
+    @KILL_RULES
     def test_tick_kills_a_spinning_orphan_with_its_whole_command(self):
         killed, owners, abandoned = [], Owners(), guard.Abandoned()
         owners.attribute(snapshot(AGENT, proc(200, 100), proc(201, 200, pgid=200)))
@@ -672,6 +675,7 @@ class Kill(unittest.TestCase):
 
 
 class Tick(unittest.TestCase):
+    @KILL_RULES
     def test_a_failed_log_write_still_kills(self):
         killed = []
         with mock.patch.multiple(guard, LOG="/nonexistent/agent-memory-guard.log", MAX_PROCESSES=1,
@@ -741,6 +745,7 @@ class CpuGained(unittest.TestCase):
 
 
 class KillLog(unittest.TestCase):
+    @KILL_RULES
     def test_a_call_that_joins_during_the_kill_is_logged(self):
         host = proc(200, 90, argv=("code-mode-host",))
         a = guard.Proc(*proc(201, 200, argv=("node", "work.js"))[:12], tool_call="call_a")
@@ -1187,6 +1192,7 @@ class CheckQueue(unittest.TestCase):
         q.tick(q.check(1, 1000), q.check(2, 1000))
         self.assertEqual(q.sent, [(221, signal.SIGSTOP), (221, signal.SIGCONT)])
 
+    @KILL_RULES
     def test_a_governor_error_never_skips_the_memory_rules(self):
         killed = []
         governor = guard.Governor(settings=lambda: 1 / 0, state=os.devnull + "/x", send=lambda *a: None,
@@ -1423,6 +1429,7 @@ class CheckQueue(unittest.TestCase):
         q.tick(q.check(1, 1000), q.check(2, 1000))
         self.assertEqual((q.killed(), q.stopped()), (set(), set()))
 
+    @KILL_RULES
     def test_memory_rules_still_kill_the_biggest_command_with_held_units(self):
         q = Queue(self, cap=1)
         killed = []
@@ -1459,16 +1466,17 @@ class CheckQueue(unittest.TestCase):
 
 
 BOOT = 1_000_000  # the fake /proc's boot time, in epoch seconds
+UPTIME = 5000.0  # its uptime, so a scan at wall BOOT + UPTIME
 
 
 class ProcTree:
-    """A fake /proc at root: its stat names BOOT, and each add() writes a process's stat,
-    cmdline, and environ, start and CPU in clock ticks."""
+    """A fake /proc at root, booted at BOOT and scanned UPTIME later: each add() writes a
+    process's stat, cmdline, and environ, start and CPU in clock ticks."""
 
     def __init__(self, test):
         self.root = tempfile.mkdtemp()
         test.addCleanup(shutil.rmtree, self.root)
-        pathlib.Path(self.root, "stat").write_text(f"cpu  1 2 3 4\nbtime {BOOT}\nprocesses 9\n")
+        pathlib.Path(self.root, "uptime").write_text(f"{UPTIME} 1234.5\n")
         os.mkdir(os.path.join(self.root, "self"))  # not a pid: skipped
 
     def add(self, pid, ppid, argv, start=600, cpu=(0, 0), reaped=(0, 0), pgid=None, pages=0,
@@ -1488,7 +1496,7 @@ class ProcTree:
         return start << guard.PID_BITS | pid
 
     def scan(self):
-        return guard.proc_processes(self.root)
+        return guard.proc_processes(self.root, wall=lambda: BOOT + UPTIME)
 
     def identity(self, pid):
         return guard.proc_identity(pid, self.root)

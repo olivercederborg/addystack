@@ -316,11 +316,13 @@ def _stat(root, pid):
         return None
 
 
-def proc_processes(root="/proc"):
+def proc_processes(root="/proc", wall=time.time):
     """libproc_processes from a /proc tree at root. A process's environment is read once
-    per exec; one it can't read, or an empty one, leaves its agent mark unknown."""
-    with open(f"{root}/stat", "rb") as file:
-        boot = next(int(line.split()[1]) for line in file if line.startswith(b"btime "))
+    per exec; one it can't read, or an empty one, leaves its agent mark unknown. Boot time
+    is `wall` less the uptime, which counts in hundredths like a process's start: the
+    stat file's btime is whole seconds, so starts read from it could be a second early."""
+    with open(f"{root}/uptime", "rb") as file:
+        boot = wall() - float(file.read().split()[0])
     uid, result, live = os.getuid(), {}, set()
     for name in os.listdir(root):
         if not name.isdigit():
