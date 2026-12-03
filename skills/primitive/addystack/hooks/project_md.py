@@ -27,6 +27,16 @@ def coordinated(thread, root=None):
             yield path, head.group(1), lines
 
 
+def queue_size(lines):
+    """How many items the Queue section of project.md's lines holds, as project_queue reads
+    its table: the rows under its header and separator, or None with no Queue heading."""
+    if "## Queue" not in lines:
+        return None
+    start = lines.index("## Queue")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return max(sum(1 for line in lines[start + 1:end] if line.startswith("|")) - 2, 0)
+
+
 def cells(row):
     return [cell.strip() for cell in CELL.split(row.strip())[1:-1]]
 

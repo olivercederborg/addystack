@@ -6049,14 +6049,17 @@ class CardCheckSubject(unittest.TestCase):
 
     THREAD = "thread-books"
 
-    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD, notices=()):
+    def run_hook(self, reply, earlier=None, prompt=("a", "user"), thread=THREAD, notices=(), queue=None):
         """notices: (what the agent wrote before it, or None; whether that ended its turn; the
-        notice another agent sent), each after prompt."""
+        notice another agent sent), each after prompt. queue: how many rows the project's Queue holds."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         books = pathlib.Path(folder.name) / "orchestrate" / "books"
         books.mkdir(parents=True)
-        (books / "project.md").write_text(f"# ◆ books\n\nCoordinator: <t3-thread://v2/local/{self.THREAD}>\n")
+        rows = "".join(f"| {5 + n} | decide | item {5 + n} | R13 | 2026-12-03 10:00 |\n" for n in range(queue or 0))
+        (books / "project.md").write_text(f"# ◆ books\n\nCoordinator: <t3-thread://v2/local/{self.THREAD}>\n" + (
+            f"\n## Queue\n\nNext id: 9\n\n| # | Kind | Name | From | Since |\n|---|---|---|---|---|\n{rows}\n## Decisions\n"
+            if queue is not None else ""))
         path = pathlib.Path(folder.name) / f"{self.SESSION}.jsonl"
         answered = claude_wrote("🟡 **Take my five answers for the invoice journal scope?**\n\n"
                                 + next_lines(self.ANSWERED["options"]) + block(earlier or self.ANSWERED))
@@ -6213,6 +6216,12 @@ class CardCheckSubject(unittest.TestCase):
                     "standing": self.NEXT["needs"]}
         self.assertIsNone(self.run_hook(self.card("Take my five answers for the invoice journal scope?", "", imported),
                                         before))
+
+    def test_a_strip_counts_the_queue_as_it_is_now(self):
+        # Review of r217, round 3: after a batch, an earlier `queue done` strip still counted the item done after it.
+        clean = "Take my three answers for the multi-currency export scope?"
+        self.assertIsNone(self.run_hook(self.card(clean, self.STRIP), queue=3))
+        self.assertIn("doesn't mark the answered item ✅", self.run_hook(self.card(clean, self.STRIP), queue=2))
 
     def test_a_worker_thread_naming_the_project_passes(self):
         # Review of r217: a worker's block carries its project too, but it holds no queue.

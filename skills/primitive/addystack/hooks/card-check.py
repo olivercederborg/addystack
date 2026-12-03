@@ -403,12 +403,13 @@ def sent_back(path):
 HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
 
 
-def marks(under, gone, needs):
+def marks(under, gone, needs, size=None):
     """Whether under opens as the strip `project.py queue done` prints: an item the user just
     answered, one of gone, then ✅, then the card's lead need, or a batch of its first needs
     by id and name, in order, then 🟡; a need after them, such as a blocking Do, is the
-    reply's own. Names compare as the strip writes them (turn_block.as_written), with each
-    whitespace run one space, as `queue import` stores them."""
+    reply's own, and then the size of the queue, when its project.md gives one: a batch's
+    earlier `queue done` counts an item done since. Names compare as the strip writes them
+    (turn_block.as_written), with each whitespace run one space, as `queue import` stores them."""
     import turn_block
     written = lambda name: turn_block.as_written(" ".join(name.split()))
     line = " ".join(under.split())
@@ -416,6 +417,9 @@ def marks(under, gone, needs):
         lead = f"{written(need.name)} ✅ · "
         if line.startswith(lead):
             rest = line[len(lead):]
+            count = re.search(r"\d+ of (\d+) needs? you", rest)
+            if size is not None and (not count or int(count[1]) != size):
+                return False
             batch = re.match(r"(\d+) of \d+ need you, on one card 🟡 · .* · ", rest)
             if not batch:
                 return rest.startswith(f"{written(needs[0].name)} 🟡 · ")
@@ -444,7 +448,8 @@ def subject_gap(reply, event):
         return None
     lines = [line for line in turn_block.before_block(reply).split("\n") if line.strip()]
     head = HEADLINE.fullmatch(lines[0]) if lines else None
-    if not head or not any(project_md.coordinated(os.environ.get("T3CODE_THREAD_ID", ""))):
+    projects = list(project_md.coordinated(os.environ.get("T3CODE_THREAD_ID", ""))) if head else []
+    if not projects:
         return None  # a worker's block names its project too: only a coordinator holds a queue
     found = user_turn.exchanges(event)
     at = len(found or []) - 1
@@ -465,7 +470,9 @@ def subject_gap(reply, event):
             or named(shown.needs) & named(turn.items):
         return None  # another queue's ids, or the same item, by id or, after `queue import` renumbers, by name
     gone, now = shown.needs, turn.needs[0]
-    if marks(lines[1] if len(lines) > 1 else "", gone, turn.needs):
+    size = next((project_md.queue_size(text) for path, _, text in projects if path.parent.name == turn.project
+                 or text[:1] == [f"# ◆ {turn.project}"]), None)
+    if marks(lines[1] if len(lines) > 1 else "", gone, turn.needs, size):
         return None
     was = " or ".join(f'"{need.name}" (need {need.id})' for need in gone)
     return (f'this card is about "{now.name}" (need {now.id}), but the user just answered {was}, and the line '

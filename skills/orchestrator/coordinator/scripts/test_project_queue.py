@@ -4,6 +4,7 @@ import unittest
 from dataclasses import replace
 from datetime import datetime
 
+import project_md
 import project_queue as q
 import turn_block
 
@@ -108,6 +109,8 @@ class Queue(unittest.TestCase):
         self.assertTrue(q.show(q.read(lines), answered).startswith("invoice journal scope ✅ · multi-currency"))
         self.assertEqual(q.strip(q.read(lines)), "1 of 1 needs you · multi-currency export scope · coordinator")
         self.assertEqual(q.show([], answered), "Nothing waits on the user.", "a queue's last item leaves no strip")
+        self.assertEqual(project_md.queue_size(lines), len(q.read(lines)), "card-check reads the strip's count this way")
+        self.assertIsNone(project_md.queue_size(list(BARE)))
         named = q.add(lines, "decide", "keep <pre> out", "coordinator", NOW)
         self.assertTrue(q.strip([named], replace(named, name="drop <pre>")).startswith("drop &lt;pre> ✅ · keep &lt;pre> out 🟡"))
 
