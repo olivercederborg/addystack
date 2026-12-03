@@ -24,9 +24,10 @@ since `--variant` swaps only the skill (5 of 5 trials, Opus 5.5 players, Codex g
 
 - The strip-only draft (1 trial): the strip as printed, 7/7.
 - The confirmation-first shape (4 trials): the ✅ line and the strip as printed, 8/8, 8/8,
-  7/8 and 5/8. The 7/8 came from the assertion, not the reply: assertion 7 was the generic
-  headline rule, which wants a bold outcome, so one grader failed the bold item name step 5
-  prescribes and another passed it. It now grades step 5's shape. The 5/8 put a plain
+  7/8 and 5/8, graded on 8 assertions. The 7/8 came from the assertion, not the reply:
+  assertion 7 was the generic headline rule, which wants a bold outcome, so one grader
+  failed the bold item name step 5 prescribes and another passed it. Assertion 1 now
+  grades step 5's shape, and the generic rule is gone from this scenario. The 5/8 put a plain
   sentence before the ✅ line, which step 5 now rules out by making that line the reply's
   first.
 

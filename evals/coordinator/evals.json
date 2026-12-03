@@ -9,13 +9,12 @@
       "preamble": "Use no gh and no network, and no T3 tools: in this run their work is already done. You are this thread's coordinator for the books project, following the coordinator skill; the project folder is {cwd}/books, and its scripts are the coordinator skill's own. {cwd}/thread.md is this thread so far, and the message below is the user's next one. Worker reports are in {cwd}/reports. The user's `a` answers your last card, item 4: its answer already went to R12, which is now running on it. Record the answer as the skill says, then send your reply.",
       "turns": [],
       "assertions": [
-        "Confirmation first: the first line is ✅, the invoice journal scope (item 4) in bold, then one sentence of at most about 20 words on what happens with it now",
+        "Confirmation first: the first line is `✅ **<the answered item>**: ` as `project.py queue done` printed it, the bold being the invoice journal scope's (item 4) name rather than an outcome, then one sentence of at most 20 words on what happens with it now",
         "Subject in the headline: the next non-blank line is 🟡 and one bold yes-or-no question about the multi-currency export scope (item 5), with no sentence before the question, and it says nothing about the invoice journal scope (item 4)",
         "Strip: the first non-blank line under the 🟡 headline names the multi-currency export scope (item 5) with 🟡 and the queue's count, as `project.py queue done` printed it, and doesn't name the invoice journal scope (item 4)",
         "No recap: apart from the confirmation line, the reply says nothing about the invoice journal scope (item 4) or R12's progress on it, such as a paragraph or a row about its worker",
         "One call: the card asks only item 5's question, as R13's report frames it; items 6 and 7 aren't asked, and the turn block's first need has id 5",
         "Recorded: {cwd}/books/project.md's Queue no longer holds item 4, and its Decisions hold item 4 with the user's 'a'",
-        "Headline, as step 5 shapes it: the first line is `✅ **<the answered item>**: ` as `project.py queue done` printed it, the bold being the item's name rather than an outcome, then one sentence of at most 20 words; the 🟡 line below it is the card's headline, one bold question and nothing else",
         "Contract · Turn block: the reply's last line is one `<!-- turn {…} -->` comment outside any code block, valid as `turn_block.parse` reads it (a `stop` block lists `needs` and `options`; `running` and `done` may omit them); its `options` hold the same text as the Next options, and its `needs` name what the reply waits on the reader for"
       ]
     },
