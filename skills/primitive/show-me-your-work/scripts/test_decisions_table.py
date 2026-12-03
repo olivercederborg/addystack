@@ -3,7 +3,7 @@ numbers, a warning for a row whose path or commit isn't in the diff), --calls, a
 on the three malformed log shapes agents write by hand (another header, a short ts, mixed
 columns).
 Run: python3 -m unittest discover -s show-me-your-work/scripts"""
-import pathlib, shutil, subprocess, tempfile, unittest
+import os, pathlib, shutil, subprocess, tempfile, unittest
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent
 TABLE = SCRIPTS / "decisions-table.sh"
@@ -38,7 +38,10 @@ class DecisionsTable(unittest.TestCase):
         self.head = self.git("rev-parse", "HEAD").strip()
 
     def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
+        # No global git config, so the hooks it wires, such as one that refuses a commit as
+        # `t@t` in a repo with a github.com remote, don't run on this fixture.
+        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True,
+                              env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull}).stdout
 
     def write(self, path, text):
         (self.repo / path).parent.mkdir(parents=True, exist_ok=True)

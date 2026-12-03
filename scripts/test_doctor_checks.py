@@ -2,9 +2,12 @@
 each passes on a working install and fails with a fix line naming what to run."""
 from __future__ import annotations
 
-import json, os, shutil, sys, unittest
+import json, os, pathlib, shlex, shutil, subprocess, sys, unittest
 
 from addystack_home import KIT, SKILLS, Home
+
+sys.path[:0] = [str(KIT / "lib")]
+import githooks  # noqa: E402
 
 GH_STACK_RULE = '{ "policy": { "repos": [ { "match": { "remote": "acme" }, "pushVia": "gh-stack" } ] } }'
 
@@ -277,6 +280,73 @@ for line in sys.stdin:
 
     CODEX_FIX = ("fix: trust and enable each in codex's /hooks; for one that isn't loaded, check "
                  "`[features] hooks` in its config.toml and that hooks.json parses")
+
+
+# Whether the git on PATH runs hooks from config; doctor reports one that doesn't as off.
+RUNS_CONFIG_HOOKS = githooks.unsupported() is None
+
+
+class GitHooks(Doctor):
+    def old_git(self):
+        """A git first on PATH whose `help --config` lists no `hook.` keys, as one from before
+        config hooks; everything else runs the real git."""
+        git = shlex.quote(shutil.which("git"))
+        self.stub("git", f'if [ "$1 $2" = "help --config" ]; then {git} help --config | grep -v "^hook\\."; exit 0; fi\n'
+                         f'exec {git} "$@"')
+
+    @unittest.skipUnless(RUNS_CONFIG_HOOKS, "the git on PATH doesn't run hooks from config")
+    def test_ok_naming_the_hooks_and_their_events_once_installed(self):
+        line, fix = self.check("git hooks")
+        self.assertTrue(line.startswith("FAIL  git hooks: + hook.addystack-git-identity-pre-commit.event pre-commit; "),
+                        line)
+        self.assertEqual(fix, "fix: addystack install")
+        self.cli("install")
+        self.assertEqual(self.check("git hooks"), ("ok    git hooks: git-identity on pre-commit and pre-push", None))
+
+    def test_not_needed_when_none_is_selected_and_nothing_is_installed(self):
+        self.cli("install")
+        self.write(self.config, '{ "hooks": { "disable": ["git-identity"] } }')
+        line, fix = self.check("git hooks")
+        self.assertTrue(line.startswith("FAIL  git hooks: - hook.addystack-git-identity-pre-commit.event pre-commit; "),
+                        line)
+        self.assertEqual(fix, "fix: addystack install")
+        self.cli("install")
+        self.assertEqual(self.check("git hooks"), ("ok    git hooks: not needed: no git hook is selected", None))
+
+    def test_a_missing_script_fails_and_is_no_change_for_install(self):
+        kit = self.home / "kit"  # a kit without the script, as a checkout from before the hook
+        shutil.copytree(KIT, kit, ignore=shutil.ignore_patterns("__pycache__"))
+        (kit / "hooks" / "git-identity.py").unlink()
+        self.assertIn("(git-hooks)", self.cli("install", bin_=kit / "bin" / "addystack").stdout)
+        self.assertNotIn("(git-hooks)", self.cli("install", bin_=kit / "bin" / "addystack").stdout)
+        lines = self.cli("doctor", bin_=kit / "bin" / "addystack").stdout.splitlines()
+        line = next(line for line in lines if line[6:].startswith("git hooks: "))
+        self.assertEqual(line, f"FAIL  git hooks: pre-commit ~/kit/hooks/git-identity.py pre-commit: "
+                               f"{kit}/hooks/git-identity.py doesn't exist; pre-push ~/kit/hooks/git-identity.py "
+                               f"pre-push: {kit}/hooks/git-identity.py doesn't exist")
+        self.assertEqual(lines[lines.index(line) + 1].strip(), "fix: restore each script, executable, in the kit, or "
+                         "add its hook to hooks.disable in ~/.config/addystack/addystack.jsonc")
+
+    def test_a_global_git_config_git_cant_read_fails_naming_the_file(self):
+        config = pathlib.Path(self.env["GIT_CONFIG_GLOBAL"])
+        config.write_text("[bad\n")
+        line, fix = self.check("git hooks")
+        self.assertTrue(line.startswith("FAIL  git hooks: git can't read the global git config: "), line)
+        self.assertIn(f"bad config line 1 in file {config}", line)
+        self.assertEqual(fix, "fix: fix the file git names, then run addystack install")
+
+    def test_a_git_without_config_hooks_passes_saying_the_hooks_are_off_and_drift_still_fails(self):
+        self.old_git()
+        line, fix = self.check("git hooks")
+        self.assertTrue(line.startswith("FAIL  git hooks: + hook.addystack-git-identity-pre-commit.event pre-commit; "),
+                        line)
+        self.assertEqual(fix, "fix: addystack install")
+        self.ok("install")  # install exits with doctor's code
+        version = subprocess.run([shutil.which("git"), "--version"], capture_output=True, text=True,
+                                 env=self.env).stdout.strip().replace("git version ", "", 1)
+        self.assertEqual(self.check("git hooks"), (
+            f"ok    git hooks: off: git {version} doesn't run hooks from config; upgrade git to turn git-identity on",
+            None))
 
 
 class PolicyTools(Doctor):

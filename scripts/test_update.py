@@ -83,7 +83,7 @@ class Update(Home):
 
     def setUp(self):
         super().setUp()
-        self.write(self.home / ".gitconfig", "[user]\n\tname = Sam\n\temail = sam@example.com\n"
+        self.write(self.home / ".gitconfig", "[user]\n\tname = Sam\n\temail = sam@acme.com\n"
                                              "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n")
 
     def git(self, repo, *args):

@@ -126,9 +126,9 @@ def fake_home(folder, drop=()):
     (home / "state").mkdir(exist_ok=True)
     resolved_state(home / "state", ALL_HOOKS, kit=home / "kit")
     manifest = json.loads((HOOKS / "manifest.json").read_text())
-    for runtime, entries in manifest.items():
+    for runtime in hook_parity.RUNTIMES:
         config = {"hooks": {}}
-        for entry in entries:
+        for entry in manifest[runtime]:
             command = entry["command"].replace("{{kit}}", "~/kit")
             if command in drop:
                 continue

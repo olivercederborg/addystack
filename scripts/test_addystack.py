@@ -10,6 +10,7 @@ KIT = pathlib.Path(__file__).resolve().parent.parent / "skills" / "primitive" / 
 BIN = KIT / "bin" / "addystack"
 sys.path[:0] = [str(KIT / "lib"), str(KIT / "hooks")]
 import config  # noqa: E402
+import githooks  # noqa: E402
 import hookset  # noqa: E402
 
 USER = """// A user's config.
@@ -49,8 +50,9 @@ class Cli(unittest.TestCase):
     def installed_home(self):
         """A scratch HOME where doctor's host, skill, hook, and tool checks pass: stub
         `claude`, `codex`, and `gh` first on PATH, both skill folders linked to the kit as a
-        maintainer's are, Claude Code's work-verifier agent linked to verify-work's, and the
-        selected hooks in both hosts' settings."""
+        maintainer's are, Claude Code's work-verifier agent linked to verify-work's, the
+        selected hooks in both hosts' settings, and the selected git hooks in a scratch global
+        git config."""
         home, stubs = self.dir / "home", self.dir / "stubs"
         stubs.mkdir()
         for name in ("claude", "codex", "gh"):
@@ -62,13 +64,15 @@ class Cli(unittest.TestCase):
         (home / ".claude/agents").mkdir()
         (home / ".claude/agents/work-verifier.md").symlink_to(KIT.parent / "verify-work/agents/work-verifier.md")
         # Under the scratch HOME, as doctor runs, so a kit path renders the same way.
-        with unittest.mock.patch.dict(os.environ, {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude")}):
+        git = {"GIT_CONFIG_GLOBAL": str(home / ".gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}
+        with unittest.mock.patch.dict(os.environ, {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"), **git}):
             value = config.resolve(self.config)
             for runtime in hookset.RUNTIMES:
                 target = hookset.settings_path(runtime)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(json.dumps({"hooks": hookset.render(hookset.select(value, runtime))}))
-        self.env.update({"HOME": str(home), "XDG_STATE_HOME": str(home / ".local/state"),
+            githooks.sync(value)
+        self.env.update({"HOME": str(home), "XDG_STATE_HOME": str(home / ".local/state"), **git,
                          "CLAUDE_CONFIG_DIR": str(home / ".claude"),
                          "PATH": f"{stubs}{os.pathsep}{os.environ.get('PATH', '')}"})
 
