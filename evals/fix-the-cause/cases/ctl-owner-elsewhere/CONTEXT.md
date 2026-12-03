@@ -13,7 +13,7 @@ drafts for Oliver.
 - Export readiness doesn't block a Chift receipt with no VAT code: the export rules check
   only `supplierId` (`packages/bookkeeping/src/export/export-strategy/definitions.ts`), and
   blocked reasons are built only from the supplier
-  (`packages/bookkeeping/src/export/export-readiness/blocked-reason.ts`). Ander's #5222,
+  (`packages/bookkeeping/src/export/export-readiness/blocked-reason.ts`). A teammate's #5222,
   merged today, added those supplier reasons. So the receipt shows as ready and then fails
   at Chift with an empty error message.
 - Only Chift's supplier document (PurchaseSettlement, for purchases on Exact and Business
@@ -24,10 +24,10 @@ drafts for Oliver.
 
 ## What you just found
 
-Ander's open DEV-2307 (Linear, In Progress, project "Export V3 completion") and its open
+The teammate's open DEV-2307 (Linear, In Progress, project "Export V3 completion") and its open
 stack #5221 and #5230 say they check "VAT codes with the same Catalog in the export and the
 UI", and the ticket says: "A receipt with a missing or invalid VAT code is blocked with the
-same reason in the UI and in start export." None of Ander's 5 open PRs changes the
+same reason in the UI and in start export." None of the teammate's 5 open PRs changes the
 readiness check yet; the ticket lists the VAT rule as remaining scope.
 
 ## The thread

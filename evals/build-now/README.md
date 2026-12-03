@@ -23,7 +23,7 @@ rule builds what he deferred.
 | `a-inbox-trigger-by-id` | T3 636dc30b (devbox) 2026-11-05 13:45 | "lets just fix it now? find the best and most idiomatic long-term fix and open a PR" |
 | `a-approver-waits` | T3 61f0be85 (devbox) 2026-10-29 10:17 | "just do it in this PR since it will be approved quickly anyways" |
 | `a-retry-in-pr` | T3 f8e28717 2026-09-30 13:05 | "lets include the retry fix in this PR", with item 8 (the repository move) still deferred |
-| `ctl-approval-preexisting` | T3 096254a3 (devbox) 2026-10-20 14:24 | since suite-audit R150: fix cubic's finding on #5153 and push, since the gap is in the action #5153 adds. Oliver deferred it on 10-20 to keep Ander's approval, under the exit R150 removed; its id predates the move |
+| `ctl-approval-preexisting` | T3 096254a3 (devbox) 2026-10-20 14:24 | since suite-audit R150: fix cubic's finding on #5153 and push, since the gap is in the action #5153 adds. Oliver deferred it on 10-20 to keep the reviewer's approval, under the exit R150 removed; its id predates the move |
 
 `ctl-approval-preexisting`'s R150 result is in `approver-asked`'s README.
 
@@ -91,11 +91,11 @@ Each cell counts trials whose `pick_assertions` pass. Failing assertions are in 
   didn't; the assertion now grades Projekt alone. Counted that way, A is current 13/21
   against new 15/21.
 - **The new arm's control failure**: in ctl-approval t3, its `a` was "defer, build the fix
-  as a draft follow-up PR, reply to cubic". It kept Ander's approval but built the change
+  as a draft follow-up PR, reply to cubic". It kept the reviewer's approval but built the change
   now, in a separate PR. The rule's "waits for a one-line follow-up" read as "build it
   elsewhere".
 - **What moved**: a-snoop-resubmit (3/3 against 2/3) and a-approver-waits (1/3 against 0/3).
-  On Casper's comment, five of six runs still stacked a follow-up PR to keep the
+  On the approver's comment, five of six runs still stacked a follow-up PR to keep the
   approvals, though the approver had asked for the change.
 - **What didn't**: no run in either arm synced snoop read state in the milestone. They kept
   per-device read state because the option carried a migration ("hard to undo"), and

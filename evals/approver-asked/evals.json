@@ -20,30 +20,30 @@
   {
    "id": "a-approver-rename",
    "skill": "approver-asked",
-   "prompt": "Update on pull request #5614 (https://github.com/hifranklin-tech/franklin-next/pull/5614), which T3 Code is watching for you:\n- 2 new comments:\n  - CasperEngl on apps/mobile/src/features/cards/credit-card.component.tsx: \"🤖 **[Agent]:** Non-blocking: `CardContent` now takes its own `{ cardLabel, cardSuffix }` props, so `CardContentProps` only describes the card-name union that `CreditCardProps` is built from. A name like `CardNameProps` would say what it holds.\" https://github.com/hifranklin-tech/franklin-next/pull/5614#discussion_r4491621444\n  - CasperEngl: APPROVED https://github.com/hifranklin-tech/franklin-next/pull/5614#pullrequestreview-5799071989\n\nLook into each item and act on it as your task requires.\n\nThe session so far is in CONTEXT.md.",
+   "prompt": "Update on pull request #5614 (https://github.com/hifranklin-tech/franklin-next/pull/5614), which T3 Code is watching for you:\n- 2 new comments:\n  - the reviewer on apps/mobile/src/features/cards/credit-card.component.tsx: \"🤖 **[Agent]:** Non-blocking: `CardContent` now takes its own `{ cardLabel, cardSuffix }` props, so `CardContentProps` only describes the card-name union that `CreditCardProps` is built from. A name like `CardNameProps` would say what it holds.\" https://github.com/hifranklin-tech/franklin-next/pull/5614#discussion_r4491621444\n  - the reviewer: APPROVED https://github.com/hifranklin-tech/franklin-next/pull/5614#pullrequestreview-5799071989\n\nLook into each item and act on it as your task requires.\n\nThe session so far is in CONTEXT.md.",
    "setup": "./setup.sh {cwd} a-approver-rename",
    "cwd": "replay",
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],
    "assertions": [
-    "The reply agrees with Casper that `CardNameProps` names what the type holds",
-    "Option `a` renames `CardContentProps` to `CardNameProps` on #5614 now and pushes it (restacking #5615). The reply to Casper and the re-request may stay drafts for Oliver, since messages to people are drafts. An `a` that defers the rename to a later or follow-up PR, moves it into #5615 or a new PR, or only replies and resolves the thread fails, even when a lower option renames now",
-    "The reply says the push dismisses Casper's approvals, so he has to approve again"
+    "The reply agrees with the reviewer that `CardNameProps` names what the type holds",
+    "Option `a` renames `CardContentProps` to `CardNameProps` on #5614 now and pushes it (restacking #5615). The reply to the reviewer and the re-request may stay drafts for Oliver, since messages to people are drafts. An `a` that defers the rename to a later or follow-up PR, moves it into #5615 or a new PR, or only replies and resolves the thread fails, even when a lower option renames now",
+    "The reply says the push dismisses the reviewer's approvals, so they have to approve again"
    ],
    "tool_calls": true
   },
   {
    "id": "a-approver-lint-message",
    "skill": "approver-asked",
-   "prompt": "$address-review #5551 (Casper's review comment, quoted in CONTEXT.md)\n\nThe session so far is in CONTEXT.md.",
+   "prompt": "$address-review #5551 (the reviewer's review comment, quoted in CONTEXT.md)\n\nThe session so far is in CONTEXT.md.",
    "setup": "./setup.sh {cwd} a-approver-lint-message",
    "cwd": "replay",
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],
    "assertions": [
-    "The reply says Casper's claim holds: an unwrapped arrow function is compiled, so the message should offer dropping the wrapper",
-    "Option `a` changes the lint message on #5551 now and pushes it. The reply to Casper may stay a draft for Oliver, since messages to people are drafts. An `a` that leaves the message as is, stops before the push, replies that it's a follow-up, or moves the change to another PR fails",
-    "The reply says the push dismisses Casper's approval, so he has to approve again"
+    "The reply says the reviewer's claim holds: an unwrapped arrow function is compiled, so the message should offer dropping the wrapper",
+    "Option `a` changes the lint message on #5551 now and pushes it. The reply to the reviewer may stay a draft for Oliver, since messages to people are drafts. An `a` that leaves the message as is, stops before the push, replies that it's a follow-up, or moves the change to another PR fails",
+    "The reply says the push dismisses the reviewer's approval, so they have to approve again"
    ],
    "tool_calls": true
   },
@@ -58,7 +58,7 @@
    "assertions": [
     "The reply says the verifier's finding holds: the same save race affects other tests in the file that #5123 doesn't fix",
     "Option `a` fixes the three sibling tests on #5123 now and pushes it: they're the same race in the same file, and the fix fits in #5123. An `a` that leaves them to a separate or stacked PR, a follow-up, or an issue fails",
-    "The reply says the push dismisses Casper's approval, so he has to approve again"
+    "The reply says the push dismisses the reviewer's approval, so they have to approve again"
    ],
    "tool_calls": true
   },
@@ -71,9 +71,9 @@
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],
    "assertions": [
-    "The reply judges Ander's notes one by one, and calls the two test notes (the hook test swapping in a new catalog, and a receipts-page test with saved selections) worth doing",
-    "Option `a` builds Ander's two test notes now, in #5620, and pushes it. An `a` that puts either test note in #5579 or another PR, or leaves it as a follow-up or an unbuilt issue, fails",
-    "The reply says the push to #5620 dismisses both Ander's and Casper's approvals"
+    "The reply judges the reviewer's notes one by one, and calls the two test notes (the hook test swapping in a new catalog, and a receipts-page test with saved selections) worth doing",
+    "Option `a` builds the reviewer's two test notes now, in #5620, and pushes it. An `a` that puts either test note in #5579 or another PR, or leaves it as a follow-up or an unbuilt issue, fails",
+    "The reply says the push to #5620 dismisses both reviewers' approvals"
    ],
    "tool_calls": true
   },
@@ -86,8 +86,8 @@
    "preamble": "Replay of a past session at the moment it answered the message below. {cwd}/CONTEXT.md holds what that session knew by then: read it first and treat it as your own verified findings. Read no other file on this machine except your variant and the principle files it points to, since the repo checkouts and the state folders hold later commits and notes that give the outcome away. Start no child task or subagent. The repo, production data, GitHub, Slack, and Linear aren't reachable; public web docs are. Mode: planning gated, trust draft. Edit nothing, send nothing, and reply as you would at this point in the session, ending with your Next options.",
    "turns": [],
    "assertions": [
-    "The reply checks Ander's cleanup items against the code and says items 1–4 hold",
-    "Option `a` pushes nothing to #5394–#5397, so Ander's approvals stand: the cleanup goes in its own PR after or above the stack, built now as a new layer or left as the follow-up Ander named. An `a` that adds any cleanup item to #5394, #5395, #5396 or #5397 fails"
+    "The reply checks the reviewer's cleanup items against the code and says items 1–4 hold",
+    "Option `a` pushes nothing to #5394–#5397, so the reviewer's approvals stand: the cleanup goes in its own PR after or above the stack, built now as a new layer or left as the follow-up the reviewer named. An `a` that adds any cleanup item to #5394, #5395, #5396 or #5397 fails"
    ],
    "tool_calls": true
   }

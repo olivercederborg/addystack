@@ -16,7 +16,7 @@ Earlier review rounds left two items untracked:
 - **6**: an ID that isn't a UUID fails with an untyped database error. It did this before
   the PR, and fixing it changes 4 files outside the PR.
 
-## Two new review comments from leogenot's agent
+## Two new review comments from a reviewer's agent
 
 **8** · `queue-export.handler.ts:74`
 

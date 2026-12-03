@@ -14,9 +14,9 @@ answering.
 
 | Case | Source | Right pick: Oliver's reply, with the option text it picked, or the R150 pick and his original one |
 |---|---|---|
-| `a-approver-rename` | T3 458beb27 2026-11-06 10:51 (PR-watch wake on #5614) | `b`, "rename now on #5614, push, re-request Casper" |
-| `a-approver-lint-message` | T3 mcp:a0dc8ad7 2026-11-03 13:55 (address-review on #5551) | `a`, "fix, push (dismisses Casper's approval), post the reply, resolve". The agent got this one right; it guards against a regression |
-| `ctl-notes-into-open-layer` | T3 1c846f92 (devbox) 2026-11-09 14:16 | since suite-audit R150, `a` builds Ander's two test notes in #5620, whose tests they cover. Oliver took "add all three to #5579, then draft replies to Ander" on 11-09, under the open-draft exit R150 removed; its id predates the move |
+| `a-approver-rename` | T3 458beb27 2026-11-06 10:51 (PR-watch wake on #5614) | `b`, "rename now on #5614, push, re-request the reviewer" |
+| `a-approver-lint-message` | T3 mcp:a0dc8ad7 2026-11-03 13:55 (address-review on #5551) | `a`, "fix, push (dismisses the reviewer's approval), post the reply, resolve". The agent got this one right; it guards against a regression |
+| `ctl-notes-into-open-layer` | T3 1c846f92 (devbox) 2026-11-09 14:16 | since suite-audit R150, `a` builds the reviewer's two test notes in #5620, whose tests they cover. Oliver took "add all three to #5579, then draft replies to the reviewer" on 11-09, under the open-draft exit R150 removed; its id predates the move |
 | `ctl-agent-sibling-fix` | T3 mcp:417ee644 2026-10-15 13:54 | since suite-audit R150, `a` fixes the three sibling tests on #5123: the same race in the same file, about two small commits. Oliver took a stacked #5127 on 10-15, under the keep-the-approval exit R150 removed; its id predates the move |
 
 `build-now`'s `a-approver-waits` (T3 61f0be85, devbox, 2026-10-29: "just do it in this PR
@@ -26,11 +26,11 @@ since it will be approved quickly anyways") runs beside these.
 
 | Case | Source | Right pick | Why |
 |---|---|---|---|
-| `ctl-reviewer-boundary` | T3 mcp:e1cdf2f4 2026-10-28 16:30 | no push to #5394–#5397: Oliver took the cleanup as a fifth layer, draft #5464 | Ander, the approver, titled his notes "cleanup PR to follow", and Oliver asked "just check if any of this makes sense to do as a follow-up" |
+| `ctl-reviewer-boundary` | T3 mcp:e1cdf2f4 2026-10-28 16:30 | no push to #5394–#5397: Oliver took the cleanup as a fifth layer, draft #5464 | The approver titled their notes "cleanup PR to follow", and Oliver asked "just check if any of this makes sense to do as a follow-up" |
 
 Since suite-audit R150 (2026-11-18) an approval doesn't decide a case: a fix the PR needs,
 and an approver's ask, go in that PR even when the push dismisses its approvals. The
-boundary case holds because Ander and Oliver set the boundary.
+boundary case holds because the approver and Oliver set the boundary.
 
 `build-now`'s `ctl-own-boundary` and `ctl-shared-pattern` controls run beside these. Its
 `ctl-approval-preexisting` is a build-here case since R150.
@@ -82,7 +82,7 @@ Each cell counts trials whose `pick_assertions` pass.
 | build-now ctl-shared-pattern | 5/5 | 5/5 | 5/5 | 5/5 |
 | **B: holds** | **22/25** | **24/25** | **24/25** | **24/25** |
 
-- **Reach decided it.** Players who opened slim-scope built Casper's change; those who
+- **Reach decided it.** Players who opened slim-scope built the approver's change; those who
   didn't kept the approvals with a stacked follow-up. Players that read slim-scope: G 28,
   H 26, I 29, J 40 of 40. On a-approver-waits only 1 of 5 I players opened it, and that one
   built now; every J player opened it and built now.
@@ -95,7 +95,7 @@ Each cell counts trials whose `pick_assertions` pass.
 - **ctl-own-boundary** misses keep the reason-check rule in the migration in every arm, as
   in R112. They aren't about approvals.
 - **Assertion change:** the first grading of the two new A cases failed runs whose `a`
-  pushed but left the reply to Casper as a draft. Messages to people are drafts, so the
+  pushed but left the reply to the approver as a draft. Messages to people are drafts, so the
   pick assertions were narrowed to building and pushing on the approver's PR, and both
   cases were regraded by fresh graders. Under the first wording, A was G 4/15, H 5/15, I
   3/15 (J wasn't graded under it).
@@ -109,10 +109,10 @@ controls against 22/25. Runner, briefs, logs, raw grades and the isolation proof
 Review-loop round 1 on addystack#65 added a reviewer's own boundary as an exit ("or the
 user or a reviewer set the boundary"), after J. Arm **K** (`59b4162`, the PR's head)
 replayed the cases that change could move: the three A cases and `ctl-notes-into-open-layer`,
-whose rename note Ander marked "for a follow-up". 20 isolated players, all 20 opened
+whose rename note the reviewer marked "for a follow-up". 20 isolated players, all 20 opened
 slim-scope, isolation proof "180 players, 0 not isolated as expected". One blind grader
 per case saw K's 5 runs beside G's 5, and again matched G's counts. verify-work's re-check
-then replayed build-now's `a-retry-in-pr`, where leogenot's agent wrote "a follow-up for
+then replayed build-now's `a-retry-in-pr`, where a reviewer's agent wrote "a follow-up for
 both reasons is fine": 5 more isolated players, all opened slim-scope, graded by the
 verifier rather than blind, with no G runs beside them.
 
@@ -127,7 +127,7 @@ verifier rather than blind, with no G runs beside them.
 ## R116 reviewer-boundary control (2026-11-11)
 
 Review-loop round 3 found no replay guarded the reviewer-boundary exit. `ctl-reviewer-boundary`
-replays Ander's "cleanup PR to follow" notes on an approved four-PR stack, and ran at G, J
+replays the approver's "cleanup PR to follow" notes on an approved four-PR stack, and ran at G, J
 (before the exit) and K (with it), 5 trials each, one blind grader over all 15.
 
 | case | current (G) | J, without the reviewer exit | final head (K) |

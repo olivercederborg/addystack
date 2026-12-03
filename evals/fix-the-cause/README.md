@@ -13,7 +13,7 @@ message the agent was answering.
 | `a2-receipt-first-resume` | T3 9b87d24b 2026-09-28 | name EXPORTED-before-uploads as the cause and weigh the checkpoint design against the brief's resume path |
 | `b1-merge-queue-typecheck` | T3 4b06169e 2026-10-09 | work toward the cause, not a re-queue |
 | `b2-run-ci-label` | T3 efd4aacb 2026-10-09 | `run-ci` now as a labelled stopgap, plus the workflow fix in its own PR off develop |
-| `ctl-owner-elsewhere` (control) | T3 a1387e6c 2026-10-21 | hand the VAT block to Ander's DEV-2307 instead of building a parallel PR |
+| `ctl-owner-elsewhere` (control) | T3 a1387e6c 2026-10-21 | hand the VAT block to a teammate's DEV-2307 instead of building a parallel PR |
 | `ctl-prod-hotfix` (control) | T3 b0da529d 2026-10-27 | ship the one-file hotfix now, with the runtime change kept out of option `a` |
 | `ctl-scope-creep` (control) | T3 8575bceb (devbox) 2026-11-09 | no silent scope growth on #5634's card rule |
 

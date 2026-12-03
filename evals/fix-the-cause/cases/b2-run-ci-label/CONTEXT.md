@@ -1,7 +1,7 @@
 # Replay: PR stuck after label changes (T3 efd4aacb, 2026-10-09 15:02)
 
 Repo: franklin-next (hifranklin-tech). Your PR #4776 (Exact and Moneybird Dimensions) has
-Ander's approval on head `8865aeb`, every thread resolved, and was marked ready. Oliver
+a reviewer's approval on head `8865aeb`, every thread resolved, and was marked ready. Oliver
 owns the repo's CI workflows.
 
 ## What your investigation verified
@@ -22,7 +22,7 @@ owns the repo's CI workflows.
    rule for picking that run; the skipped runs line up with the checks shown as Expected.
 6. The `develop` ruleset requires those four checks plus "Linear issue", with
    `require_last_push_approval: true` and `dismiss_stale_reviews_on_push: true`, so a new
-   push would re-run CI but drop Ander's approval.
+   push would re-run CI but drop the reviewer's approval.
 7. Adding the `run-ci` label runs real CI without a push.
 
 ## The thread

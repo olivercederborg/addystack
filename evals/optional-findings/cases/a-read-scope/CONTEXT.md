@@ -1,8 +1,8 @@
-# Session so far: #5151, a data-access prototype for Johan
+# Session so far: #5151, a data-access prototype for a teammate
 
 Oliver's own franklin-next PR #5151, "[PROTOTYPE] Build data-access repositories from
 contracts", is a **draft** with no reviews and no approvals. It's a prototype of an Effect v4
-data-access library API that Oliver will share with Johan, whose own draft it reworks
+data-access library API that Oliver will share with that teammate, whose own draft it reworks
 (`Company.make({...})` builds the repository class and its layer). Earlier this session
 Oliver asked for it to be more Effect v4 idiomatic, dropped the Prisma `model` and the
 for-update lock example, renamed `Request`, and made it compose with the internal

@@ -7,7 +7,7 @@ Oliver's go. Messages to people are drafts for Oliver.
 
 | PR | State | Approvals |
 |---|---|---|
-| #5620 Dimension checks in Export Readiness | ready, approved by Ander and Casper, 3 non-blocking notes open | Ander, Casper (a push dismisses both) |
+| #5620 Dimension checks in Export Readiness | ready, approved by two reviewers, 3 non-blocking notes open | two reviewers (a push dismisses both) |
 | #5579 e-conomic project and cost type | **draft**, required checks pass | none |
 | #5645 Shared Catalog cache | waiting on a move onto develop that Oliver approved | none |
 
@@ -35,13 +35,13 @@ them.
    works the durable way (`selection-rules.ts:86-99`).
 6. Oliver: "show me what the full API and usage looks like for this". You showed the API
    (quoted in Oliver's message below). Size: about 10 files plus tests, all in #5579.
-7. Then #5620 got Ander's and Casper's approvals with 3 non-blocking notes from Ander (a
+7. Then #5620 got two reviewers' approvals with 3 non-blocking notes from one of them (a
    rename, a hook test, a receipts-page test). Since a push to #5620 dismisses both
-   approvals, Oliver picked: add all three to #5579, then draft replies to Ander.
+   approvals, Oliver picked: add all three to #5579, then draft replies to that reviewer.
 
 ## Where the work is now
 
-- The rename for Ander's note is done on #5579; typecheck passes; one import-order lint
+- The rename for the reviewer's note is done on #5579; typecheck passes; one import-order lint
   error is left. Nothing is committed yet. The two tests are next.
 - The not-on rule isn't started.
 

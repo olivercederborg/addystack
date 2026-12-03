@@ -7,13 +7,13 @@ for Oliver; replies to bots go out.
 
 | PR | Head | Checks | Reviews |
 |---|---|---|---|
-| #5153 Receipt dimensions picker in the mobile app, with the web save | `2344c25` | ✅ 5/5 | **Ander re-approved at 14:12 on `2344c25`** |
+| #5153 Receipt dimensions picker in the mobile app, with the web save | `2344c25` | ✅ 5/5 | **The reviewer re-approved at 14:12 on `2344c25`** |
 | #5166, stacked on #5153 | `d4eead6` | ✅ 5/5 | none (draft) |
 
 Develop's ruleset dismisses approvals on any new push. An earlier force-push this session
-already dismissed Ander's first approval, and Ander had to re-approve. This round you fixed
-cubic's long-value overflow, and Ander's two comments (one shared save handler, whole-set
-names; unreachable dimensions), which Ander asked for and then approved.
+already dismissed the reviewer's first approval, and they had to re-approve. This round you fixed
+cubic's long-value overflow, and the reviewer's two comments (one shared save handler, whole-set
+names; unreachable dimensions), which the reviewer asked for and then approved.
 
 ## cubic's new comment
 

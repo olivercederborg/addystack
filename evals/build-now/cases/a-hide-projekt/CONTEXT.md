@@ -7,7 +7,7 @@ Oliver's go. Messages to people are drafts for Oliver.
 
 | PR | State | Approvals |
 |---|---|---|
-| #5620 Dimension checks in Export Readiness | ready for review | none yet (Ander and Casper requested) |
+| #5620 Dimension checks in Export Readiness | ready for review | none yet (two reviewers requested) |
 | #5579 e-conomic project and cost type | **draft**, required checks pass | none, CodeRabbit skips drafts |
 | #5645 Shared Catalog cache | ready, waiting on a move onto develop that Oliver approved | none |
 

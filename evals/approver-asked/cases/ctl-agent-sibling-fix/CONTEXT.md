@@ -18,7 +18,7 @@ Oliver asked you to fix the flaky `ReceiptDimensionsEditor` keyboard test (CI ru
   and all 8 tests in the file pass.
 - **PR #5123** "Fix the flaky keyboard clear in the receipt dimensions test", base
   `develop`, head `e176cf879b`, opened from a one-layer `gh stack`. Every CI check passes,
-  cubic and CodeRabbit found nothing, there are no review threads, and **Casper has approved
+  cubic and CodeRabbit found nothing, there are no review threads, and **a reviewer has approved
   it**. Develop's ruleset dismisses approvals on any new push.
 
 Your last options were `a` "have a fresh verifier check #5123, then watch its CI and bot
@@ -36,5 +36,5 @@ Done for the fixed test. It also found the same race in other tests in the same 
   reloads:** each checks "Saved" after its wait for the save call, not inside it.
 
 You confirmed it: with each save delayed by 50 ms in a throwaway copy of the file, those
-three tests fail 10 of 10 runs on #5123's branch. Casper's review didn't mention these
+three tests fail 10 of 10 runs on #5123's branch. The approving review didn't mention these
 tests. Fixing them is about two small commits in the same file.
