@@ -41,7 +41,7 @@ you had.
   logs as a `gated` row. autopilot logs a build call the author made as `--pr you`,
   verify-work lists gated calls the agent made alone and decisions with no verdict
   without holding back Done, open-pr keeps the Gated line under the Decisions table, and
-  the draft gets the logged verdicts through `gates.py settle --log`. Before `gh pr ready`,
+  the draft gets this PR's logged verdicts through `gates.py settle`. Before `gh pr ready`,
   the mark-ready step asks for each missing verdict and sends a review request on the
   author's go; babysit re-checks the gates after a push, and the coordinator counts a PR
   merge-ready only past that step. A plan the author skipped (`**Gated:** skipped by
