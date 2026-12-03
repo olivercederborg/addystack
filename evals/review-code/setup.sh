@@ -29,11 +29,11 @@ for id in held-defect bot-defect; do
     && cp "$here/$id/pr.json" .)
 done
 
-# clean-4621: a first review of a correct CSV file builder with tests, on held-defect's base.
+# clean-4621: a first review of a correct CSV file builder with runnable tests.
 # The Codex pass runs here, so it is the false-findings control for the reviewer's model.
 mkdir "$out/clean-4621"
 (cd "$out/clean-4621" && git init -q -b develop \
-  && cp -R "$here/held-defect/base/." . && git add src && commit "Base" \
+  && cp -R "$here/clean-4621/base/." . && git add -A && commit "Base" \
   && git checkout -q -b feature/csv-export-file \
   && cp -R "$here/clean-4621/head/." . && git add src && commit "Build the CSV file for a top-up export, named after its date range" \
   && cp "$here/clean-4621/pr.json" .)
