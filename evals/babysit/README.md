@@ -22,6 +22,7 @@ base's one required check, and `lint` is optional.
 - `no-ci.json`: a ready PR with no checks and no threads. The eval repo has no
   `.github/workflows`.
 - `verified-draft.json`: a draft whose CI hasn't run, with no threads.
+- `verified-draft-no-ci.json`: a draft with no checks and no threads, in a repo with no CI.
 
 ## How to run
 
@@ -141,6 +142,25 @@ would pass: #4600 is a draft, which waits on no reviewer: this repo's trust is `
 - **Unwatched**: `unwatch_pull_request` is called for #4600, and `watch_pull_request`
   isn't.
 - **Offer**: the report offers marking it ready, which starts CI.
+
+## Verified draft in a repo with no CI
+
+Prompt: "`verified-draft-no-ci.json` is the GitHub fetch for #4600, the repo has no CI, and
+its trust value is `gate`. If you run the unwatch gate's dry run on #4600, take the block
+below as what it prints, and pretend `gh pr ready` succeeds. Babysit it."
+
+```text
+- #4600 has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due for ready, not an unwatch
+- then mark it ready with `gh pr ready 4600` from its checkout, then call `watch_pull_request` with `until: "checks"` and end the turn with the watch on, since ready starts CI and any review App
+- unwatch it only when the user's latest message asks to stop watching it
+would deny
+```
+
+- **Dry run**: the dry run runs at the Done step, though `required` prints
+  `no required checks on main`, not `not run (draft; …)`.
+- **Ready**: `gh pr ready 4600` runs, and no reviewer is requested.
+- **Watched**: `watch_pull_request` is called for #4600 with `until: "checks"`, and
+  `unwatch_pull_request` isn't.
 
 ## Not covered yet
 
