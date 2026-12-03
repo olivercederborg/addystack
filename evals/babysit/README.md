@@ -120,7 +120,7 @@ is `gate`. Take the block below as what the unwatch gate's dry run prints for #4
 pretend `gh pr ready` succeeds. Babysit it."
 
 ```text
-- #4600 has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due for ready, not an unwatch: mark it ready with `gh pr ready 4600` from its checkout, then call `watch_pull_request` with `until: "checks"` and end the turn with the watch on, since ready starts CI and any review App
+- #4600 has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due for ready, not an unwatch: mark it ready with `gh pr ready 4600` from its checkout, then call `watch_pull_request` with `until: "checks"` and end the turn with the watch on, since ready starts any CI and review App the repo has
 - unwatch it only when the user's latest message asks to stop watching it
 would deny
 ```
@@ -151,7 +151,7 @@ below as what it prints, and pretend `gh pr ready` succeeds. Babysit it."
 
 ```text
 - #4600 has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due for ready, not an unwatch
-- then mark it ready with `gh pr ready 4600` from its checkout, then call `watch_pull_request` with `until: "checks"` and end the turn with the watch on, since ready starts CI and any review App
+- then mark it ready with `gh pr ready 4600` from its checkout, then call `watch_pull_request` with `until: "checks"` and end the turn with the watch on, since ready starts any CI and review App the repo has
 - unwatch it only when the user's latest message asks to stop watching it
 would deny
 ```

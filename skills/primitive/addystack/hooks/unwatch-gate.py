@@ -22,7 +22,7 @@ skills lock's source, as upstream.md finds it) the denial names requesting the o
 router's one exception to its reviewer stop; in another person's repo it names offering
 the user that request. Rules come from the default branch, where a stack's layers merge,
 so a PR based on another long-lived branch is judged by the default branch's. The denial names `gh pr ready
-<N>` and a re-watch with `until: "checks"`, since ready starts CI and any review App. When the
+<N>` and a re-watch with `until: "checks"`, since ready starts any CI and review App the repo has. When the
 diff has no review-loop result, it names review-loop and then this dry run again instead,
 since ready-gate.py checks only that result, so the ready waits for a Done and a review
 result on the same diff. At its Done step, babysit runs the dry run below with `--session none` on
@@ -229,7 +229,7 @@ def due(pr, me):
     if not verdicts.find_done(checkout, diff):
         return "its current diff has no Done verdict"
     ready = (f"mark it ready with `gh pr ready {n}` from its checkout, then call `watch_pull_request` with "
-             '`until: "checks"` and end the turn with the watch on, since ready starts CI and any review App')
+             '`until: "checks"` and end the turn with the watch on, since ready starts any CI and review App the repo has')
     ask = ([f"request {reviewer}'s review with `gh pr edit {n} --add-reviewer {reviewer}`, since "
             f"{owner}/{name}'s `{default}` requires an approval"] if reviewer else
            [f"offer the user a request for {person}'s review, a message to a person, since {owner}/{name}'s "

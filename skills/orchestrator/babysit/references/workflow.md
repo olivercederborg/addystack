@@ -57,7 +57,7 @@ threads, and reruns or fixes CI, then pushes once and replies. PRs left unfinish
 that pass get a watch, and each wake runs another pass. Maintenance done means the
 required checks are green (every check, when the base requires none), threads are
 handled, and nothing conflicts. At `gate`, babysit then marks a verified draft ready and
-keeps it watched, since ready starts CI. It watches only an open, ready PR of the
+keeps it watched, since a ready PR waits on its CI, where it has any, and on reviewers. It watches only an open, ready PR of the
 user's, which still waits on reviewers, and stops at the repo's merge rule. Independent PRs each get
 an owner thread that watches its own PR, and an hourly check reports on the owners while
 any are open.

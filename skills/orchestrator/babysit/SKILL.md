@@ -152,8 +152,10 @@ message asks to stop watching it: run
 counts too). When it says the draft is due for ready (a `gate` repo, Done on its current diff), do what it names:
 when it names review-loop, run it and the quick re-check, then the dry run again and do
 what that run names; when it names the ready, `gh pr ready N`, and a request for the
-owner when it names one, the router's one exception to its reviewer stop. Ready starts CI and the review App, so the PR is **Not done yet** and is watched
-with `until: "checks"`. When it passes, the draft is unwatched as at **Done**, since no
+owner when it names one, the router's one exception to its reviewer stop. Where ready
+starts CI or a review App, the PR is **Not done yet** and is watched with
+`until: "checks"`; in a repo with neither, judge done right after the ready, as a ready
+PR that waits only on reviewers. When it passes, the draft is unwatched as at **Done**, since no
 CI would wake the watch, and the report offers marking it ready.
 
 - **Not done yet**, such as CI still running after the push: before ending the turn,
