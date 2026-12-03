@@ -1,12 +1,12 @@
 # coordinator evals
 
 Replays the moment a coordinator thread's user answers a card and the reply shows the
-next queue item. On Dec 3, 2026 a user answered one integration's scope card with `a`,
-and the next card's headline was "<that integration> scope is with its worker. Take my
-three answers for cross-currency exports?", with a paragraph on the answered item under
-the card and that item's worker running right above it. The user asked "is this still
-for <that integration> or is it a different one?". [`setup.sh`](setup.sh) rebuilds that
-turn with neutral subjects:
+next queue item. On Dec 3, 2026 a user answered the Export fix scope card with `a`, and
+the next card's headline was "Export fix scope is with its worker. Take my three answers
+for the invoice import?", with a paragraph on the answered item under the card and that
+item's worker running right above it. The user asked "is this still for the export fix
+or is it a different one?". [`setup.sh`](setup.sh) rebuilds that turn with neutral
+subjects:
 
 - `follow-on-card`: the user answers item 4, the invoice journal scope, and item 5, the
   multi-currency export scope, comes next. Assertions 1 and 3 are the bar: the reply opens
