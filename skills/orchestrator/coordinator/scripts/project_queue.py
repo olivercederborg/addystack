@@ -234,24 +234,24 @@ def card(items: list[Item]) -> list[Item]:
                    if top.batch and item.batch == top.batch and (whole or item.band == top.band))]
 
 
-def strip(items: list[Item], answered: Item | None = None) -> str:
+def strip(items: list[Item], marked: bool = False) -> str:
     """The line a reply carries while the queue holds items: which it shows of how many,
     and the name and asker of the one, or the batch and each name of a card that shows
     several, each by its id, the number its need and the card give it. After `done`,
-    answered, the item the user just answered, leads it with ✅, and what the card shows
-    follows with 🟡, so the line under the card's headline says the subject changed. On
-    Dec 3, 2026 a user answered one integration's scope with `a`, got a card on another
-    subject whose headline opened on the first, and asked "is this still for <it> or is it
-    a different one?"."""
+    marked, it leads with what the card shows and 🟡, under the line that confirms the
+    answered item (show), so the reader sees the subject changed. On Dec 3, 2026 a user
+    answered one integration's scope with `a`, got a card on another subject whose
+    headline opened on the first, and asked "is this still for <it> or is it a different
+    one?"."""
     shows = card(items)
-    lead = f"{shown(answered.name)} ✅ · " if answered else ""
-    mark = " 🟡" if answered else ""
+    needs = f"need{'s' if len(items) == 1 else ''} you"
     if len(shows) > 1:
         names = "; ".join(f"{item.id} {shown(item.name)}" for item in shows)
-        return f"{lead}{len(shows)} of {len(items)} need you, on one card{mark} · {shown(shows[0].batch)} · {names}"
-    return (f"{lead}{shown(items[0].name)}{mark} · 1 of {len(items)} need{'s' if len(items) == 1 else ''} you · "
-            f"{shown(items[0].source)}" if answered else
-            f"1 of {len(items)} need{'s' if len(items) == 1 else ''} you · {shown(items[0].name)} · {shown(items[0].source)}")
+        mark = " 🟡" if marked else ""
+        return f"{len(shows)} of {len(items)} need you, on one card{mark} · {shown(shows[0].batch)} · {names}"
+    if marked:
+        return f"{shown(items[0].name)} 🟡 · 1 of {len(items)} {needs} · {shown(items[0].source)}"
+    return f"1 of {len(items)} {needs} · {shown(items[0].name)} · {shown(items[0].source)}"
 
 
 def as_json(value) -> str:
@@ -262,7 +262,8 @@ def as_json(value) -> str:
 
 def show(items: list[Item] | None, answered: Item | None = None) -> str:
     """What `project.py queue show` prints: the strip and the top item's need, then each item.
-    `queue done` passes the item it took off as answered, for strip's ✅."""
+    `queue done` passes the item it took off as answered: the reply's confirmation line opens
+    with `✅ **<answered>**: `, printed first, and the strip after it is marked."""
     if items is None:
         return ("This project has no Queue yet, so what waits on the user is unknown: start it with `queue import`, "
                 "with a turn block naming every call still open on standard input.")
@@ -271,4 +272,6 @@ def show(items: list[Item] | None, answered: Item | None = None) -> str:
     shows = card(items)
     listed = [f"  {item.id} {item.kind} · {shown(item.name)} · {shown(item.source)} · since {item.since}"
               + (f" · {item.batch}" if item.batch else "") for item in items]
-    return "\n".join([strip(items, answered), f"needs: [{','.join(as_json(item.need()) for item in shows)}]", "queue:", *listed])
+    confirm = [f"✅ **{shown(answered.name)}**: "] if answered else []
+    return "\n".join([*confirm, strip(items, answered is not None),
+                      f"needs: [{','.join(as_json(item.need()) for item in shows)}]", "queue:", *listed])

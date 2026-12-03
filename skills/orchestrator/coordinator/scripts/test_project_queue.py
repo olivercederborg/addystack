@@ -99,20 +99,21 @@ class Queue(unittest.TestCase):
         self.assertEqual(q.show(q.read(project())), "Nothing waits on the user.")
         self.assertTrue(q.show(None).startswith("This project has no Queue yet, so what waits on the user is unknown"))
 
-    def test_after_done_the_strip_marks_the_answered_item_and_the_one_shown(self):
+    def test_after_done_show_opens_the_confirmation_and_marks_the_item_shown(self):
         # Dec 3, 2026: a user answered one scope card, got a card on another subject whose
         # headline opened on the first, and asked which one it was about.
         lines = project(("decide", "invoice journal scope"), ("decide", "multi-currency export scope"))
         answered = q.done(lines, 1)
-        self.assertEqual(q.strip(q.read(lines), answered),
-                         "invoice journal scope ✅ · multi-currency export scope 🟡 · 1 of 1 needs you · coordinator")
-        self.assertTrue(q.show(q.read(lines), answered).startswith("invoice journal scope ✅ · multi-currency"))
+        self.assertEqual(q.strip(q.read(lines), True), "multi-currency export scope 🟡 · 1 of 1 needs you · coordinator")
+        self.assertTrue(q.show(q.read(lines), answered).startswith(
+            "✅ **invoice journal scope**: \nmulti-currency export scope 🟡 · 1 of 1 needs you"))
         self.assertEqual(q.strip(q.read(lines)), "1 of 1 needs you · multi-currency export scope · coordinator")
         self.assertEqual(q.show([], answered), "Nothing waits on the user.", "a queue's last item leaves no strip")
         self.assertEqual(project_md.queue_size(lines), len(q.read(lines)), "card-check reads the strip's count this way")
         self.assertIsNone(project_md.queue_size(list(BARE)))
         named = q.add(lines, "decide", "keep <pre> out", "coordinator", NOW)
-        self.assertTrue(q.strip([named], replace(named, name="drop <pre>")).startswith("drop &lt;pre> ✅ · keep &lt;pre> out 🟡"))
+        self.assertTrue(q.show([named], replace(named, name="drop <pre>")).startswith(
+            "✅ **drop &lt;pre>**: \nkeep &lt;pre> out 🟡"))
 
     def test_the_strip_keeps_an_entity_in_a_name_as_typed(self):
         lines = project(("decide", "review &lt;prod&gt; & stage"))
