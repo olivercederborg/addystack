@@ -1237,6 +1237,57 @@ esac''')
         self.assertFalse(self.starts())
 
 
+class LaunchdStop(Home):
+    """launchd.Agent's wait for a stopped agent to exit, in-process through Home's
+    launchctl stub, with the wait cut to a second."""
+
+    def setUp(self):
+        super().setUp()
+        import launchd
+        self.launchd = launchd
+        self.agent = launchd.Agent("addystack.test-agent", "the test agent")
+        for patch in (unittest.mock.patch.dict(os.environ, self.env),
+                      unittest.mock.patch.object(launchd, "_STOP_SECONDS", 1)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def timed(self, call):
+        """call's exception, or None, and the seconds it took."""
+        start = time.monotonic()
+        try:
+            call()
+        except OSError as error:
+            return error, time.monotonic() - start
+        return None, time.monotonic() - start
+
+    def test_a_stop_that_never_finishes_says_the_agent_is_still_loaded(self):
+        # A print slower than the time left for the poll after the last sleep.
+        self.stub("launchctl", "case $1 in print) sleep 0.2 ;; esac")
+        error, seconds = self.timed(self.agent.unload)
+        self.assertIn("is still loaded after launchctl bootout", str(error))
+        self.assertLess(seconds, 2.5)
+
+    def test_a_hanging_print_ends_the_wait_near_its_bound(self):
+        count = self.home / "prints"
+        self.stub("launchctl", f'case $1 in print) echo >> {count}; if [ "$(wc -l < {count})" -gt 1 ]; then sleep 5; fi ;; esac')
+        error, seconds = self.timed(self.agent.unload)
+        self.assertIn("couldn't say whether", str(error))
+        self.assertLess(seconds, 3)
+
+    def test_a_start_over_an_exiting_agent_waits_and_loads_it(self):
+        stopping, plist = self.home / "stopping", self.home / "agent.plist"
+        plist.write_text("<plist/>")
+        self.stub("launchctl", f'''case $1 in
+  bootout) echo 3 > {stopping} ;;
+  bootstrap) if test -f {stopping}; then exit 5; fi ;;
+  print) test -f {stopping} || exit 0; left=$(cat {stopping}); test "$left" -gt 0 || {{ rm {stopping}; exit 113; }}
+         echo $((left - 1)) > {stopping} ;;
+esac''')
+        error, _ = self.timed(lambda: self.agent.start(plist))
+        self.assertIsNone(error)
+        self.assertTrue(plist.exists())
+
+
 class GuardService(Home):
     """The guard's systemd user service on the linux profile, in-process on any system:
     the unit text, its plan, and its starts and stops through Home's systemctl stub."""
