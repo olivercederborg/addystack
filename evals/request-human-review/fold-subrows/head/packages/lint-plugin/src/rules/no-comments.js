@@ -36,23 +36,42 @@ const documentsMemberOrExport = (node) =>
   node.parent?.type === "ExportDefaultDeclaration";
 
 // JSDoc also stays on a module-level declaration an export reaches through scope references,
-// directly or through other declarations, types and values both.
+// directly or through other declarations, types and values both. A reached declaration is
+// stored as its statement, the node a JSDoc above it documents.
+const statementOf = (definition) => (definition.type === "Variable" ? definition.parent : definition.node);
+const within = (node, outer) => outer.range[0] <= node.range[0] && node.range[1] <= outer.range[1];
 const reachedFromExports = (sourceCode) => {
-  const reached = new Set();
-  const pending = sourceCode.ast.body.filter((node) => node.type.startsWith("Export"));
-  while (pending.length > 0) {
-    const node = pending.pop();
-    for (const variable of sourceCode.scopeManager.getDeclaredVariables(node)) {
-      for (const reference of variable.references) {
-        const declaration = reference.resolved?.defs[0]?.node;
-        if (declaration && !reached.has(declaration)) {
-          reached.add(declaration);
-          pending.push(declaration);
-        }
+  const program = sourceCode.ast;
+  const scope = sourceCode.scopeManager.acquire(program, true) ?? sourceCode.scopeManager.globalScope;
+  const reached = new Set(program.body.filter((node) => node.type.startsWith("Export")));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const variable of scope.variables) {
+      const definition = variable.defs[0];
+      if (!definition) continue;
+      const statement = statementOf(definition);
+      if (reached.has(statement)) continue;
+      const used = variable.references.some((reference) =>
+        [...reached].some((node) => within(reference.identifier, node)),
+      );
+      if (used) {
+        reached.add(statement);
+        grew = true;
       }
     }
   }
   return reached;
+};
+
+// The node a JSDoc documents: the outermost node that starts at the first token after it.
+const documentedNode = (sourceCode, comment) => {
+  const token = sourceCode.getTokenAfter(comment, { includeComments: false });
+  if (!token) return null;
+  let node = sourceCode.getNodeByRangeIndex(token.range[0]);
+  while (node?.parent && node.parent.range[0] === token.range[0] && node.parent.type !== "Program") {
+    node = node.parent;
+  }
+  return node;
 };
 
 export default {
@@ -68,7 +87,7 @@ export default {
         for (const comment of sourceCode.getAllComments()) {
           if (comment.type === "Shebang") continue;
           if (isJsDoc(comment)) {
-            const node = sourceCode.getNodeByRangeIndex(comment.range[1] + 1);
+            const node = documentedNode(sourceCode, comment);
             if (node && (documentsMemberOrExport(node) || reached.has(node))) continue;
           }
           comment.value.split("\n").forEach((line, index) => {
