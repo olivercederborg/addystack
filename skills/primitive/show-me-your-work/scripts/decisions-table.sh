@@ -168,10 +168,16 @@ if not shown:
 
 # A decision the author gave a verdict on keeps its row past the cap, so the Gated line's
 # D<n> stays on the PR, and every hidden number is named, so no row added later takes one.
+# The IDs that lead each ` · ` segment of a `**Gated.**` line, as gated_line.py reads them, any
+# case; a D<n> inside a verdict's words is prose.
+IDS = re.compile(r"\s*(D\d+(?:\s*[–-]\s*D\d+)?(?:\s*,\s*D\d+(?:\s*[–-]\s*D\d+)?)*)", re.I)
 named = set()
 for verdict in verdicts:
-    for first, last in re.findall(r"D(\d+)(?:\s*[–-]\s*D(\d+))?", verdict):
-        named.update(range(int(first), int(last or first) + 1))
+    line = re.match(r"\s*\*\*Gated\.\*\*(.*)", verdict) or re.match(r"(\s*D\d.*)", verdict, re.I)
+    for segment in (line[1].split("·") if line else []):
+        if ids := IDS.match(segment):
+            for first, last in re.findall(r"D(\d+)(?:\s*[–-]\s*D(\d+))?", ids[1], re.I):
+                named.update(range(int(first), int(last or first) + 1))
 pinned = [entry for entry in shown if entry[0] in named]
 room = max(CAP - len(pinned), 0)
 kept = {entry[0] for entry in pinned + [entry for entry in shown if entry[0] not in named][:room]}
