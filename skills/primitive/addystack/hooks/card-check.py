@@ -414,34 +414,25 @@ def ends_sentence(text):
                and (match["next"].isupper() or match["next"] in "#`[*\"“'") for match in SENTENCE.finditer(text))
 
 
-def typed(name):
-    """name as `project.py queue done` writes it in the strip (project_queue.shown, which this
-    hook's layer can't import): an `&` that starts a character reference as `&amp;`, and a
-    `<` that opens raw HTML turn_block refuses, or a `<details` fold, as `&lt;`."""
-    import turn_block
-    name = re.sub(r"&(?=#?\w+;)", "&amp;", name)
-    for pattern in (turn_block.UNSAFE, turn_block.OPENS_FOLD):
-        name = pattern.sub(lambda match: "&lt;" + match.group()[1:], name)
-    return name
-
-
 def marks(under, gone, needs):
     """Whether under opens as the strip `project.py queue done` prints: an item the user just
     answered, one of gone, then ✅, then the card's lead need, or a batch of its first needs
     by id and name, in order, then 🟡; a need after them, such as a blocking Do, is the
-    reply's own. Names compare as the strip writes them (typed), whitespace runs as one
-    space, as `queue import` stores them."""
+    reply's own. Names compare as the strip writes them (turn_block.as_written), with each
+    whitespace run one space, as `queue import` stores them."""
+    import turn_block
+    written = lambda name: turn_block.as_written(" ".join(name.split()))
     line = " ".join(under.split())
     for need in gone:
-        lead = f"{typed(' '.join(need.name.split()))} ✅ · "
+        lead = f"{written(need.name)} ✅ · "
         if line.startswith(lead):
             rest = line[len(lead):]
             batch = re.match(r"(\d+) of \d+ need you, on one card 🟡 · .* · ", rest)
             if not batch:
-                return rest.startswith(f"{typed(' '.join(needs[0].name.split()))} 🟡 · ")
+                return rest.startswith(f"{written(needs[0].name)} 🟡 · ")
             shown = needs[:int(batch[1])]
             return len(shown) == int(batch[1]) > 1 and rest[batch.end():].endswith(
-                "; ".join(f"{need.id} {typed(' '.join(need.name.split()))}" for need in shown))
+                "; ".join(f"{need.id} {written(need.name)}" for need in shown))
     return False
 
 

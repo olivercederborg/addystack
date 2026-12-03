@@ -221,15 +221,7 @@ def done(lines: list[str], ident: int) -> Item:
     raise QueueError(f"no open Queue item {ident}")
 
 
-def shown(text: str) -> str:
-    """text as a reply writes it, so it renders as typed: an `&` that starts a character
-    reference as `&amp;`, and each `<` that opens raw HTML merge-gate's pick reader refuses,
-    as turn_block reads it (UNSAFE, or a `<details` fold), as `&lt;`, which keeps the reply's
-    picks; a link, a lone `<`, or a lone `&` stays as typed."""
-    text = re.sub(r"&(?=#?\w+;)", "&amp;", text)
-    for pattern in (turn_block.UNSAFE, turn_block.OPENS_FOLD):
-        text = pattern.sub(lambda match: "&lt;" + match.group()[1:], text)
-    return text
+shown = turn_block.as_written  # a name as the strip writes it, as card-check compares it
 
 
 def card(items: list[Item]) -> list[Item]:

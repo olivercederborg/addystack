@@ -81,6 +81,18 @@ UNSAFE = re.compile(r"<(?:[!?]|(?:script|style|textarea|title|xmp|iframe|noembed
                     r"table|caption|colgroup|col|tbody|thead|tfoot|tr|td|th|template|select|object|applet|marquee|"
                     r"svg|math)(?=[\t\f />]|$))", re.I)
 OPENS_FOLD = re.compile(r"<details(?=[\t\f />]|$)", re.I)
+
+
+def as_written(text):
+    """text as a reply writes it, so it renders as typed: an `&` that starts a character
+    reference as `&amp;`, and each `<` that opens raw HTML merge-gate's pick reader refuses
+    (UNSAFE, or a `<details` fold) as `&lt;`, which keeps the reply's picks; a link, a lone
+    `<`, or a lone `&` stays as typed. A coordinator's queue strip writes names this way."""
+    text = re.sub(r"&(?=#?\w+;)", "&amp;", text)
+    for pattern in (UNSAFE, OPENS_FOLD):
+        text = pattern.sub(lambda match: "&lt;" + match.group()[1:], text)
+    return text
+
 # A line that starts a `<details>` HTML block: raw HTML to its end, with no code spans in it.
 FOLD_LINE = re.compile(r" {0,3}</?details(?=[\t\f />]|$)", re.I)
 # A line that starts an HTML block, past list and quote markers, by CommonMark 0.31.2 §4.6's
