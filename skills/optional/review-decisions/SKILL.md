@@ -166,10 +166,11 @@ Draft from the reviewer's calls, following the [comment style](references/commen
   tells a later run this review isn't a code review.
 - Every body opens with the [agent disclosure](references/disclosure.md); with `--slack`,
   its form without a name.
-- The **verdict** is one event: **approve** when the reviewer agreed to all of their
-  decisions, `--for` gives no other requested reviewer one, and there's no comment or
-  reply, the summary as its body; **comment** otherwise, a summary alone included,
-  as when a pushback's line can't take an inline comment. A pushback is never an approval.
+- The **verdict** is one event: **approve** when the reviewer agreed to every decision
+  `--for` gives them (each one when it prints `null`), whatever other reviewers hold, and
+  there's no comment or reply, the summary as its body; **comment** otherwise, a summary
+  alone included, as when a pushback's line can't take an inline comment. A pushback is
+  never an approval.
 
 Write the drafts in a `mktemp -d` folder:
 
