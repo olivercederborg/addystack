@@ -159,11 +159,14 @@ person it names is requested, and merge-gate holds the merge until the line is t
    `gated` row's verdict on a decision this PR makes, or the plan's skip as it is. With
    none, write nothing. The report asks the author for each verdict still missing, as a
    **Decide**.
-5. **Mark ready.** Before `gh pr ready`, run that skill's mark-ready step on the draft. A
-   review request it sends is a Stop: show whom the handoff asks for which decisions, and
-   send it on the author's go, then mark the PR ready.
-6. **After a push** to a ready PR, run that step's after-push bullet: a new gated decision
-   needs a verdict, and a new request needs the author's go.
+5. **Mark ready.** Before a `gh pr ready` the repo's trust allows, run that skill's steps 1
+   to 3 on the draft: they write `GATES.json`, get each missing verdict, and draft the
+   handoff. A review request is a Stop: show whom the handoff asks for which decisions,
+   and send it on the author's go, then mark the PR ready. A coordinator's worker stops
+   short of `gh pr ready` and reports the PR merge-ready, since the coordinator runs it.
+6. **A new head** on a ready PR, whoever pushed it: run step 3's after-push bullet before
+   the PR counts as done again. A new gated decision needs a verdict, and a new request
+   needs the author's go.
 
 **Skipped at planning**: a plan whose Gated line is `**Gated:** skipped by author` settles
 every gated decision of the PR, including any the build adds. Steps 3 to 6 then ask

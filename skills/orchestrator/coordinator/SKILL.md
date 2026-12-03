@@ -204,7 +204,7 @@ top item or the one-line status.
 
 ## 6. Merge
 
-The PR's worker gets each PR merge-ready: restacked, verify-work Done, past
+The PR's worker gets each PR merge-ready: restacked, verify-work Done, through
 [mark-ready](references/workflow.md#human-review) in a review-App repo, and checks green,
 or not run on a draft whose CI starts on ready. It fixes what
 `<kit>/hooks/merge-gate.py --dry-run '<line>'` (`<kit>`: addystack's folder) names on
