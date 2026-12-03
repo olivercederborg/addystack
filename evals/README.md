@@ -22,7 +22,10 @@ The loop:
 
 1. **Find a weak spot in real threads**: a correction you keep making, a review miss,
    a slow step. The `correct` skill mines your corrections.
-2. **Write or extend a scenario** that fails the way the thread did.
+2. **Write or extend a scenario** that fails the way the thread did. Its fixture is made
+   up or paraphrased: roles for teammates and customers, neutral stand-ins (`EX-199`,
+   `app.example.com`) for production identifiers, and the source PR only by number in a
+   README's source column, never its code or description.
 3. **Set the bar before any run**: which assertions must flip, and that no control
    regresses.
 4. **Replay before and after**, each side its own folder of trials, as in
