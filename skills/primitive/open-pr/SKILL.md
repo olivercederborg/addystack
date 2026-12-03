@@ -158,7 +158,11 @@ show the test that fails on the base and passes here, or the command output.
   put the output of `scripts/decisions-table.sh <log> <base>` on the run's decision log
   at the top of the Review guide, below the artifact links, as printed. A warning names
   a call whose code left the diff: relog it with its new code, or leave it out if it was
-  reverted. No `--pr` rows, no table. Elsewhere, when a contract commit has
+  reverted. No `--pr` rows, no table. Where the repo's policy names a review App, the
+  author's **Gated** line sits under the table: keep it word for word when the table
+  changes, and write it only with `<kit>/../request-human-review/scripts/gates.py settle
+  <PR> --log <log>` (`<kit>`: the addystack skill's folder) after publishing, when that
+  skill is installed. Elsewhere, when a contract commit has
   `Shape-Picked-By: agent`, add an **Interface** bullet with its short SHA and
   `Shape-Alternative`.
 
