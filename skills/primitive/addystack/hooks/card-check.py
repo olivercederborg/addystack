@@ -61,7 +61,7 @@ done` prints, marking an answered item ✅ and this card's 🟡 (subject_gap). O
 3, 2026 a user answered one integration's scope card with `a`, got "<it> scope is with its
 worker. Take my three answers for cross-currency exports?", and asked "is this still for
 <it> or is it a different one?".
-Replayed on Nov 1 to Dec 3, 2026, on two machines, a replay of its rule finds at most
+From Nov 1 to Dec 3, 2026, on two machines, a replay of its rule finds at most
 230 cards to send back (116 on one, 114 on the other), all in coordinator threads, since
 none carried the strip, 81 with a sentence or clause before the question too; run on the
 first machine's 116, the hook itself sends back 95."""
