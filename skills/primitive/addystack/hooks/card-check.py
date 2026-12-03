@@ -460,7 +460,7 @@ def unanswerable(reply):
                        "options, with what it does")
     visible = unquoted(shown, lambda quote: "").splitlines()
     pointer = next((found for at, line in enumerate(visible) for found in [EARLIER.search(line)]
-                    if found and not (line.rstrip().endswith(":")
+                    if found and not (line.rstrip().rstrip("*_").endswith(":")
                                       and STEP.match(next((after for after in visible[at + 1:] if after.strip()), "")))
                     and (LETTER.search(line) or line in {line for _, _, line in offered}
                          or not found.group(0).lower().startswith("same as"))), None)

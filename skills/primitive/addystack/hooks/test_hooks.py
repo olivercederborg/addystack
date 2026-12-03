@@ -6107,6 +6107,8 @@ class CardCheckUnanswerable(unittest.TestCase):
                       "You approved **a** yesterday. The fix is complete.\n",
                       # Review round 3: steps after a blank line, and a quoted or code-formatted example.
                       "Follow the steps in my last reply:\n\n1. Open settings.\n2. Save.\n",
+                      # PR review on #159: steps under a bold heading.
+                      "✅ **Done.**\n\n**Your earlier steps:**\n\n1. Opened the settings.\n2. Saved the change.\n",
                       "The old reply said 'say **a** or **b**' with no options; the fix now includes both.\n",
                       "The phrase `follow the earlier App steps` was removed from the prompt.\n",
                       # verify-work: a badge between the letter and what it does.
