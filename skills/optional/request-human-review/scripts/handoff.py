@@ -19,8 +19,10 @@ author is refused, and so is a verdict gates.current() has a problem with.
 
 It posts when the author has no handoff yet, or when any decision's key, wording, ask, why,
 code or reviewers differ from the author's last posted one. It requests a login exactly when
-their own decisions differ from that handoff, or there is none: a first handoff, someone new
-to it, or someone whose decisions changed, such as a pick whose review came before this ask.
+the decisions sent to them differ in key, wording, ask, why or code from that handoff's, or
+there is none: a first handoff, someone new to it, or someone whose decisions changed, such
+as a pick whose review came before this ask. A co-reviewer added to a decision is asked
+alone.
 One whose request is still live is removed first, so the Slack walk it opened starts afresh,
 at any head. One the last handoff sent decisions to and this one sends none is removed while
 their request is live. One whose decisions are unchanged is never requested, whatever their
@@ -62,6 +64,8 @@ GITHUB = Path(__file__).resolve().parent / 'github.sh'
 MARK, VERSION = 'addystack-handoff', 2
 BLOCK = re.compile(rf'<!-- {MARK}:v(\d+)\n(.*?)\n-->', re.S)
 FIELDS = ('key', 'id', 'gate', 'decision', 'ask', 'why', 'code', 'domain')
+# What a reviewer is asked of a decision; ready-gate.py's THEIRS mirrors it.
+CONTENT = ('key', 'decision', 'ask', 'why', 'code')
 
 
 def _error(output: str) -> str:
@@ -137,7 +141,7 @@ def plan(number: int, verdict: dict, disclosure: str) -> dict:
     request, remove = [], []
     for login in reviewers.unique(login for decision in sent for login in decision['reviewers']):
         # Unchanged against the last posted handoff: the request it made stands, or was removed on purpose.
-        if _shape(sent, login) == _shape(earlier, login):
+        if theirs(sent, login) == theirs(earlier, login):
             continue
         if reviewers.has(facts['requested'], login):
             # Their walk opened on the old decisions: removing and requesting again starts a new one.
@@ -165,12 +169,17 @@ def _verdict(line: gated_line.GatedLine | None, decision: str | None) -> tuple[s
     return (found.text, found.reviewers) if found else ('', ())
 
 
-def _shape(decisions: list, login: str | None = None) -> list:
-    """What the post and request rules compare: each decision's key, wording, ask, why, code
-    and reviewers, sorted; only login's own when given."""
-    return sorted((decision['key'], decision['decision'], decision['ask'], decision['why'], decision['code'],
-                   tuple(sorted(name.lower() for name in decision['reviewers'])))
-                  for decision in decisions if login is None or reviewers.has(decision['reviewers'], login))
+def _shape(decisions: list) -> list:
+    """What the post rule compares: each decision's CONTENT and reviewers, sorted."""
+    return sorted((*(decision[field] for field in CONTENT), tuple(sorted(name.lower() for name in decision['reviewers'])))
+                  for decision in decisions)
+
+
+def theirs(decisions: list, login: str) -> list:
+    """What the request rule compares for login: the CONTENT of each decision sent to them,
+    sorted. Who else reviews a decision isn't theirs, so adding a co-reviewer asks only them."""
+    return sorted(tuple(decision[field] for field in CONTENT)
+                  for decision in decisions if reviewers.has(decision['reviewers'], login))
 
 
 def send(number: int, plan: dict, github=github) -> dict:
