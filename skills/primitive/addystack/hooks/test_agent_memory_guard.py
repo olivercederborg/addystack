@@ -21,6 +21,8 @@ AGENT = proc(100, 50, argv=("claude", "--output-format", "stream-json"))
 CODEX = proc(90, 50, argv=("/x/bin/codex", "app-server"))
 # Tests that read real processes through libproc, which only macOS has.
 MACOS = unittest.skipUnless(sys.platform == "darwin", "libproc is macOS-only")
+# Tests that read real processes through /proc.
+LINUX = unittest.skipUnless(sys.platform.startswith("linux"), "/proc is Linux's")
 
 
 class Attribution(unittest.TestCase):
@@ -679,6 +681,15 @@ class Tick(unittest.TestCase):
             guard.tick(Owners(), lambda: snapshot(AGENT, proc(200, 100), proc(201, 200, pgid=200)))
         self.assertEqual(killed, [200])
         self.assertIn("couldn't log a kill", stderr.getvalue())
+
+
+    def test_off_macos_only_the_check_queue_runs(self):
+        killed = []
+        with mock.patch.multiple(guard, KILL_RULES=False, MAX_PROCESSES=1,
+                                 kill=lambda *args, **kwargs: killed.append(args)):
+            line = guard.tick(Owners(), lambda: snapshot(AGENT, proc(200, 100), proc(201, 200, pgid=200)),
+                              abandoned=guard.Abandoned())
+        self.assertEqual((line, killed), (None, []))
 
 
 class CpuGained(unittest.TestCase):
@@ -1445,6 +1456,182 @@ class CheckQueue(unittest.TestCase):
         with open(q.state) as file:
             self.assertEqual(json.load(file), {"held": [
                 {"unit": 221, "members": [[221, 221], [222, 222]]}, {"unit": 231, "members": [[231, 231]]}]})
+
+
+BOOT = 1_000_000  # the fake /proc's boot time, in epoch seconds
+
+
+class ProcTree:
+    """A fake /proc at root: its stat names BOOT, and each add() writes a process's stat,
+    cmdline, and environ, start and CPU in clock ticks."""
+
+    def __init__(self, test):
+        self.root = tempfile.mkdtemp()
+        test.addCleanup(shutil.rmtree, self.root)
+        pathlib.Path(self.root, "stat").write_text(f"cpu  1 2 3 4\nbtime {BOOT}\nprocesses 9\n")
+        os.mkdir(os.path.join(self.root, "self"))  # not a pid: skipped
+
+    def add(self, pid, ppid, argv, start=600, cpu=(0, 0), reaped=(0, 0), pgid=None, pages=0,
+            env=(b"HOME=/x",), name=None):
+        """A process; env None leaves its environ unreadable, () empty."""
+        folder = pathlib.Path(self.root, str(pid))
+        folder.mkdir(exist_ok=True)
+        name = name or (os.path.basename(argv[0])[:15] if argv else "zombie")
+        fields = ["S", ppid, pgid or pid, 0, 0, -1, 0, 0, 0, 0, 0, *cpu, *reaped, 20, 0, 1, 0, start, 0, pages, 0]
+        (folder / "stat").write_text(f"{pid} ({name}) " + " ".join(map(str, fields)) + "\n")
+        (folder / "cmdline").write_bytes(b"".join(arg.encode() + b"\0" for arg in argv))
+        environ = folder / "environ"
+        if env is None:
+            environ.unlink(missing_ok=True)
+        else:
+            environ.write_bytes(b"".join(var + b"\0" for var in env))
+        return start << guard.PID_BITS | pid
+
+    def scan(self):
+        return guard.proc_processes(self.root)
+
+    def identity(self, pid):
+        return guard.proc_identity(pid, self.root)
+
+
+class ProcScan(unittest.TestCase):
+    """The Linux scan, proc_processes, on a fake /proc."""
+
+    def setUp(self):
+        guard.command_lines.clear()
+        self.tree = ProcTree(self)
+
+    def test_reads_each_field_in_the_units_the_guard_uses(self):
+        tree, ticks = self.tree, guard.CLOCK_TICKS
+        shell = tree.add(200, 100, ["/bin/bash", "-c", "tsc"])
+        tsc = tree.add(201, 200, ["node", "/x/tsc"], start=650, cpu=(150, 50), reaped=(30, 20), pgid=200,
+                       pages=10, env=(b"HOME=/x", b"CLAUDECODE=1", b"CODEX_TOOL_CALL_ID=call_1"))
+        got = tree.scan()[201]
+        self.assertEqual((got.pid, got.ppid, got.pgid, got.ident, got.parent_ident),
+                         (201, 200, 200, tsc, shell))
+        self.assertEqual((got.cpu, got.reaped), (200 * 10 ** 9 // ticks, 50 * 10 ** 9 // ticks))
+        self.assertEqual(got.start, BOOT + 650 / ticks)
+        self.assertEqual(got.footprint, 10 * guard.PAGE_SIZE)
+        self.assertEqual((got.argv, got.marked, got.tool_call), (["node", "/x/tsc"], True, "call_1"))
+        self.assertEqual(tree.identity(201), tsc)
+        self.assertIsNone(tree.identity(999))
+
+    def test_a_name_holding_spaces_and_parentheses_keeps_the_fields_in_place(self):
+        self.tree.add(300, 1, ["/x/odd"], name="a) (b c", cpu=(7, 0))
+        self.assertEqual((self.tree.scan()[300].ppid, self.tree.scan()[300].cpu),
+                         (1, 7 * 10 ** 9 // guard.CLOCK_TICKS))
+
+    def test_a_parent_that_started_after_its_child_is_another_process(self):
+        self.tree.add(200, 100, ["/bin/bash"], start=700)  # the child's parent exited; its pid was reused
+        self.tree.add(201, 200, ["tsc"], start=650)
+        procs = self.tree.scan()
+        self.assertEqual(procs[201].parent_ident, 0)
+        self.assertNotEqual(procs[201].parent_ident, procs[200].ident)
+
+    def test_empty_arguments_stay_and_a_zombie_has_no_argv(self):
+        self.tree.add(200, 1, ["python3", "x.py", ""])
+        self.tree.add(201, 1, [])
+        procs = self.tree.scan()
+        self.assertEqual((procs[200].argv, procs[201].argv), (["python3", "x.py", ""], []))
+
+    def test_the_agent_mark_is_unknown_when_the_environment_is_unreadable_or_empty(self):
+        self.tree.add(200, 1, ["a"], env=None)
+        self.tree.add(201, 1, ["b"], env=())
+        self.tree.add(202, 1, ["c"], env=(b"HOME=/x",))
+        self.tree.add(203, 1, ["d"], env=(b"CODEX_THREAD_ID=t1",))
+        procs = self.tree.scan()
+        self.assertEqual([procs[pid].marked for pid in (200, 201, 202, 203)], [None, None, False, True])
+
+    def test_an_exec_keeps_the_ident_and_rereads_argv_and_environment(self):
+        self.tree.add(200, 1, ["/bin/sh", "-c", "exec tsc"], env=(b"HOME=/x",))
+        before = self.tree.scan()[200]
+        self.tree.add(200, 1, ["tsc", "--noEmit"], env=(b"CLAUDECODE=1",))
+        after = self.tree.scan()[200]
+        self.assertEqual(after.ident, before.ident)
+        self.assertNotEqual(after.version, before.version)
+        self.assertEqual((after.argv, after.marked), (["tsc", "--noEmit"], True))
+        self.assertEqual(set(guard.command_lines), {(after.ident, after.version)})
+
+    def test_other_users_processes_are_left_out(self):
+        self.tree.add(200, 1, ["tsc"])
+        with mock.patch.object(guard.os, "getuid", return_value=os.getuid() + 1):
+            self.assertEqual(self.tree.scan(), {})
+
+    def test_the_queue_holds_and_resumes_checks_it_reads_from_proc(self):
+        # Cap 1: three type checks under one agent's shells; one runs, two wait, and they
+        # resume oldest first once the running one exits.
+        tree, sent = self.tree, []
+        tree.add(100, 50, ["/home/u/.local/bin/claude", "--output-format", "stream-json"], start=100)
+        for n in (1, 2, 3):
+            tree.add(200 + 10 * n, 100, ["/bin/bash", "-c", f"check {n}"], start=600 + n)
+            tree.add(201 + 10 * n, 200 + 10 * n, list(TSC), start=600 + n)
+        import resolved
+        governor = guard.Governor(settings=lambda: resolved.CheckQueue(True, 1, 100),
+                                  state=os.path.join(tree.root, "queue.json"),
+                                  send=lambda pid, sig: sent.append((pid, sig)), current=tree.identity,
+                                  record=lambda line: None, notify=lambda *args: None, wall=lambda: BOOT)
+        owners, clock = Owners(), [0.0]
+
+        def tick():
+            with mock.patch.object(guard, "KILL_RULES", False):
+                guard.tick(owners, tree.scan, governor=governor, now=lambda: clock[0],
+                           wall=lambda: BOOT + 6.04 + clock[0])
+            clock[0] += 0.5
+
+        tick()
+        self.assertEqual(sent, [(221, signal.SIGSTOP), (231, signal.SIGSTOP)])
+        shutil.rmtree(os.path.join(tree.root, "211"))
+        for _ in range(4):
+            tick()
+        self.assertEqual(sent[2:], [(221, signal.SIGCONT)])
+
+
+@LINUX
+class ProcScanLive(unittest.TestCase):
+    """proc_processes on this machine's /proc, against real children."""
+
+    def test_reads_a_child_its_cpu_its_reaped_children_and_its_start(self):
+        before = time.time()
+        shell = subprocess.Popen(["/bin/sh", "-c", '"$0" -c "$1"; read line', sys.executable,
+                                  CommandLine.SPIN], stdin=subprocess.PIPE, start_new_session=True)
+        after = time.time()
+        try:
+            deadline = time.monotonic() + 60  # until the shell reaps the spin
+            while True:
+                mine = guard.processes()[shell.pid]
+                if mine.reaped or time.monotonic() > deadline:
+                    break
+                time.sleep(0.05)
+            me = guard.processes()[os.getpid()]
+            self.assertEqual((mine.ppid, mine.parent_ident, mine.argv[:2]), (os.getpid(), me.ident, ["/bin/sh", "-c"]))
+            self.assertGreater(mine.reaped, 0.45e9)
+            self.assertLess(mine.reaped, 0.7e9)
+            self.assertLess(mine.cpu, 0.1 * mine.reaped)
+            self.assertGreater(mine.start, before - 0.02)
+            self.assertLess(mine.start, after + 0.02)
+            self.assertEqual(guard.identity(shell.pid), mine.ident)
+        finally:
+            os.killpg(shell.pid, signal.SIGKILL)
+            shell.wait()
+
+    def test_exec_is_seen_although_the_process_id_stays(self):
+        child = subprocess.Popen(["/bin/sh", "-c", "read line; exec cat"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        try:
+            before = guard.processes()[child.pid]
+            child.stdin.write(b"go\n")
+            child.stdin.flush()
+            for _ in range(50):
+                after = guard.processes()[child.pid]
+                if after.argv[:1] == ["cat"]:
+                    break
+                time.sleep(0.02)
+            self.assertEqual((after.ident, after.argv), (before.ident, ["cat"]))
+            self.assertNotEqual(after.version, before.version)
+        finally:
+            child.kill()
+            child.wait()
+            child.stdin.close()
 
 
 if __name__ == "__main__":
