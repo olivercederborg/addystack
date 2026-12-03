@@ -106,8 +106,7 @@ List each lesson a sibling worker should know under `## Learnings` in your repor
   started with a status read of its thread (`t3_thread_read`, with its `environmentId`
   on another machine): `running`, `waiting`, or `completed` is started; `failed`,
   `cancelled`, `interrupted`, or `rolled_back` a startup error; any other is
-  not yet. Nothing wakes you for a start, so
-  after a launch keep a bound `schedule_task` with `{type: "interval", everyMs:
+  not yet. After a launch, keep a bound `schedule_task` with `{type: "interval", everyMs:
   120000}`, its id under Listening as `Startup`, until every new launch has a startup
   state; then delete it and set that line to none. Record its status or startup error in
   Last side effect. A launch not started by the deadline is `overdue`: read its thread
@@ -205,7 +204,8 @@ top item or the one-line status.
 
 ## 6. Merge
 
-The PR's worker gets each PR merge-ready: restacked, verify-work Done, and checks green,
+The PR's worker gets each PR merge-ready: restacked, verify-work Done, past
+[mark-ready](references/workflow.md#human-review) in a review-App repo, and checks green,
 or not run on a draft whose CI starts on ready. It fixes what
 `<kit>/hooks/merge-gate.py --dry-run '<line>'` (`<kit>`: addystack's folder) names on
 the line `scripts/stack.sh where #N` prints until only a go or what ready starts is left.
