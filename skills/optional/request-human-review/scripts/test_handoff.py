@@ -141,6 +141,19 @@ class Plan(unittest.TestCase):
                 fixed = self.plan(verdict(D1, corrected, D5), self.facts(handoffs=[last]))
                 self.assertEqual((fixed['post'], fixed['request']), (True, ['leo']))
 
+    def test_adding_a_co_reviewer_asks_only_them(self):
+        # DEV-4326 review: a reviewer list that changed counted as a change to everyone on it, so
+        # adding ann to leo's unchanged D4 removed and requested leo again.
+        last = self.earlier()
+        both = '**Gated.** D1 mine · D4 review requested from @leo and @ann · D5 review requested from @casper'
+        drafted = self.plan(facts=self.facts(both, handoffs=[last], requested=['leo', 'casper']))
+        self.assertEqual((drafted['post'], drafted['request'], drafted['remove']), (True, ['ann'], []))
+        self.assertEqual(handoff.read(drafted['comment'])['decisions'][0]['reviewers'], ['leo', 'ann'])
+        # A change to the decision itself still asks both again.
+        changed = self.plan(verdict(D1, {**D4, 'ask': 'Is a public RPC right?'}, D5),
+                            self.facts(both, handoffs=[last], requested=['leo', 'casper']))
+        self.assertEqual((changed['request'], changed['remove']), (['leo', 'ann'], ['leo']))
+
     def test_a_live_reviewer_whose_decisions_changed_is_removed_and_requested_again_at_any_head(self):
         both = '**Gated.** D1 mine · D4, D5 review requested from `@leo`'
         last = self.earlier(both)
