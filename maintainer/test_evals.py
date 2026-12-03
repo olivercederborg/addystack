@@ -864,7 +864,29 @@ class SaveRepliesTest(unittest.TestCase):
             "=== tool calls ===\n> Bash: node --test a.test.ts\n< pass 4\n"
             "> Bash: node --test b.test.ts\n<! Exit code 1: failed\n"
             '[agent-a1] > Read: {"file_path": "src/a.ts"}\n'
-            f"[agent-a1] < {'x' * 8000} …[5 more chars in {sub}]\n"))
+            f"[agent-a1] < {'x' * 8000} …[5 more chars in {sub}]\n\n"
+            "=== harness notices ===\nnone\n"))
+
+    def test_tool_calls_keep_a_child_result_that_arrives_as_a_notice(self):
+        # T3 answers an async delegate_task with "running"; the child's result comes later,
+        # in the completion notice that wakes the player.
+        call = {"type": "tool_use", "id": "t1", "name": "mcp__t3-code__delegate_task",
+                "input": {"role": "review", "target": {"driverKind": "codex"}}}
+        result = "Delegated task node:delegated-task:review-r1 (Codex review) [completed]:\nNo findings, 9/10."
+        rows = [
+            user("review PR 12"),
+            assistant(call),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": '{"status":"running"}'}]),
+            assistant(text("The Codex pass is still running.")),
+            user(result),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            plain = evals.save_replies(tmp, {**SCENARIO, "turns": []}, path).read_text()
+            saved = evals.save_replies(tmp, {**SCENARIO, "turns": [], "tool_calls": True}, path).read_text()
+        self.assertNotIn("No findings, 9/10.", plain)
+        self.assertIn('< {"status":"running"}\n\n=== harness notices ===\n' + result + "\n", saved)
 
     def test_tool_calls_keep_long_evidence_and_mark_a_missing_result(self):
         command = "node --input-type=module -e '" + "x" * 700 + "'"
@@ -887,7 +909,8 @@ class SaveRepliesTest(unittest.TestCase):
             replies = pathlib.Path(tmp, "demo", "01-basic.replies.md")
             self.assertNotIn("tool calls", evals.grade_brief(SCENARIO, replies))
             self.assertIn("`=== tool calls ===`, every tool call it and its native subagents made, with each result "
-                          "(`<!` marks an error)", evals.grade_brief({**SCENARIO, "tool_calls": True}, replies))
+                          "(`<!` marks an error), and, under `=== harness notices ===`, the text of each notice that reached it, "
+                          "such as the completed result of a delegated task", evals.grade_brief({**SCENARIO, "tool_calls": True}, replies))
 
 
 if __name__ == "__main__":

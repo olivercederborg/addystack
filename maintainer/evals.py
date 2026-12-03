@@ -134,7 +134,7 @@ def grade_brief(scenario, replies):
     return f"""Grade one eval run. Read-only: do not edit, commit, or run the scenario again.
 
 {chr(10).join(context)}
-Player replies, one `=== turn N ===` section per turn, split by `--- after a harness notice ---` where a notice such as a late child's result woke the player, then the skills the player loaded, the role, interaction mode, and target of each `delegate_task` call it made{', and, under `=== tool calls ===`, every tool call it and its native subagents made, with each result (`<!` marks an error)' if scenario.get('tool_calls') else ''}: {pathlib.Path(replies).resolve()}
+Player replies, one `=== turn N ===` section per turn, split by `--- after a harness notice ---` where a notice such as a late child's result woke the player, then the skills the player loaded, the role, interaction mode, and target of each `delegate_task` call it made{', and, under `=== tool calls ===`, every tool call it and its native subagents made, with each result (`<!` marks an error), and, under `=== harness notices ===`, the text of each notice that reached it, such as the completed result of a delegated task' if scenario.get('tool_calls') else ''}: {pathlib.Path(replies).resolve()}
 
 Grade each assertion pass or fail against the replies, and quote the evidence. When an
 assertion is about the repo's state, inspect the repo read-only.
@@ -373,6 +373,15 @@ def tool_calls(path):
     return lines
 
 
+def notices(path, sent):
+    """The text of each harness notice the player got, such as T3's completion notice,
+    which carries a delegated task's result that its own tool call shows only as
+    running. Each is cut at TOOL_RESULT_LIMIT, as a tool result is."""
+    return [text if len(text) <= TOOL_RESULT_LIMIT
+            else text[:TOOL_RESULT_LIMIT] + f" …[{len(text) - TOOL_RESULT_LIMIT} more chars in {path}]"
+            for kind, text in messages(path, sent) if kind == "notice"]
+
+
 def save_replies(out, scenario, transcript_path):
     turns = turn_replies(transcript_path, scenario.get("turns", []))
     expected = 1 + len(scenario.get("turns", []))
@@ -386,6 +395,8 @@ def save_replies(out, scenario, transcript_path):
         text += "\n\n=== delegate_task calls ===\n" + "\n".join(calls)
     if scenario.get("tool_calls"):
         text += "\n\n=== tool calls ===\n" + ("\n".join(tool_calls(transcript_path)) or "none")
+        text += "\n\n=== harness notices ===\n" + (
+            "\n\n".join(notices(transcript_path, scenario.get("turns", []))) or "none")
     path = pathlib.Path(out, scenario["skill"], f"{scenario['id']}.replies.md")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text + "\n")
