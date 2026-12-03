@@ -6,7 +6,9 @@
 # --pr marks a call a PR reviewer should see: `you` when the user made it, `agent` when
 # the agent did. Its evidence must hold a path:line or a commit SHA, so the row can link
 # to code. `import` logs each `D<n>. …` line of a saved plan or brief as a `plan` row:
-# `agent` when the line ends `[assumed]` (the user never picked it), `you` otherwise.
+# `agent` when the line ends `[assumed]` (the user never picked it), `you` otherwise. A
+# `**Gated:** …` or `**Gated.** …` line, the author's verdicts at planning, becomes a `gated`
+# row, which request-human-review's `gates.py settle --log` writes to the PR's Gated line.
 set -euo pipefail
 
 usage() {
@@ -81,8 +83,14 @@ if [ "${1:-}" = import ]; then
 	columns="$(open_log "$logfile")"
 	[ "$columns" = 7 ] || { printf 'log.sh: %s has no pr column; start a new log to import\n' "$logfile" >&2; exit 1; }
 	n=0 found=0
+	gated_line='^[[:space:]-]*(\*\*Gated[:.]\*\*[[:space:]].*)$'
 	while IFS= read -r line || [ -n "$line" ]; do
 		n=$((n + 1))
+		if [[ "$line" =~ $gated_line ]]; then
+			verdict="${BASH_REMATCH[1]}"
+			append "$logfile" 7 "" gated "${verdict%"${verdict##*[![:space:]]}"}" "the author's verdict at planning" "$plan:$n" settled
+			continue
+		fi
 		[[ "$line" =~ ^[[:space:]*-]*(D[0-9]+\.[[:space:]].*)$ ]] || continue
 		decision="${BASH_REMATCH[1]}"
 		decision="${decision%"${decision##*[![:space:]]}"}"

@@ -66,6 +66,20 @@ class LogSh(unittest.TestCase):
         ])
         self.assertEqual([row[4] for row in rows], [f"{plan}:3", f"{plan}:4", f"{plan}:6"])
 
+    def test_import_logs_the_plans_gated_line_as_a_gated_row(self):
+        plan = self.dir / "plan.md"
+        plan.write_text("Decisions:\n- D1. Totals become a public RPC\n"
+                        "**Gated.** D1 agreed with Casper in person · D2 review requested from `@leo`  \n"
+                        "- **Gated:** skipped by author\nNot gated: **Gated** without its colon\n")
+        result = self.run_log("import", str(self.log), str(plan))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = self.rows()[1:]
+        self.assertEqual([(row[1], row[2], row[4], row[6]) for row in rows], [
+            ("plan", "D1. Totals become a public RPC", f"{plan}:2", "you"),
+            ("gated", "**Gated.** D1 agreed with Casper in person · D2 review requested from `@leo`", f"{plan}:3", ""),
+            ("gated", "**Gated:** skipped by author", f"{plan}:4", ""),
+        ])
+
     def test_an_old_six_column_log_keeps_its_shape_and_refuses_pr(self):
         self.log.write_text(HEADER6 + "\n")
         self.assertEqual(self.run_log(str(self.log), "b", "x", "y", "a.ts:1", "z").returncode, 0)
