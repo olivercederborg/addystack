@@ -888,6 +888,29 @@ class SaveRepliesTest(unittest.TestCase):
         self.assertNotIn("No findings, 9/10.", plain)
         self.assertIn('< {"status":"running"}\n\n=== harness notices ===\n' + result + "\n", saved)
 
+    def test_tool_calls_keep_a_child_result_that_arrives_mid_work(self):
+        # A notice that lands while the player is working is stored as a queued_command
+        # attachment, not as a user record, and splits no turn.
+        call = {"type": "tool_use", "id": "t1", "name": "mcp__t3-code__delegate_task",
+                "input": {"role": "review", "target": {"driverKind": "codex"}}}
+        probe = {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "node probe.ts"}}
+        result = "Delegated task node:delegated-task:review-r1 (Codex review) [completed]:\nNo findings, 9/10."
+        rows = [
+            user("review PR 12"),
+            assistant(call),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": '{"status":"starting"}'}]),
+            assistant(probe),
+            {"type": "queue-operation", "operation": "enqueue", "content": result},
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": result, "commandMode": "prompt"}},
+            user([{"type": "tool_result", "tool_use_id": "t2", "content": "pass"}]),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            saved = evals.save_replies(tmp, {**SCENARIO, "turns": [], "tool_calls": True}, path).read_text()
+        self.assertTrue(saved.startswith("=== turn 1 ===\n✅ **Approve.**\n\n"))
+        self.assertTrue(saved.endswith("=== harness notices ===\n" + result + "\n"))
+
     def test_tool_calls_keep_long_evidence_and_mark_a_missing_result(self):
         command = "node --input-type=module -e '" + "x" * 700 + "'"
         output = "y" * 7000 + " pass 4"

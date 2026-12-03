@@ -38,7 +38,15 @@ def records(path):
 def claude_events(path):
     for number, r in records(path):
         line = f"L{number}"
-        if r.get("type") not in ("user", "assistant") or r.get("isSidechain"):
+        if r.get("isSidechain"):
+            continue
+        attachment = r.get("attachment") or {}
+        if r.get("type") == "attachment" and attachment.get("type") == "queued_command":
+            # A user message or harness notice, such as T3's completion notice, that
+            # arrived while the session was working is stored here, not as a user record.
+            yield line, "user", block_text(attachment.get("prompt"))
+            continue
+        if r.get("type") not in ("user", "assistant"):
             continue
         content = (r.get("message") or {}).get("content")
         if isinstance(content, str):
