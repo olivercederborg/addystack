@@ -12,10 +12,11 @@ class than the push or merge needs, or a text carrying the line's markup, which 
 takes as a go, or no Next line that shows the option's text. A T3
 delegated child's reply passes, since no gate reads a key there. A card whose block names
 a `project`, in the thread its project.md names to run the queue, so its need ids are a
-queue's, goes back once the user's key picked an option of the card above, none of whose
-needs is on this card, unless the lines around its 🟡 headline are the ones `queue done`
-printed, compared as text: above it `✅ **<item>**: ` and a sentence, the name whole or
-cut at a word's end, and under it this card's strip, counting no more than the Queue. `replies.turnBlock` no longer changes anything.
+queue's, goes back once the user's key picked an option of the card above, one of its
+needs left the Queue, and this card leads with another item, unless the lines around its
+🟡 headline are the ones `queue done` printed, compared as text: above it `✅ **<item>**: `
+and a sentence, the name whole or cut at a word's end, and under it this card's strip,
+counting no more than the Queue. `replies.turnBlock` no longer changes anything.
 `turn_block.py`'s docstring holds the parser's exact limits: which code blocks and spans
 hide an example block, and which replies' picks count as a merge go.
 

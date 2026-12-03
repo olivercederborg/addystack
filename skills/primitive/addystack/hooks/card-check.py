@@ -434,8 +434,9 @@ def subject_gap(reply, event):
     turn it started, while no reply between them showed a card (user_turn.shows_none). Such
     a card goes back unless the line above its headline opens with project_queue.openings
     for an item that left, with text after it, and the line under it is
-    project_queue.marked_strip for this card's leading Queue items, counting no more than
-    the Queue holds now (a later `queue add` only raises it)."""
+    project_queue.marked_strip for the Queue from this card's item (or from its top, when
+    that item isn't on it), counting no more than the Queue holds now (a later `queue add`
+    only raises it)."""
     import project_md, project_queue, turn_block, user_turn
     turn = turn_block.parse(reply)
     if turn.state != "stop" or not turn.project or not turn.needs or turn_block.quiet(reply):
