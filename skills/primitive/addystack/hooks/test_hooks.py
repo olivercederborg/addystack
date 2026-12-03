@@ -6025,6 +6025,84 @@ class CardCheckQuiet(unittest.TestCase):
         self.assertIsNone(self.run_hook(block(merge), card, claude_said(self.WAKE)))
 
 
+def unprojected(value):
+    """A turn block's value without its project, as a card outside a coordinator has."""
+    return {key: field for key, field in value.items() if key != "project"}
+
+
+class CardCheckSubject(unittest.TestCase):
+    """card-check.py on a coordinator's card after the user answered one on another subject."""
+    ANSWERED = {"state": "stop", "needs": [{"id": 4, "kind": "decide", "name": "invoice journal scope"}],
+                "options": [{"key": "a", "class": "decision", "text": "yes to all five"}], "project": "books"}
+    NEXT = {"state": "stop", "needs": [{"id": 5, "kind": "decide", "name": "multi-currency export scope"}],
+            "options": [{"key": "a", "class": "decision", "text": "yes to all three"},
+                        {"key": "b", "class": "decision", "text": "no: the ledger connector only"}],
+            "project": "books"}
+    STRIP = "invoice journal scope ✅ · multi-currency export scope 🟡 · 1 of 3 need you · R13"
+    TABLE = "| Problem | A payment from a wallet in another currency never exports. |\n|---|---|\n\n"
+    SESSION = "0c3e8a51-2b7d-4f19-8e6a-5d4c3b2a1f0e"
+
+    def card(self, headline, under, value=None):
+        value = value or self.NEXT
+        return (f"🟡 **{headline}**\n\n" + (f"{under}\n\n" if under else "") + self.TABLE
+                + next_lines(value["options"]) + block(value))
+
+    def run_hook(self, reply, earlier=None, prompt=("a", "user")):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = pathlib.Path(folder.name) / f"{self.SESSION}.jsonl"
+        answered = claude_wrote("🟡 **Take my five answers for the invoice journal scope?**\n\n"
+                                + next_lines(self.ANSWERED["options"]) + block(earlier or self.ANSWERED))
+        path.write_text("".join(json.dumps(entry) + "\n" for entry in [answered, claude_said(prompt[0]),
+                                                                        claude_wrote(reply)]))
+        db = t3_state(folder.name, [prompt], self.SESSION)
+        out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
+            {"hook_event_name": "Stop", "last_assistant_message": reply, "transcript_path": str(path)}),
+            env={**{k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}, "T3_STATE_DB": db}).stdout
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
+
+    def test_the_cited_card_goes_back_for_its_headline_and_its_missing_strip(self):
+        # Dec 3, 2026: the headline led with the answered item, and nothing under it said the subject changed.
+        sent = self.run_hook(self.card("Invoice journal scope is with its worker. Take my three answers for "
+                                       "multi-currency exports?", "1 of 3 need you · multi-currency export scope · R13"))
+        self.assertIn('This card is about "multi-currency export scope" (need 5), but the user just answered '
+                      '"invoice journal scope" (need 4)', sent)
+        self.assertIn("its headline holds a sentence before its question", sent)
+        self.assertIn("doesn't mark the answered item ✅ and this card's 🟡", sent)
+        self.assertIn("with its headline and the line under it fixed", sent)
+
+    def test_a_clean_headline_still_needs_the_strip(self):
+        sent = self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
+                                       "1 of 3 need you · multi-currency export scope · R13"))
+        self.assertNotIn("sentence before its question", sent)
+        self.assertIn("doesn't mark the answered item ✅", sent)
+
+    def test_the_card_queue_done_shapes_passes(self):
+        self.assertIsNone(self.run_hook(self.card("Take my three answers for the multi-currency export scope?",
+                                                  self.STRIP)))
+        self.assertIsNone(self.run_hook(self.card("Use the rate the bank publishes, e.g. at noon?", self.STRIP)),
+                          "an abbreviation's period ends no sentence")
+
+    def test_a_card_that_doesnt_change_subject_passes(self):
+        cases = {
+            "the same item again": (self.card("Item 4 is still open. Take my five answers?", "", self.ANSWERED), None,
+                                    ("why five?", "user")),
+            "a card with no project, whose ids restart each card": (
+                self.card("Group 1 is done. Settle group 2?", "Group 1 ✅ · 2 🟡", unprojected(self.NEXT)),
+                unprojected(self.ANSWERED), ("a", "user")),
+            "a report, not a card": (f"✅ **The invoice journal scope is with R12.**\n\n" + block(self.NEXT), None,
+                                     ("a", "user")),
+            "a prompt another agent sent": (self.card("R13 is back. Take its three answers?", ""), None,
+                                            ("R13 finished its report.", "agent")),
+            "the queue's last item, answered": ("⏳ **R12 is building the journal fix, 1 min in**, then: report back\n\n"
+                                                + block({"state": "running", "elapsed": "1 min", "project": "books"}),
+                                                None, ("a", "user")),
+        }
+        for name, (reply, earlier, prompt) in cases.items():
+            with self.subTest(name):
+                self.assertIsNone(self.run_hook(reply, earlier, prompt))
+
+
 class CardCheckWakes(unittest.TestCase):
     """card-check.py on a `running` reply, against T3's record of what will wake its thread."""
     THREAD = "thread-coordinator"

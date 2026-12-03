@@ -52,7 +52,17 @@ nothing, so the card on screen stays the card above it. It goes back when its bl
 watch T3 ended, since a block names no PR. Of 544 quiet `running` turns in a replay of
 Nov 23-27, 2026, 101 had named a PR in their own text that the card on screen didn't.
 From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads showed
-again a card the user already had."""
+again a card the user already had.
+
+It also sends back a coordinator's card about another queue item than the card the user's
+own latest prompt answered (subject_gap): its 🟡 headline holds a sentence before its
+question, or the line under it isn't the strip `project.py queue done` prints, marking the
+answered item ✅ and this card's 🟡. On Dec 3, 2026 a user answered one integration's
+scope card with `a`, got "<it> scope is with its worker. Take my three answers for
+cross-currency exports?", and asked "is this still for <it> or is it a different one?".
+Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 252 cards, 1 outside a ◆
+thread: each whose lead item changed after a typed answer, since none carried the strip,
+and 80 with a sentence before the question too."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -384,6 +394,57 @@ def sent_back(path):
     return sent
 
 
+# A coordinator's card after the user's answer shows the next queue item, often on another
+# subject. Its 🟡 headline opened on the answered item's outcome, as in "<item> is with its
+# worker. Take my three answers for <another item>?", so the reader couldn't tell which
+# item it was about.
+HEADLINE = re.compile(r"[ \t]*🟡[ \t]*\*\*(?P<text>.+?)\*\*[ \t]*")
+# A sentence end inside a headline: . or ! then space, past an abbreviation such as "e.g.".
+SENTENCE = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\betc)[.!](?=\s+\S)", re.I)
+
+
+def subject_gap(reply, event):
+    """Why a coordinator's card on another subject than the card the user just answered
+    doesn't say so at a glance, or None. It counts as one when its block names a project,
+    as a coordinator's does, its headline is 🟡, and its first need's id, which the queue
+    never reuses, differs from the first need's of the card the user's own latest prompt
+    answered (user_turn.answered). Such a card goes back when its headline holds a sentence
+    before its question, or the line under it isn't the strip `project.py queue done`
+    prints, which marks the answered item ✅ and this card's 🟡. Outside a queue, ids
+    restart each card, so a card without a project passes."""
+    import turn_block, user_turn
+    turn = turn_block.parse(reply)
+    if turn.state != "stop" or not turn.project or not turn.needs or turn_block.quiet(reply):
+        return None
+    lines = [line for line in turn_block.before_block(reply).split("\n") if line.strip()]
+    head = HEADLINE.fullmatch(lines[0]) if lines else None
+    if not head:
+        return None
+    found = user_turn.exchanges(event)
+    if not found or not found[-1].prompt or found[-1].agent:
+        return None
+    before = user_turn.answered(found)
+    try:
+        shown = turn_block.parse(before) if before else None
+    except turn_block.Malformed:
+        shown = None
+    if not shown or not shown.needs or shown.needs[0].id == turn.needs[0].id:
+        return None
+    was, now = shown.needs[0], turn.needs[0]
+    text, wrong = head.group("text").strip(), []
+    if SENTENCE.search(text.rstrip("?")):
+        wrong.append(f'its headline holds a sentence before its question: "{text}"')
+    under = lines[1] if len(lines) > 1 else ""
+    if not ("✅" in under and "🟡" in under and under.index("✅") < under.index("🟡")):
+        wrong.append("the line under its headline doesn't mark the answered item ✅ and this card's 🟡")
+    if not wrong:
+        return None
+    return (f'this card is about "{now.name}" (need {now.id}), but the user just answered "{was.name}" (need {was.id}), '
+            f"and {' and '.join(wrong)}. Write the headline as this item's question alone, and put the strip "
+            f"`project.py queue done` printed on the line under it, marking \"{was.name}\" ✅ and \"{now.name}\" 🟡: "
+            "that ✅ is all the reply says about the answered item, with no sentence or paragraph on it")
+
+
 def main():
     try:
         event = json.loads(sys.stdin.read())
@@ -411,6 +472,10 @@ def main():
     except Exception:
         mismatch = None
     try:
+        subject = subject_gap(reply, event) if turn else None
+    except Exception:  # the transcript or T3's database unread: pass
+        subject = None
+    try:
         import t3_child
         gap = wake_gap(turn, reply, os.environ.get("T3CODE_THREAD_ID", ""), time.time()) \
             if turn and t3_child.in_t3() else None
@@ -422,9 +487,10 @@ def main():
         reason, step = mismatch[0].upper() + mismatch[1:], "as the card or as its block"
     elif gap:
         reason, step = gap[0].upper() + gap[1:], "with the wake set"
-    elif found or unpicked:
-        # One send-back a turn, so it names both: a wording the gate refuses, and a key that picks nothing.
-        reasons = []
+    elif found or unpicked or subject:
+        # One send-back a turn, so it names each: a wording the gate refuses, a key that picks nothing, and a
+        # change of subject the card doesn't show.
+        reasons = [subject[0].upper() + subject[1:]] if subject else []
         if found:
             reasons.append("; ".join(f'option {option.key}, "{option.text}", is stop:push, but push-gate would refuse '
                                      f"it if the user picked it" for option in found) + f". Write it as {SHAPE}")
@@ -434,8 +500,9 @@ def main():
                            + ". End the reply with its turn block, and show each option's text, as the block writes "
                            'it, on its own Next line, as "- `a` → <text>"')
         reason = ". Also, ".join(reasons)
-        step = ("with only that option reworded, or its other steps split into their own option" if not unpicked
-                else "with the card's options and turn block fixed")
+        step = ("with the card's options and turn block fixed" if unpicked
+                else "with only that option reworded, or its other steps split into their own option" if found
+                else "with its headline and the line under it fixed")
     else:
         return
     # Claude Code continues a Stop through additionalContext, shown as "Stop hook feedback";
