@@ -118,9 +118,12 @@ layer is reverified, and any past the review-loop cap lists its open findings.
   and its resolve defaults.
 - **Stale descriptions**: when a fix makes a PR description stale, update it with
   `open-pr`.
+- **Gates**: in a review-App repo, run [Human review](references/workflow.md#human-review)'s
+  after-push step on each ready PR the push moved. A verdict or review request it needs
+  waits for the user, as at mark-ready.
 
-**Done when:** the push is on the remote, and every reply is posted and visible or
-drafted in a **Review** note.
+**Done when:** the push is on the remote, every reply is posted and visible or drafted
+in a **Review** note, and each moved PR's gates are checked again or wait for the user.
 
 ## 4. Done or wait
 
