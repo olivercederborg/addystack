@@ -27,9 +27,9 @@ you had.
   next card, its headline that item's question alone and a strip naming only that item, as
   in `multi-currency export scope 🟡 · 1 of 3 need you · R13`. `project.py queue done`
   prints both. card-check sends back a coordinator's card on another queue item than the
-  one you just picked when the confirmation or the strip is missing, or the strip counts
-  more items than the Queue holds. `queue show` and a card that stays on the same item
-  are unchanged.
+  one you just picked unless the lines around its headline are the ones `queue done`
+  printed, compared as text: the name may be cut at a word's end, and the count may only
+  be lower. `queue show` and a card that stays on the same item are unchanged.
 - **A placeholder git identity stops at `git commit` and at the push**: a `git-identity`
   hook, on with the `recommended` preset, refuses a `git commit` whose author or committer
   would carry an email no mail reaches, such as `v@x`, `t@example.com`, or the `.local`
