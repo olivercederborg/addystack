@@ -23,11 +23,11 @@ _NO_SERVICE = 113
 _STOP_SECONDS = 10
 
 
-def _launchctl(*args: str) -> Optional[int]:
-    """launchctl's exit status, or None when it couldn't run."""
+def _launchctl(*args: str, timeout: float = 10) -> Optional[int]:
+    """launchctl's exit status, or None when it couldn't run within timeout seconds."""
     try:
-        return subprocess.run([os.environ.get("ADDYSTACK_LAUNCHCTL", "launchctl"), *args], capture_output=True, timeout=10,
-                              stdin=subprocess.DEVNULL).returncode
+        return subprocess.run([os.environ.get("ADDYSTACK_LAUNCHCTL", "launchctl"), *args], capture_output=True,
+                              timeout=timeout, stdin=subprocess.DEVNULL).returncode
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -86,9 +86,9 @@ class Agent:
         _remove(path or self.path())
 
 
-def _loaded(label: str) -> Optional[bool]:
+def _loaded(label: str, timeout: float = 10) -> Optional[bool]:
     """Agent.loaded for label."""
-    status = _launchctl("print", f"{_domain()}/{label}")
+    status = _launchctl("print", f"{_domain()}/{label}", timeout=timeout)
     return True if status == 0 else False if status == _NO_SERVICE else None
 
 
@@ -98,9 +98,9 @@ def _bootout(label: str) -> Optional[bool]:
     accepted = _launchctl("bootout", f"{_domain()}/{label}") == 0
     deadline = time.monotonic() + _STOP_SECONDS
     state = _loaded(label)
-    while accepted and state is True and time.monotonic() < deadline:
+    while accepted and state is True and deadline - time.monotonic() > 0.1:
         time.sleep(0.1)
-        state = _loaded(label)
+        state = _loaded(label, timeout=deadline - time.monotonic())
     return state
 
 
