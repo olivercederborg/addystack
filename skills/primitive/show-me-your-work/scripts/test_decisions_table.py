@@ -92,7 +92,8 @@ class DecisionsTable(unittest.TestCase):
         lines = ["ts\tphase\tdecision\twhy\tevidence\tresult\tpr"]
         for n in range(7):
             lines.append(f"2026-10-31T09:0{n}:00Z\tplan\tD{n + 1}. call {n}\tplan\tsrc/config.ts:{n + 1}\tplanned\tyou")
-        lines.append("2026-10-31T09:09:00Z\tgated\t**Gated.** D7 review requested from `@leo`\tplanning\tplan.md:9\tsettled\t")
+        lines.append("2026-10-31T09:09:00Z\tgated\t**Gated.** d7 review requested from `@leo`, not D6\tplanning\tplan.md:9\tsettled\t")
+        lines.append("2026-10-31T09:09:30Z\tgated\t**Gated:** within my expertise for D5\tplanning\tplan.md:9\tsettled\t")
         log.write_text("\n".join(lines) + "\n")
         result = self.table(str(log), "main")
         self.assertEqual(result.returncode, 0, result.stderr)
