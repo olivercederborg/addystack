@@ -142,6 +142,12 @@ class Plan(unittest.TestCase):
         asked = self.plan({**reworded, 'decisions': [D1, {**D4, 'ask': 'Is a public RPC right?'}, D5]},
                           self.facts(handoffs=[last], asked={'leo': [AFTER], 'casper': [AFTER]}))
         self.assertEqual((asked['post'], asked['request']), (True, ['leo']))
+        # A corrected code anchor or why is a change too: the reviewer walks what the author sent.
+        for corrected in ({**D4, 'code': 'packages/billing/rpc.ts:40'}, {**D4, 'why': 'a corrected rationale'}):
+            with self.subTest(corrected=corrected):
+                fixed = self.plan(verdict(D1, corrected, D5), self.facts(handoffs=[last], asked={'leo': [AFTER],
+                                                                                                  'casper': [AFTER]}))
+                self.assertEqual((fixed['post'], fixed['request']), (True, ['leo']))
 
     def test_reassigning_at_the_same_head_removes_and_requests_a_live_reviewer_again(self):
         both = '**Gated.** D1 mine · D4, D5 review requested from `@leo`'

@@ -18,8 +18,8 @@ area (reviewers.suggest). A decision with any other verdict, `no review requeste
 isn't sent. A verdict naming the PR's
 author is refused, and so is a verdict gates.current() has a problem with.
 
-It posts when the author has no handoff yet, or when any decision's key, wording, ask or
-reviewers differ from the author's last one. It requests a named login with no live request
+It posts when the author has no handoff yet, or when any decision's key, wording, ask, why,
+code or reviewers differ from the author's last one. It requests a named login with no live request
 when their own decisions changed against that handoff, or when no review request for them
 follows the author's last handoff comment. So a pick whose review came before this ask is
 asked again, a run that commented and then failed to request finishes on a retry, a rerun
@@ -168,9 +168,9 @@ def _verdict(line: gated_line.GatedLine | None, decision: str | None) -> tuple[s
 
 
 def _shape(decisions: list, login: str | None = None) -> list:
-    """What the post and request rules compare: each decision's key, wording, ask and
-    reviewers, sorted; only login's own when given."""
-    return sorted((decision['key'], decision['decision'], decision['ask'],
+    """What the post and request rules compare: each decision's key, wording, ask, why, code
+    and reviewers, sorted; only login's own when given."""
+    return sorted((decision['key'], decision['decision'], decision['ask'], decision['why'], decision['code'],
                    tuple(sorted(name.lower() for name in decision['reviewers'])))
                   for decision in decisions if login is None or reviewers.has(decision['reviewers'], login))
 
