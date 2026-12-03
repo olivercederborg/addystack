@@ -19,14 +19,15 @@ isn't sent. A verdict naming the PR's
 author is refused, and so is a verdict gates.current() has a problem with.
 
 It posts when the author has no handoff yet, or when any decision's key, wording, ask, why,
-code or reviewers differ from the author's last one. It requests a named login with no live request
-when their own decisions changed against that handoff, or when no review request for them
-follows the author's last handoff comment. So a pick whose review came before this ask is
-asked again, a run that commented and then failed to request finishes on a retry, a rerun
+code or reviewers differ from the author's last one. It requests a named login with no live
+request when their own decisions changed against that handoff, or when no review request for
+them follows the author's last handoff comment. So a pick whose review came before this ask
+is asked again, a run that commented and then failed to request finishes on a retry, a rerun
 asks nobody twice, and a request the author removed stays removed while the decisions don't
-change. A login whose own decisions changed at the same head while their request is live is
-removed, then requested again, so the Slack walk their request opened starts afresh. `--send`
-refuses unless the signed-in login wrote the PR.
+change. A login whose own decisions changed while their request is live is removed, then
+requested again, at any head, so the Slack walk their request opened starts afresh. `--send`
+removes first, then comments, then requests, so a retry after any partial send finishes it;
+it refuses unless the signed-in login wrote the PR.
 
 review-decisions reads which of the author's last handoff's decisions a reviewer walks:
 
@@ -144,7 +145,7 @@ def plan(number: int, verdict: dict, disclosure: str) -> dict:
         theirs = _shape(sent, login) != _shape(earlier, login)
         if reviewers.has(facts['requested'], login):
             # Their walk opened on the old decisions: removing and requesting again starts a new one.
-            if theirs and last and last['block']['head'] == facts['head']:
+            if theirs:
                 remove.append(login)
                 request.append(login)
         elif theirs or last is None or not any(at >= last['at'] for at in facts['asked'].get(login.lower(), [])):
@@ -176,21 +177,23 @@ def _shape(decisions: list, login: str | None = None) -> list:
 
 
 def send(number: int, plan: dict, github=github) -> dict:
-    """The plan's comment when it posts, then its removals, then its requests:
-    {'comment': url | None, 'requested': [login], 'removed': [login]}. ValueError, before any
+    """The plan's removals, then its comment when it posts, then its requests:
+    {'comment': url | None, 'requested': [login], 'removed': [login]}. In that order, a send
+    that stops partway leaves a state the next plan finishes: a removed login has no live
+    request, and a posted comment with no request after it asks again. ValueError, before any
     write, unless the signed-in login wrote the PR."""
     viewer, author = github('viewer').strip(), _author('repos/{owner}/{repo}', number)
     if viewer.lower() != author.lower():
         raise ValueError(f"only the PR's author, {author}, sends its handoff; this is {viewer}")
+    removed = reviewers.unique(plan['remove'])
+    if removed:
+        github('unrequest', number, *removed)
     url = None
     with tempfile.TemporaryDirectory() as folder:
         if plan['post']:
             path = Path(folder) / 'handoff.md'
             path.write_text(plan['comment'])
             url = github('comment', number, path).strip().splitlines()[-1]
-    removed = reviewers.unique(plan['remove'])
-    if removed:
-        github('unrequest', number, *removed)
     requested = reviewers.unique(plan['request'])
     if requested:
         github('request', number, *requested)
