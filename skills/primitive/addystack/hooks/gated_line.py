@@ -10,10 +10,12 @@ Two forms, the last line in a body winning:
 
 A per-decision segment is `D<n>(, D<n>)* <text>`, where `D<n>–D<m>` (an en dash or a
 hyphen) names a range. Any text settles its decisions: the author's call is final, so
-nothing here judges what a verdict says. A login counts as a reviewer only after `review
-requested from`, written `@leo` or `` `@leo` ``, several joined by `,` or `and`
-(backticks keep saving the body from notifying them before the author's go). The colon
-form's text sends every decision to the logins it names that way.
+nothing here judges what a verdict says. A verdict sends its decisions to review only when
+its text starts with `review requested` (ASKS), any case, so `no review requested from
+@leo` sends nobody. Its reviewers are the logins after a leading `review requested from`,
+written `@leo` or `` `@leo` ``, several joined by `,` or `and` (backticks keep saving the
+body from notifying them before the author's go); `review requested` alone names nobody.
+The colon form's text sends every decision to the logins it names that way.
 """
 from __future__ import annotations
 
@@ -39,7 +41,9 @@ LINE = re.compile(r'^[ \t]*\*\*Gated([:.])\*\*[ \t]*(.*?)[ \t\r]*$', re.M)
 # A segment: its IDs (`D1`, `D1, D2`, `D1–D3`), then its text.
 SEGMENT = re.compile(r'\s*(D\d+(?:\s*[–-]\s*D\d+)?(?:\s*,\s*D\d+(?:\s*[–-]\s*D\d+)?)*)\s*:?\s*(.*)', re.S | re.I)
 LOGIN = r'`?@[A-Za-z0-9-]+`?'
-REQUESTED = re.compile(rf'review requested from\s+({LOGIN}(?:\s*(?:,\s*(?:and\s+)?|and\s+){LOGIN})*)', re.I)
+# A verdict that sends its decisions to review starts with these words; .match anchors both.
+ASKS = re.compile(r'\s*review requested\b', re.I)
+REQUESTED = re.compile(rf'\s*review requested from\s+({LOGIN}(?:\s*(?:,\s*(?:and\s+)?|and\s+){LOGIN})*)', re.I)
 TABLE_ROW = re.compile(r'^\s*\|\s*D\d+\s*\|')
 SEPARATOR = ' · '
 
@@ -53,9 +57,10 @@ def _once(logins) -> list[str]:
 
 
 def _logins(text: str) -> tuple[str, ...]:
-    """The logins text sends its decisions to: those after `review requested from`."""
-    return tuple(_once(login for match in REQUESTED.finditer(text)
-                       for login in re.findall(r'@([A-Za-z0-9-]+)', match[1])))
+    """The logins text sends its decisions to: those after the `review requested from` it
+    starts with, so `no review requested from @leo` sends nobody."""
+    found = REQUESTED.match(text)
+    return tuple(_once(re.findall(r'@([A-Za-z0-9-]+)', found[1]))) if found else ()
 
 
 def _ids(text: str) -> list[str]:
@@ -129,9 +134,11 @@ def _number(decision: str) -> int:
 
 
 def _ticked(text: str) -> str:
-    """text with each login after `review requested from` in backticks."""
-    return REQUESTED.sub(lambda match: match[0][:match.start(1) - match.start()]
-                         + re.sub(r'`?@([A-Za-z0-9-]+)`?', r'`@\1`', match[1]), text)
+    """text with each login its leading `review requested from` names in backticks."""
+    found = REQUESTED.match(text)
+    if not found:
+        return text
+    return text[:found.start(1)] + re.sub(r'`?@([A-Za-z0-9-]+)`?', r'`@\1`', found[1]) + text[found.end(1):]
 
 
 def render(line: GatedLine) -> str:
