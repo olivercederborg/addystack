@@ -1139,9 +1139,31 @@ class Guard(Home):
         self.plist.write_text(self.plist.read_text().replace("agent_memory_guard.py", "old.py"))
         self.stub("launchctl", f'echo "$*" >> {self.launchctl_log}\ncase $1 in bootout|bootstrap) exit 5 ;; '
                   f'print) test -f {self.loaded} || exit 113 ;; esac')
-        self.assertIn("couldn't stop", self.cli("install").stderr)
+        self.assertIn("is still loaded after launchctl bootout", self.cli("install").stderr)
         self.assertIn("old.py", self.plist.read_text())
         self.assertIn("differs from the kit's", self.cli("doctor").stdout)
+
+    def test_a_restart_waits_for_the_old_guard_to_exit(self):
+        # launchctl bootout returns as soon as launchd sends SIGTERM, and print finds the
+        # agent until its process exits; bootstrap fails meanwhile (measured on macOS 27).
+        self.select()
+        self.ok("install")
+        self.plist.write_text(self.plist.read_text().replace("agent_memory_guard.py", "old.py"))
+        stopping = self.home / "launchctl.stopping"
+        self.stub("launchctl", f'''echo "$*" >> {self.launchctl_log}
+case $1 in
+  bootout) test -f {self.loaded} && echo 3 > {stopping} ;;
+  bootstrap) test -f {stopping} && exit 5; touch {self.loaded} ;;
+  print) if test -f {stopping}; then left=$(cat {stopping}); test "$left" -gt 0 && echo $((left - 1)) > {stopping} && exit 0
+           rm -f {stopping} {self.loaded}; fi
+         test -f {self.loaded} || exit 113 ;;
+esac''')
+        before = len(self.calls())
+        out = self.ok("install").stdout
+        self.assertIn("updates the agent memory guard's launchd plist and starts it", out)
+        self.assertIn("agent_memory_guard.py", self.plist.read_text())
+        self.assertTrue(self.loaded.exists())
+        self.assertTrue(self.starts(before)[-1].startswith("bootstrap"))
 
     def test_deselecting_keeps_ownership_while_launchctl_cant_answer(self):
         self.select()
@@ -1213,6 +1235,63 @@ class Guard(Home):
         self.assertEqual({k: v for k, v in self.snapshot().items() if k != self.launchctl_log},
                          {k: v for k, v in before.items() if k != self.launchctl_log})
         self.assertFalse(self.starts())
+
+
+class LaunchdStop(Home):
+    """launchd.Agent's wait for a stopped agent to exit, in-process through Home's
+    launchctl stub, with the wait cut to a second."""
+
+    def setUp(self):
+        super().setUp()
+        import launchd
+        self.launchd = launchd
+        self.agent = launchd.Agent("addystack.test-agent", "the test agent")
+        for patch in (unittest.mock.patch.dict(os.environ, self.env),
+                      unittest.mock.patch.object(launchd, "_STOP_SECONDS", 1)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def timed(self, call):
+        """call's exception, or None, and the seconds it took."""
+        start = time.monotonic()
+        try:
+            call()
+        except OSError as error:
+            return error, time.monotonic() - start
+        return None, time.monotonic() - start
+
+    def test_a_stop_that_never_finishes_says_the_agent_is_still_loaded(self):
+        # A print slower than the time left for the poll after the last sleep.
+        self.stub("launchctl", "case $1 in print) sleep 0.2 ;; esac")
+        error, seconds = self.timed(self.agent.unload)
+        self.assertEqual(str(error), "addystack.test-agent is still loaded after launchctl bootout, so it may still "
+                                     "run, and its plist stays as it was; run addystack install again")
+        self.assertLess(seconds, 2.5)
+
+    def test_a_hanging_print_ends_the_wait_near_its_bound(self):
+        for first in (1, 2):
+            with self.subTest(hangs_from_print=first):
+                count = self.home / f"prints-{first}"
+                self.stub("launchctl", f'case $1 in print) echo >> {count}; '
+                                       f'if [ "$(wc -l < {count})" -ge {first} ]; then sleep 5; fi ;; esac')
+                error, seconds = self.timed(self.agent.unload)
+                self.assertEqual(str(error), "launchctl couldn't say whether addystack.test-agent stopped, so its "
+                                             f"plist stays as it was; launchctl print gui/{os.getuid()}/"
+                                             "addystack.test-agent says whether it runs; run addystack install again")
+                self.assertLess(seconds, 3)
+
+    def test_a_start_over_an_exiting_agent_waits_and_loads_it(self):
+        stopping, plist = self.home / "stopping", self.home / "agent.plist"
+        plist.write_text("<plist/>")
+        self.stub("launchctl", f'''case $1 in
+  bootout) echo 3 > {stopping} ;;
+  bootstrap) if test -f {stopping}; then exit 5; fi ;;
+  print) test -f {stopping} || exit 0; left=$(cat {stopping}); test "$left" -gt 0 || {{ rm {stopping}; exit 113; }}
+         echo $((left - 1)) > {stopping} ;;
+esac''')
+        error, _ = self.timed(lambda: self.agent.start(plist))
+        self.assertIsNone(error)
+        self.assertTrue(plist.exists())
 
 
 class GuardService(Home):
