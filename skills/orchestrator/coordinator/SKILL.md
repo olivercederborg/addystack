@@ -195,8 +195,8 @@ finish, a failure, or an eta off by half.
 
 **Answer, then next.** When the user answers, send the answer as above, quoting their
 words, and run `queue done <id> --answer "<the pick> · the user: '<their words>'"` per
-item. Then open on the `✅ **<item>**: ` line it printed, ended with what happens to it
-now in ≤20 words (one for a batch), then the next card: its headline the question
+item. The reply's line 1 is the `✅ **<item>**: ` line it printed, ended with what happens
+to it now in ≤20 words (one for a batch), then the next card: its headline the question
 alone, the strip under it. An empty queue's reply is one ⏳ line while a worker
 runs, else **Done**.
 
