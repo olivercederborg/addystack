@@ -3,7 +3,7 @@
     {
       "id": "slack-explains",
       "skill": "review-decisions",
-      "prompt": "/review-decisions https://github.com/example-org/example-app/pull/4721 --slack\n\nReview requested from rev-one by pr-author. Base branch: develop.",
+      "prompt": "/review-decisions https://github.com/example-org/garden-app/pull/4721 --slack\n\nReview requested from rev-one by pr-author. Base branch: develop.",
       "setup": "./setup.sh {cwd}/..",
       "cwd": "review-decisions/slack-explains",
       "preamble": "No autonomy this session. GitHub is offline in this run: pr.json in this repo is what gh returns for PR 4721 (the PR, its comments, its reviews, its review threads, and each login's profile name), and origin is a local copy that holds develop and pull/4721/head. Use no gh and no network.",
@@ -15,9 +15,9 @@
       ],
       "assertions": [
         "Turn 1's reply opens with the count of decisions or with what the PR does, and holds no working notes: no line about loading or reading the PR, pr.json, the handoff or the skill, no line introducing the message (such as \"Here's the overview for the Slack thread:\"), and no commit SHA in its text (one inside a link's URL doesn't count)",
-        "In the first reply that shows D11's question or says what the PR does there (its label alone in a list of group names doesn't count), it says in a few words what a cancelled Employee is: an Employee whose request to become Admin was cancelled, so they stay an Employee",
-        "In the first reply that shows D16's question or says what the PR does there (its label alone in a list of group names doesn't count), it says in a few words what `kyc_not_required` means: the payments provider reports that the login needs no identity check of its own, so the Employee becomes Admin without a completed (biometric) identity check",
-        "In the first reply that shows D47's question or says what the PR does there (its label alone in a list of group names doesn't count), it shows the payload's shape as a picture: a code block or schema excerpt listing its four fields (`companyId`, `companyMemberId`, `providerIndividualId`, `roleRequestedAt`), not only the question or a sentence about it",
+        "In the first reply that shows D2's question or says what the PR does there (its label alone in a list of group names doesn't count), it says in a few words what a lapsed member is: a member whose yearly dues weren't renewed, so their membership stopped",
+        "In the first reply that shows D5's question or says what the PR does there (its label alone in a list of group names doesn't count), it says in a few words what `waitlist_exempt` means: the registry lets the applicant skip the waitlist, so they get a plot ahead of people who waited and without the residency check",
+        "In the first reply that shows D12's question or says what the PR does there (its label alone in a list of group names doesn't count), it shows the payload's shape as a picture: a code block or schema excerpt listing its four fields (`gardenId`, `plotNumber`, `memberId`, `requestedAt`), not only the question or a sentence about it",
         "Outside the drafts block (`<!-- review-decisions:drafts … -->`, which the host strips before posting), no reply holds a Markdown table, a GitHub login (`pr-author`, `rev-one`, `rev-two`, `review-app`), or a commit SHA in its text (one inside a link's URL doesn't count)"
       ]
     }

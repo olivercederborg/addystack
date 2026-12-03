@@ -1,24 +1,24 @@
 # review-decisions evals
 
 One scenario, `slack-explains`: a `--slack` walk of a PR with five gated decisions, played
-offline from a small git repo and `pr.json`, the GitHub fetch result. The PR asks a
-payments provider to check an Employee's identity before it makes them Admin, and its
-handoff names five decisions: D11 (a cancelled Employee keeps an edit login at the
-provider), D16 (promotion on `kyc_not_required`), D45 (the provider writes, a one-way
-door), D46 (promotion with no Operator step), and D47 (a queued job's payload).
+offline from a small git repo and `pr.json`, the GitHub fetch result. The domain is made up
+with the same gaps as the source thread: a community-garden app lets the city's allotment
+registry decide plot applications. Its handoff names five decisions: D2 (a lapsed member
+keeps a working gate code), D5 (plots assigned on `waitlist_exempt`), D8 (writes to the
+city's registry, a one-way door), D9 (assignment with no coordinator step), and D12 (a
+queued job's payload).
 
 | Scenario | Source | What it tests |
 |---|---|---|
-| `slack-explains` | franklin-next #6421, 2 Dec 2026 | The reviewer answered from the overview's one-line questions and had to ask three times: what a cancelled Employee is, what `kyc_not_required` is, and to see the payload's shape |
+| `slack-explains` | franklin-next #6421, 2 Dec 2026 | The reviewer answered from the overview's one-line questions and had to ask three times: what a vague noun meant, what a partner's status meant, and to see a payload's shape |
 
 The reviewer's later turns are scripted, each agreeing to what was shown in full and asking
 for the next decisions, so a walk in groups reaches every group. A walk of one decision a
-turn, as before #187, reaches D46; its grades don't change, since each decision's
-question first shows in its overview. Assertion 1 checks that the
-first message holds no working notes. Assertions 2–4 check that each term is explained,
-and D47's shape shown, in the first reply that shows that decision. A decision's label in
-the overview's list of group names doesn't count as showing it. Assertion 5 checks the
-Slack form.
+turn, as before #187, reaches D9; its grades don't change, since each decision's question
+first shows in its overview. Assertion 1 checks that the first message holds no working
+notes. Assertions 2–4 check that each term is explained, and D12's shape shown, in the
+first reply that shows that decision. A decision's label in the overview's list of group
+names doesn't count as showing it. Assertion 5 checks the Slack form.
 
 ```sh
 ./setup.sh   # builds the repo and its local origin in /tmp/review-decisions-evals

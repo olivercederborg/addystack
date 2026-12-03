@@ -8,7 +8,7 @@ case "$out" in /tmp/?*|/private/tmp/?*) ;; *) echo "Refusing to write outside /t
 rm -rf "$out" && mkdir -p "$out"
 commit() { git -c user.email=eval@example.com -c user.name=eval commit -qm "$1"; }
 
-# slack-explains: the PR's base on develop, its head on feature/admin-request. A local bare
+# slack-explains: the PR's base on develop, its head on feature/registry-plots. A local bare
 # origin holds develop and pull/4721/head, so the skill's fetches work offline, and pr.json,
 # the GitHub fetch result, gets the two commits' SHAs.
 id=slack-explains
@@ -16,10 +16,10 @@ mkdir "$out/$id"
 git init -q --bare "$out/$id-origin.git"
 (cd "$out/$id" && git init -q -b develop \
   && cp -R "$here/$id/base/." . && git add -A && commit "Base" \
-  && git checkout -q -b feature/admin-request \
-  && cp -R "$here/$id/head/." . && git add -A && commit "Add the Admin request flow for Employees" \
+  && git checkout -q -b feature/registry-plots \
+  && cp -R "$here/$id/head/." . && git add -A && commit "Assign garden plots from the city registry's answers" \
   && git remote add origin "$out/$id-origin.git" \
-  && git push -q origin develop feature/admin-request HEAD:refs/pull/4721/head \
+  && git push -q origin develop feature/registry-plots HEAD:refs/pull/4721/head \
   && base=$(git rev-parse develop) head=$(git rev-parse HEAD) \
   && sed -e "s/__BASE__/$base/g" -e "s/__HEAD7__/${head:0:7}/g" -e "s/__HEAD__/$head/g" "$here/$id/pr.json" > pr.json \
   && git checkout -q develop)
