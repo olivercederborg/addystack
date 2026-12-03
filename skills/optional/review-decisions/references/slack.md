@@ -43,9 +43,9 @@ decisions from step 1's sources, keeping each F-label with its key (step 3).
 - When drafts were shown and none of theirs changed: one line and a new block of the same
   drafts, each comment moved to its decision's line at the new head and merge base, not
   quoted again.
-- Say which of theirs left the list (step 1's **After a push**), and for a kept one, a new
-  block of every draft. When that leaves none of theirs and none kept, send step 2's
-  no-decision message instead.
+- Say which of theirs left the list (step 1's **A push since the handoff**), and for a kept
+  one, a new block of every draft. When that leaves none of theirs and none kept, send step
+  2's no-decision message instead.
 - With nothing to say, the whole final message is exactly
   `<!-- review-decisions:quiet -->`, which the host drops.
 - To a message saying new commits are being reviewed, answer and write no drafts.

@@ -45,10 +45,10 @@ the reviewer.
      (`request-human-review`'s `scripts/gates.py line <PR>`).
 - **The PR's artifacts**: the body's **Decisions** table (each row's alternative and
   assumption), and a linked review artifact, whose `/llms.md` you read.
-- **After a push**: a decision of the reviewer's that the author's latest handoff no longer
-  sends them needs no call now. Keep a `change` or `question` they gave on it unless they
-  drop it, as a comment at its line mapped to the new head, or in the summary when it
-  doesn't map.
+- **A push since the handoff**: a decision of the reviewer's that the author's latest
+  handoff no longer sends them needs no call now. Keep a `change` or `question` they gave on
+  it unless they drop it, as a comment at its line mapped to the new head, or in the summary
+  when it doesn't map.
 - **A current code review**: a submitted review at the head, never one this skill posted
   (its summary ends with `<!-- review-decisions -->`), that is the reviewer's own APPROVED
   one (a clean `review-code` pass approves with no body), or one whose body or first new
@@ -201,8 +201,8 @@ By hand only; with `--slack` the run ends at step 4.
 - Re-check the PR's own diff: `gh pr view <PR> --json headRefOid,baseRefOid`, then fetch
   and compute its merge base as in step 1. When the head or the merge base differs from the
   one the drafts were shown at, find the decisions in the delta, walk each new or changed
-  one as in step 3, apply step 1's **After a push**, redo the drafts, and post only after
-  the reviewer agrees to them again.
+  one as in step 3, apply step 1's **A push since the handoff**, redo the drafts, and post
+  only after the reviewer agrees to them again.
 - After the reviewer's explicit go on the drafts as shown, post its verdict's event only,
   with the [posting commands](references/posting.md).
 - Requesting changes and merging stay with the reviewer.
