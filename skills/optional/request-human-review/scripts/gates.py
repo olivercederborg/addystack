@@ -7,16 +7,17 @@ GATES.json, written by the agent from the whole PR (base...head), never a re-rev
     {"pr": 412, "base": "<sha>", "head": "<sha>",
      "decisions": [{"id": "D2" | null, "decision": "one line", "code": "path:line",
                     "gate": "one-way-door" | "pattern" | "interface" | "product" | "feature-flag" | null,
-                    "why": "what makes it a gate, the precedent it follows as path:line, or part of <label>",
+                    "why": "what makes it a gate, the precedent it follows as path:line, or part of <D<n>>",
                     "ask": "the question the human answers; a gated decision only"}],
      "sensitive": [{"area": "money-movement" | "auth" | "tenancy" | "concurrency" | "dependencies",
                     "code": "path:line", "keeps_behavior": true | false}],
      "split": "one or two lines naming a direction to split the PR in" | null}
 
-Every row of the PR's Decisions table has an entry under its `D<n>` id; a decision found in
-the diff that the table lacks has `"id": null`. A decision whose gate is null follows an
-established pattern, or is folded into a gated one (`why: part of <label>`), so it needs no
-human of its own, unless the repository's own one-way doors name its
+Every row of the PR's Decisions table has an entry under its `D<n>` id, and a decision found
+in the diff that the table lacks gets the next free `D<n>` and a row of its own, so every
+gated decision has one; check names a gated entry with `"id": null`. A decision whose gate
+is null follows an established pattern, or is folded into a gated one (`why: part of
+<D<n>>`), so it needs no human of its own, unless the repository's own one-way doors name its
 kind, or it is money movement or a feature-flag change, which never fold. A sensitive area gets a deeper review, and money movement also needs
 a one-way-door decision at its code, in every repository, when the change there alters what that
 code does: `keeps_behavior` (default false) marks a move or refactor that doesn't, and a
@@ -106,7 +107,7 @@ def doors(verdict: dict) -> list:
     that code does is a one-way door in every repository, even when it follows a pattern, so it
     needs a one-way-door decision at its code. A move or refactor that keeps its behavior gets the
     deeper review only. Which code moves money is the agent's tag, never a list of words. A
-    decision there folded into another row (`why: part of <label>`) is refused, even when the row it
+    decision there folded into another row (`why: part of <D<n>>`) is refused, even when the row it
     joins is a one-way door at the same code."""
     covered = {decision['code'] for decision in verdict['decisions'] if decision['gate'] == 'one-way-door'}
     changed = [entry['code'] for entry in verdict['sensitive']
