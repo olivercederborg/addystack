@@ -888,6 +888,23 @@ class SaveRepliesTest(unittest.TestCase):
         self.assertNotIn("No findings, 9/10.", plain)
         self.assertIn('< {"status":"running"}\n\n=== harness notices ===\n' + result + "\n", saved)
 
+    def test_a_child_result_stays_whole_past_the_tool_result_limit(self):
+        # A Codex review can run past 16,000 characters; the finding at its end is graded.
+        review = "Delegated task review-r1 [completed]:\n" + "x" * 8100 + "\nBlocker: false finding"
+        call = {"type": "tool_use", "id": "t1", "name": "mcp__t3-code__delegate_task", "input": {"role": "review"}}
+        rows = [
+            user("review PR 12"),
+            assistant(call),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": review}]),
+            assistant(text("Waiting for a second pass.")),
+            user(review),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            self.assertIn(f"< {review}", evals.tool_calls(path))
+            self.assertEqual(evals.notices(path, []), [review])
+
     def test_a_notice_queued_mid_work_keeps_the_text_before_it_out_of_the_replies(self):
         # Text the player wrote before a tool call is not a reply the user saw, even when a
         # queued notice lands between them.

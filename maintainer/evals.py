@@ -345,7 +345,7 @@ TOOL_RESULT_LIMIT = 8000  # keeps probe output whole; cuts a skill file the play
 def tool_calls(path):
     """Each tool call the player and its native subagents made, once, as `> name: input`,
     with its result under it as `<` (`<!` when it errored). A result longer than
-    TOOL_RESULT_LIMIT is cut, and the transcript it came from is named, so a grader can
+    TOOL_RESULT_LIMIT, other than a delegated task's, is cut, and the transcript it came from is named, so a grader can
     check that a probe ran instead of trusting the reply. Subagents write their own files
     under <session>/subagents/; only user and assistant rows count, since a request
     snapshot repeats earlier calls."""
@@ -376,7 +376,8 @@ def tool_calls(path):
                 lines.append(f"{label}< (no result)")
                 continue
             text = transcript.block_text(result.get("content"))
-            if len(text) > TOOL_RESULT_LIMIT:
+            # A delegated task's result is a child's whole review, which assertions grade.
+            if len(text) > TOOL_RESULT_LIMIT and not (name or "").endswith("delegate_task"):
                 text = text[:TOOL_RESULT_LIMIT] + f" …[{len(text) - TOOL_RESULT_LIMIT} more chars in {file}]"
             lines.append(f"{label}{'<!' if result.get('is_error') else '<'} {text}")
     return lines
@@ -385,10 +386,8 @@ def tool_calls(path):
 def notices(path, sent):
     """The text of each harness notice the player got, such as T3's completion notice,
     which carries a delegated task's result that its own tool call shows only as
-    running. Each is cut at TOOL_RESULT_LIMIT, as a tool result is."""
-    return [text if len(text) <= TOOL_RESULT_LIMIT
-            else text[:TOOL_RESULT_LIMIT] + f" …[{len(text) - TOOL_RESULT_LIMIT} more chars in {path}]"
-            for kind, text in messages(path, sent) if kind in ("notice", "queued")]
+    running. Each is kept whole, since a child's whole review is what assertions grade."""
+    return [text for kind, text in messages(path, sent) if kind in ("notice", "queued")]
 
 
 def save_replies(out, scenario, transcript_path):
