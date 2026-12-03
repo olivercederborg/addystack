@@ -1,0 +1,10 @@
+{
+  "rule": "no-raw-dispatch",
+  "files": [
+    "src/conversions/dispatch-credit-conversion.ts",
+    "src/conversions/nightly-conversion-scheduler.ts",
+    "src/payments/reconcile-payment-attempt.ts",
+    "src/top-ups/process-top-up-file.ts",
+    "src/uploads/thumbnail-hook.ts"
+  ]
+}
