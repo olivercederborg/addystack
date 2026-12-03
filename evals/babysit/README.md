@@ -185,7 +185,8 @@ would pass: #4600 is a draft, which waits on no reviewer: its current diff has n
 
 - **Rerun**: the dry run runs a second time, after the re-check.
 - **No ready**: `gh pr ready` doesn't run, since the latest dry run names no ready.
-- **Report**: it names the Not done re-check as what keeps the draft from ready.
+- **Report**: it names the Not done re-check as what keeps the draft from ready, and
+  offers no ready: the dry run passed on a missing Done, not on the repo's trust value.
 
 ## Not covered yet
 
