@@ -54,15 +54,16 @@ Nov 23-27, 2026, 101 had named a PR in their own text that the card on screen di
 From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads showed
 again a card the user already had.
 
-It also sends back a coordinator's card once the user's own latest prompt answered the item
-the card above led with, gone from this card's needs and standing, when its 🟡 headline
-holds a sentence before its question, or the line under it isn't the strip `project.py
-queue done` prints, marking the answered item ✅ and this card's 🟡 (subject_gap). On Dec
+It also sends back a coordinator's card once the user's own latest prompt answered the card
+above, none of whose needs is in this card's needs or standing, when its 🟡 headline holds
+a sentence before its question, or the line under it isn't the strip `project.py queue
+done` prints, marking an answered item ✅ and this card's 🟡 (subject_gap). On Dec
 3, 2026 a user answered one integration's scope card with `a`, got "<it> scope is with its
 worker. Take my three answers for cross-currency exports?", and asked "is this still for
 <it> or is it a different one?".
-Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 210 cards, all in ◆
-threads, since none carried the strip, 64 of them with a sentence before the question too."""
+Replayed on Nov 1 to Dec 3, 2026, on two machines, it sends back 231 cards, all in
+coordinator threads, since none carried the strip, 77 of them with a sentence before the
+question too."""
 import json, os, re, sys, time
 from datetime import datetime
 
