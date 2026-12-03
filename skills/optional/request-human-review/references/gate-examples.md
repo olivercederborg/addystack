@@ -52,10 +52,10 @@ decision to the closest case by what it changes, not by the files it touches.
 - One tweak to an existing agent flow that adds no rule anyone must follow, or one more
   recipe in an existing list.
 - The scope, exceptions, enforcement or shared helper of a rule another row already gates,
-  such as JSDoc allowed on exports under a ban on comments: folded into that row, whose
-  `decision` then spells each one out, such as "Ban code comments in every preset; JSDoc
-  stays on members, private ones included, on exported API and on the declarations exports
-  reach; no file can disable the ban".
+  such as which queues a new retry default covers: folded into that row, whose `decision`
+  then spells each one out, such as "Retry a failed dispatch up to 3 times in every queue,
+  never after a 4xx or on a task that sets its own retries; a lint rule rejects a dispatch
+  that skips the shared retry helper".
 
 ## Interface
 
