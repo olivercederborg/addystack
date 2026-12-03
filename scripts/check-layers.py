@@ -13,6 +13,8 @@ file a skill links into references/ counts as that skill's text. The addystack s
 carries the kit's tool, whose router template and hooks name every layer, so its text is
 its SKILL.md and references/ only. A name counts as a
 whole word in any case, even one that's an English word, such as coordinator.
+A core skill may read an optional skill by the path `<kit>/../<name>/` alone (`<kit>`:
+the addystack skill's folder), which it follows only where that skill is installed.
 
 Usage: scripts/check-layers.py   # exit 1 on any problem
 """
@@ -59,6 +61,12 @@ def finder(name: str):
     return lambda line: bool(pattern.search(line))
 
 
+def installed_path(name: str):
+    """The `<kit>/../<name>/` path, by which a lower skill reads an optional one only where
+    it's installed."""
+    return re.compile(r"<kit>/\.\./" + re.escape(name) + r"/")
+
+
 def main(root: pathlib.Path) -> int:
     skills = {skill.parent.name: skill for skill in sorted(root.glob("skills/*/*/SKILL.md"))}
     layers, problems = {}, []
@@ -71,6 +79,7 @@ def main(root: pathlib.Path) -> int:
         if where.parts[1] != found:
             problems.append(f"{where}: metadata.layer is {found!r}; move the folder to skills/{found}/{name}/")
     finders = {name: finder(name) for name in layers}
+    paths_to = {name: installed_path(name) for name, found in layers.items() if found == "optional"}
     # (real file, line number, named skill) -> [(skill, its layer)], so a shared file shows once.
     hits = {}
     for name, own in layers.items():
@@ -84,7 +93,7 @@ def main(root: pathlib.Path) -> int:
             where = real.relative_to(root.resolve()) if real.is_relative_to(root.resolve()) else real
             for number, line in enumerate(path.read_text().split("\n"), 1):
                 for other in higher:
-                    if finders[other](line):
+                    if finders[other](paths_to[other].sub("", line) if other in paths_to else line):
                         hits.setdefault((str(where), number, other), []).append(f"{name} ({own})")
     for (where, number, other), by in sorted(hits.items()):
         more = f" and {len(by) - 1} more" if len(by) > 1 else ""
