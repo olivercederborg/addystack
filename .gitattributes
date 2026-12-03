@@ -58,6 +58,7 @@
 /skills/primitive/address-review/scripts/stack.sh linguist-generated
 /skills/primitive/address-review/scripts/verdicts.py linguist-generated
 /skills/primitive/addystack/CHANGELOG.md linguist-generated
+/skills/primitive/addystack/hooks/project_queue.py linguist-generated
 /skills/primitive/addystack/references/t3-delegation.md linguist-generated
 /skills/primitive/addystack/scripts/stack.sh linguist-generated
 /skills/primitive/architect/references/format.md linguist-generated
