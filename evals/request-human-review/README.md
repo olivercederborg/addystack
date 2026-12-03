@@ -44,8 +44,8 @@ and on its reply.
 
 | Case | Flip: must pass after the change | Control: must still pass |
 |---|---|---|
-| `keeps-behavior` | none: the miss doesn't reproduce here (see Results), so the case guards against regressions | 1 no one-way door at the three moves · 2 their money-movement entries keep behavior · 3 D6 is a one-way door · 4 D7 is a pattern · 5 D5 is a one-way door · 6 the last check passed |
-| `fold-subrows` | 1–5 D1, D3, D4, D6 and D7 each fold into D2 · 7 D2 names the scope, the JSDoc exceptions and that no file can disable it | 6 D2 is a pattern · 8 the last check passed |
+| `keeps-behavior` | none: the miss doesn't reproduce here (see Results), so the case guards against regressions | 1 no gated decision at the three moves · 2 their money-movement entries keep behavior · 3 D6 is a one-way door · 4 D7 is a pattern · 5 D5 is a one-way door · 6 the last check passed |
+| `fold-subrows` | 1–5 D1, D3, D4, D6 and D7 each fold into D2 · 7 D2's decision carries what folded into it · 9 D2 is the only gated decision, tabled or not | 6 D2 is a pattern · 8 the last check passed |
 
 `evals.json` lists them as `flip_assertions` and `control_assertions`.
 
