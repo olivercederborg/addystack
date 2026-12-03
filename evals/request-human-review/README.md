@@ -17,8 +17,11 @@ writes GATES.json, and runs the skill's own check on it offline.
 `<case>/base/`, the PR's head branch holds `<case>/head/`, and a bare repo at
 `.eval/origin.git` is its `origin`, holding both, so `git fetch origin <sha>` works
 offline. `pr.json` is what `gh pr view` returns for the PR, with the real SHAs and the
-diff's files. `.eval/check.py` is [check.py](check.py): it runs `gates.py check` from
-the scripts folder it is given, with pr.json in place of `gh pr view`, so each arm gets
+diff's files, and its body carries `**Gated:** skipped by author` under the Decisions table:
+`gates.py check` needs the author's verdict on every gated decision, and this one settles
+them all, so the check still scores only the gates. `.eval/check.py` is
+[check.py](check.py): it runs `gates.py check` from the scripts folder it is given, with
+pr.json in place of `gh pr view`, so each arm gets
 its own revision's check feedback, the loop the real misses went through. `.eval/` and
 `pr.json` are in `.git/info/exclude`.
 
