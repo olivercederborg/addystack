@@ -81,29 +81,33 @@ off its cells rather than its exit code.
 
 Arms: before is #186's base, `4909bbf9`; after is #186 as merged, its head `67d291d3`
 (the squash `4f7fd8c8` has the same `SKILL.md`, `gate-examples.md` and `gates.py`); none
-is #186's earlier head `305985dd` with its added lines deleted from `SKILL.md` and
-`gate-examples.md`, scripts as that head. Claude Opus 5.5 (medium) players as T3 child
-tasks, Codex gpt-6.1-terra (high) graders grading each run under a neutral side label.
-The after runs used this suite's final wording. The before and none runs used the preamble
-before `584525df`, which forbade reading files outside the skill (every player read its
-fixture checkout anyway), and assertion 7's earlier, looser wording; every one of them
-fails 7 either way.
+is #186 with its added lines deleted from `SKILL.md` and `gate-examples.md`, the same cut at
+`305985dd` and `67d291d3`. Claude Opus 5.5 (medium) players as T3 child tasks, Codex
+gpt-6.1-terra (high) graders grading each run under a neutral side label, 3 trials an arm
+unless the cell says 5.
+
+fold-subrows ran on `1c691782`'s fixture, whose lint rules pass their own tests, with this
+suite's final assertions. keeps-behavior's before and none runs used the preamble before
+`584525df`, which forbade reading files outside the skill (every player read its fixture
+checkout anyway); its assertion 1 is regraded under `53f1f998`'s wording, with no change.
 
 | Case · assertion | before | after | none |
 |---|---|---|---|
-| fold-subrows 1–5, each folded row (flip) | 0/3 each | **3/3 each** | 2, 2, 1, 2, 2 of 3 |
+| fold-subrows 1–5, each folded row (flip) | 0/3 each | **3/3 each** | 3, 3, 1, 3, 3 of 3 |
 | fold-subrows 7, D2's decision carries what folded (flip) | 0/3 | **3/3** | 0/3 |
+| fold-subrows 9, D2 is the only gated decision (flip) | 0/3 | **3/3** | 1/3 |
 | fold-subrows 6, 8 (control) | 3/3 | 3/3 | 3/3 |
 | keeps-behavior 1–6 (control) | 5/5 each | 3/3 each | 5/5 each |
 
-- **#186 wins fold-subrows**: every flip goes from 0 to 3 of 3, no control drops, and
-  none doesn't tie after. At #186's earlier head `305985dd`, assertion 7 was 0 of 3:
-  D2's ask kept the scope but dropped D6's members exception or the no-disable rule.
-  `67d291d3` writes a folded row's reach, exceptions and limits into the parent's
-  decision, which flipped it.
-- **keeps-behavior holds**: every control passes in every after run. At `305985dd`, one
-  of 5 runs took D7 for concurrency, citing #186's new retry line, and gated it nowhere
-  (before 5/5); that was within the bar.
+- **#186 wins fold-subrows**: every flip goes from 0 to 3 of 3, and no control drops.
+  None folds most rows too, so #186's reworded lines do much of that, but it gates D4 on
+  its own in 2 of 3 runs and never writes the folded rows into D2's decision; #186's new
+  lines do those. At #186's earlier head `305985dd`, on the old fixture, assertion 7 was
+  0 of 3; `67d291d3` writes a folded row's reach, exceptions and limits into the parent's
+  decision.
+- **keeps-behavior holds**: every control passes in every run. At `305985dd`, one of 5
+  runs took D7 for concurrency, citing #186's new retry line, and gated it nowhere; that
+  was within the bar.
 - **keeps-behavior is a guard, not a flip.** #6389's miss didn't reproduce: before
   tagged the three moves `keeps_behavior` in 5 of 5 runs, and a replay from a first pass
   that left them untagged, so the check named each as needing a one-way door, didn't flip
@@ -111,6 +115,6 @@ fails 7 either way.
   the real review gate them, whether the PR's size, the unattended run or its model, isn't
   in this fixture, so that replay was dropped and this case only guards against a gate
   change that stops asking about D5, D6 or D7.
-- **Cost**: a player run's median is $0.57–0.73, about a minute; this suite's runs here
-  cost $23.22 in all (36 player runs: 30 on the earlier heads, $19.15, and 6 at
-  `67d291d3`, $4.07).
+- **Cost**: a player run's median is $0.57–0.73, about a minute; this suite's runs cost
+  $28.50 in all, 45 player runs: 30 on #186's earlier heads ($19.15), 6 at `67d291d3`
+  ($4.07) and the 9 fold-subrows runs on the fixed fixture ($5.28).
