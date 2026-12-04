@@ -401,5 +401,5 @@ def run(resolved: Optional[Resolved]) -> List[Check]:
     """Every check. With resolved None, the config didn't resolve, so the config check
     fails with its issues and the checks that need a resolved config are skipped."""
     return [_config(resolved), _fresh(resolved), _notes(resolved), _hosts(resolved), _skill_links(resolved),
-            _skill_refs(resolved), _agent(resolved), _hooks(resolved), _git_hooks(resolved), _guard(resolved), _status_page(resolved),
-            _policy_tools(resolved)]
+            _skill_refs(resolved), _agent(resolved), _hooks(resolved), _git_hooks(resolved), _guard(resolved),
+            _status_page(resolved), _policy_tools(resolved)]
