@@ -277,7 +277,7 @@ class Merge(Workspace):
         resolved = config.merge([self.kit({"hosts": {"machines": ["a"]}}),
                               Layer("user", self.dir, {"identity": {"name": "Sam"}, "hosts": {"machines": ["b"]}})], KIT)
         self.assertEqual(resolved["identity"], {"name": "Sam", "github": None})
-        self.assertEqual(resolved["hosts"], {"claude": True, "codex": True, "t3": False, "machines": ["b"]})
+        self.assertEqual(resolved["hosts"], {"claude": True, "codex": True, "agents": False, "t3": False, "machines": ["b"]})
 
     def test_the_coordinator_section_defaults_off_and_a_user_turns_it_on(self):
         self.assertEqual(self.merge()["coordinator"], {"statusPage": False})
