@@ -551,8 +551,46 @@ def key_line(key, text):
 def key_pattern(key, text):
     """key_line's pattern, with key and text as patterns, so card-check finds the lines a key
     picks with the gates' own grammar."""
+    return rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+{offered(key, text)}[ \t]*$"
+
+
+def offered(key, text):
+    """An option's line past its list marker, with key and text as patterns: the key in a
+    spelling key_line lists, then the text and the line's own markup."""
     spelled = rf"(?:\*\*)?(?P<tick>`?){key}(?P=tick)(?:(?: →|:|\))(?:\*\*)?|\*\*(?: →|:|\)))"
-    return rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+{spelled} {text}(?:\*\*)?(?: · \*recommended\*)?[ \t]*$"
+    return rf"{spelled} {text}(?:\*\*)?(?: · \*recommended\*)?"
+
+
+def echo_pattern(key, text):
+    """offered's line with an optional list marker, as a prompt repeats it."""
+    return r"(?:(?:[-+*]|1[.)])[ \t]+)?" + offered(key, text)
+
+
+# A prompt that repeats an option's line, its list marker optional, as "`a` → merge #205". On
+# Dec 1 and Dec 4, 2026 push-gate and merge-gate refused two such prompts, each the card's own
+# line for option a, as neither a key nor a go. ECHO reads only its key; echoes holds its text
+# to the option's.
+ECHO = re.compile(echo_pattern("(?P<key>[abc])", r"[^\n]+"), re.I)
+
+
+def prompt_key(prompt):
+    """The key prompt answers with, lowercased: exactly one key (PICK), or an echoed option
+    line (ECHO), whose text picked then holds to that option's. None for anything else."""
+    if not isinstance(prompt, str):
+        return None
+    if found := PICK.fullmatch(prompt):
+        return found.group(1).lower()
+    found = ECHO.fullmatch(as_shown(prompt).strip())
+    return found.group("key").lower() if found else None
+
+
+def echoes(prompt, option):
+    """Whether prompt is option's own line as key_line reads it, without its list marker or
+    with it: its key, then option's exact text, with ’ as ', and no word more or less. A PR
+    chip in it reads as its #N (transcripts.Exchange.chips), so "`a` → merge [chip #205]"
+    echoes "merge #205", and a chip for another PR doesn't."""
+    pattern = echo_pattern(f"(?i:{option.key})", re.escape(as_shown(option.text)))
+    return re.fullmatch(pattern, as_shown(prompt).strip()) is not None
 
 
 def shown_lines(lines):
@@ -603,11 +641,14 @@ def shows(reply: str, option: Option) -> bool:
 def picked(reply: str | None, prompt: str) -> Option | None:
     """The option the prompt picks from the reply's block: None when the reply is None, its
     block isn't certain, with the same options, both as written and after JS trim(), the
-    prompt isn't exactly one key ("a", " A. "; not "a, skip 3" or "a?"), the block has no
-    option with that key, or the reply doesn't show that option's text (shows)."""
-    match = PICK.fullmatch(prompt) if isinstance(prompt, str) and isinstance(reply, str) else None
-    found = certain(reply) if match else None
+    prompt isn't exactly one key ("a", " A. "; not "a, skip 3" or "a?") or that option's own
+    line (echoes), the block has no option with that key, or the reply doesn't show that
+    option's text (shows)."""
+    key = prompt_key(prompt) if isinstance(reply, str) else None
+    found = certain(reply) if key else None
     if found is None or found != certain(reply.strip(JS_SPACE)):
         return None
-    option = next((option for option in found if option.key == match.group(1).lower()), None)
-    return option if option is not None and shows(reply, option) else None
+    option = next((option for option in found if option.key == key), None)
+    if option is None or not shows(reply, option):
+        return None
+    return option if PICK.fullmatch(prompt) or echoes(prompt, option) else None

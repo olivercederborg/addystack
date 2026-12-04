@@ -160,9 +160,10 @@ def user_go(pr):
         prompt = found[-1].prompt
         if asks_to_stop(prompt, pr):
             return True
-        if not turn_block.PICK.fullmatch(prompt or ""):
+        chips = found[-1].chips or prompt  # an echoed option line reads a chip as its #N
+        if not turn_block.prompt_key(chips):
             return False
-        option = turn_block.picked(user_turn.answered(found), prompt)
+        option = turn_block.picked(user_turn.answered(found), chips)
         return option is not None and asks_to_stop(option.text, pr)
     except Exception:
         return False
