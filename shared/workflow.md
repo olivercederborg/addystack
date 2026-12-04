@@ -171,9 +171,11 @@ person it names is requested.
 
 **Skipped at planning**: a plan whose Gated line is `**Gated:** skipped by author` settles
 every gated decision of the PR, including any the build adds. Steps 3 to 6 then ask
-nothing and run no gates: step 4's settle writes that line, step 5 asks nothing before `gh
-pr ready`, and a push needs nothing more. A partial skip, or no answer at planning, keeps
-every step.
+nothing and run no gates: step 4's settle writes that line, and step 5, and each new head
+after it, runs only that skill's step 2, the `blast-radius` pass on each sensitive area
+the diff touches (money movement, auth, tenancy, concurrency, dependencies). Its findings
+that hold go in the report and the PR description, for the author to read; they ask
+nothing and hold nothing. A partial skip, or no answer at planning, keeps every step.
 
 ## Two tracks
 

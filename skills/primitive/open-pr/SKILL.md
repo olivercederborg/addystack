@@ -215,7 +215,7 @@ diff, and `check-body.mjs` passes on the body.
   Set the body, and sync updates, with `gh pr edit N --title … --body-file …`.
 - **Mark ready** only the approved PR, with `gh pr ready N`: `--open` readies every PR
   in the stack. Where the **Gated line** bullet applies, first run that skill's steps 1 to
-  3 on the draft, unless the line is `**Gated:** skipped by author`.
+  3 on the draft, or only its step 2 when the line is `**Gated:** skipped by author`.
 - **Confirm** the PR shows the new title and body, and share the link.
 - **In a stack**, publish only the PRs the user approved, and keep the stacking tool's
   own stack links instead of writing a second copy.
