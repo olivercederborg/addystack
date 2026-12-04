@@ -1,4 +1,4 @@
-"""Tests for doctor's hosts, skill links, agent, hooks, and policy tools checks in a scratch HOME:
+"""Tests for doctor's hosts, skill links, skill refs, agent, hooks, and policy tools checks in a scratch HOME:
 each passes on a working install and fails with a fix line naming what to run."""
 from __future__ import annotations
 
@@ -115,6 +115,60 @@ class SkillLinks(Doctor):
         self.assertEqual(line, "FAIL  skill links: ~/.claude/skills/cleanest is a dangling link")
         self.assertEqual(fix, "fix: remove each dangling link, then run npx skills add <the addystack repo> -g -y -a "
                               "claude-code --skill cleanest, or link each from your checkout")
+
+class SkillRefs(Doctor):
+    # A machine after a branch test: 8 optional skills added from a closed PR's branch, which
+    # `skills update` kept fetching, beside the kit's own entries without a ref.
+    BRANCH = ["bro", "cleanest", "in-your-own-words", "ketchup", "maintain-verification-skill", "reply-shape",
+              "review-artifact", "review-decisions"]
+
+    def lock(self, skills):
+        entries = {name: {"source": "olivercederborg/addystack", "sourceType": "github", **entry}
+                   for name, entry in skills.items()}
+        self.write(self.home / ".local/state/skills/.skill-lock.json", json.dumps({"version": 3, "skills": entries}))
+
+    def test_kit_skills_on_a_branch_are_a_note_naming_the_add_that_puts_them_back(self):
+        self.lock({"addystack": {}, "build": {}, "tidy": {},
+                   **{name: {"ref": "unattended-events"} for name in self.BRANCH}})
+        line, fix = self.check("skill refs")
+        self.assertEqual(line, "ok    skill refs: skills from olivercederborg/addystack pinned to a ref, which update "
+                               f"keeps: {', '.join(self.BRANCH)} on unattended-events (npx skills add "
+                               "olivercederborg/addystack -g -y -a claude-code codex --skill "
+                               f"{' '.join(self.BRANCH)} puts each one the default branch has back on it)")
+        self.assertIsNone(fix)
+
+    def test_skills_on_the_default_branch_and_another_repos_refs_are_silent(self):
+        self.lock({"addystack": {}, "build": {"ref": ""}, "tidy": {"ref": None}, "bro": {}})
+        self.write(self.config, '{ "hosts": { "codex": false } }')
+        lock = json.loads((self.home / ".local/state/skills/.skill-lock.json").read_text())
+        lock["skills"]["their-skill"] = {"source": "someone/else", "ref": "main"}
+        self.write(self.home / ".local/state/skills/.skill-lock.json", json.dumps(lock))
+        self.assertEqual(self.check("skill refs"),
+                         ("ok    skill refs: every skill from olivercederborg/addystack is on the default branch", None))
+
+    def test_a_kit_on_a_test_branch_is_named_and_the_skills_on_the_default_one_are_not(self):
+        # Adding from the kit's ref would move tidy onto the test branch, the state this check names.
+        self.lock({"addystack": {"ref": "t3/test"}, "build": {"ref": "t3/test"}, "tidy": {}})
+        self.write(self.config, '{ "hosts": { "codex": false } }')
+        self.assertEqual(self.check("skill refs"),
+                         ("ok    skill refs: skills from olivercederborg/addystack pinned to a ref, which update keeps: "
+                          "addystack, build on t3/test (npx skills add olivercederborg/addystack -g -y -a claude-code "
+                          "--skill addystack build puts each one the default branch has back on it)", None))
+
+    def test_a_ref_naming_the_default_branch_is_a_pin_too(self):
+        # Doctor can't tell offline which branch is the default, so it says pinned, not off the default branch.
+        self.lock({"addystack": {"ref": "main"}})
+        self.write(self.config, '{ "hosts": { "codex": false } }')
+        self.assertEqual(self.check("skill refs"),
+                         ("ok    skill refs: skills from olivercederborg/addystack pinned to a ref, which update keeps: "
+                          "addystack on main (npx skills add olivercederborg/addystack -g -y -a claude-code --skill "
+                          "addystack puts each one the default branch has back on it)", None))
+
+    def test_without_the_kits_entry_nothing_is_checked(self):
+        self.assertEqual(self.check("skill refs"),
+                         ("ok    skill refs: not checked: ~/.local/state/skills/.skill-lock.json has no addystack entry",
+                          None))
+
 
 class Agent(Doctor):
     def setUp(self):

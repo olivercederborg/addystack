@@ -45,7 +45,7 @@ A skill calls only skills in its own layer or a lower one. Each skill's `SKILL.m
 `skills/preferences/` holds the maintainer's own skills, and `skills/preset/` a team's when
 the kit has one. They're outside the release: each sets `metadata.internal: true`, so `npx skills add`
 installs one only when `--skill` names it or `INSTALL_INTERNAL_SKILLS=1` is set. `update`
-never adds or removes one, and `doctor` doesn't check them. When the skills CLI checks
+never adds or removes one, and `doctor` checks only that each is on the default branch. When the skills CLI checks
 for updates through a git clone instead of GitHub's API, it leaves internal skills out,
 calls them deleted upstream, and an interactive run offers to remove them. Set
 `INSTALL_INTERNAL_SKILLS=1` when you update to keep them in.
