@@ -7,10 +7,10 @@ enables; in each enabled host's skill folder, no skill the release lists (core/s
 is a dangling link and each installed core skill has its SKILL.md, from an `npx skills
 add` install or a link into a maintainer's checkout, while a core skill that isn't
 installed is a note, since a user may install some with `--skill` and update leaves a
-removed one removed; each skill the skills CLI's lock records from the kit's repo on another
-ref than the kit's own, such as a branch it was added from to test, is a note naming the
-`npx skills add` that puts it back, since update keeps each skill on its ref and a branch
-test may be deliberate; with the claude host enabled and verify-work in its skill folder,
+removed one removed; each skill the skills CLI's lock records from the kit's repo on a branch
+or tag, the kit's own entry included, such as a branch it was added from to test, is a note
+naming the `npx skills add` that puts it back on the default branch, since update keeps
+each skill on its ref and a branch test may be deliberate; with the claude host enabled and verify-work in its skill folder,
 agents/work-verifier.md in Claude Code's folder is the work-verifier agent, as install links
 it (reconcile.agent()), or a file holding verify-work's copy's text; the installed hooks match the selection
 (hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -180,14 +181,11 @@ def _skill_links(value: Optional[Resolved]) -> Check:
     return Check("skill links", False, "; ".join(problems), f"{fix}run {adds}, or link each from your checkout")
 
 
-# How a lock entry without a ref reads: the skills CLI fetches it from its repo's default branch.
-_DEFAULT_BRANCH = "the default branch"
-
-
 def _skill_refs(value: Optional[Resolved]) -> Check:
-    """Each skill from the kit's repo that the lock keeps on another ref than the kit's: `skills update`
-    fetches every entry at its own ref, so one added from a branch stays on that branch. Only a note,
-    since a branch test may be deliberate, and doctor never rewrites a ref."""
+    """Each skill from the kit's repo, the kit's own entry included, that the lock keeps on a branch
+    or tag: `skills update` fetches every entry at its own ref, so one added from a branch to test it
+    stays on that branch. Only a note, since a branch test may be deliberate, and doctor never
+    rewrites a ref."""
     if value is None:
         return Check("skill refs", True, _SKIPPED, None)
     lock = skills_cli.locked()
@@ -196,20 +194,21 @@ def _skill_refs(value: Optional[Resolved]) -> Check:
         return Check("skill refs", True, f"not checked: {render._home(skills_cli.lock_path())} has no "
                      f"{skills_cli.KIT_SKILL} entry", None)
     # The skills CLI groups entries by the ref as written; a missing ref and an empty one both mean the default branch.
-    want = lock[skills_cli.KIT_SKILL].get("ref") or _DEFAULT_BRANCH
     away: Dict[str, List[str]] = {}
     for name in skills_cli.from_source(lock, kit):
-        ref = lock[name].get("ref") or _DEFAULT_BRANCH
-        if ref != want:
+        ref = lock[name].get("ref")
+        if ref:
             away.setdefault(ref, []).append(name)
     if not away:
-        return Check("skill refs", True, f"every skill from {kit} is on the kit's ref, {want}", None)
+        return Check("skill refs", True, f"every skill from {kit} is on the default branch", None)
     names = sorted(name for group in away.values() for name in group)
     hosts = _enabled(value) or list(skills_cli.AGENTS)
+    # Not skills_cli.add_hint, which adds from the kit's own ref: here the kit's entry may be the one on a branch.
+    restore = " ".join(["npx skills add", shlex.quote(kit), "-g -y -a", *(skills_cli.AGENTS[host] for host in hosts),
+                        "--skill", *names])
     where = "; ".join(f"{', '.join(group)} on {ref}" for ref, group in away.items())
-    return Check("skill refs", True, f"skills from {kit} on another ref than the kit's ({want}), which update keeps: "
-                 f"{where} ({skills_cli.add_hint(names, hosts)} puts back each one the kit's ref has)",
-                 None)
+    return Check("skill refs", True, f"skills from {kit} off the default branch, which update keeps: {where} "
+                 f"({restore} puts back each one the default branch has)", None)
 
 
 def _is_verifier(path: Path) -> bool:
