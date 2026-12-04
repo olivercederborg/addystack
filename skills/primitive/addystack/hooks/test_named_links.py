@@ -230,6 +230,20 @@ class PostedText(unittest.TestCase):
         self.assertEqual(self.posts("mcp__t3-code__pull_request_update", {"number": 5, "body": "DEV-4"}),
                          [posted_text.Post("pull_request_update 5", "DEV-4")])
         self.assertEqual(self.posts("mcp__t3-code__pull_request_update", {"number": 5, "ready": True}), [])
+        # A PR reply, a review with its line comments, and an issue comment, with the inputs
+        # T3's tools take (pingdotgg/t3code, apps/server/src/mcp/toolkits).
+        self.assertEqual(self.posts("mcp__t3-code__pull_request_respond", {"number": 12, "body": "see DEV-4"}),
+                         [posted_text.Post("pull_request_respond 12", "see DEV-4")])
+        self.assertEqual(self.posts("mcp__t3-code__pull_request_respond", {"reviewThreadId": "t", "resolved": True}), [])
+        review = {"number": 7, "verdict": "comment", "body": "Looks good",
+                  "comments": [{"path": "a.py", "line": 3, "body": "see #12"}, "x", {"path": "b.py", "line": 1}]}
+        self.assertEqual(self.posts("mcp__t3-code__pull_request_review", review),
+                         [posted_text.Post("pull_request_review 7", "Looks good\n\nsee #12")])
+        self.assertEqual(self.posts("mcp__t3-code__pull_request_review", {"verdict": "approve",
+                                                                          "comments": [{"body": "DEV-4"}]}),
+                         [posted_text.Post("pull_request_review", "DEV-4")])
+        self.assertEqual(self.posts("mcp__t3-code__comment_on_issue", {"key": "DEV-9", "body": "dup of DEV-4"}),
+                         [posted_text.Post("comment_on_issue DEV-9", "dup of DEV-4")])
 
     def test_linear_text_fields_and_patch_inserts(self):
         issue = {"team": "Core", "title": "DEV-1", "relatedTo": ["DEV-2"], "description": "After DEV-3."}
@@ -285,10 +299,13 @@ class PostedText(unittest.TestCase):
 
     def test_the_matcher_names_exactly_the_routes(self):
         for tool in ("Bash", "mcp__t3-code__pull_request_create", "mcp__t3-code__pull_request_update",
+                     "mcp__t3-code__pull_request_respond", "mcp__t3-code__pull_request_review",
+                     "mcp__t3-code__comment_on_issue",
                      "mcp__claude_ai_Linear__save_project", "mcp__linear__save_comment", "mcp__executor-work__call",
                      "mcp__executor__call"):
             self.assertTrue(re.fullmatch(posted_text.MATCHER, tool), tool)
-        for tool in ("Read", "mcp__t3-code__pull_request_merge", "mcp__linear__get_issue", "mcp__executor-x__execute"):
+        for tool in ("Read", "mcp__t3-code__pull_request_merge", "mcp__t3-code__pull_request_read",
+                     "mcp__t3-code__comment_on_issues", "mcp__linear__get_issue", "mcp__executor-x__execute"):
             self.assertFalse(re.fullmatch(posted_text.MATCHER, tool), tool)
 
 
