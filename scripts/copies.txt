@@ -104,6 +104,8 @@ skills/primitive/addystack/hooks/verdicts.py                   skills/primitive/
 skills/primitive/addystack/hooks/verdicts.py                   skills/primitive/verify-work/scripts/verdicts.py
 skills/primitive/addystack/hooks/verdicts.py                   skills/orchestrator/coordinator/scripts/verdicts.py
 skills/primitive/addystack/hooks/gated_line.py                 skills/optional/request-human-review/scripts/gated_line.py
+skills/primitive/addystack/hooks/gated_line.py                 skills/primitive/show-me-your-work/scripts/gated_line.py
+skills/primitive/addystack/hooks/gated_line.py                 skills/primitive/open-pr/scripts/gated_line.py
 skills/primitive/addystack/hooks/verdicts.py                   skills/optional/request-human-review/scripts/verdicts.py
 skills/primitive/addystack/hooks/verdicts.py                   skills/optional/review-decisions/scripts/verdicts.py
 skills/primitive/addystack/principles/attack-the-premise.md    skills/orchestrator/autopilot/references/attack-the-premise.md
