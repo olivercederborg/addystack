@@ -153,8 +153,8 @@ inputs or one of Parallel by default's three reasons.
   [tick](references/tick.md) timer then checks the project every 10 minutes, and
   messages this thread only with news T3 doesn't send. Its message opens
   `<coordinator-tick>`: handle each line as this step says and fix its row, or the line
-  repeats. When you set `tick`, run `project.py <folder> tick` once. A wait for a time,
-  such as a rate-limit reset, gets a `once` `schedule_task` then, and an `eta`.
+  repeats. When you set `tick`, run `project.py <folder> tick` once. A wait for a time
+  gets a `once` `schedule_task` then, and an `eta`.
 - **A duty tick**, a `duty <name>` row's result, or the user starting, changing, or
   stopping a recurring check: follow [duties](references/duties.md).
 
@@ -204,8 +204,7 @@ top item or the one-line status.
 
 ## 6. Merge
 
-The PR's worker gets each PR merge-ready: restacked, verify-work Done, through
-[mark-ready](references/workflow.md#human-review) in a review-App repo, and checks green,
+The PR's worker gets each PR merge-ready: restacked, verify-work Done, and checks green,
 or not run on a draft whose CI starts on ready. It fixes what
 `<kit>/hooks/merge-gate.py --dry-run '<line>'` (`<kit>`: addystack's folder) names on
 the line `scripts/stack.sh where #N` prints until only a go or what ready starts is left.
