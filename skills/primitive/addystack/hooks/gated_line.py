@@ -46,9 +46,10 @@ ASKS = re.compile(r'\s*review requested\b', re.I)
 REQUESTED = re.compile(rf'\s*review requested from\s+({LOGIN}(?:\s*(?:,\s*(?:and\s+)?|and\s+){LOGIN})*)', re.I)
 TABLE_ROW = re.compile(r'^\s*\|\s*D\d+\s*\|')
 SEPARATOR = ' · '
-# What GitHub doesn't render: an HTML comment, and a fenced code block (``` or ~~~, closed by
-# the same fence or the body's end).
-HIDDEN = re.compile(r'<!--.*?(?:-->|\Z)|^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)', re.S | re.M)
+# What GitHub doesn't render: a closed HTML comment, an unclosed one only when it starts a line
+# (an inline `<!--` in code or text is shown), and a fenced code block (``` or ~~~, closed by a
+# fence of the same character at least as long, or by the body's end).
+HIDDEN = re.compile(r'<!--.*?-->|^ {0,3}<!--.*|^ {0,3}(([`~])\2{2,})[^\n]*\n.*?(?:^ {0,3}\1\2*[ \t]*$|\Z)', re.S | re.M)
 
 
 def _shown(body: str) -> str:
