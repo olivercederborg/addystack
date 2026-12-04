@@ -118,9 +118,13 @@ layer is reverified, and any past the review-loop cap lists its open findings.
   and its resolve defaults.
 - **Stale descriptions**: when a fix makes a PR description stale, update it with
   `open-pr`.
+- **Gates**: in a review-App repo, run [Human review](references/workflow.md#human-review)'s
+  new-head step on each ready PR in scope at a head its gates weren't checked at, whoever
+  pushed it. A verdict or review request it needs waits for the user, as at mark-ready.
 
-**Done when:** the push is on the remote, and every reply is posted and visible or
-drafted in a **Review** note.
+**Done when:** the push is on the remote, every reply is posted and visible or drafted
+in a **Review** note, and each ready PR's gates are checked at its head or wait for the
+user.
 
 ## 4. Done or wait
 
@@ -151,9 +155,10 @@ message asks to stop watching it: run
 (`<kit>`: the addystack skill's folder; `none` checks it as no session, so a worker's run
 counts too). When it says the draft is due for ready (a `gate` repo, Done on its current diff), do what it names:
 when it names review-loop, run it and the quick re-check, then the dry run again and do
-what that run names; when it names the ready, `gh pr ready N`, and a request for the
-owner when it names one, the router's one exception to its reviewer stop. Where ready
-starts CI or a review App, the PR is **Not done yet** and is watched with
+what that run names; when it names the ready, `gh pr ready N` after [Human
+review](references/workflow.md#human-review)'s mark-ready step in a review-App repo, and
+a request for the owner when it names one, the router's one exception to its reviewer
+stop. Where ready starts CI or a review App, the PR is **Not done yet** and is watched with
 `until: "checks"`; in a repo with neither, judge done right after the ready, as a ready
 PR that waits only on reviewers. When it passes, the draft is unwatched as at **Done**, since no
 CI would wake the watch. The report offers marking it ready only when it passed on the

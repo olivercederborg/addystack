@@ -161,6 +161,15 @@ show the test that fails on the base and passes here, or the command output.
   reverted. No `--pr` rows, no table. Elsewhere, when a contract commit has
   `Shape-Picked-By: agent`, add an **Interface** bullet with its short SHA and
   `Shape-Alternative`.
+- **Gated line**, where the repo's policy names a review App and
+  `<kit>/../request-human-review/SKILL.md` is installed (`<kit>`: the addystack skill's
+  folder): the author's verdicts sit on one line under the Decisions table, or at the
+  body's end without one. Once the PR has one, its body owns the Decisions table, so a
+  sync never redraws it from the log: keep the line and every row word for word, and add a
+  new call as a row with the next D-number neither the body nor the log uses. On a PR with
+  no Gated line, write one after publishing only with that skill's `scripts/gates.py
+  settle <PR> '<verdict>'…`: each verdict the log's `gated` rows or the author's build
+  answers give a decision this PR makes, as that verdict found it, or a skip as it is.
 
 **Done when:** every template section and body bullet is filled, or left out by a rule
 above (such as an empty Not in scope), the picture covers every behavior change in the
@@ -205,7 +214,8 @@ diff, and `check-body.mjs` passes on the body.
   `gh pr create`.
   Set the body, and sync updates, with `gh pr edit N --title … --body-file …`.
 - **Mark ready** only the approved PR, with `gh pr ready N`: `--open` readies every PR
-  in the stack.
+  in the stack. Where the **Gated line** bullet applies, first run that skill's steps 1 to
+  3 on the draft, or only its step 2 when the line is `**Gated:** skipped by author`.
 - **Confirm** the PR shows the new title and body, and share the link.
 - **In a stack**, publish only the PRs the user approved, and keep the stacking tool's
   own stack links instead of writing a second copy.

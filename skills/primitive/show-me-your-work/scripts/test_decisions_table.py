@@ -84,8 +84,34 @@ class DecisionsTable(unittest.TestCase):
         rows = self.rows(result.stdout)
         self.assertEqual(len(rows), 5)
         self.assertEqual([("agent call" in row) for row in rows], [True, True, True, False, False])
-        self.assertIn("+2 more in log.", result.stdout)
+        self.assertIn("+2 more in log (D3, D4).", result.stdout)
         self.assertIn("agree with D1, D2, D5, D6, D7.", result.stdout)
+
+    def test_a_decision_with_a_gated_verdict_shows_past_the_cap(self):
+        log = self.repo / "decisions.tsv"
+        lines = ["ts\tphase\tdecision\twhy\tevidence\tresult\tpr"]
+        for n in range(7):
+            lines.append(f"2026-10-31T09:0{n}:00Z\tplan\tD{n + 1}. call {n}\tplan\tsrc/config.ts:{n + 1}\tplanned\tyou")
+        lines.append("2026-10-31T09:09:00Z\tgated\t**Gated.** d7 review requested from `@leo`, not D6\tplanning\tplan.md:9\tsettled\t")
+        lines.append("2026-10-31T09:09:30Z\tgated\t**Gated:** within my expertise for D5\tplanning\tplan.md:9\tsettled\t")
+        log.write_text("\n".join(lines) + "\n")
+        result = self.table(str(log), "main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([row.split(" | ")[0] for row in self.rows(result.stdout)], ["| D1", "| D2", "| D3", "| D4", "| D7"])
+        self.assertIn("+2 more in log (D5, D6).", result.stdout)
+
+    def test_a_stack_layer_names_the_numbers_other_layers_use(self):
+        log = self.repo / "decisions.tsv"
+        lines = ["ts\tphase\tdecision\twhy\tevidence\tresult\tpr"]
+        for n in range(1, 9):
+            path = "src/config.ts" if n in (4, 5) else "old/src/config.ts"
+            lines.append(f"2026-10-31T09:0{n}:00Z\tplan\tD{n}. call {n}\tplan\t{path}:{n}\tplanned\tyou")
+        lines.append("2026-10-31T09:09:00Z\tgated\t**Gated.** D6 review requested from `@leo`\tplanning\tplan.md:9\tsettled\t")
+        log.write_text("\n".join(lines) + "\n")
+        result = self.table(str(log), "main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([row.split(" | ")[0] for row in self.rows(result.stdout)], ["| D4", "| D5"])
+        self.assertIn("+6 more in log (D1, D2, D3, D6, D7, D8).", result.stdout)
 
     def test_warns_on_a_row_whose_path_is_not_in_the_diff(self):
         log = self.repo / "decisions.tsv"

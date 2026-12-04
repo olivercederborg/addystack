@@ -110,29 +110,24 @@ own `.agents/addystack.jsonc` can only make it stricter.
 ## Review App
 
 A repo whose policy sets `review`, as `"review": {"app": "<slug>"}` from the repo's own
-`.agents/addystack.jsonc`, is reviewed by that GitHub App: it reviews every ready PR, and
-its approval is the one the repo requires. After a PR is marked ready, the next wait is
-that App's review, not a request for a person's. Watch the PR, then read the App's
-review at once, since it may have posted before the watch, and again on each wake, with
+`.agents/addystack.jsonc`, is reviewed by that GitHub App: it reviews the code of every
+ready PR, and its approval is the one the repo requires. A person reviews only the
+decisions the PR's author sends them, as [Human review](#human-review) says. After a PR is
+marked ready, the next wait is that App's review. Watch the PR, then read the App's review
+at once, since it may have posted before the watch, and again on each wake, with
 `scripts/github.sh reviewed <N> '<slug>[bot]'`:
 
 - **Approved**: `active` is an approval whose `commit_id` is `scripts/github.sh head <N>`.
-  Go on to the merge line, as the repo's trust allows. Anyone an earlier handoff
-  requested must still have approved since their latest request, as **Needs a human**
-  says, but not again for the new head.
+  Go on to the merge line, as the repo's trust allows, once each requested person has
+  approved, as **Requested people** says.
 - **Changes requested**: handle its threads as any reviewer's, then push.
-- **Needs a human**: its latest review is a comment, with no active request for changes,
-  whose body in `scripts/github.sh feedback <N>` carries **Needs a human**. That's the
-  App's handoff: a person approves in its place. Report the decisions it names to the
-  user, and don't request a reviewer; that stays a stop. Then wait until each person it
-  requested has reviewed (`gh pr view <N> --json reviewRequests` lists none) and each
-  one has approved since their latest request, with no request for changes after:
-  `scripts/github.sh reviewed <N> <login>` shows their latest approval in `approved` and a
-  later request for changes in `active`, and `merge-gate.py --dry-run` names anyone still
-  owed one. An approval a later push dismissed still counts until that person is
-  requested again, so the App's approval of a new head doesn't ask them to re-approve.
-  That leads to the merge line as the App's approval would, and merge-gate denies a
-  merge until it holds.
+- **Requested people**: each person the author's handoff requested must review (`gh pr
+  view <N> --json reviewRequests` lists none) and approve since their latest request, with
+  no request for changes after: `scripts/github.sh reviewed <N> <login>` shows their latest
+  approval in `approved` and a later request for changes in `active`, and `merge-gate.py
+  --dry-run` names anyone still owed one. An approval a later push dismissed still counts
+  until that person is requested again, so the App's approval of a new head doesn't ask
+  them to re-approve. Removing a request is the author's call, and releases the hold.
 - **Pushed since**: a push can dismiss the App's approval and starts its re-review, so
   wait for its review of the new head.
 - **No review**: `reviewed` prints nothing both before the App posts and when it never
@@ -141,6 +136,46 @@ review at once, since it may have posted before the watch, and again on each wak
   you wait on, `<slug>[bot]`, and keep watching.
 
 Without `review`, a ready PR waits on reviewers as before.
+
+## Human review
+
+In a repo whose policy names a review App, with `<kit>/../request-human-review/SKILL.md`
+installed (`<kit>`: the addystack skill's folder), the PR's author decides which of its
+decisions a person reviews, and their call is final. That skill's **The gates** say which
+decisions need a verdict, and its scripts are `<kit>/../request-human-review/scripts/`.
+ready-gate holds `gh pr ready` until the PR body has the author's Gated line and each
+person it names is requested.
+
+1. **Plan.** scope-grill tags each decision with its gate, and the author may give a
+   verdict on each now or skip them all. The saved plan keeps it as its Gated line, which
+   `log.sh import` logs as a `gated` row.
+2. **Build.** A call a reviewer would ask about gets `--pr agent`, or `--pr you` with the
+   author's own words when they made it.
+3. **Verify.** verify-work names each gated decision the agent made alone, and each one
+   with no verdict yet, without holding back Done.
+4. **Draft PR.** After open-pr writes the Decisions table, write the logged verdicts that
+   belong to this PR under it, with `scripts/gates.py settle <PR> '<verdict>'…`: each
+   `gated` row's verdict, and each answer the author gave a gated call during the build,
+   on a decision this PR makes as that verdict found it, or the plan's skip as it is. A
+   decision the build changed since its verdict gets none, so step 5 asks again. With
+   none, write nothing. The report asks the author for each verdict still missing, as a
+   **Decide**.
+5. **Mark ready.** Before a `gh pr ready` the repo's trust allows, run that skill's steps 1
+   to 3 on the draft: they write `GATES.json`, get each missing verdict, and draft the
+   handoff. A review request is a Stop: show whom the handoff asks for which decisions,
+   and send it on the author's go, then mark the PR ready. Every `gh pr ready` takes this
+   step first, babysit's ready of a due draft and a coordinator's worker included.
+6. **A new head** on a ready PR, whoever pushed it: run the after-push bullet of that
+   skill's step 3 before the PR counts as done again. A new gated decision needs a
+   verdict, and a new request needs the author's go.
+
+**Skipped at planning**: a plan whose Gated line is `**Gated:** skipped by author` settles
+every gated decision of the PR, including any the build adds. Steps 3 to 6 then ask
+nothing and run no gates: step 4's settle writes that line, and step 5, and each new head
+after it, runs only that skill's step 2, the `blast-radius` pass on each sensitive area
+the diff touches (money movement, auth, tenancy, concurrency, dependencies). Its findings
+that hold go in the report and the PR description, for the author to read; they ask
+nothing and hold nothing. A partial skip, or no answer at planning, keeps every step.
 
 ## Two tracks
 

@@ -88,6 +88,14 @@ show yet needs more checking, not a lower label.
 - **Decisions**: each behavior change has a matching row in the PR's Decisions table or
   the log's `--pr` rows, or it's a Cleanup. In a parity change, an `agent` behavior row
   is a regression candidate.
+- **Gated**: in a repo whose policy names a review App, with
+  `<kit>/../request-human-review/SKILL.md` installed (`<kit>`: the addystack skill's
+  folder), judge each Decisions row by its **The gates**. List in the fold each gated row
+  the agent decided alone, as "decided by the agent during build", and each with no
+  verdict on the PR's Gated line, in the log's `gated` rows, or in the author's answer
+  during the build. Both are the author's to settle at
+  mark-ready, so neither holds back Done. A plan skipped by author (`**Gated:** skipped by
+  author`) skips this lens.
 - **PR**: the title and description match the diff and the repo's template. Calling it
   mergeable needs `scripts/github.sh mergeable N` ([GitHub commands](references/github.md))
   to say `mergeable: yes` at the current head.

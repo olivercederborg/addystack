@@ -35,6 +35,22 @@ you had.
   then starts the new one. A stop that still fails says whether the agent is loaded and
   that its plist stayed, and `addystack install` and `update` exit 1; run `addystack
   install` again.
+- **The author's flow asks for human review**: in a repo whose policy names a review App,
+  with request-human-review installed, the PR's author settles which decisions a person
+  reviews from their own flow. scope-grill tags each gated decision and may take the
+  author's verdict on each, or `skip all`, as the plan's Gated line, which `log.sh import`
+  logs as a `gated` row. autopilot logs a build call the author made as `--pr you`,
+  verify-work lists gated calls the agent made alone and decisions with no verdict without
+  holding back Done, open-pr keeps the Gated line under the Decisions table, and the draft
+  gets this PR's logged verdicts through `gates.py settle`. Before `gh pr ready`, the
+  mark-ready step asks for each missing verdict and sends a review request on the author's
+  go; babysit re-checks the gates after a push, and the coordinator counts a PR
+  merge-ready only past that step. A plan the author skipped (`**Gated:** skipped by
+  author`) asks nothing after planning, even for gated decisions the build adds, and runs
+  only the blast-radius pass on sensitive areas, whose findings it reports. The review
+  App's **Needs a human** handoff goes: a ready PR waits on the App's approval and on each
+  person the author requested. check-layers now lets a core skill read an optional one by
+  its `<kit>/../<name>/` path, which works only where it's installed.
 - **The tick reports a worker that waits without progress**: a worker whose turn ended on
   a background task reads `waiting` in T3, which the tick never timed. It now reports one
   with no new thread item for half an hour, naming the task. A running worker keeps the

@@ -80,7 +80,7 @@ Project: <project>
 Proof: <the unit's evidence>
 Decisions:
 <the project.md decisions this unit needs, one `D<n>. …` line each, ending
-`[assumed]` on any the user didn't make>
+`[assumed]` on any the user didn't make, and the `**Gated` line on them>
 You own this stack: run the user's router flow (autopilot for code), push each layer
 as soon as it builds so checks start on it, and restack it yourself. The coordinator
 owns every PR watch.
@@ -106,8 +106,7 @@ List each lesson a sibling worker should know under `## Learnings` in your repor
   started with a status read of its thread (`t3_thread_read`, with its `environmentId`
   on another machine): `running`, `waiting`, or `completed` is started; `failed`,
   `cancelled`, `interrupted`, or `rolled_back` a startup error; any other is
-  not yet. Nothing wakes you for a start, so
-  after a launch keep a bound `schedule_task` with `{type: "interval", everyMs:
+  not yet. After a launch, keep a bound `schedule_task` with `{type: "interval", everyMs:
   120000}`, its id under Listening as `Startup`, until every new launch has a startup
   state; then delete it and set that line to none. Record its status or startup error in
   Last side effect. A launch not started by the deadline is `overdue`: read its thread
@@ -154,8 +153,8 @@ inputs or one of Parallel by default's three reasons.
   [tick](references/tick.md) timer then checks the project every 10 minutes, and
   messages this thread only with news T3 doesn't send. Its message opens
   `<coordinator-tick>`: handle each line as this step says and fix its row, or the line
-  repeats. When you set `tick`, run `project.py <folder> tick` once. A wait for a time,
-  such as a rate-limit reset, gets a `once` `schedule_task` then, and an `eta`.
+  repeats. When you set `tick`, run `project.py <folder> tick` once. A wait for a time
+  gets a `once` `schedule_task` then, and an `eta`.
 - **A duty tick**, a `duty <name>` row's result, or the user starting, changing, or
   stopping a recurring check: follow [duties](references/duties.md).
 

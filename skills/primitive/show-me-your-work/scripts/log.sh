@@ -5,7 +5,10 @@
 # --pr marks a call a PR reviewer should see: `you` when the user made it, `agent` when
 # the agent did. Its evidence must hold a path:line or a commit SHA, so the row can link
 # to code. `import` logs each `D<n>. …` line of a saved plan or brief as a `plan` row:
-# `agent` when the line ends `[assumed]` (the user never picked it), `you` otherwise.
+# `agent` when the line ends `[assumed]` (the user never picked it), `you` otherwise. A
+# `**Gated:** …` or `**Gated.** …` line outside a code fence, the author's verdicts at
+# planning, becomes a `gated` row, which request-human-review's `gates.py settle` writes to
+# the PR's Gated line; a fenced one is an example.
 set -euo pipefail
 
 usage() {
@@ -79,9 +82,25 @@ if [ "${1:-}" = import ]; then
 	[ -f "$plan" ] || { printf 'log.sh: no plan at %s\n' "$3" >&2; exit 1; }
 	columns="$(open_log "$logfile")"
 	[ "$columns" = 7 ] || { printf 'log.sh: %s has no pr column; start a new log to import\n' "$logfile" >&2; exit 1; }
-	n=0 found=0
+	n=0 found=0 fence=""
+	gated_line='^[[:space:]]*([-*+][[:space:]]+)?(\*\*Gated[:.]\*\*[[:space:]].*)$'
 	while IFS= read -r line || [ -n "$line" ]; do
 		n=$((n + 1))
+		# A fence closes only on its opening character, at least as many, as in CommonMark.
+		if [[ "$line" =~ ^[[:space:]]*(\`{3,}|~{3,}) ]]; then
+			marker="${BASH_REMATCH[1]}"
+			if [ -z "$fence" ]; then
+				fence="$marker"
+			elif [ "${marker:0:1}" = "${fence:0:1}" ] && [ "${#marker}" -ge "${#fence}" ]; then
+				fence=""
+			fi
+			continue
+		fi
+		if [ -z "$fence" ] && [[ "$line" =~ $gated_line ]]; then
+			verdict="${BASH_REMATCH[2]}"
+			append "$logfile" 7 "" gated "${verdict%"${verdict##*[![:space:]]}"}" "the author's verdict at planning" "$plan:$n" settled
+			continue
+		fi
 		[[ "$line" =~ ^[[:space:]*-]*(D[0-9]+\.[[:space:]].*)$ ]] || continue
 		decision="${BASH_REMATCH[1]}"
 		decision="${decision%"${decision##*[![:space:]]}"}"
