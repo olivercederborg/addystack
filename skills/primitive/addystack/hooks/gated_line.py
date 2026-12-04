@@ -3,8 +3,9 @@ mark as needing a person, written under the PR body's Decisions table. The PR bo
 line's one owner; this module is its only grammar, so request-human-review's scripts and
 ready-gate.py read it alike. Pure: no GitHub, no files.
 
-Two forms, one line a body shows (a second one is refused, so a hidden example the scan
-misses can't win silently):
+Two forms. A body has exactly one Gated line, at the start of a line with no indent or list
+marker, and no other `**Gated:**` or `**Gated.**` anywhere, a fenced code block or an HTML
+comment included: an example of the line in the body is refused, never guessed hidden or shown.
 
     **Gated:** skipped by author        one verdict for the whole PR; `none` when nothing is gated
     **Gated.** D1, D2 agreed with Casper in person · D3 within my expertise · D4 review requested from `@leo`
@@ -38,7 +39,11 @@ class GatedLine(NamedTuple):
 
 
 # A carriage return stays outside the match, so a body GitHub saved with CRLF keeps it.
-LINE = re.compile(r'^[ \t]*\*\*Gated([:.])\*\*[ \t]*(.*?)[ \t\r]*$', re.M)
+LINE = re.compile(r'^\*\*Gated([:.])\*\*[ \t]*(.*?)[ \t\r]*$', re.M)
+# Any mention of the line, wherever it sits: there must be exactly one, and it must be LINE.
+MENTION = re.compile(r'\*\*Gated[:.]\*\*')
+ONE_LINE = "keep one Gated line; don't put examples of it in the body"
+
 # A segment: its IDs (`D1`, `D1, D2`, `D1–D3`), then its text.
 SEGMENT = re.compile(r'\s*(D\d+(?:\s*[–-]\s*D\d+)?(?:\s*,\s*D\d+(?:\s*[–-]\s*D\d+)?)*)\s*:?\s*(.*)', re.S | re.I)
 LOGIN = r'`?@[A-Za-z0-9-]+`?'
@@ -47,35 +52,6 @@ ASKS = re.compile(r'\s*review requested\b', re.I)
 REQUESTED = re.compile(rf'\s*review requested from\s+({LOGIN}(?:\s*(?:,\s*(?:and\s+)?|and\s+){LOGIN})*)', re.I)
 TABLE_ROW = re.compile(r'^\s*\|\s*D\d+\s*\|')
 SEPARATOR = ' · '
-# The blocks GitHub doesn't render, by CommonMark's block rules: a fenced code block, opened by
-# ``` or ~~~ and closed by a fence of the same character at least as long, and an HTML comment
-# block, a line that starts `<!--` running to the line holding `-->`. Either runs to the body's
-# end when it isn't closed. Only a block hides a line: an inline `<!--` never does.
-FENCE = re.compile(r' {0,3}(([`~])\2{2,})')
-COMMENT = re.compile(r' {0,3}<!--')
-
-
-def _shown(body: str) -> str:
-    """body with the blocks a reader doesn't see blanked to spaces, keeping its newlines and
-    length, so a match in it has the same offsets in body: a Gated line inside a fence or a
-    comment block, such as a template's example, is never the PR's."""
-    shown, fence, comment = [], None, False
-    for line in body.split('\n'):
-        hidden = fence is not None or comment
-        if fence is not None:
-            close = FENCE.match(line)
-            if close and close[2] == fence[0] and len(close[1]) >= len(fence) and not line[close.end():].strip():
-                fence = None
-        elif comment:
-            comment = '-->' not in line
-        elif opened := FENCE.match(line):
-            fence, hidden = opened[1], True
-        elif COMMENT.match(line):
-            comment, hidden = '-->' not in line[line.index('<!--') + 4:], True
-        shown.append(re.sub(r'[^\n]', ' ', line) if hidden else line)
-    return '\n'.join(shown)
-
-
 def _once(logins) -> list[str]:
     """Each login once, ignoring case, in its first spelling."""
     seen = {}
@@ -125,14 +101,16 @@ def _parse(form: str, text: str) -> GatedLine:
 
 
 def read(body: str) -> GatedLine | None:
-    """The body's Gated line a reader sees, or None without one. ValueError naming a segment it
-    can't read, or when the body shows more than one line: an example _shown() doesn't recognize
-    as hidden, such as one in an indented code block, then denies with a reason instead of
-    winning."""
-    lines = LINE.findall(_shown(body or ''))
-    if len(lines) > 1:
-        raise ValueError(f'the body shows {len(lines)} Gated lines; keep one, and put an example of it '
-                         'in a fenced code block or an HTML comment')
+    """The body's one Gated line, or None when it mentions none. ValueError naming a segment it
+    can't read, when the body mentions the line more than once, in a fence or a comment too, or
+    when its one mention doesn't start a line, as `- **Gated:** none` or an indented one."""
+    body = body or ''
+    mentions = len(MENTION.findall(body))
+    if mentions > 1:
+        raise ValueError(f'the body mentions the Gated line {mentions} times: {ONE_LINE}')
+    lines = LINE.findall(body)
+    if mentions and not lines:
+        raise ValueError('the Gated line must start its own line, with no indent or list marker')
     return _parse(*lines[0]) if lines else None
 
 
@@ -188,21 +166,21 @@ def render(line: GatedLine) -> str:
 
 
 def put(body: str, line: GatedLine) -> str:
-    """body with its shown Gated line replaced, or added under the shown Decisions table when it
-    has none, or at its end when it has no table either. A hidden line stays as it is."""
+    """body with its Gated line replaced, or added under the Decisions table when it has none, or
+    at its end when it has no table either. Callers read() the body first, so it holds at most
+    one line."""
     rendered, body = render(line), body or ''
-    shown = _shown(body)
-    found = list(LINE.finditer(shown))
+    found = list(LINE.finditer(body))
     if found:
         return body[:found[-1].start()] + rendered + body[found[-1].end():]
-    lines, seen = body.split('\n'), shown.split('\n')
-    rows = [index for index, text in enumerate(seen) if TABLE_ROW.match(text)]
+    lines = body.split('\n')
+    rows = [index for index, text in enumerate(lines) if TABLE_ROW.match(text)]
     if not rows:
         text = body.rstrip('\n')
         return (text + '\n\n' if text else '') + rendered + '\n'
     end = rows[-1] + 1
     # The table can run on past its last D row, such as a row naming the decisions past its cap.
-    while end < len(seen) and seen[end].lstrip().startswith('|'):
+    while end < len(lines) and lines[end].lstrip().startswith('|'):
         end += 1
     after = [''] if end < len(lines) and lines[end].strip() else []
     return '\n'.join(lines[:end] + ['', rendered] + after + lines[end:])

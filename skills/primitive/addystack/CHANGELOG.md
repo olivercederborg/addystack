@@ -16,7 +16,8 @@ you had.
   reviewer, then a comment with a v2 block that gives each decision its reviewer; `review
   requested` alone asks the first candidate `.github/REVIEWERS` lists for the area, or the
   second when the first wrote the PR. In a repo whose policy names a review App, every PR
-  needs a Gated line, `**Gated:** none` when the gates found nothing: `ready-gate` denies `gh
+  needs exactly one Gated line, starting its own line, `**Gated:** none` when the gates found
+  nothing, and no example of it elsewhere in the body, even in a fence or a comment: `ready-gate` denies `gh
   pr ready` on a PR body without one, or whose review verdicts the author's last handoff
   doesn't send to the people named, or whose reviewers have no request. `merge-gate` reads
   no Gated line, so PRs marked ready before this still merge. `ready-gate` checks each open layer `gh stack submit --open`

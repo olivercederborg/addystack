@@ -38,14 +38,39 @@ class Read(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'D3–D1 backwards'):
             gated_line.read('**Gated.** D3–D1 agreed')
 
-    def test_a_second_shown_line_is_refused_and_a_body_without_one_has_none(self):
-        for body in ('**Gated:** none\n\n**Gated.** D1 mine\n',
-                     '**Gated.** D1 mine\n\n    **Gated:** skipped by author\n'):  # an indented code block
-            with self.subTest(body), self.assertRaisesRegex(ValueError, 'shows 2 Gated lines; keep one'):
-                gated_line.read(body)
+    def test_a_body_without_a_mention_has_no_line(self):
         self.assertIsNone(gated_line.read('No line here, only **Gated** in passing.'))
         self.assertIsNone(gated_line.read(''))
         self.assertIsNone(gated_line.read(None))
+
+    def test_any_second_mention_is_refused_even_in_a_fence_or_a_comment(self):
+        real = '**Gated.** D1 review requested from `@leo`\n'
+        for name, body in {
+            'two lines': '**Gated:** none\n\n' + real,
+            'a commented example': real + '<!--\n**Gated:** skipped by author\n-->\n',
+            'a fenced example': real + '\n```text\n**Gated:** none\n```\n',
+            'an inline comment': real + '<!-- **Gated:** none -->\n',
+            'an indented example': real + '\n    **Gated:** skipped by author\n',
+            'a list-marker fence': '- ```text\n  **Gated:** skipped by author\n  ```\n\n' + real,
+        }.items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "keep one Gated line; don't put examples"):
+                gated_line.read(body)
+
+    def test_a_lone_mention_that_does_not_start_a_line_is_refused(self):
+        for body in ('- **Gated:** none\n', '    **Gated:** none\n', '<!-- **Gated:** none -->\n',
+                     'Text before **Gated:** none\n'):
+            with self.subTest(body), self.assertRaisesRegex(ValueError, 'must start its own line'):
+                gated_line.read(body)
+
+    def test_comments_fences_and_arrows_without_an_example_leave_the_line_readable(self):
+        none = GatedLine('none', {})
+        for body in ('Explains the `<!--` parser.\n\n**Gated:** none\n\n<!-- keep this -->\n',
+                     '**Gated:** none\n\n```mermaid\nC --> D\n```\n',
+                     '- Run:\n  - ```bash\n    python3 -m unittest\n    ```\n\n**Gated:** none\n',
+                     '## Scope\nTotals.\n\n| D1 | Store totals in cents |\n\n**Gated:** none\n\n'
+                     '## Related issue\n<!--\nLink the Linear issue.\n-->\n'):
+            with self.subTest(body):
+                self.assertEqual(gated_line.read(body), none)
 
     def test_a_segment_it_cannot_read_is_named(self):
         for body, named in (('**Gated.** agreed with everyone', "'agreed with everyone'"),
@@ -82,46 +107,6 @@ class Read(unittest.TestCase):
 
     def test_a_crlf_body_reads_like_any_other(self):
         self.assertEqual(gated_line.read('Intro\r\n**Gated.** D1 mine\r\nMore\r\n').verdicts, {'D1': Verdict('mine', ())})
-
-    def test_a_line_a_reader_cannot_see_never_counts(self):
-        shown = '**Gated.** D1 review requested from `@leo`\n'
-        asks = GatedLine(None, {'D1': Verdict('review requested from `@leo`', ('leo',))})
-        commented = shown + '<!--\n**Gated:** skipped by author\n-->\n'
-        fenced = shown + '\n```text\n**Gated:** none\n```\n'
-        self.assertEqual(gated_line.read(commented), asks)
-        self.assertEqual(gated_line.read(fenced), asks)
-        self.assertEqual(gated_line.read(shown + '~~~\n**Gated:** none\n'), asks)  # an unclosed fence runs to the end
-        self.assertIsNone(gated_line.read('Template\n<!-- **Gated:** none -->\n'))
-
-    def test_a_line_github_shows_is_read_after_an_inline_comment_opener_or_a_longer_closing_fence(self):
-        none = GatedLine('none', {})
-        self.assertEqual(gated_line.read('Explains the `<!--` parser.\n\n**Gated:** none\n'), none)
-        self.assertEqual(gated_line.read('```\nx\n````\n\n**Gated:** none\n'), none)
-        self.assertIsNone(gated_line.read('Intro\n<!-- note\n**Gated:** none\n'))  # a line-leading unclosed comment hides the rest
-
-    def test_only_a_fence_or_a_comment_block_hides_a_line_as_github_renders_it(self):
-        none = GatedLine('none', {})
-        shown = {
-            'an inline opener, then a template comment': 'Explains the `<!--` parser.\n\n**Gated:** none\n\n<!-- keep this -->\n',
-            'a mermaid arrow after': '**Gated:** none\n\n```mermaid\nC --> D\n```\n',
-            'a closed comment line before': '<!-- a -->\n**Gated:** none\n',
-            'a fence holding a comment opener': '```\n<!--\n```\n**Gated:** none\n',
-            'a body from a PR template': '## Scope\nTotals.\n\n| D1 | Store totals in cents |\n\n**Gated:** none\n\n'
-                                    '## Related issue\n<!--\nLink the Linear issue.\n-->\n',
-        }
-        for name, body in shown.items():
-            with self.subTest(name):
-                self.assertEqual(gated_line.read(body), none)
-        hidden = {
-            'a shorter closing fence': '````\nx\n```\n**Gated:** none\n',
-            'a tilde fence and a backtick close': '~~~\nx\n```\n**Gated:** none\n',
-            'a close with an info string': '```\nx\n``` y\n**Gated:** none\n',
-            'an indented unclosed comment': '   <!-- note\n**Gated:** none\n',
-        }
-        for name, body in hidden.items():
-            with self.subTest(name):
-                self.assertIsNone(gated_line.read(body))
-
 
 class Fold(unittest.TestCase):
     def test_a_later_segment_wins_per_decision_and_keeps_the_rest(self):
@@ -181,14 +166,6 @@ class Put(unittest.TestCase):
     def test_without_a_table_it_goes_at_the_end(self):
         self.assertEqual(gated_line.put('Fixes the export.\n', GatedLine('none', {})), 'Fixes the export.\n\n**Gated:** none\n')
         self.assertEqual(gated_line.put('', GatedLine('none', {})), '**Gated:** none\n')
-
-    def test_it_writes_the_shown_line_and_leaves_a_hidden_one(self):
-        body = '**Gated.** D1 mine\n<!-- **Gated:** none -->\n```\n| D9 | example |\n**Gated:** none\n```\n'
-        written = gated_line.put(body, GatedLine('skipped by author', {}))
-        self.assertEqual(written, body.replace('**Gated.** D1 mine', '**Gated:** skipped by author'))
-        hidden = 'Intro\n```\n| D9 | example |\n```\n'
-        self.assertEqual(gated_line.put(hidden, GatedLine('none', {})), hidden + '\n**Gated:** none\n')
-
 
 if __name__ == '__main__':
     unittest.main()
