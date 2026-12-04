@@ -29,12 +29,9 @@ author's verdict on the Gated line, whatever it says.
 
     gates.py check N GATES.json   exit 1 naming each problem, read against the PR's body and head;
                                   once it passes, the review areas when 3 or more change, as a hint
-    gates.py settle N [--log LOG] SEGMENT...
-                                  write the author's verdicts into the PR's Gated line: LOG's
-                                  `gated` rows, then the body's own line, then each SEGMENT, such as
-                                  'D4 review requested from `@leo`' or 'skipped by author'; prints the line.
-                                  Every `gated` row in LOG is folded, so pass only a log that holds
-                                  this PR's rows alone, never a run's log that a stack shares
+    gates.py settle N SEGMENT...  write the author's verdicts into the PR's Gated line: the body's
+                                  own line, then each SEGMENT, such as 'D4 review requested from
+                                  `@leo`' or 'skipped by author'; prints the line
     gates.py line N               the PR's Gated line as JSON; exit 1 without one
     gates.py own-diff BASE HEAD   the PR's own-diff fingerprint, run in the repository's checkout
 """
@@ -232,15 +229,14 @@ def unsettled(verdict: dict, line: gated_line.GatedLine | None) -> list[str]:
                        for decision in named if decision['id'] not in given]
 
 
-def settle(number: int, segments: Sequence[str], log: Path | None = None) -> str:
+def settle(number: int, segments: Sequence[str]) -> str:
     """Writes the author's verdicts into PR number's body, its Gated line's only writer: the
-    log's `gated` rows, then the body's own line, then segments, folded in that order so the
-    body wins over the log. Returns the line as written. Every `gated` row in log is folded,
-    whatever PR it's about, so pass only a log that holds this PR's rows alone: a run's log,
-    shared by every PR in its stack, would write other PRs' verdicts here."""
+    body's own line, then segments, folded in that order. Returns the line as written. The
+    caller passes only this PR's verdicts: a run's decision log, shared by every PR in its
+    stack, holds other PRs' rows too."""
     body = json.loads(_gh('pr', 'view', str(number), '--json', 'body'))['body'] or ''
     own = gated_line.read(body)
-    line = gated_line.fold(None, [*_logged(log), *([gated_line.render(own)] if own else []), *segments])
+    line = gated_line.fold(None, [*([gated_line.render(own)] if own else []), *segments])
     written = gated_line.put(body, line)
     if written != body:
         with tempfile.TemporaryDirectory() as folder:
@@ -248,14 +244,6 @@ def settle(number: int, segments: Sequence[str], log: Path | None = None) -> str
             path.write_text(written)
             _gh('pr', 'edit', str(number), '--body-file', str(path))
     return gated_line.render(line)
-
-
-def _logged(log: Path | None) -> list[str]:
-    """The decision cell of each row of a show-me-your-work log whose phase is `gated`, in order."""
-    if log is None:
-        return []
-    rows = [row.split('\t') for row in Path(log).read_text().splitlines()[1:]]
-    return [row[2] for row in rows if len(row) > 2 and row[1] == 'gated' and row[2].strip()]
 
 
 def _gh(*arguments) -> str:
@@ -316,12 +304,10 @@ def main(arguments):
         print(own_diff(arguments[1], arguments[2]))
         return 0
     if len(arguments) >= 2 and arguments[0] == 'settle' and arguments[1].isdigit():
-        log, segments = None, arguments[2:]
-        if segments[:1] == ['--log'] and len(segments) >= 2:
-            log, segments = Path(segments[1]), segments[2:]
-        # An option it doesn't know, or --log without its file, is a usage error, never a verdict.
+        segments = arguments[2:]
+        # An option is a usage error, never a verdict.
         if not any(segment.startswith('--') for segment in segments):
-            print(settle(int(arguments[1]), segments, log))
+            print(settle(int(arguments[1]), segments))
             return 0
     if len(arguments) == 2 and arguments[0] == 'line':
         found = gated_line.read(json.loads(_gh('pr', 'view', arguments[1], '--json', 'body'))['body'])
