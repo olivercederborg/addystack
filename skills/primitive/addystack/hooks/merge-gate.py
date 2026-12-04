@@ -127,14 +127,13 @@ def user_go(numbers, owner, repo):
     or a block in a message another agent sent gives no go."""
     pr = numbers[-1]
     try:
-        import turn_block, user_turn
+        import user_turn
         from merge_go import literal_go, names
         found = user_turn.exchanges(payload)
         if found is None:
             return False, None
         # The latest prompt itself: when the user didn't type it, an earlier go doesn't count.
         prompt = found[-1].prompt if found else ""
-        chips = (found[-1].chips if found else None) or prompt  # an echoed line reads a chip as its #N
         said = user_turn.said(prompt)
         if literal_go(prompt):
             # A typed go is held to the PRs it names, as a pick is: "merge #12, #13 and #14"
@@ -143,16 +142,15 @@ def user_go(numbers, owner, repo):
             if names(prompt, pr, owner, repo, numbers):
                 return True, None
             return False, f"{said} isn't a merge of #{pr}"
-        key = turn_block.prompt_key(chips)
+        reply = user_turn.answered(found)
+        key, option, read = user_turn.pick(reply, prompt, found[-1].chips if found else None)
         if not key:
             # Say why, so the agent doesn't guess: on Nov 27, 2026 one blamed a missing turn
             # block for "A merge #139", which the gate then read as neither a pick nor a go.
             return False, (f"{said} is neither a key nor a plain request to merge, so it gives no go"
                            if prompt.strip() else None)
-        reply = user_turn.answered(found)
-        option = turn_block.picked(reply, chips)
         if option is None:
-            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key, prompt=chips)}"
+            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key, prompt=read)}"
         if option.cls != "stop:merge" or not literal_go(option.text):
             return False, f'{said} picks "{option.text}" from your reply before it, which isn\'t a merge go'
         if not names(option.text, pr, owner, repo, numbers):

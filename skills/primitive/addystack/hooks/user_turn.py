@@ -78,6 +78,20 @@ def answered(found):
         return None
 
 
+def pick(reply, prompt, chips=None):
+    """(key, option, read): the key the user's prompt answers with (turn_block.prompt_key), the
+    option of reply it picks (turn_block.picked) or None, and the text that key was read from,
+    or (None, None, None) when it holds no key. The prompt reads first as typed, PR chips
+    dropped, so "a [chip]" stays the bare key "a", then with each chip as its #N (chips,
+    transcripts.Exchange.chips), so "`a` → merge [chip #205]" echoes "merge #205"."""
+    keyed = [(text, key) for text in dict.fromkeys((prompt, chips or prompt))
+             if (key := turn_block.prompt_key(text))]
+    for text, key in keyed:
+        if option := turn_block.picked(reply, text):
+            return key, option, text
+    return (keyed[-1][1], None, keyed[-1][0]) if keyed else (None, None, None)
+
+
 def said(prompt):
     """The user's prompt as a gate's denial quotes it: at most 80 characters, so a pasted
     log doesn't come back to the agent in full."""

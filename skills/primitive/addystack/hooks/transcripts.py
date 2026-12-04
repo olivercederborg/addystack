@@ -43,7 +43,8 @@ NEXT_FIELD = re.compile(r"(?i)^(?:targets: |requested visual changes:|screenshot
 # A PR chip is a review-comment record on "PR #N" whose comment is T3's description of the PR.
 PR_REFERENCE = re.compile(r'<context kind="review-comment"[^>]*>\nfile: PR #\d+\n.*?</context>', re.S)
 # A PR chip's label, and its record's PR number, by the label's ref. Only Exchange.chips reads
-# a chip, as its #N: the prompt drops it, so a go never depends on where a chip sits.
+# a chip, as its #N, for an echoed option line: the prompt drops it, so a typed go or a bare
+# key never depends on where a chip sits (user_turn.pick reads the prompt first).
 CHIP = re.compile(r"\[Review comment: [^\]\n]*; ref=([^\]\n]*)\]")
 CHIP_RECORD = re.compile(r'<context kind="review-comment" id="([^"\n]*)"[^>]*>\nfile: PR #(\d+)\n')
 # A captured window's accessibility data, which T3 adds after a window screenshot.
