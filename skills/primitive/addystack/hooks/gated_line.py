@@ -46,17 +46,33 @@ ASKS = re.compile(r'\s*review requested\b', re.I)
 REQUESTED = re.compile(rf'\s*review requested from\s+({LOGIN}(?:\s*(?:,\s*(?:and\s+)?|and\s+){LOGIN})*)', re.I)
 TABLE_ROW = re.compile(r'^\s*\|\s*D\d+\s*\|')
 SEPARATOR = ' · '
-# What GitHub doesn't render: a closed HTML comment, an unclosed one only when it starts a line
-# (an inline `<!--` in code or text is shown), and a fenced code block (``` or ~~~, closed by a
-# fence of the same character at least as long, or by the body's end).
-HIDDEN = re.compile(r'<!--.*?-->|^ {0,3}<!--.*|^ {0,3}(([`~])\2{2,})[^\n]*\n.*?(?:^ {0,3}\1\2*[ \t]*$|\Z)', re.S | re.M)
+# The blocks GitHub doesn't render, by CommonMark's block rules: a fenced code block, opened by
+# ``` or ~~~ and closed by a fence of the same character at least as long, and an HTML comment
+# block, a line that starts `<!--` running to the line holding `-->`. Either runs to the body's
+# end when it isn't closed. Only a block hides a line: an inline `<!--` never does.
+FENCE = re.compile(r' {0,3}(([`~])\2{2,})')
+COMMENT = re.compile(r' {0,3}<!--')
 
 
 def _shown(body: str) -> str:
-    """body with what a reader doesn't see blanked to spaces, keeping its newlines and length, so
-    a match in it has the same offsets in body: a Gated line inside a comment or a fence, such as
-    a template's example, is never the PR's."""
-    return HIDDEN.sub(lambda hidden: re.sub(r'[^\n]', ' ', hidden[0]), body)
+    """body with the blocks a reader doesn't see blanked to spaces, keeping its newlines and
+    length, so a match in it has the same offsets in body: a Gated line inside a fence or a
+    comment block, such as a template's example, is never the PR's."""
+    shown, fence, comment = [], None, False
+    for line in body.split('\n'):
+        hidden = fence is not None or comment
+        if fence is not None:
+            close = FENCE.match(line)
+            if close and close[2] == fence[0] and len(close[1]) >= len(fence) and not line[close.end():].strip():
+                fence = None
+        elif comment:
+            comment = '-->' not in line
+        elif opened := FENCE.match(line):
+            fence, hidden = opened[1], True
+        elif COMMENT.match(line):
+            comment, hidden = '-->' not in line[line.index('<!--') + 4:], True
+        shown.append(re.sub(r'[^\n]', ' ', line) if hidden else line)
+    return '\n'.join(shown)
 
 
 def _once(logins) -> list[str]:
