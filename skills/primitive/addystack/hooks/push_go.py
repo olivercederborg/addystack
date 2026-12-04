@@ -47,9 +47,14 @@ DISMISSAL = (rf"(?:\s*\(\s*dismiss(?:es|ing)?\s+{WHOSE}approvals?{ON}\s*\)"
 # thread, comment, review, CI, or description, never a PR: "push #6203 (dismisses the
 # teammate's approval), then post 3 replies, resolve both threads", but not "…, post the reply
 # and skip the push", or "…, post the reply on #6216".
-NOUN = r"(?:repl(?:y|ies)|threads?|comments?|reviews?|ci|checks?|descriptions?)"
+# card-check's message lists both, so its rewrite of a refused option passes the first time.
+AFTER_VERBS = ("post", "reply", "answer", "resolve", "comment", "re-request", "re-verify", "verify", "watch", "re-run",
+               "run", "update")
+AFTER_OBJECTS = {"reply": "repl(?:y|ies)", "thread": "threads?", "comment": "comments?", "review": "reviews?", "CI": "ci",
+                 "check": "checks?", "description": "descriptions?"}
+NOUN = rf"(?:{'|'.join(AFTER_OBJECTS.values())})"
 NAME = r"[A-Za-z@.'_-]+"  # no digit, so no PR
-AFTER_STEP = (rf"(?:(?:post|reply|answer|resolve|comment|re-?request|re-?verify|verify|watch|re-?run|run|update)"
+AFTER_STEP = (rf"(?:(?:{'|'.join(verb.replace('re-', 're-?') for verb in AFTER_VERBS)})"
               rf"(?:(?:\s+(?:the|both|all|its|their|this|that))?(?:\s+\d{{1,2}})?(?:\s+{NAME}){{0,2}}?\s+{NOUN})?"
               rf"(?:\s+(?:on|to|in|for)\s+{NAME}(?:\s+{NOUN})?)?|re-?request\s+{NAME}(?:\s+review)?)")
 AFTER = rf"(?:\s*[,;]\s*(?:then\s+)?|,?\s+and\s+(?:then\s+)?){AFTER_STEP}"
