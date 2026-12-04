@@ -6097,14 +6097,17 @@ class CardCheck(unittest.TestCase):
                         "hookErrors": ["Failed with non-blocking status code: no such file"], "hookAdditionalContext": []}
         notice = {"type": "user", "message": {"role": "user", "content": "<task-notification>\n<status>completed</status>\n</task-notification>"}}
         text = "push #12 (this will dismiss the reviewer's approval)"
+        twice = [ours, context, continued, card_text, ours, context, continued]
         for records, sends in (([prompt, card_text, asked, blocked], True),
                                ([prompt, card_text, theirs, their_context, their_stop, card_text], True),
-                               ([prompt, card_text, ours, context, continued, card_text], False),
+                               # One send-back allows a second for a push option the gate still refuses; two hold the turn.
+                               ([prompt, card_text, ours, context, continued, card_text], True),
+                               ([prompt, card_text, *twice, card_text], False),
                                # A later block in that turn doesn't end it either.
-                               ([prompt, card_text, ours, context, continued, card_text, block_later, blocked_later, asked,
+                               ([prompt, card_text, *twice, card_text, block_later, blocked_later, asked,
                                  card_text], False),
                                # A notice that lands in the continued turn doesn't end it.
-                               ([prompt, card_text, ours, context, continued, notice, card_text], False),
+                               ([prompt, card_text, *twice, notice, card_text], False),
                                # Its send-back in an earlier turn doesn't hold this one, a notice's turn included.
                                ([prompt, card_text, ours, context, continued, card_text, ended, prompt, card_text, asked, blocked], True),
                                ([prompt, card_text, ours, context, continued, card_text, ended, notice, card_text, asked, blocked], True),
@@ -6120,6 +6123,53 @@ class CardCheck(unittest.TestCase):
                 self.assertEqual(reason is not None, sends)
         self.assertIsNone(self.run_hook(("stop:push", text), active=True, transcript=str(path.parent / "missing.jsonl")))
 
+
+    def test_sends_a_resent_push_card_back_again_while_a_gate_refuses_it(self):
+        # Dec 4, 2026, 11:50 UTC (transcript 772d2e0a): card-check sent back option a's "yes: push
+        # #205 (…), post the new body and the reply to …", passed the resend unchecked though
+        # push-gate still refused "post the new body", and the gate then refused the user's "a".
+        # Cut down, names replaced.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = pathlib.Path(folder.name) / "s.jsonl"
+        prompt = claude_said("push the fix from here")
+        first = claude_wrote("Push?\n\n**a** yes: push #12 (dismisses the teammate's approval), post the new body "
+                             "and the reply to the teammate, then re-request the teammate's review")
+        ours = lambda n: [{"type": "attachment", "attachment": {
+            "type": "hook_success", "hookEvent": "Stop", "command": "~/.agents/skills/addystack/hooks/card-check.py",
+            "stdout": '{"hookSpecificOutput": {}}', "toolUseID": f"s{n}"}},
+            {"type": "attachment", "attachment": {"type": "hook_additional_context", "hookEvent": "Stop", "toolUseID": f"s{n}"}},
+            {"type": "system", "subtype": "stop_hook_summary", "toolUseID": f"s{n}", "hookErrors": [],
+             "hookAdditionalContext": ["option a"]}]
+        resent = ("push #12 (dismisses the teammate's approval), post the new body and the reply to the teammate, "
+                  "then re-request the teammate's review")
+        fixed = ("push #12 (dismisses the teammate's approval), update the description, post the reply, then "
+                 "re-request the teammate's review")
+        once = [prompt, first, *ours(1)]
+        path.write_text("".join(json.dumps(record) + "\n" for record in once))
+        reason = self.run_hook(("stop:push", resent), ("routine", "keep #12 as approved"), active=True, transcript=str(path))
+        self.assertIn(f'This reply still offers a push or merge option a gate refuses: option a, "{resent}", is stop:push, '
+                      "but push-gate would refuse it", reason)
+        self.assertIn('Any other object, such as "post the new body"', reason)
+        self.assertIsNone(self.run_hook(("stop:push", fixed), active=True, transcript=str(path)))
+        # The resend gets only the push and merge check: a letter it asks for unshown doesn't go back again.
+        self.assertIsNone(self.run_hook(reply="Say **a** or **b**.", active=True, transcript=str(path)))
+        # At most two send-backs a turn, so a card the agent can't fix can't loop.
+        path.write_text("".join(json.dumps(record) + "\n" for record in once + [first, *ours(2)]))
+        self.assertIsNone(self.run_hook(("stop:push", resent), active=True, transcript=str(path)))
+
+    def test_its_push_shape_is_one_the_gate_takes(self):
+        # Its message quotes push_go's grammar, so a rewrite that copies its example passes the gate.
+        import ast, push_go
+        tree = ast.parse((HOOKS / "card-check.py").read_text())
+        shape = next(ast.literal_eval(node.value) for node in tree.body
+                     if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "SHAPE")
+        examples = re.findall(r'"(push [^"]+)"', shape)
+        self.assertEqual(len(examples), 3)
+        for example in examples:
+            with self.subTest(example=example):
+                self.assertTrue(push_go.literal_go(example))
+        self.assertFalse(push_go.literal_go("push #12 (dismisses the reviewer's approval), post the new body"))
 
     def test_sends_back_a_push_option_the_gate_would_refuse(self):
         # Real options from Nov 18 to 26, 2026, names replaced: each a pick push-gate refuses.
