@@ -80,6 +80,16 @@ class Read(unittest.TestCase):
     def test_a_crlf_body_reads_like_any_other(self):
         self.assertEqual(gated_line.read('Intro\r\n**Gated.** D1 mine\r\nMore\r\n').verdicts, {'D1': Verdict('mine', ())})
 
+    def test_a_line_a_reader_cannot_see_never_counts(self):
+        shown = '**Gated.** D1 review requested from `@leo`\n'
+        asks = GatedLine(None, {'D1': Verdict('review requested from `@leo`', ('leo',))})
+        commented = shown + '<!--\n**Gated:** skipped by author\n-->\n'
+        fenced = shown + '\n```text\n**Gated:** none\n```\n'
+        self.assertEqual(gated_line.read(commented), asks)
+        self.assertEqual(gated_line.read(fenced), asks)
+        self.assertEqual(gated_line.read(shown + '~~~\n**Gated:** none\n'), asks)  # an unclosed fence runs to the end
+        self.assertIsNone(gated_line.read('Template\n<!-- **Gated:** none -->\n'))
+
 
 class Fold(unittest.TestCase):
     def test_a_later_segment_wins_per_decision_and_keeps_the_rest(self):
@@ -139,6 +149,13 @@ class Put(unittest.TestCase):
     def test_without_a_table_it_goes_at_the_end(self):
         self.assertEqual(gated_line.put('Fixes the export.\n', GatedLine('none', {})), 'Fixes the export.\n\n**Gated:** none\n')
         self.assertEqual(gated_line.put('', GatedLine('none', {})), '**Gated:** none\n')
+
+    def test_it_writes_the_shown_line_and_leaves_a_hidden_one(self):
+        body = '**Gated.** D1 mine\n<!-- **Gated:** none -->\n```\n| D9 | example |\n**Gated:** none\n```\n'
+        written = gated_line.put(body, GatedLine('skipped by author', {}))
+        self.assertEqual(written, body.replace('**Gated.** D1 mine', '**Gated:** skipped by author'))
+        hidden = 'Intro\n```\n| D9 | example |\n```\n'
+        self.assertEqual(gated_line.put(hidden, GatedLine('none', {})), hidden + '\n**Gated:** none\n')
 
 
 if __name__ == '__main__':
