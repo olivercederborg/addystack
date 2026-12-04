@@ -208,7 +208,8 @@ def _skill_refs(value: Optional[Resolved]) -> Check:
     hosts = _enabled(value) or list(skills_cli.AGENTS)
     where = "; ".join(f"{', '.join(group)} on {ref}" for ref, group in away.items())
     return Check("skill refs", True, f"skills from {kit} on another ref than the kit's ({want}), which update keeps: "
-                 f"{where} ({skills_cli.add_hint(names, hosts)} puts each back)", None)
+                 f"{where} ({skills_cli.add_hint(names, hosts)} puts back each one the kit's ref has)",
+                 None)
 
 
 def _is_verifier(path: Path) -> bool:

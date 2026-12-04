@@ -134,7 +134,7 @@ class SkillRefs(Doctor):
         self.assertEqual(line, "ok    skill refs: skills from olivercederborg/addystack on another ref than the kit's "
                                f"(the default branch), which update keeps: {', '.join(self.BRANCH)} on unattended-events "
                                "(npx skills add olivercederborg/addystack -g -y -a claude-code codex --skill "
-                               f"{' '.join(self.BRANCH)} puts each back)")
+                               f"{' '.join(self.BRANCH)} puts back each one the kit's ref has)")
         self.assertIsNone(fix)
 
     def test_skills_on_the_kits_ref_and_another_repos_refs_are_silent(self):
@@ -153,7 +153,8 @@ class SkillRefs(Doctor):
         self.assertEqual(self.check("skill refs"),
                          ("ok    skill refs: skills from olivercederborg/addystack on another ref than the kit's "
                           "(feature), which update keeps: tidy on the default branch (npx skills add "
-                          "'olivercederborg/addystack#feature' -g -y -a claude-code --skill tidy puts each back)", None))
+                          "'olivercederborg/addystack#feature' -g -y -a claude-code --skill tidy puts back each one "
+                          "the kit's ref has)", None))
 
     def test_without_the_kits_entry_nothing_is_checked(self):
         self.assertEqual(self.check("skill refs"),
