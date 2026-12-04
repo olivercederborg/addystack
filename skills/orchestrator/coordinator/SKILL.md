@@ -54,7 +54,7 @@ with verify-work Done, not its merge. Fix the brief from what the pilot shows, t
 start its siblings. A unit with a brief of its own waits for no pilot.
 
 A unit waits on another branch only for what it can't build or check on today's base.
-When the overlap is conflicts a re-runnable step regenerates, such as a codemod, build
+When the overlap is conflicts a re-runnable step regenerates, build
 now, and make "regenerates on either merge order" part of its proof.
 
 **Done when:** every unit is a row in Workers with its proof, each pilot's siblings are
@@ -211,10 +211,10 @@ the line `scripts/stack.sh where #N` prints until only a go or what ready starts
 You run the line: merge-gate takes a go only from the user's latest prompt, never a worker's.
 Run it once the repo's trust ([workflow](references/workflow.md)) allows: in a `gate` repo when the worker reports
 merge-ready, else in the turn the user gives the go, the `stop:merge` option's text, or
-one they already gave. First run `gh pr ready <N>` on each draft it merges, from
-the checkout it `cd`s into. Watch what ready starts: its CI, a
-[review App](references/workflow.md#review-app)'s review, or a required approval
-(`BLOCKED`); run the line once each is done, asking again if merge-gate wants a go.
+one they already gave. First run `gh pr ready <N>` on each draft it merges, after
+[mark-ready](references/workflow.md#human-review), from the checkout it `cd`s into.
+Watch what ready starts: its CI, a [review App](references/workflow.md#review-app)'s
+review, or a required approval (`BLOCKED`); run the line once each is done, asking again if merge-gate wants a go.
 
 **Done when:** each merged PR's state is `MERGED` in `gh pr view`, recorded in Workers.
 
