@@ -145,7 +145,7 @@ installed (`<kit>`: the addystack skill's folder), the PR's author decides which
 decisions a person reviews, and their call is final. That skill's **The gates** say which
 decisions need a verdict, and its scripts are `<kit>/../request-human-review/scripts/`.
 ready-gate holds `gh pr ready` until the PR body has the author's Gated line and each
-person it names is requested, and merge-gate holds the merge until the line is there.
+person it names is requested.
 
 1. **Plan.** scope-grill tags each decision with its gate, and the author may give a
    verdict on each now or skip them all. The saved plan keeps it as its Gated line, which
