@@ -527,8 +527,11 @@ def main():
         reply = event.get("last_assistant_message") or ""
     except Exception:
         return
+    found, unpicked = card_options(reply, event)
     if sent:  # sent back once this turn: only a push or merge option a gate refuses goes back again
-        resend(reply, event)
+        if found or unpicked:
+            reason, step = card_reason(found, unpicked)
+            send_back([f"This reply still offers a push or merge option a gate refuses: {reason}"], [step])
         return
     try:  # what the reader sees, so it runs with no block or a malformed one
         import t3_child
@@ -536,14 +539,6 @@ def main():
         blind = None if brief is not None and not t3_child.rules_on(brief) else unanswerable(reply)
     except Exception:
         blind = None
-    try:
-        found = refused(turn_block.options(reply))
-    except Exception:  # Malformed included: no block, or no options to read
-        found = []
-    try:
-        unpicked = unpickable(reply, event)
-    except Exception:
-        unpicked = []
     try:
         turn = turn_block.parse(reply)  # wake_gap reads state and eta, which options doesn't
     except turn_block.Malformed:
@@ -594,20 +589,19 @@ def card_reason(found, unpicked):
             if not unpicked else "with the card's options and turn block fixed")
 
 
-def resend(reply, event):
-    """The second send-back's check: the reply's push or merge options a gate still refuses."""
+def card_options(reply, event):
+    """(found, unpicked): the reply's stop:push options push-gate refuses (refused), and its
+    push or merge options a key can't pick (unpickable)."""
+    import turn_block
     try:
-        import turn_block
         found = refused(turn_block.options(reply))
-    except Exception:
+    except Exception:  # Malformed included: no block, or no options to read
         found = []
     try:
         unpicked = unpickable(reply, event)
     except Exception:
         unpicked = []
-    if found or unpicked:
-        reason, step = card_reason(found, unpicked)
-        send_back([f"This reply still offers a push or merge option a gate refuses: {reason}"], [step])
+    return found, unpicked
 
 
 def send_back(reasons, steps):
