@@ -4,7 +4,8 @@ mark as needing a person, written under the PR body's Decisions table. The PR bo
 line's one owner; this module is its only grammar, so request-human-review's scripts and
 ready-gate.py read it alike. Pure: no GitHub, no files.
 
-Two forms, the last line in a body winning:
+Two forms, one line a body shows (a second one is refused, so a hidden example the scan
+misses can't win silently):
 
     **Gated:** skipped by author        one verdict for the whole PR; `none` when nothing is gated
     **Gated.** D1, D2 agreed with Casper in person · D3 within my expertise · D4 review requested from `@leo`
@@ -125,10 +126,15 @@ def _parse(form: str, text: str) -> GatedLine:
 
 
 def read(body: str) -> GatedLine | None:
-    """The body's last Gated line a reader sees, or None without one. ValueError naming a segment
-    it can't read."""
+    """The body's Gated line a reader sees, or None without one. ValueError naming a segment it
+    can't read, or when the body shows more than one line: an example _shown() doesn't recognize
+    as hidden, such as one in an indented code block, then denies with a reason instead of
+    winning."""
     lines = LINE.findall(_shown(body or ''))
-    return _parse(*lines[-1]) if lines else None
+    if len(lines) > 1:
+        raise ValueError(f'the body shows {len(lines)} Gated lines; keep one, and put an example of it '
+                         'in a fenced code block or an HTML comment')
+    return _parse(*lines[0]) if lines else None
 
 
 def fold(line: GatedLine | None, segments: Sequence[str]) -> GatedLine:

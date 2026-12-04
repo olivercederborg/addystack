@@ -38,8 +38,11 @@ class Read(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'D3–D1 backwards'):
             gated_line.read('**Gated.** D3–D1 agreed')
 
-    def test_the_last_line_wins_and_a_body_without_one_has_none(self):
-        self.assertEqual(gated_line.read('**Gated:** none\n\n**Gated.** D1 mine\n').verdicts, {'D1': Verdict('mine', ())})
+    def test_a_second_shown_line_is_refused_and_a_body_without_one_has_none(self):
+        for body in ('**Gated:** none\n\n**Gated.** D1 mine\n',
+                     '**Gated.** D1 mine\n\n    **Gated:** skipped by author\n'):  # an indented code block
+            with self.subTest(body), self.assertRaisesRegex(ValueError, 'shows 2 Gated lines; keep one'):
+                gated_line.read(body)
         self.assertIsNone(gated_line.read('No line here, only **Gated** in passing.'))
         self.assertIsNone(gated_line.read(''))
         self.assertIsNone(gated_line.read(None))
