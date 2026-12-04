@@ -186,17 +186,9 @@ class Unsettled(unittest.TestCase):
 
 
 class Settle(unittest.TestCase):
-    """settle() folds the log's gated rows, then the body's own line, then the segments."""
+    """settle() folds the body's own line, then the segments."""
 
-    def settle(self, body, segments, log_rows=()):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        log = None
-        if log_rows:
-            log = pathlib.Path(folder.name) / 'decisions.tsv'
-            log.write_text('ts\tphase\tdecision\twhy\tevidence\tresult\tpr\n' + ''.join(
-                f'2026-12-03T10:00:00Z\t{phase}\t{cell}\tthe author said so\tplan.md:3\tsettled\tyou\n'
-                for phase, cell in log_rows))
+    def settle(self, body, segments):
         edits = []
         def gh(*arguments):
             if arguments[:2] == ('pr', 'view'):
@@ -204,7 +196,7 @@ class Settle(unittest.TestCase):
             edits.append((arguments, pathlib.Path(arguments[-1]).read_text()))
             return ''
         with patch.object(gates, '_gh', gh):
-            written = gates.settle(7, segments, log)
+            written = gates.settle(7, segments)
         return written, edits
 
     def test_it_writes_the_line_under_the_table_and_returns_it(self):
@@ -213,14 +205,12 @@ class Settle(unittest.TestCase):
         self.assertEqual([arguments[:3] for arguments, _ in edits], [('pr', 'edit', '7')])
         self.assertEqual(edits[0][1], BODY + '\n**Gated.** D1 review requested from `@leo`\n')
 
-    def test_the_body_wins_over_the_log_and_later_segments_win_over_both(self):
-        log = [('gated', 'D1 agreed with Casper in person'), ('build', 'D9 not a verdict'),
-               ('gated', 'D2 review requested from @leo')]
-        written, _ = self.settle(SETTLED.replace('D1 agreed with Casper in person', 'D1 mine'), ['D3 within my expertise'], log)
-        self.assertEqual(written, '**Gated.** D1 mine · D2 review requested from `@leo` · D3 within my expertise')
-        written, _ = self.settle(BODY, ['D2 mine'], log)
+    def test_segments_fold_over_the_bodys_own_line(self):
+        written, _ = self.settle(SETTLED.replace('D1 agreed with Casper in person', 'D1 mine'), ['D3 within my expertise'])
+        self.assertEqual(written, '**Gated.** D1 mine · D3 within my expertise')
+        written, _ = self.settle(BODY, ['D2 mine', 'D1 agreed with Casper in person'])
         self.assertEqual(written, '**Gated.** D1 agreed with Casper in person · D2 mine')
-        written, _ = self.settle(BODY, ['skipped by author'], log)
+        written, _ = self.settle(BODY, ['D2 mine', 'skipped by author'])
         self.assertEqual(written, '**Gated:** skipped by author')
 
     def test_a_line_already_as_written_is_not_written_again(self):
@@ -569,15 +559,6 @@ class Cli(unittest.TestCase):
         self.assertEqual(json.loads(parsed), {'everything': None, 'verdicts': {
             'D1': {'text': 'mine', 'reviewers': []},
             'D2': {'text': 'review requested from `@leo`', 'reviewers': ['leo']}}})
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        log = pathlib.Path(folder.name) / 'decisions.tsv'
-        log.write_text('ts\tphase\tdecision\twhy\tevidence\tresult\tpr\n'
-                       '2026-12-03T10:00:00Z\tgated\tD3 within my expertise\tsaid so\tplan.md:3\tsettled\tyou\n')
-        with patch.object(gates, '_gh', gh), patch('sys.stdout', new_callable=io.StringIO) as printed:
-            self.assertEqual(gates.main(['settle', '7', '--log', str(log)]), 0)
-        self.assertEqual(printed.getvalue(),
-                         '**Gated.** D1 mine · D2 review requested from `@leo` · D3 within my expertise\n')
 
     def test_settle_never_writes_an_option_as_a_verdict(self):
         def gh(*arguments):
@@ -587,7 +568,7 @@ class Cli(unittest.TestCase):
             with self.subTest(arguments), patch.object(gates, '_gh', gh), \
                     patch('sys.stderr', new_callable=io.StringIO) as errors:
                 self.assertEqual(gates.main(arguments), 2)
-                self.assertIn('gates.py settle N [--log LOG] SEGMENT...', errors.getvalue())
+                self.assertIn('gates.py settle N SEGMENT...', errors.getvalue())
 
 
 if __name__ == '__main__':
