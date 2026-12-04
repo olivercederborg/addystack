@@ -9,10 +9,9 @@ you had.
   each skill at the ref it was added from, so skills added from a branch to test it, as
   `npx skills add <kit repo>#<branch>` does, stayed on that branch after every update,
   and nothing said so. Doctor's new `skill refs` line lists each skill from the kit's
-  repo pinned to a branch or tag, the `addystack` skill included, with the `npx skills add` that
-  puts it back on the default branch.
-  It's a note, not a failure: a branch test may be deliberate, and doctor never changes
-  a ref.
+  repo pinned to a branch or tag, the `addystack` skill included, with the `npx skills
+  add` that puts it back on the default branch. It's a note, not a failure: a branch test
+  may be deliberate, and doctor never changes a ref.
 - **Updating the memory guard restarts it** (macOS): when an update changed the agent
   memory guard, `addystack install` stopped the old guard, then failed with "launchctl
   couldn't stop addystack.agent-memory-guard, or couldn't say" and started nothing, since
