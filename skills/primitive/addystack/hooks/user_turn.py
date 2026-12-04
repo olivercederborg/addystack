@@ -95,8 +95,9 @@ def shows_none(exchange):
     return not exchange.ended and not turn_block.block_starts(turn_block.lines_ended(reply))
 
 
-def letter_miss(reply, key, subject="your reply before it"):
-    """Why the key picks no option of the reply, which subject names."""
+def letter_miss(reply, key, subject="your reply before it", prompt=None):
+    """Why the key picks no option of the reply, which subject names; prompt, when given, is
+    the user's, which may echo an option's line (turn_block.echoes)."""
     if reply is None:
         return ("no reply of yours came before it, or one with only its turn block offered options the card "
                 "above it doesn't")
@@ -110,6 +111,9 @@ def letter_miss(reply, key, subject="your reply before it"):
     if not turn_block.shows(reply, option):
         return (f'{subject} doesn\'t show option {key}\'s text "{option.text}" on its own line, as '
                 f'"- `{key}` → {option.text}", where the user sees it: offer it again that way')
+    if prompt is not None and not turn_block.PICK.fullmatch(prompt) and not turn_block.echoes(prompt, option):
+        return (f'it repeats option {key}\'s key, but not its line: an echo picks only with the option\'s exact text, '
+                f'"{option.text}", and nothing more')
     return ("the gate can't be sure your reply's turn block was hidden: it has raw HTML that can hide it, "
             "such as an open <title>, a comment, or a line that starts an HTML block and has no blank line after it, "
             "or a fence line it can't place")

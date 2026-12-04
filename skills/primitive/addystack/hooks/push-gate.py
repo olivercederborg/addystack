@@ -430,6 +430,7 @@ def user_go():
         if found is None:
             return False, None
         prompt = found[-1].prompt if found else ""
+        chips = (found[-1].chips if found else None) or prompt  # an echoed line reads a chip as its #N
         said = user_turn.said(prompt)
         go = literal_go(prompt)
         if go:
@@ -444,14 +445,14 @@ def user_go():
                 return True, None
             return False, (f"{said} doesn't say it dismisses an approval, and your reply before it shows no "
                            "stop:push option that does, in its text as well as its turn block")
-        key = turn_block.PICK.fullmatch(prompt)
+        key = turn_block.prompt_key(chips)
         if not key:  # as merge-gate.py says it, so the agent doesn't guess at the cause
             return False, (f"{said} is neither a key nor a plain request to push, so it gives no go"
                            if prompt.strip() else None)
         reply = user_turn.answered(found)
-        option = turn_block.picked(reply, prompt)
+        option = turn_block.picked(reply, chips)
         if option is None:
-            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key.group(1).lower())}"
+            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key, prompt=chips)}"
         picks = f'{said} picks "{option.text}", a {option.cls} option of your reply before it'
         if option.cls != "stop:push":
             return False, f"{picks}, and only a stop:push option allows a push that dismisses an approval"
