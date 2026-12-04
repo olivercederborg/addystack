@@ -90,6 +90,12 @@ class Read(unittest.TestCase):
         self.assertEqual(gated_line.read(shown + '~~~\n**Gated:** none\n'), asks)  # an unclosed fence runs to the end
         self.assertIsNone(gated_line.read('Template\n<!-- **Gated:** none -->\n'))
 
+    def test_a_line_github_shows_is_read_after_an_inline_comment_opener_or_a_longer_closing_fence(self):
+        none = GatedLine('none', {})
+        self.assertEqual(gated_line.read('Explains the `<!--` parser.\n\n**Gated:** none\n'), none)
+        self.assertEqual(gated_line.read('```\nx\n````\n\n**Gated:** none\n'), none)
+        self.assertIsNone(gated_line.read('Intro\n<!-- note\n**Gated:** none\n'))  # a line-leading unclosed comment hides the rest
+
 
 class Fold(unittest.TestCase):
     def test_a_later_segment_wins_per_decision_and_keeps_the_rest(self):
