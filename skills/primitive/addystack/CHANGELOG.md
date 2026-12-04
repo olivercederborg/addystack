@@ -18,8 +18,8 @@ you had.
   second when the first wrote the PR. In a repo whose policy names a review App, every PR
   needs a Gated line, `**Gated:** none` when the gates found nothing: `ready-gate` denies `gh
   pr ready` on a PR body without one, or whose review verdicts the author's last handoff
-  doesn't send to the people named, or whose reviewers have no request, and `merge-gate`
-  holds a merge without one. `ready-gate` checks each open layer `gh stack submit --open`
+  doesn't send to the people named, or whose reviewers have no request. `merge-gate` reads
+  no Gated line, so PRs marked ready before this still merge. `ready-gate` checks each open layer `gh stack submit --open`
   readies the same way, and denies a PR that would open ready (`gh pr create` without
   `--draft`, or a stack's new layer) unless its `--body-file` holds a Gated line that sends
   nothing to review. review-decisions
