@@ -632,6 +632,10 @@ class UnwatchGate(unittest.TestCase):
         self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"), "`a` → stop watching #6226")))
         self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), "`a` → stop watching #6227")))
         self.assertIsNotNone(self.reason(said=("fix it", self.offer("hand the thread back"), "`a` → hand the thread back")))
+        label, record = pr_chip(6226)
+        self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"a {label}\n\n{record}")))
+        self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"),
+                                            f"`a` → stop watching {label}\n\n{record}")))
 
     def test_number_and_repository_name_the_pr(self):
         self.assertIsNotNone(self.reason({"number": 6226, "repository": "acme/app"}))
@@ -3240,6 +3244,10 @@ class MergeGate(unittest.TestCase):
         label, record = pr_chip(12)
         self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", card, f"`a` → merge {label}\n\n{record}")))
         self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", card, "`a` → merge #12")))
+        # verify-work on 15e26ac7: a bare key beside a chip stays the key, as before the echo read.
+        for prompt in (f"a {label}\n\n{record}", f"{label} a\n\n{record}"):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", card, prompt)))
         # Near misses stay no go: more words, other text, a chip for another PR, or one with no record.
         other, other_record = pr_chip(13)
         for prompt in ("`a` → merge #12 now", "`a` → merge #13", f"`a` → merge {other}\n\n{other_record}", f"`a` → merge {label}",
@@ -5670,7 +5678,8 @@ class PushGate(unittest.TestCase):
         card = self.offer({"class": "stop:push", "text": text},
                           {"class": "decision", "text": "don't push; you merge #6119 on GitHub yourself as it stands"})
         label, record = pr_chip(6119)
-        for prompt in (f"`a` → {text}", f"- `a` → {text}", f"`a` → push {label} (dismisses teammate's approval)\n\n{record}"):
+        for prompt in (f"`a` → {text}", f"- `a` → {text}", f"`a` → push {label} (dismisses teammate's approval)\n\n{record}",
+                       f"a {label}\n\n{record}"):  # verify-work on 15e26ac7: a bare key beside a chip
             with self.subTest(prompt=prompt):
                 self.assertIsNone(self.reason("gh stack push", said=("fix it", card, prompt)))
         other, other_record = pr_chip(6120)
