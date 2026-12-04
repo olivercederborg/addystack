@@ -214,7 +214,8 @@ merge-ready, else in the turn the user gives the go, the `stop:merge` option's t
 one they already gave. First run `gh pr ready <N>` on each draft it merges, after
 [mark-ready](references/workflow.md#human-review), from the checkout it `cd`s into.
 Watch what ready starts: its CI, a [review App](references/workflow.md#review-app)'s
-review, or a required approval (`BLOCKED`); run the line once each is done, asking again if merge-gate wants a go.
+review, or a required approval (`BLOCKED`);
+run the line once each is done, asking again if merge-gate wants a go.
 
 **Done when:** each merged PR's state is `MERGED` in `gh pr view`, recorded in Workers.
 
