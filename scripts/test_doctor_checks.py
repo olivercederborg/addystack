@@ -131,10 +131,10 @@ class SkillRefs(Doctor):
         self.lock({"addystack": {}, "build": {}, "tidy": {},
                    **{name: {"ref": "unattended-events"} for name in self.BRANCH}})
         line, fix = self.check("skill refs")
-        self.assertEqual(line, "ok    skill refs: skills from olivercederborg/addystack off the default branch, which "
-                               f"update keeps: {', '.join(self.BRANCH)} on unattended-events (npx skills add "
+        self.assertEqual(line, "ok    skill refs: skills from olivercederborg/addystack pinned to a ref, which update "
+                               f"keeps: {', '.join(self.BRANCH)} on unattended-events (npx skills add "
                                "olivercederborg/addystack -g -y -a claude-code codex --skill "
-                               f"{' '.join(self.BRANCH)} puts back each one the default branch has)")
+                               f"{' '.join(self.BRANCH)} puts each one the default branch has back on it)")
         self.assertIsNone(fix)
 
     def test_skills_on_the_default_branch_and_another_repos_refs_are_silent(self):
@@ -151,9 +151,18 @@ class SkillRefs(Doctor):
         self.lock({"addystack": {"ref": "t3/test"}, "build": {"ref": "t3/test"}, "tidy": {}})
         self.write(self.config, '{ "hosts": { "codex": false } }')
         self.assertEqual(self.check("skill refs"),
-                         ("ok    skill refs: skills from olivercederborg/addystack off the default branch, which update "
-                          "keeps: addystack, build on t3/test (npx skills add olivercederborg/addystack -g -y -a "
-                          "claude-code --skill addystack build puts back each one the default branch has)", None))
+                         ("ok    skill refs: skills from olivercederborg/addystack pinned to a ref, which update keeps: "
+                          "addystack, build on t3/test (npx skills add olivercederborg/addystack -g -y -a claude-code "
+                          "--skill addystack build puts each one the default branch has back on it)", None))
+
+    def test_a_ref_naming_the_default_branch_is_a_pin_too(self):
+        # Doctor can't tell offline which branch is the default, so it says pinned, not off the default branch.
+        self.lock({"addystack": {"ref": "main"}})
+        self.write(self.config, '{ "hosts": { "codex": false } }')
+        self.assertEqual(self.check("skill refs"),
+                         ("ok    skill refs: skills from olivercederborg/addystack pinned to a ref, which update keeps: "
+                          "addystack on main (npx skills add olivercederborg/addystack -g -y -a claude-code --skill "
+                          "addystack puts each one the default branch has back on it)", None))
 
     def test_without_the_kits_entry_nothing_is_checked(self):
         self.assertEqual(self.check("skill refs"),

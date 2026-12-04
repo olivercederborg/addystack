@@ -9,7 +9,7 @@ you had.
   each skill at the ref it was added from, so skills added from a branch to test it, as
   `npx skills add <kit repo>#<branch>` does, stayed on that branch after every update,
   and nothing said so. Doctor's new `skill refs` line lists each skill from the kit's
-  repo on a branch or tag, the `addystack` skill included, with the `npx skills add` that
+  repo pinned to a branch or tag, the `addystack` skill included, with the `npx skills add` that
   puts it back on the default branch.
   It's a note, not a failure: a branch test may be deliberate, and doctor never changes
   a ref.

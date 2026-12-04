@@ -182,8 +182,8 @@ def _skill_links(value: Optional[Resolved]) -> Check:
 
 
 def _skill_refs(value: Optional[Resolved]) -> Check:
-    """Each skill from the kit's repo, the kit's own entry included, that the lock keeps on a branch
-    or tag: `skills update` fetches every entry at its own ref, so one added from a branch to test it
+    """Each skill from the kit's repo, the kit's own entry included, that the lock pins to a ref,
+    such as a branch or tag: `skills update` fetches every entry at its own ref, so one added from a branch to test it
     stays on that branch. Only a note, since a branch test may be deliberate, and doctor never
     rewrites a ref."""
     if value is None:
@@ -207,8 +207,8 @@ def _skill_refs(value: Optional[Resolved]) -> Check:
     restore = " ".join(["npx skills add", shlex.quote(kit), "-g -y -a", *(skills_cli.AGENTS[host] for host in hosts),
                         "--skill", *names])
     where = "; ".join(f"{', '.join(group)} on {ref}" for ref, group in away.items())
-    return Check("skill refs", True, f"skills from {kit} off the default branch, which update keeps: {where} "
-                 f"({restore} puts back each one the default branch has)", None)
+    return Check("skill refs", True, f"skills from {kit} pinned to a ref, which update keeps: {where} "
+                 f"({restore} puts each one the default branch has back on it)", None)
 
 
 def _is_verifier(path: Path) -> bool:
