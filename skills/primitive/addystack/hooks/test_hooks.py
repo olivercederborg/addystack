@@ -6168,17 +6168,18 @@ class CardCheck(unittest.TestCase):
         self.assertIsNone(self.run_hook(("stop:push", resent), active=True, transcript=str(path)))
 
     def test_its_push_shape_is_one_the_gate_takes(self):
-        # Its message quotes push_go's grammar, so a rewrite that copies its example passes the gate.
-        import ast, push_go
-        tree = ast.parse((HOOKS / "card-check.py").read_text())
-        shape = next(ast.literal_eval(node.value) for node in tree.body
-                     if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "SHAPE")
-        examples = re.findall(r'"(push [^"]+)"', shape)
+        # Its message lists push_go's own steps, so a rewrite that follows it passes the gate.
+        import push_go
+        reason = self.run_hook(("stop:push", "push #12 (dismisses the reviewer's approval), post the new body"))
+        listed = reason[reason.index("After the dismissal"):]
+        for word in (*push_go.AFTER_VERBS, *push_go.AFTER_OBJECTS):
+            with self.subTest(word=word):
+                self.assertRegex(listed, rf"(?<![\w-]){re.escape(word)}\b")
+        examples = re.findall(r'"(push [^"]+)"', reason[reason.index("Write it as"):])
         self.assertEqual(len(examples), 3)
         for example in examples:
             with self.subTest(example=example):
                 self.assertTrue(push_go.literal_go(example))
-        self.assertFalse(push_go.literal_go("push #12 (dismisses the reviewer's approval), post the new body"))
 
     def test_sends_back_a_push_option_the_gate_would_refuse(self):
         # Real options from Nov 18 to 26, 2026, names replaced: each a pick push-gate refuses.

@@ -86,15 +86,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 DISMISS = re.compile(r"\bdismiss", re.I)
 DECLINES = r"\b(?:don't|dont|do not|never|not|without|skip|hold|avoid)\s+(?:\w+\s+)?"  # then a push verb
-# push_go's grammar, spelled out so the rewrite passes the first time: on Dec 4, 2026 a resent
-# "…, post the new body and the reply to …" was still refused, since "body" isn't a step's object.
-SHAPE = ("the push first, naming each PR, then the dismissal, as in \"push #12 and #13 (dismisses the reviewer's "
-         "approval)\" or \"push the stack (dismisses the reviewer's approvals on #12 and #13)\". After the dismissal "
-         "push-gate takes only these steps: post, reply, answer, resolve, comment, re-request, verify, re-verify, watch, "
-         "run, re-run, or update, each on a reply, thread, comment, review, CI, check, or description, as in \"push #12 "
-         "(dismisses the reviewer's approval), update the description, post the reply, then re-request the reviewer's "
-         "review\". Any other object, such as \"post the new body\", a PR, a step before the push, a condition, a modal, "
-         "or a `no:` lead makes it no go")
+def shape():
+    """How push-gate takes a push go, with push_go's own steps after the dismissal, so the
+    rewrite passes the first time: on Dec 4, 2026 a resent "…, post the new body and the reply
+    to …" was still refused, since "body" isn't one of a step's objects."""
+    import push_go
+    verbs, objects = push_go.AFTER_VERBS, list(push_go.AFTER_OBJECTS)
+    return ("the push first, naming each PR, then the dismissal, as in \"push #12 and #13 (dismisses the reviewer's "
+            "approval)\" or \"push the stack (dismisses the reviewer's approvals on #12 and #13)\". After the dismissal "
+            f"push-gate takes only these steps: {', '.join(verbs[:-1])}, or {verbs[-1]}, each on a "
+            f"{', '.join(objects[:-1])}, or {objects[-1]}, as in \"push #12 (dismisses the reviewer's approval), update "
+            "the description, post the reply, then re-request the reviewer's review\". Any other object, such as "
+            "\"post the new body\", a PR, a step before the push, a condition, a modal, or a `no:` lead makes it no go")
 
 
 def asks_push(text):
@@ -581,7 +584,7 @@ def card_reason(found, unpicked):
     card = []
     if found:
         card.append("; ".join(f'option {option.key}, "{option.text}", is stop:push, but push-gate would refuse '
-                              f"it if the user picked it" for option in found) + f". Write it as {SHAPE}")
+                              f"it if the user picked it" for option in found) + f". Write it as {shape()}")
     if unpicked:
         card.append("; ".join(f'option {key}, "{text}", is one a gate takes as the user\'s go, but their key '
                               f"wouldn't pick it: {why}" for key, text, why in unpicked)
