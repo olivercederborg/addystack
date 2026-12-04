@@ -96,6 +96,29 @@ class Read(unittest.TestCase):
         self.assertEqual(gated_line.read('```\nx\n````\n\n**Gated:** none\n'), none)
         self.assertIsNone(gated_line.read('Intro\n<!-- note\n**Gated:** none\n'))  # a line-leading unclosed comment hides the rest
 
+    def test_only_a_fence_or_a_comment_block_hides_a_line_as_github_renders_it(self):
+        none = GatedLine('none', {})
+        shown = {
+            'an inline opener, then a template comment': 'Explains the `<!--` parser.\n\n**Gated:** none\n\n<!-- keep this -->\n',
+            'a mermaid arrow after': '**Gated:** none\n\n```mermaid\nC --> D\n```\n',
+            'a closed comment line before': '<!-- a -->\n**Gated:** none\n',
+            'a fence holding a comment opener': '```\n<!--\n```\n**Gated:** none\n',
+            'a body from a PR template': '## Scope\nTotals.\n\n| D1 | Store totals in cents |\n\n**Gated:** none\n\n'
+                                    '## Related issue\n<!--\nLink the Linear issue.\n-->\n',
+        }
+        for name, body in shown.items():
+            with self.subTest(name):
+                self.assertEqual(gated_line.read(body), none)
+        hidden = {
+            'a shorter closing fence': '````\nx\n```\n**Gated:** none\n',
+            'a tilde fence and a backtick close': '~~~\nx\n```\n**Gated:** none\n',
+            'a close with an info string': '```\nx\n``` y\n**Gated:** none\n',
+            'an indented unclosed comment': '   <!-- note\n**Gated:** none\n',
+        }
+        for name, body in hidden.items():
+            with self.subTest(name):
+                self.assertIsNone(gated_line.read(body))
+
 
 class Fold(unittest.TestCase):
     def test_a_later_segment_wins_per_decision_and_keeps_the_rest(self):
