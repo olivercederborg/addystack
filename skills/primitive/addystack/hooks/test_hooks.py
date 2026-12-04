@@ -3455,37 +3455,6 @@ class MergeGate(unittest.TestCase):
         reviews()
         self.assertIsNone(self.reason("gh pr merge 12"))
 
-    def test_a_review_app_repo_needs_the_authors_gated_line_on_every_pr(self):
-        # DEV-4326: the author's verdicts live on the Gated line, `**Gated:** none` when nothing is
-        # gated; a PR readied without it can't merge.
-        os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
-        resolved_state(self.env["ADDYSTACK_STATE"], '{"policy": {"defaults": {"review": {"app": "acme-reviewer"}}}}')
-        self.verify(12)
-        table = "| # | Decision |\n|---|---|\n| D1 | Store totals in cents |\n"
-
-        def merge(body):
-            self.scenario()
-            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-            data["repository"]["p12"].update(body=body, reviewRequests={"totalCount": 0}, timelineItems={"nodes": []},
-                                             latestOpinionatedReviews={"nodes": [
-                                                 {"state": "APPROVED", "authorCanPushToRepository": False,
-                                                  "author": {"__typename": "Bot", "login": "acme-reviewer"},
-                                                  "commit": {"oid": self.pr(12)}}]})
-            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
-            return self.reason("gh pr merge 12")
-        no_line = ("#12 has no Gated line, the author's verdict on each gated decision, or `**Gated:** none` when the "
-                   "gates found nothing: get it with request-human-review's mark-ready step")
-        self.assertIn(no_line, merge(table))
-        self.assertIn("#12's Gated line can't be read", merge(table + "\n**Gated.** agreed\n"))
-        self.assertIsNone(merge(table + "\n**Gated.** D1 review requested from `@leo`\n"))
-        # DEV-4326 review: a body with no Decisions rows merged with no Gated line at all.
-        self.assertIn(no_line, merge("Fixes the export.\n"))
-        self.assertIn(no_line, merge(None))
-        self.assertIsNone(merge("Fixes the export.\n\n**Gated:** none\n"))
-        # Without a review App the gate reads no Gated line, as before.
-        resolved_state(self.env["ADDYSTACK_STATE"], "{}")
-        self.assertIsNone(merge(table))
-
     def test_a_gate_repo_merges_a_pr_without_checks_on_a_fresh_done_alone(self):
         # Nov 8, 2026: the user asked twice for prefrontal, a repo with no CI, to merge on
         # its own, then still answered 56 merge cards that week.

@@ -1,7 +1,7 @@
 """A PR's Gated line: the author's verdict on each decision request-human-review's gates
 mark as needing a person, written under the PR body's Decisions table. The PR body is the
-line's one owner; this module is its only grammar, so request-human-review's scripts,
-ready-gate.py and merge-gate.py read it alike. Pure: no GitHub, no files.
+line's one owner; this module is its only grammar, so request-human-review's scripts and
+ready-gate.py read it alike. Pure: no GitHub, no files.
 
 Two forms, the last line in a body winning:
 
