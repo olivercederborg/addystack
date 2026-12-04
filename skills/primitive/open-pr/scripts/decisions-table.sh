@@ -181,7 +181,8 @@ for verdict in verdicts:
 pinned = [entry for entry in shown if entry[0] in named]
 room = max(CAP - len(pinned), 0)
 kept = {entry[0] for entry in pinned + [entry for entry in shown if entry[0] not in named][:room]}
-hidden = sorted(number for number, *_ in shown if number not in kept)
+# Every number the log uses that the table doesn't show, other layers' and stale ones too.
+hidden = sorted(number for number, _ in entries if number not in kept)
 shown = [entry for entry in shown if entry[0] in kept]
 numbers = sorted(number for number, *_ in shown)
 if numbers == list(range(numbers[0], numbers[-1] + 1)):
