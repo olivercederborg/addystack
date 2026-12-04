@@ -564,6 +564,7 @@ class Cli(unittest.TestCase):
         def gh(*arguments):
             raise AssertionError(f'settle ran gh {arguments} on a usage error')
         for arguments in (['settle', '7', '--log'], ['settle', '7', '--dry-run', 'D1 mine'],
+                          ['settle', '7', '-h'], ['settle', '7', 'D1 mine', '-n'],
                           ['settle', '7', '--log', 'log.tsv', '--send']):
             with self.subTest(arguments), patch.object(gates, '_gh', gh), \
                     patch('sys.stderr', new_callable=io.StringIO) as errors:

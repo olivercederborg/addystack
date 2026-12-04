@@ -305,8 +305,8 @@ def main(arguments):
         return 0
     if len(arguments) >= 2 and arguments[0] == 'settle' and arguments[1].isdigit():
         segments = arguments[2:]
-        # An option is a usage error, never a verdict.
-        if not any(segment.startswith('--') for segment in segments):
+        # An option, short or long, is a usage error, never a verdict: no verdict starts with `-`.
+        if not any(segment.startswith('-') for segment in segments):
             print(settle(int(arguments[1]), segments))
             return 0
     if len(arguments) == 2 and arguments[0] == 'line':
