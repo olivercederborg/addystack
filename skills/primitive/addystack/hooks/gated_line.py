@@ -46,6 +46,16 @@ ASKS = re.compile(r'\s*review requested\b', re.I)
 REQUESTED = re.compile(rf'\s*review requested from\s+({LOGIN}(?:\s*(?:,\s*(?:and\s+)?|and\s+){LOGIN})*)', re.I)
 TABLE_ROW = re.compile(r'^\s*\|\s*D\d+\s*\|')
 SEPARATOR = ' · '
+# What GitHub doesn't render: an HTML comment, and a fenced code block (``` or ~~~, closed by
+# the same fence or the body's end).
+HIDDEN = re.compile(r'<!--.*?(?:-->|\Z)|^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)', re.S | re.M)
+
+
+def _shown(body: str) -> str:
+    """body with what a reader doesn't see blanked to spaces, keeping its newlines and length, so
+    a match in it has the same offsets in body: a Gated line inside a comment or a fence, such as
+    a template's example, is never the PR's."""
+    return HIDDEN.sub(lambda hidden: re.sub(r'[^\n]', ' ', hidden[0]), body)
 
 
 def _once(logins) -> list[str]:
@@ -97,8 +107,9 @@ def _parse(form: str, text: str) -> GatedLine:
 
 
 def read(body: str) -> GatedLine | None:
-    """The body's last Gated line, or None without one. ValueError naming a segment it can't read."""
-    lines = LINE.findall(body or '')
+    """The body's last Gated line a reader sees, or None without one. ValueError naming a segment
+    it can't read."""
+    lines = LINE.findall(_shown(body or ''))
     return _parse(*lines[-1]) if lines else None
 
 
@@ -154,20 +165,21 @@ def render(line: GatedLine) -> str:
 
 
 def put(body: str, line: GatedLine) -> str:
-    """body with its Gated line replaced, or added under the Decisions table when it has none,
-    or at its end when it has no table either."""
+    """body with its shown Gated line replaced, or added under the shown Decisions table when it
+    has none, or at its end when it has no table either. A hidden line stays as it is."""
     rendered, body = render(line), body or ''
-    found = list(LINE.finditer(body))
+    shown = _shown(body)
+    found = list(LINE.finditer(shown))
     if found:
         return body[:found[-1].start()] + rendered + body[found[-1].end():]
-    lines = body.split('\n')
-    rows = [index for index, text in enumerate(lines) if TABLE_ROW.match(text)]
+    lines, seen = body.split('\n'), shown.split('\n')
+    rows = [index for index, text in enumerate(seen) if TABLE_ROW.match(text)]
     if not rows:
         text = body.rstrip('\n')
         return (text + '\n\n' if text else '') + rendered + '\n'
     end = rows[-1] + 1
     # The table can run on past its last D row, such as a row naming the decisions past its cap.
-    while end < len(lines) and lines[end].lstrip().startswith('|'):
+    while end < len(seen) and seen[end].lstrip().startswith('|'):
         end += 1
     after = [''] if end < len(lines) and lines[end].strip() else []
     return '\n'.join(lines[:end] + ['', rendered] + after + lines[end:])
