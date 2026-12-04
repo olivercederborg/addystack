@@ -7,7 +7,10 @@ enables; in each enabled host's skill folder, no skill the release lists (core/s
 is a dangling link and each installed core skill has its SKILL.md, from an `npx skills
 add` install or a link into a maintainer's checkout, while a core skill that isn't
 installed is a note, since a user may install some with `--skill` and update leaves a
-removed one removed; with the claude host enabled and verify-work in its skill folder,
+removed one removed; each skill the skills CLI's lock records from the kit's repo on another
+ref than the kit's own, such as a branch it was added from to test, is a note naming the
+`npx skills add` that puts it back, since update keeps each skill on its ref and a branch
+test may be deliberate; with the claude host enabled and verify-work in its skill folder,
 agents/work-verifier.md in Claude Code's folder is the work-verifier agent, as install links
 it (reconcile.agent()), or a file holding verify-work's copy's text; the installed hooks match the selection
 (hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
@@ -175,6 +178,37 @@ def _skill_links(value: Optional[Resolved]) -> Check:
     fix = "remove each dangling link, then " if any("dangling" in problem for problem in problems) else ""
     adds = " and ".join(skills_cli.add_hint(names, [host]) for host, names in missing.items())
     return Check("skill links", False, "; ".join(problems), f"{fix}run {adds}, or link each from your checkout")
+
+
+# How a lock entry without a ref reads: the skills CLI fetches it from its repo's default branch.
+_DEFAULT_BRANCH = "the default branch"
+
+
+def _skill_refs(value: Optional[Resolved]) -> Check:
+    """Each skill from the kit's repo that the lock keeps on another ref than the kit's: `skills update`
+    fetches every entry at its own ref, so one added from a branch stays on that branch. Only a note,
+    since a branch test may be deliberate, and doctor never rewrites a ref."""
+    if value is None:
+        return Check("skill refs", True, _SKIPPED, None)
+    lock = skills_cli.locked()
+    kit = skills_cli.source(lock)
+    if kit is None:
+        return Check("skill refs", True, f"not checked: {render._home(skills_cli.lock_path())} has no "
+                     f"{skills_cli.KIT_SKILL} entry", None)
+    # The skills CLI groups entries by the ref as written; a missing ref and an empty one both mean the default branch.
+    want = lock[skills_cli.KIT_SKILL].get("ref") or _DEFAULT_BRANCH
+    away: Dict[str, List[str]] = {}
+    for name in skills_cli.from_source(lock, kit):
+        ref = lock[name].get("ref") or _DEFAULT_BRANCH
+        if ref != want:
+            away.setdefault(ref, []).append(name)
+    if not away:
+        return Check("skill refs", True, f"every skill from {kit} is on the kit's ref, {want}", None)
+    names = sorted(name for group in away.values() for name in group)
+    hosts = _enabled(value) or list(skills_cli.AGENTS)
+    where = "; ".join(f"{', '.join(group)} on {ref}" for ref, group in away.items())
+    return Check("skill refs", True, f"skills from {kit} on another ref than the kit's ({want}), which update keeps: "
+                 f"{where} ({skills_cli.add_hint(names, hosts)} puts each back)", None)
 
 
 def _is_verifier(path: Path) -> bool:
@@ -367,5 +401,5 @@ def run(resolved: Optional[Resolved]) -> List[Check]:
     """Every check. With resolved None, the config didn't resolve, so the config check
     fails with its issues and the checks that need a resolved config are skipped."""
     return [_config(resolved), _fresh(resolved), _notes(resolved), _hosts(resolved), _skill_links(resolved),
-            _agent(resolved), _hooks(resolved), _git_hooks(resolved), _guard(resolved), _status_page(resolved),
+            _skill_refs(resolved), _agent(resolved), _hooks(resolved), _git_hooks(resolved), _guard(resolved), _status_page(resolved),
             _policy_tools(resolved)]
