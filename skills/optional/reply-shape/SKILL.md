@@ -128,8 +128,9 @@ smallest option, often leaving things as they are.
   reader might answer by number.
 - **Links that name**: cite a PR or issue id as a link whose text names it, as in
   `[DEV-3127, Allow failure-only export emails](…)`, once a reply.
-- **Say it once** per session: each piece of code, draft, and warning. A reply whose
-  next step posts or sends drafts shows each in full again: the reader approves what goes out.
+- **Say it once** per session: each piece of code, draft, and warning, except a draft
+  the next step posts or sends, and a call asked again, which shows its full card, steps
+  included.
 - **One picture** a turn, only for UI, a chart, or when asked; read
   [pictures](references/pictures.md) first.
 - **Tangents wait**: a side issue becomes a later next-step option.

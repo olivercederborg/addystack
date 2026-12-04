@@ -52,7 +52,30 @@ nothing, so the card on screen stays the card above it. It goes back when its bl
 watch T3 ended, since a block names no PR. Of 544 quiet `running` turns in a replay of
 Nov 23-27, 2026, 101 had named a PR in their own text that the card on screen didn't.
 From Sep 30 to Nov 27, 2026, 1,674 of 6,910 unprompted replies in ◆ threads showed
-again a card the user already had."""
+again a card the user already had.
+
+It also sends back a reply the reader can't answer from what it shows (unanswerable): one
+that asks for an option letter, marked as **a**, `a`, or **`a`**, that no line or sentence
+it shows opens or labels (a line, a sentence, a `·` or `→` item, "Reply `a` and I'll …",
+"(**a**)"), or that points to steps or options in an earlier reply. A pick it reports as made
+("you picked `a`") and a quote ask nothing. Replayed on the last reply of each of 5,930 T3 runs from
+Nov 20 to 27, 2026, it sends back 90; most carry an open call by its letters alone ("still
+waits on your **a** or **b**") or point to an earlier reply's steps, and about 10 are
+one-letter code names in review findings or a call the reply calls moot. Known limits: a letter written plain ("say
+a or b") isn't read, nor a code letter whose ask word is in another sentence ("Still waiting
+on your call. Is it `a` or `b`?"), nor any letter in a reply with a fence a list item may hold, one card's options also answer another call's letters, and a report
+that "the earlier setup steps failed" goes back. On Nov 26 and
+27, 2026 a coordinator re-asked open calls as "say **a** or **b**" and "following the 5
+steps in my last reply", and the user asked four times for the full question again
+(CardCheckUnanswerable replays them). It reads the text outside code fences and HTML
+comments, never the turn block, so it runs on a reply with no block or a malformed one, and
+one whose block defines a letter its visible text doesn't. It reads letters only when the
+block says `stop` or doesn't parse: a `done` or `running` reply asks nothing, so a key its
+prose mentions ("the resent `a` matched") is no ask; its pointers are still read. A plain "a or b", an inline
+"**a** builds it, …", and "earlier" that points to no steps or options pass, as does a T3
+delegated child's reply, whose reader is its parent agent, unless its brief opts into reply
+rules (t3_child.rules_on). When another check also holds, both reasons go back in one
+send-back."""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -362,6 +385,102 @@ def unlike(turn, card):
     return None
 
 
+# An option letter as a reply marks one: **a**, `a`, or **`a`**. A plain "a or b" is prose.
+LETTER = re.compile(r"(?<![\w`])(?:\*\*`([a-e])`\*\*|\*\*([a-e])\*\*|`([a-e])`)(?![\w`])")
+# What may come before a letter that opens an option: a line's start past list and quote
+# markers, or a sentence's or table cell's start, with the option's own bold.
+OPENS = re.compile(r"(?:[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?|.*[.?!:;|·→]\**[ \t]+)(?:\*\*)?")
+# What follows such a letter: the option's text, not "or b" or "and b".
+STATES = re.compile(r"(?:\*\*)?[ \t]*(?:\*?\([^()\n]*\)\*?[ \t]*)?(?:[→:·,—–-]+[ \t]*)?(?!(?:or|and|nor)\b)[^\s.,;:()*]")
+# A letter a pick verb opens, as in "Reply `a` and I'll approve it" or "Picking **a** posts the reply".
+PICKS = re.compile(r"(?:.*[\s(]|)(?:reply|say|pick|picking|answer|choose|choosing|option)[ \t]+(?:\*\*)?", re.I)
+# A letter in parentheses after what it does, as in "approve now (**a**)".
+LABEL = re.compile(r".*\w[^\n(]*\((?:\*\*)?")
+SHUT = re.compile(r"(?:\*\*)?\)")
+THEN = re.compile(r"(?:\*\*)?[ \t]+and[ \t]+(?:I|I'll|I’ll|we)\b")
+# A letter that follows a defined one in the same line, as in "**a** builds it, or **b** stops here".
+NEXT_ONE = re.compile(r".*(?:,|\bor|\band)[ \t]*(?:\*\*)?")
+# A line that asks for a pick: a letter only in backticks elsewhere is code, as in "returns `a`".
+ASKS = re.compile(r"\b(?:say|pick|answer|choose|reply|option|call|waits?|decide|next|open)\b", re.I)
+# A letter the reply reports as already picked, as in "you picked `a`" or "I sent your **a**": it asks nothing.
+PICKED = re.compile(r".*\b(?:picked|said|chose|took|taking|resolved as|sent your|went with|approved|accepted|answered)[ \t]+(?:\*\*)?", re.I)
+STEP = re.compile(r"[ \t>]*(?:\d{1,9}[.)]|[-*+](?![ \t]+\*\*`?[a-e]`?\*\*))[ \t]")  # a step, not an option
+QUOTED = re.compile(r"\"[^\"\n]*\s[^\"\n]*\"|“[^”\n]*\s[^”\n]*”|‘[^’\n]*\s[^’\n]*’"
+                    r"|(?<!\w)'[^'\n]*\s[^'\n]*'(?!\w)")  # a quote of words, not a quoted "**a**"
+
+
+def unquoted(text, keep):
+    """text with each quote of words, and each code span of words, replaced by keep(span)."""
+    text = re.sub(r"`[^`\n]+`", lambda span: keep(span.group(0)) if " " in span.group(0) else span.group(0), text)
+    return QUOTED.sub(lambda quote: keep(quote.group(0)), text)
+# An option's text that is only badges, as "(recommended)" or "*(my pick)*".
+BADGE = re.compile(r"[*_ \t]*(?:\([^()\n]*\)[*_ \t]*)*")
+# Steps or options the reply says live in an earlier one, as in "the 5 steps in my last reply"
+# or "the earlier App steps". Not "earlier" alone: "I got b wrong earlier" points nowhere.
+EARLIER = re.compile(r"\b(?:steps?|options?|instructions?)\b[^.\n]{0,40}?\b(?:in|from|of)\s+(?:my|the|your|our)\s+"
+                     r"(?:last|earlier|previous|prior)\s+(?:reply|replies|message|card|turn|answer)\b"
+                     r"|\b(?:earlier|previous|prior)\s+(?:[\w'’-]+\s+){0,2}?(?:steps|options|instructions)\b"
+                     r"|\b(?:steps?|options?|instructions?)\b[^.\n]{0,40}?\b(?:I|we)\s+(?:sent|gave|wrote|listed|shared)"
+                     r"(?:\s+you)?\s+(?:earlier|before)\b"
+                     r"|\bsame as (?:before|earlier|last time)\b", re.I)
+
+
+def unanswerable(reply):
+    """Why the reader can't answer the reply from what it shows, or None: it asks for an
+    option letter its visible Next list doesn't define, or points to options or steps in an
+    earlier reply. Reads the text outside code fences and the turn block, never the block."""
+    import turn_block
+    lines = reply.splitlines()
+    marks, sure = turn_block.scan(lines)  # not sure: a fence a list item may hold, so letters go unread
+    shown = "\n".join(line for line, fenced in zip(lines, marks) if not fenced)
+    shown = re.sub(r"<!--.*?(?:-->|\Z)", "", shown, flags=re.S)  # the turn block, or any comment, shows nothing
+    asked, defined = [], set()
+    try:  # a block that says done or running asks nothing, so a letter in its prose is no ask
+        sure = sure and turn_block.parse(reply).state == "stop"
+    except turn_block.Malformed:
+        pass  # no block, or one that doesn't parse: read the letters as before
+    for line in shown.splitlines():
+        line = unquoted(line, lambda quote: '"' + "q" * (len(quote) - 2) + '"')  # text, not letters
+        previous = False  # whether the line's last letter was defined
+        for found in LETTER.finditer(line) if sure else ():
+            letter = next(group for group in found.groups() if group)
+            before = line[:found.start()]
+            if PICKED.fullmatch(before):
+                continue
+            # The sentence that holds the letter, so "as option `a`" and "your `a` from my last reply" ask,
+            # and "Still open: none. Later fix: … your `a` carries a note" doesn't.
+            sentence = re.split(r"[.?!;]\s", before)[-1] + re.split(r"[.?!;](?:\s|$)", line[found.start():])[0]
+            if letter not in asked and not (found.group(3) and not ASKS.search(sentence)):
+                asked.append(letter)
+            states = STATES.match(line, found.end())
+            previous = bool(states and (OPENS.fullmatch(before) or PICKS.fullmatch(before)
+                                        or previous and NEXT_ONE.fullmatch(before))
+                            or PICKS.fullmatch(before) and THEN.match(line, found.end())
+                            or LABEL.fullmatch(before) and SHUT.match(line, found.end()))
+            if previous:
+                defined.add(letter)
+    # A shown line the gates read as offering a key defines it when it says what the option does:
+    # not a badge alone, as "- **a** (recommended)", nor a pointer back, as "- a: same as before".
+    offered = keyed(shown)
+    defined.update(key for key, text, _ in offered if not BADGE.fullmatch(text) and not EARLIER.search(text))
+    reasons = []
+    if missing := [letter for letter in asked if letter not in defined]:
+        does = "it does" if len(missing) == 1 else "each does"
+        reasons.append(f"this reply asks for {' and '.join(f'`{letter}`' for letter in missing)}, but nothing it shows "
+                       f"says what {does}, so the reader can't answer. List each option the reply asks for in its Next "
+                       "options, with what it does")
+    visible = unquoted(shown, lambda quote: "").splitlines()
+    pointer = next((found for at, line in enumerate(visible) for found in [EARLIER.search(line)]
+                    if found and not (line.rstrip().rstrip("*_").endswith(":")
+                                      and STEP.match(next((after for after in visible[at + 1:] if after.strip()), "")))
+                    and (LETTER.search(line) or line in {line for _, _, line in offered}
+                         or not found.group(0).lower().startswith("same as"))), None)
+    if pointer:
+        reasons.append(f"this reply points to \"{pointer.group(0)}\", which the reader may no longer see. Write those "
+                       "steps or options out in this reply")
+    return ". ".join(reason[0].upper() + reason[1:] if at else reason for at, reason in enumerate(reasons)) or None
+
+
 def sent_back(path):
     """Whether card-check already sent this turn's reply back: the transcript at path has a
     Stop hook_success record of card-check.py with output since the last Stop that ended a
@@ -393,6 +512,12 @@ def main():
         reply = event.get("last_assistant_message") or ""
     except Exception:
         return
+    try:  # what the reader sees, so it runs with no block or a malformed one
+        import t3_child
+        brief = t3_child.delegated_brief(event.get("session_id"))  # a child that writes no cards passes
+        blind = None if brief is not None and not t3_child.rules_on(brief) else unanswerable(reply)
+    except Exception:
+        blind = None
     try:
         found = refused(turn_block.options(reply))
     except Exception:  # Malformed included: no block, or no options to read
@@ -417,27 +542,34 @@ def main():
     except Exception:  # T3's database unread: a T3 outage never holds a turn
         gap = None
     # A running block that parses carries no options, and one that doesn't gets no wake check, so the wake
-    # check and the push check never both hold; a quiet card that isn't the one on screen goes back first.
+    # check and the push check never both hold; a quiet card that isn't the one on screen goes first. An
+    # unanswerable reply joins any of them.
+    upper = lambda reason: reason[0].upper() + reason[1:]
+    reasons, steps = [upper(blind)] if blind else [], ["with what it asks for shown"] if blind else []
     if mismatch:
-        reason, step = mismatch[0].upper() + mismatch[1:], "as the card or as its block"
+        reasons.append(upper(mismatch))
+        steps.append("as the card or as its block")
     elif gap:
-        reason, step = gap[0].upper() + gap[1:], "with the wake set"
+        reasons.append(upper(gap))
+        steps.append("with the wake set")
     elif found or unpicked:
         # One send-back a turn, so it names both: a wording the gate refuses, and a key that picks nothing.
-        reasons = []
+        card = []
         if found:
-            reasons.append("; ".join(f'option {option.key}, "{option.text}", is stop:push, but push-gate would refuse '
-                                     f"it if the user picked it" for option in found) + f". Write it as {SHAPE}")
+            card.append("; ".join(f'option {option.key}, "{option.text}", is stop:push, but push-gate would refuse '
+                                  f"it if the user picked it" for option in found) + f". Write it as {SHAPE}")
         if unpicked:
-            reasons.append("; ".join(f'option {key}, "{text}", is one a gate takes as the user\'s go, but their key '
-                                     f"wouldn't pick it: {why}" for key, text, why in unpicked)
-                           + ". End the reply with its turn block, and show each option's text, as the block writes "
-                           'it, on its own Next line, as "- `a` → <text>"')
-        reason = ". Also, ".join(reasons)
-        step = ("with only that option reworded, or its other steps split into their own option" if not unpicked
-                else "with the card's options and turn block fixed")
-    else:
+            card.append("; ".join(f'option {key}, "{text}", is one a gate takes as the user\'s go, but their key '
+                                  f"wouldn't pick it: {why}" for key, text, why in unpicked)
+                        + ". End the reply with its turn block, and show each option's text, as the block writes "
+                        'it, on its own Next line, as "- `a` → <text>"')
+        reasons.append(". Also, ".join(card))
+        steps.append("with only that option reworded, or its other steps split into their own option" if not unpicked
+                     else "with the card's options and turn block fixed")
+    if not reasons:
         return
+    reason = ". ".join(reasons)
+    step = ", and ".join(steps)
     # Claude Code continues a Stop through additionalContext, shown as "Stop hook feedback";
     # its docs keep "block" for errors.
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": (
