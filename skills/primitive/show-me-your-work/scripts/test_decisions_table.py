@@ -100,6 +100,19 @@ class DecisionsTable(unittest.TestCase):
         self.assertEqual([row.split(" | ")[0] for row in self.rows(result.stdout)], ["| D1", "| D2", "| D3", "| D4", "| D7"])
         self.assertIn("+2 more in log (D5, D6).", result.stdout)
 
+    def test_a_stack_layer_names_the_numbers_other_layers_use(self):
+        log = self.repo / "decisions.tsv"
+        lines = ["ts\tphase\tdecision\twhy\tevidence\tresult\tpr"]
+        for n in range(1, 9):
+            path = "src/config.ts" if n in (4, 5) else "old/src/config.ts"
+            lines.append(f"2026-10-31T09:0{n}:00Z\tplan\tD{n}. call {n}\tplan\t{path}:{n}\tplanned\tyou")
+        lines.append("2026-10-31T09:09:00Z\tgated\t**Gated.** D6 review requested from `@leo`\tplanning\tplan.md:9\tsettled\t")
+        log.write_text("\n".join(lines) + "\n")
+        result = self.table(str(log), "main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([row.split(" | ")[0] for row in self.rows(result.stdout)], ["| D4", "| D5"])
+        self.assertIn("+6 more in log (D1, D2, D3, D6, D7, D8).", result.stdout)
+
     def test_warns_on_a_row_whose_path_is_not_in_the_diff(self):
         log = self.repo / "decisions.tsv"
         log.write_text("ts\tphase\tdecision\twhy\tevidence\tresult\tpr\n"
