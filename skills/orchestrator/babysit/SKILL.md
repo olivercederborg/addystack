@@ -155,9 +155,10 @@ message asks to stop watching it: run
 (`<kit>`: the addystack skill's folder; `none` checks it as no session, so a worker's run
 counts too). When it says the draft is due for ready (a `gate` repo, Done on its current diff), do what it names:
 when it names review-loop, run it and the quick re-check, then the dry run again and do
-what that run names; when it names the ready, `gh pr ready N`, and a request for the
-owner when it names one, the router's one exception to its reviewer stop. Where ready
-starts CI or a review App, the PR is **Not done yet** and is watched with
+what that run names; when it names the ready, `gh pr ready N` after [Human
+review](references/workflow.md#human-review)'s mark-ready step in a review-App repo, and
+a request for the owner when it names one, the router's one exception to its reviewer
+stop. Where ready starts CI or a review App, the PR is **Not done yet** and is watched with
 `until: "checks"`; in a repo with neither, judge done right after the ready, as a ready
 PR that waits only on reviewers. When it passes, the draft is unwatched as at **Done**, since no
 CI would wake the watch. The report offers marking it ready only when it passed on the

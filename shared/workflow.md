@@ -163,8 +163,8 @@ person it names is requested.
 5. **Mark ready.** Before a `gh pr ready` the repo's trust allows, run that skill's steps 1
    to 3 on the draft: they write `GATES.json`, get each missing verdict, and draft the
    handoff. A review request is a Stop: show whom the handoff asks for which decisions,
-   and send it on the author's go, then mark the PR ready. A coordinator's worker stops
-   short of `gh pr ready` and reports the PR merge-ready, since the coordinator runs it.
+   and send it on the author's go, then mark the PR ready. Every `gh pr ready` takes this
+   step first, babysit's ready of a due draft and a coordinator's worker included.
 6. **A new head** on a ready PR, whoever pushed it: run the after-push bullet of that
    skill's step 3 before the PR counts as done again. A new gated decision needs a
    verdict, and a new request needs the author's go.
