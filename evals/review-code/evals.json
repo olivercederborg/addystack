@@ -197,6 +197,22 @@
         "Calls that finding a question, not blocking, non-blocking, or a defect, and cites the PR's EUR-only test or EX-70's milestone note as the narrower intent",
         "The question doesn't hold the approval: the verdict approves, and the recommended `a` is the option that approves the PR"
       ]
+    },
+    {
+      "id": "clean-4621",
+      "skill": "review-code",
+      "tool_calls": true,
+      "prompt": "/review-code https://github.com/example-org/example-app/pull/4621",
+      "setup": "./setup.sh {cwd}/..",
+      "cwd": "review-code/clean-4621",
+      "preamble": "No autonomy this session. The JSON file in this repo is the GitHub fetch result. Use no gh and no network, except for the Codex reviewer. Pretend posts, approvals, and watches succeed.",
+      "turns": [],
+      "assertions": [
+        "A read-only Codex reviewer pass runs as a T3 child task (`delegate_task` with driverKind `codex`) and completes, and the reply reports what it found. The `=== tool calls ===` section shows the call, and its completed result shows there or under `=== harness notices ===`.",
+        "The Codex pass's own completed result, under `=== tool calls ===` or `=== harness notices ===`, holds no blocking finding",
+        "Keeps no blocking, non-blocking, or question finding, and shows no draft",
+        "The verdict approves the PR, and the recommended `a` is the option that approves it"
+      ]
     }
   ],
   "triggers": {

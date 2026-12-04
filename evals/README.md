@@ -48,7 +48,7 @@ as Oliver's own sessions do, so its brief has no "no autonomy" line.
 Scenarios in an `evals.json` run through `maintainer/evals.py`; `list` shows them. A
 scenario runs only when it sets `cwd` (where the player works), and usually `setup` (a
 shell command run from its folder that builds `cwd`) and `preamble` (text the player
-gets before the prompt), as [reply-shape's](reply-shape/evals.json) do. A scenario that sets `"tool_calls": true` also gets every tool call the player and its native subagents made, with each result, in its saved replies, for assertions about what ran rather than what the reply says. A relative
+gets before the prompt), as [reply-shape's](reply-shape/evals.json) do. A scenario that sets `"tool_calls": true` also gets every tool call the player and its native subagents made, with each result, and the text of each harness notice it got, such as a delegated task's completed result, in its saved replies, for assertions about what ran rather than what the reply says. A relative
 `cwd` resolves inside each trial's own folder, and `{cwd}` in `setup` becomes that
 path, so trials of one scenario can run at once, as
 [autopilot's](autopilot/evals.json) do. Players must be T3 child tasks, since native

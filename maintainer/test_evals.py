@@ -864,7 +864,110 @@ class SaveRepliesTest(unittest.TestCase):
             "=== tool calls ===\n> Bash: node --test a.test.ts\n< pass 4\n"
             "> Bash: node --test b.test.ts\n<! Exit code 1: failed\n"
             '[agent-a1] > Read: {"file_path": "src/a.ts"}\n'
-            f"[agent-a1] < {'x' * 8000} …[5 more chars in {sub}]\n"))
+            f"[agent-a1] < {'x' * 8000} …[5 more chars in {sub}]\n\n"
+            "=== harness notices ===\nnone\n"))
+
+    def test_tool_calls_keep_a_child_result_that_arrives_as_a_notice(self):
+        # T3 answers an async delegate_task with "running"; the child's result comes later,
+        # in the completion notice that wakes the player.
+        call = {"type": "tool_use", "id": "t1", "name": "mcp__t3-code__delegate_task",
+                "input": {"role": "review", "target": {"driverKind": "codex"}}}
+        result = "Delegated task node:delegated-task:review-r1 (Codex review) [completed]:\nNo findings, 9/10."
+        rows = [
+            user("review PR 12"),
+            assistant(call),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": '{"status":"running"}'}]),
+            assistant(text("The Codex pass is still running.")),
+            user(result),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            plain = evals.save_replies(tmp, {**SCENARIO, "turns": []}, path).read_text()
+            saved = evals.save_replies(tmp, {**SCENARIO, "turns": [], "tool_calls": True}, path).read_text()
+        self.assertNotIn("No findings, 9/10.", plain)
+        self.assertIn('< {"status":"running"}\n\n=== harness notices ===\n' + result + "\n", saved)
+
+    def test_a_child_result_stays_whole_past_the_tool_result_limit(self):
+        # A Codex review can run past 16,000 characters; the finding at its end is graded.
+        review = "Delegated task review-r1 [completed]:\n" + "x" * 8100 + "\nBlocker: false finding"
+        call = {"type": "tool_use", "id": "t1", "name": "mcp__t3-code__delegate_task", "input": {"role": "review"}}
+        rows = [
+            user("review PR 12"),
+            assistant(call),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": review}]),
+            assistant(text("Waiting for a second pass.")),
+            user(review),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            self.assertIn(f"< {review}", evals.tool_calls(path))
+            self.assertEqual(evals.notices(path, []), [review])
+
+    def test_a_child_result_read_after_its_notice_stays_whole(self):
+        # A completion notice can name the task without its result; the player then reads
+        # the review with task_status or t3_thread_read.
+        review = "x" * 8100 + "\nBlocker: false finding"
+        for name, args in [("task_status", {"taskId": "review-r1"}), ("t3_thread_read", {"threadId": "review-r1"})]:
+            rows = [
+                user("review PR 12"),
+                assistant({"type": "tool_use", "id": "t1", "name": f"mcp__t3-code__{name}", "input": args}),
+                user([{"type": "tool_result", "tool_use_id": "t1", "content": json.dumps({"summary": review})}]),
+                assistant(text("✅ **Approve.**")),
+            ]
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+                self.assertIn("< " + json.dumps({"summary": review}), evals.tool_calls(path))
+        # Any other long result is still cut.
+        rows = [
+            user("review PR 12"),
+            assistant({"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "SKILL.md"}}),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": review}]),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            self.assertNotIn("Blocker: false finding", "\n".join(evals.tool_calls(path)))
+
+    def test_a_notice_queued_mid_work_keeps_the_text_before_it_out_of_the_replies(self):
+        # Text the player wrote before a tool call is not a reply the user saw, even when a
+        # queued notice lands between them.
+        rows = [
+            user("review PR 12"),
+            assistant(text("A blocker may exist; checking.")),
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "Child done."}},
+            assistant({"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "node probe.ts"}}),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": "pass"}]),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            self.assertEqual(evals.turn_replies(path, []), [["✅ **Approve.**"]])
+            self.assertEqual(evals.notices(path, []), ["Child done."])
+
+    def test_tool_calls_keep_a_child_result_that_arrives_mid_work(self):
+        # A notice that lands while the player is working is stored as a queued_command
+        # attachment, not as a user record, and splits no turn.
+        call = {"type": "tool_use", "id": "t1", "name": "mcp__t3-code__delegate_task",
+                "input": {"role": "review", "target": {"driverKind": "codex"}}}
+        probe = {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "node probe.ts"}}
+        result = "Delegated task node:delegated-task:review-r1 (Codex review) [completed]:\nNo findings, 9/10."
+        rows = [
+            user("review PR 12"),
+            assistant(call),
+            user([{"type": "tool_result", "tool_use_id": "t1", "content": '{"status":"starting"}'}]),
+            assistant(probe),
+            {"type": "queue-operation", "operation": "enqueue", "content": result},
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": result, "commandMode": "prompt"}},
+            user([{"type": "tool_result", "tool_use_id": "t2", "content": "pass"}]),
+            assistant(text("✅ **Approve.**")),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_transcript(pathlib.Path(tmp, "session.jsonl"), rows)
+            saved = evals.save_replies(tmp, {**SCENARIO, "turns": [], "tool_calls": True}, path).read_text()
+        self.assertTrue(saved.startswith("=== turn 1 ===\n✅ **Approve.**\n\n"))
+        self.assertTrue(saved.endswith("=== harness notices ===\n" + result + "\n"))
 
     def test_tool_calls_keep_long_evidence_and_mark_a_missing_result(self):
         command = "node --input-type=module -e '" + "x" * 700 + "'"
@@ -887,7 +990,8 @@ class SaveRepliesTest(unittest.TestCase):
             replies = pathlib.Path(tmp, "demo", "01-basic.replies.md")
             self.assertNotIn("tool calls", evals.grade_brief(SCENARIO, replies))
             self.assertIn("`=== tool calls ===`, every tool call it and its native subagents made, with each result "
-                          "(`<!` marks an error)", evals.grade_brief({**SCENARIO, "tool_calls": True}, replies))
+                          "(`<!` marks an error), and, under `=== harness notices ===`, the text of each notice that reached it, "
+                          "such as the completed result of a delegated task", evals.grade_brief({**SCENARIO, "tool_calls": True}, replies))
 
 
 if __name__ == "__main__":

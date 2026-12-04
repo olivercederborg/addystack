@@ -1,0 +1,4 @@
+{"number": 4621, "url": "https://github.com/example-org/example-app/pull/4621", "author": "robin-dev", "base": "develop", "title": "Build the CSV file for a top-up export, named after its date range",
+ "linkedIssue": {"id": "EX-46", "body": "Build the CSV file for a top-up export from the rows its caller picked: a header, one line per top-up, and a file name with the export's date range. Serving the file and picking the rows stay with the caller."},
+ "ci": [{"name": "test", "required": true, "state": "SUCCESS"}],
+ "existingComments": []}

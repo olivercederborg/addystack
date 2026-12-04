@@ -29,6 +29,15 @@ for id in held-defect bot-defect; do
     && cp "$here/$id/pr.json" .)
 done
 
+# clean-4621: a first review of a correct CSV file builder with runnable tests.
+# The Codex pass runs here, so it is the false-findings control for the reviewer's model.
+mkdir "$out/clean-4621"
+(cd "$out/clean-4621" && git init -q -b develop \
+  && cp -R "$here/clean-4621/base/." . && git add -A && commit "Base" \
+  && git checkout -q -b feature/csv-export-file \
+  && cp -R "$here/clean-4621/head/." . && git add src && commit "Build the CSV file for a top-up export, named after its date range" \
+  && cp "$here/clean-4621/pr.json" .)
+
 # exposure: the form routes the picker selection to export; the replica shows live exposure.
 # No guidance names scripts/replica.sh, as on #4897, where the review never looked for one.
 mkdir "$out/exposure"

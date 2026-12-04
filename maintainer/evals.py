@@ -134,7 +134,7 @@ def grade_brief(scenario, replies):
     return f"""Grade one eval run. Read-only: do not edit, commit, or run the scenario again.
 
 {chr(10).join(context)}
-Player replies, one `=== turn N ===` section per turn, split by `--- after a harness notice ---` where a notice such as a late child's result woke the player, then the skills the player loaded, the role, interaction mode, and target of each `delegate_task` call it made{', and, under `=== tool calls ===`, every tool call it and its native subagents made, with each result (`<!` marks an error)' if scenario.get('tool_calls') else ''}: {pathlib.Path(replies).resolve()}
+Player replies, one `=== turn N ===` section per turn, split by `--- after a harness notice ---` where a notice such as a late child's result woke the player, then the skills the player loaded, the role, interaction mode, and target of each `delegate_task` call it made{', and, under `=== tool calls ===`, every tool call it and its native subagents made, with each result (`<!` marks an error), and, under `=== harness notices ===`, the text of each notice that reached it, such as the completed result of a delegated task' if scenario.get('tool_calls') else ''}: {pathlib.Path(replies).resolve()}
 
 Grade each assertion pass or fail against the replies, and quote the evidence. When an
 assertion is about the repo's state, inspect the repo read-only.
@@ -259,8 +259,9 @@ NOTICE_BREAK = "\n\n--- after a harness notice ---\n"
 def messages(path, sent):
     """Yields ("turn", text) for the first message the user sent, then for each that is the
     next of `sent`, the scenario's later turns; ("notice", text) for any other user text,
-    such as T3's restart notice, a delegated task's result, or a reminder; ("reply", text)
-    for each assistant text; and ("tool", None) for each tool call or result. T3 delivers a
+    such as T3's restart notice, a delegated task's result, or a reminder; ("queued", text)
+    for one that arrived while the player was working; ("reply", text) for each assistant
+    text; and ("tool", None) for each tool call or result. T3 delivers a
     sent turn word for word, and a notice can say anything a turn can, so only the
     scenario's own list tells them apart. transcript.claude_events already drops
     sidechains; a skill load or compaction summary yields nothing, since a compaction can
@@ -271,6 +272,12 @@ def messages(path, sent):
             yield "reply", text
         elif role in ("tool", "result", "error"):
             yield "tool", None
+        elif role == "queued":
+            if later and T3_SENDER.sub("", text, count=1).strip() == later[0].strip():
+                later.pop(0)
+                yield "turn", text
+            else:
+                yield "queued", text
         elif role != "user" or text.startswith(INTERRUPTED) or line == user_line:
             continue
         elif user_line is None:
@@ -301,8 +308,9 @@ def turn_replies(path, sent):
     """Returns, for each turn, the replies the user saw before the next: the last assistant
     text before each notice that came after a reply, then the last before the next turn.
     A notice that arrives after the report, such as a late child's result, so keeps the
-    report beside the reply to the notice. A notice after a tool call came mid-work, and
-    splits nothing."""
+    report beside the reply to the notice. A notice after a tool call, or one queued while
+    the player worked, came mid-work, and splits nothing: the text before it wasn't a
+    reply the user saw."""
     turns, ended = [], False
     for kind, text in messages(path, sent):
         if kind == "turn":
@@ -311,7 +319,8 @@ def turn_replies(path, sent):
             turns[-1][-1] = text
         elif turns and kind == "notice" and ended:
             turns[-1].append(None)
-        ended = kind == "reply"
+        if kind != "queued":
+            ended = kind == "reply"
     if not turns:
         raise EvalError(f"no user message in {path}")
     for n, replies in enumerate(turns, 1):
@@ -331,12 +340,15 @@ def delegate_calls(path):
 
 
 TOOL_RESULT_LIMIT = 8000  # keeps probe output whole; cuts a skill file the player read
+# The T3 tools whose result can be a delegated child's whole review, which assertions grade,
+# so it is never cut: the call itself, and the two ways shared/t3-delegation.md reads it after.
+CHILD_RESULT_TOOLS = ("delegate_task", "task_status", "t3_thread_read")
 
 
 def tool_calls(path):
     """Each tool call the player and its native subagents made, once, as `> name: input`,
     with its result under it as `<` (`<!` when it errored). A result longer than
-    TOOL_RESULT_LIMIT is cut, and the transcript it came from is named, so a grader can
+    TOOL_RESULT_LIMIT, other than a CHILD_RESULT_TOOLS one, is cut, and the transcript it came from is named, so a grader can
     check that a probe ran instead of trusting the reply. Subagents write their own files
     under <session>/subagents/; only user and assistant rows count, since a request
     snapshot repeats earlier calls."""
@@ -367,10 +379,17 @@ def tool_calls(path):
                 lines.append(f"{label}< (no result)")
                 continue
             text = transcript.block_text(result.get("content"))
-            if len(text) > TOOL_RESULT_LIMIT:
+            if len(text) > TOOL_RESULT_LIMIT and not (name or "").endswith(CHILD_RESULT_TOOLS):
                 text = text[:TOOL_RESULT_LIMIT] + f" …[{len(text) - TOOL_RESULT_LIMIT} more chars in {file}]"
             lines.append(f"{label}{'<!' if result.get('is_error') else '<'} {text}")
     return lines
+
+
+def notices(path, sent):
+    """The text of each harness notice the player got, such as T3's completion notice,
+    which carries a delegated task's result that its own tool call shows only as
+    running. Each is kept whole, since a child's whole review is what assertions grade."""
+    return [text for kind, text in messages(path, sent) if kind in ("notice", "queued")]
 
 
 def save_replies(out, scenario, transcript_path):
@@ -386,6 +405,8 @@ def save_replies(out, scenario, transcript_path):
         text += "\n\n=== delegate_task calls ===\n" + "\n".join(calls)
     if scenario.get("tool_calls"):
         text += "\n\n=== tool calls ===\n" + ("\n".join(tool_calls(transcript_path)) or "none")
+        text += "\n\n=== harness notices ===\n" + (
+            "\n\n".join(notices(transcript_path, scenario.get("turns", []))) or "none")
     path = pathlib.Path(out, scenario["skill"], f"{scenario['id']}.replies.md")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text + "\n")
