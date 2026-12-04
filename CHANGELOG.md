@@ -16,17 +16,17 @@ you had.
   requested` alone asks the first candidate `.github/REVIEWERS` lists for the area, or the
   second when the first wrote the PR. In a repo whose policy names a review App, every PR
   needs exactly one Gated line, starting its own line, `**Gated:** none` when the gates found
-  nothing, and no example of it elsewhere in the body, even in a fence or a comment: `ready-gate` denies `gh
-  pr ready` on a PR body without one, or whose review verdicts the author's last handoff
-  doesn't send to the people named, or whose reviewers have no request. `merge-gate` reads
-  no Gated line, so PRs marked ready before this still merge. `ready-gate` checks each open layer `gh stack submit --open`
-  readies the same way, and denies a PR that would open ready (`gh pr create` without
-  `--draft`, or a stack's new layer) unless its `--body-file` holds a Gated line that sends
-  nothing to review. review-decisions
-  walks each reviewer through the decisions the author sent them. The unattended
-  reviewer's path goes: `gates.py decide`, the scored reviewer pick and `standing.py`,
-  REVIEWERS' settings block (still read as comments), and v1 handoff blocks, which are no
-  longer read.
+  nothing, and no example of it elsewhere in the body, even in a fence or a comment:
+  `ready-gate` denies `gh pr ready` on a PR body without one, or whose review verdicts the
+  author's last handoff doesn't send to the people named, or whose reviewers have no
+  request. `merge-gate` reads no Gated line, so PRs marked ready before this still merge.
+  `ready-gate` checks each open layer `gh stack submit --open` readies the same way, and
+  denies a PR that would open ready (`gh pr create` without `--draft`, or a stack's new
+  layer) unless its `--body-file` holds a Gated line that sends nothing to review.
+  review-decisions walks each reviewer through the decisions the author sent them. The
+  unattended reviewer's path goes: `gates.py decide`, the scored reviewer pick and
+  `standing.py`, REVIEWERS' settings block (still read as comments), and v1 handoff blocks,
+  which are no longer read.
 - **`addystack doctor` names kit skills stuck on another branch**: `skills update` fetches
   each skill at the ref it was added from, so skills added from a branch to test it, as
   `npx skills add <kit repo>#<branch>` does, stayed on that branch after every update,

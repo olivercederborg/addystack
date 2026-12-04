@@ -163,6 +163,11 @@ class Put(unittest.TestCase):
         self.assertIn('| … | 2 more: D5, D6 | | | | |\n\n**Gated.** D1 mine\n',
                       gated_line.put(capped, GatedLine(None, {'D1': Verdict('mine', ())})))
 
+    def test_it_goes_under_the_decisions_table_not_an_example_table_further_down(self):
+        example = '\n## Docs\n\n```markdown\n| # | Decision |\n|---|---|\n| D1 | <decision> |\n```\n'
+        written = gated_line.put(TABLE + example, GatedLine('none', {}))
+        self.assertEqual(written, TABLE.replace("| `rpc.ts:4` |\n", "| `rpc.ts:4` |\n\n**Gated:** none\n") + example)
+
     def test_without_a_table_it_goes_at_the_end(self):
         self.assertEqual(gated_line.put('Fixes the export.\n', GatedLine('none', {})), 'Fixes the export.\n\n**Gated:** none\n')
         self.assertEqual(gated_line.put('', GatedLine('none', {})), '**Gated:** none\n')

@@ -5,7 +5,9 @@ ready-gate.py read it alike. Pure: no GitHub, no files.
 
 Two forms. A body has exactly one Gated line, at the start of a line with no indent or list
 marker, and no other `**Gated:**` or `**Gated.**` anywhere, a fenced code block or an HTML
-comment included: an example of the line in the body is refused, never guessed hidden or shown.
+comment included: an example beside the real line is refused, never guessed hidden or shown. The
+rule can't tell a lone example that starts its own line inside a fence or a comment from the
+real line, so it reads that one as the PR's; a body or template carries no example of the line.
 
     **Gated:** skipped by author        one verdict for the whole PR; `none` when nothing is gated
     **Gated.** D1, D2 agreed with Casper in person · D3 within my expertise · D4 review requested from `@leo`
@@ -174,12 +176,14 @@ def put(body: str, line: GatedLine) -> str:
     if found:
         return body[:found[-1].start()] + rendered + body[found[-1].end():]
     lines = body.split('\n')
-    rows = [index for index, text in enumerate(lines) if TABLE_ROW.match(text)]
-    if not rows:
+    # The Decisions table is the first run of table lines holding a D row: an example table further
+    # down, such as one in a fence, never is.
+    first = next((index for index, text in enumerate(lines) if TABLE_ROW.match(text)), None)
+    if first is None:
         text = body.rstrip('\n')
         return (text + '\n\n' if text else '') + rendered + '\n'
-    end = rows[-1] + 1
-    # The table can run on past its last D row, such as a row naming the decisions past its cap.
+    # The table runs on through its other rows, such as one naming the decisions past its cap.
+    end = first + 1
     while end < len(lines) and lines[end].lstrip().startswith('|'):
         end += 1
     after = [''] if end < len(lines) and lines[end].strip() else []
