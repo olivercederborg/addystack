@@ -155,7 +155,9 @@ def part(row, prefix):
 
 
 def cell(text):
-    return text.replace("|", "\\|")
+    # A PR body holds one Gated line and no other mention of it, so a log cell that quotes one
+    # loses its bold here rather than adding a second.
+    return re.sub(r"\*\*Gated([:.])\*\*", r"Gated\1", text).replace("|", "\\|")
 
 
 shown = []

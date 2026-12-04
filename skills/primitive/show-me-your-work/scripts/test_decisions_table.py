@@ -113,6 +113,14 @@ class DecisionsTable(unittest.TestCase):
         self.assertEqual([row.split(" | ")[0] for row in self.rows(result.stdout)], ["| D4", "| D5"])
         self.assertIn("+6 more in log (D1, D2, D3, D6, D7, D8).", result.stdout)
 
+    def test_a_cell_quoting_the_gated_line_loses_its_bold(self):
+        log = self.log_rows("build\tlabel the tags Gates\tinstead of a **Gated:** list; assumes import reads "
+                            "any **Gated.** line\tsrc/config.ts:1\tdone\tagent")
+        result = self.table(str(log), "main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("**Gated", result.stdout)
+        self.assertIn("a Gated: list", result.stdout)
+
     def test_warns_on_a_row_whose_path_is_not_in_the_diff(self):
         log = self.repo / "decisions.tsv"
         log.write_text("ts\tphase\tdecision\twhy\tevidence\tresult\tpr\n"
