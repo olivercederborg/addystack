@@ -28,10 +28,13 @@ else
 fi
 [ -f "$log" ] || { echo "decisions-table.sh: no log at $log" >&2; exit 2; }
 
-python3 -I - "$mode" "$log" "$base" <<'PY'
+python3 -I - "$mode" "$log" "$base" "$(cd "$(dirname "$0")" && pwd)" <<'PY'
 import datetime, re, subprocess, sys, urllib.parse
 
-mode, log, base = sys.argv[1:4]
+mode, log, base, here = sys.argv[1:5]
+# gated_line.py, the Gated line's one grammar, sits beside this script as a copy of the kit's hook.
+sys.path.insert(0, here)
+import gated_line
 HEADER = ["ts", "phase", "decision", "why", "evidence", "result"]
 CAP = 5
 
@@ -169,16 +172,12 @@ if not shown:
 
 # A decision the author gave a verdict on keeps its row past the cap, so the Gated line's
 # D<n> stays on the PR, and every hidden number is named, so no row added later takes one.
-# The IDs that lead each ` · ` segment of a `**Gated.**` line, as gated_line.py reads them, any
-# case; a D<n> inside a verdict's words is prose.
-IDS = re.compile(r"\s*(D\d+(?:\s*[–-]\s*D\d+)?(?:\s*,\s*D\d+(?:\s*[–-]\s*D\d+)?)*)", re.I)
 named = set()
 for verdict in verdicts:
-    line = re.match(r"\s*\*\*Gated\.\*\*(.*)", verdict) or re.match(r"(\s*D\d.*)", verdict, re.I)
-    for segment in (line[1].split("·") if line else []):
-        if ids := IDS.match(segment):
-            for first, last in re.findall(r"D(\d+)(?:\s*[–-]\s*D(\d+))?", ids[1], re.I):
-                named.update(range(int(first), int(last or first) + 1))
+    try:
+        named.update(int(decision[1:]) for decision in gated_line.fold(None, [verdict]).verdicts)
+    except ValueError:
+        pass  # gates.py settle refuses an unreadable verdict; it names no row to keep.
 pinned = [entry for entry in shown if entry[0] in named]
 room = max(CAP - len(pinned), 0)
 kept = {entry[0] for entry in pinned + [entry for entry in shown if entry[0] not in named][:room]}

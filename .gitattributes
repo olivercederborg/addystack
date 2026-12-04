@@ -80,6 +80,7 @@
 /skills/primitive/open-pr/references/views.md linguist-generated
 /skills/primitive/open-pr/scripts/check-mermaid.mjs linguist-generated
 /skills/primitive/open-pr/scripts/decisions-table.sh linguist-generated
+/skills/primitive/open-pr/scripts/gated_line.py linguist-generated
 /skills/primitive/orchestrate/references/t3-delegation.md linguist-generated
 /skills/primitive/review-code/references/disclosure.md linguist-generated
 /skills/primitive/review-code/references/format.md linguist-generated
@@ -107,6 +108,7 @@
 /skills/primitive/scope-grill/references/t3-delegation.md linguist-generated
 /skills/primitive/scope-grill/references/taste.md linguist-generated
 /skills/primitive/scope-grill/references/views.md linguist-generated
+/skills/primitive/show-me-your-work/scripts/gated_line.py linguist-generated
 /skills/primitive/verify-work/references/format.md linguist-generated
 /skills/primitive/verify-work/references/github.md linguist-generated
 /skills/primitive/verify-work/references/grounding.md linguist-generated
