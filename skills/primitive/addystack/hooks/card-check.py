@@ -129,8 +129,10 @@ def refused(offered):
 # the gates take (turn_block.key_pattern), or one cards use that they refuse, as in
 # "**Next**: `a` merge #12", "2. a. merge #12", or "- `a`. merge #12", in a quote or not. Either
 # key's case.
+# Its quote prefix reads each space once, as key_pattern's does, so a line of many "> " markers
+# doesn't backtrack past the hook's timeout.
 KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]| →))"
-KEYED = re.compile(rf"(?: {{0,3}}> ?)* {{0,3}}(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
+KEYED = re.compile(rf" {{0,3}}(?:> {{0,4}})*(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
                    r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>.+?)(?:\*\*)?(?: · \*recommended\*)?[ \t]*", re.I)
 
 

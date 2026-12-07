@@ -6179,6 +6179,11 @@ class CardCheck(unittest.TestCase):
         path.write_text("".join(json.dumps(record) + "\n" for record in once + [first, *ours(2)]))
         self.assertIsNone(self.run_hook(("stop:push", resent), active=True, transcript=str(path)))
 
+    def test_a_long_quote_prefix_reads_in_linear_time(self):
+        # verify-work on 53c0b597: KEYED kept the quote prefix #206's review rewrote in turn_block,
+        # so a reply line of many "> " markers backtracked exponentially.
+        self.assertIsNone(self.run_hook(reply="> " * 40 + "zzz", timeout=5))
+
     def test_its_push_shape_is_one_the_gate_takes(self):
         # Its message lists push_go's own steps, so a rewrite that follows it passes the gate.
         import push_go
