@@ -550,8 +550,10 @@ def key_line(key, text):
 
 def key_pattern(key, text):
     """key_line's pattern, with key and text as patterns, so card-check finds the lines a key
-    picks with the gates' own grammar."""
-    return rf"^(?: {{0,3}}> ?)* {{0,3}}(?:[-+*]|1[.)])[ \t]+{offered(key, text)}[ \t]*$"
+    picks with the gates' own grammar. Its quote prefix reads each space once: written as
+    `(?: {0,3}> ?)* {0,3}`, a space could sit on either side of a marker, and a line opening
+    with 40 markers backtracked past a gate's 60 s timeout (#206 review)."""
+    return rf"^ {{0,3}}(?:> {{0,4}})*(?:[-+*]|1[.)])[ \t]+{offered(key, text)}[ \t]*$"
 
 
 def offered(key, text):
@@ -564,7 +566,7 @@ def offered(key, text):
 def echo_pattern(key, text):
     """offered's line, its quote and list markers optional, as key_pattern reads them, as a
     prompt repeats it."""
-    return r"(?: {0,3}> ?)* {0,3}(?:(?:[-+*]|1[.)])[ \t]+)?" + offered(key, text)
+    return r" {0,3}(?:> {0,4})*(?:(?:[-+*]|1[.)])[ \t]+)?" + offered(key, text)
 
 
 # A prompt that repeats an option's line, its list marker optional, as "`a` → merge #205". On

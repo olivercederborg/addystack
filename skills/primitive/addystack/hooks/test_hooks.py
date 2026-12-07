@@ -7365,6 +7365,17 @@ class TurnBlock(unittest.TestCase):
         self.assertIsNone(turn_block.picked(self.REPLY + block({**self.STOP, "options": self.STOP["options"][:1]}), "b"))
 
 
+    def test_a_long_quote_prefix_reads_in_linear_time(self):
+        # #206 review: a line opening with ~30 "> " markers made the quote prefix backtrack
+        # exponentially, past a gate's 60 s timeout, which in Codex lets the merge or push through.
+        script = ("import turn_block; o = turn_block.Option('a', 'stop:merge', 'merge #12'); q = '> ' * 40\n"
+                  "assert not turn_block.echoes(q + \"a: don't merge #12\", o)\n"
+                  "assert turn_block.prompt_key(q + \"a: don't merge #12\") == 'a'\n"
+                  "assert turn_block.prompt_key(q + 'a merge #12') is None\n"
+                  "assert turn_block.echoes(q + '- `a` → merge #12', o)\n"
+                  "assert not turn_block.key_line('a', 'merge #12').search(q + '- `a` → merge #13')\n")
+        subprocess.run([sys.executable, "-c", script], cwd=HOOKS, check=True, timeout=5)
+
     def test_picked_reads_an_echoed_option_line(self):
         # Dec 1 and Dec 4, 2026: the user answered with the card's own line for option a, "`a` →
         # push #167 (dismisses …)" and "`a` → merge [chip #205]", and both gates refused it.
