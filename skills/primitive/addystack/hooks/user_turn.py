@@ -4,7 +4,7 @@ prompt counts. A T3 delegated child never has one, and in T3 a state database it
 read, or a session no T3 thread owns, gives none, since only T3's database tells another
 agent's message from the user's (transcripts.py). Each gate's `--dry-run` builds its hook
 payload here, reading the latest prompt from this session's transcript."""
-import contextlib, glob, os, sqlite3, sys
+import contextlib, glob, os, re, sqlite3, sys
 
 import t3_child, transcripts, turn_block
 
@@ -83,9 +83,11 @@ def pick(reply, prompt, chips=None):
     None, the option of reply it picks (turn_block.picked) or None, and the text it was read
     from. A bare key reads as typed, PR chips dropped, so "a [chip]" stays the key "a". Any
     other prompt reads with every chip in it (chips, transcripts.Exchange.chips), so "`a` →
-    merge [chip #205]" echoes "merge #205", and "`a` → merge #12 [chip #13]" and "`a` → [chip
-    #13]", which reads as a bare key once its chip is dropped, echo nothing."""
-    bare = turn_block.PICK.fullmatch(prompt) and not (chips and turn_block.prompt_key(chips))
+    merge [chip #205]" echoes "merge #205", and "`a` → merge #12 [chip #13]" echoes nothing. A
+    prompt with a chip and a separator after its key (→, :, ), or >) is an echo, never a bare
+    key, so "`a` → [chip #13]" and "`a`→ [chip #13]", bare keys once their chip drops, pick
+    nothing."""
+    bare = turn_block.PICK.fullmatch(prompt) and not (chips and re.search(r"[→:)>]", prompt))
     read = prompt if bare else chips or prompt
     key = turn_block.prompt_key(read)
     return key, turn_block.picked(reply, read) if key else None, read

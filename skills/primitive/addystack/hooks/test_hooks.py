@@ -640,6 +640,7 @@ class UnwatchGate(unittest.TestCase):
         self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"),
                                                f"`a` → stop watching #6226 {other}\n\n{other_record}")))
         self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"`a` → {other}\n\n{other_record}")))
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"`a`→ {other}\n\n{other_record}")))
 
     def test_number_and_repository_name_the_pr(self):
         self.assertIsNotNone(self.reason({"number": 6226, "repository": "acme/app"}))
@@ -3258,10 +3259,11 @@ class MergeGate(unittest.TestCase):
                        "`b` → merge #12", f"`a` → merge {label} and #13\n\n{record}",
                        # review-loop r1 on bb24245b: the exact line plus a chip, read or unread.
                        f"`a` → merge #12 {other}\n\n{other_record}", f"`a` → merge #12 {other}",
-                       f"`a` → {other}\n\n{other_record}"):  # review-loop r2: bare "`a` →" once its chip drops
+                       f"`a` → {other}\n\n{other_record}",  # review-loop r2: bare "`a` →" once its chip drops
+                       f"`a`→ {other}\n\n{other_record}", f"a: {other}\n\n{other_record}"):  # r3: no space, a colon
             with self.subTest(prompt=prompt):
                 reason = self.reason("gh pr merge 12", said=("fix it", card, prompt))
-                self.assertIn("picks nothing", reason)
+                self.assertRegex(reason, "picks nothing|is neither a key")
         self.assertIn("it repeats option a's key, but not its line", self.reason(
             "gh pr merge 12", said=("fix it", card, "`a` → merge #12 now")))
 
@@ -5694,11 +5696,12 @@ class PushGate(unittest.TestCase):
                        f"`a` → push {other} (dismisses teammate's approval)\n\n{other_record}",
                        f"`a` → push {label} (dismisses teammate's approval)",  # a chip with no record
                        f"`a` → {text} {other}\n\n{other_record}",  # review-loop r1 on bb24245b: an extra chip
-                       f"`a` → {other}\n\n{other_record}"):  # review-loop r2: bare "`a` →" once its chip drops
+                       f"`a` → {other}\n\n{other_record}",  # review-loop r2: bare "`a` →" once its chip drops
+                       f"`a`→ {other}\n\n{other_record}"):  # r3: no space before the arrow
             with self.subTest(prompt=prompt):
                 reason = self.reason("gh stack push", said=("fix it", card, prompt))
                 self.dismisses(reason)
-                self.assertIn("picks nothing", reason)
+                self.assertRegex(reason, "picks nothing|is neither a key")
 
     def test_takes_a_typed_push_only_with_its_prs_and_a_true_count(self):
         # review-loop r1 on 7a90b85: a typed push without its dismissal names each PR itself,
