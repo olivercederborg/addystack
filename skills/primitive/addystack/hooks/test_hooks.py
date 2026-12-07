@@ -639,6 +639,7 @@ class UnwatchGate(unittest.TestCase):
         other, other_record = pr_chip(6227)  # review-loop r1 on bb24245b: an extra chip
         self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"),
                                                f"`a` → stop watching #6226 {other}\n\n{other_record}")))
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"`a` → {other}\n\n{other_record}")))
 
     def test_number_and_repository_name_the_pr(self):
         self.assertIsNotNone(self.reason({"number": 6226, "repository": "acme/app"}))
@@ -3256,7 +3257,8 @@ class MergeGate(unittest.TestCase):
         for prompt in ("`a` → merge #12 now", "`a` → merge #13", f"`a` → merge {other}\n\n{other_record}", f"`a` → merge {label}",
                        "`b` → merge #12", f"`a` → merge {label} and #13\n\n{record}",
                        # review-loop r1 on bb24245b: the exact line plus a chip, read or unread.
-                       f"`a` → merge #12 {other}\n\n{other_record}", f"`a` → merge #12 {other}"):
+                       f"`a` → merge #12 {other}\n\n{other_record}", f"`a` → merge #12 {other}",
+                       f"`a` → {other}\n\n{other_record}"):  # review-loop r2: bare "`a` →" once its chip drops
             with self.subTest(prompt=prompt):
                 reason = self.reason("gh pr merge 12", said=("fix it", card, prompt))
                 self.assertIn("picks nothing", reason)
@@ -5691,7 +5693,8 @@ class PushGate(unittest.TestCase):
         for prompt in (f"`a` → {text} now", "`a` → push #6119", f"`b` → {text}", "`a` → push #6120 (dismisses teammate's approval)",
                        f"`a` → push {other} (dismisses teammate's approval)\n\n{other_record}",
                        f"`a` → push {label} (dismisses teammate's approval)",  # a chip with no record
-                       f"`a` → {text} {other}\n\n{other_record}"):  # review-loop r1 on bb24245b: an extra chip
+                       f"`a` → {text} {other}\n\n{other_record}",  # review-loop r1 on bb24245b: an extra chip
+                       f"`a` → {other}\n\n{other_record}"):  # review-loop r2: bare "`a` →" once its chip drops
             with self.subTest(prompt=prompt):
                 reason = self.reason("gh stack push", said=("fix it", card, prompt))
                 self.dismisses(reason)

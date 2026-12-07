@@ -83,8 +83,10 @@ def pick(reply, prompt, chips=None):
     None, the option of reply it picks (turn_block.picked) or None, and the text it was read
     from. A bare key reads as typed, PR chips dropped, so "a [chip]" stays the key "a". Any
     other prompt reads with every chip in it (chips, transcripts.Exchange.chips), so "`a` →
-    merge [chip #205]" echoes "merge #205", and "`a` → merge #12 [chip #13]" echoes nothing."""
-    read = prompt if turn_block.PICK.fullmatch(prompt) else chips or prompt
+    merge [chip #205]" echoes "merge #205", and "`a` → merge #12 [chip #13]" and "`a` → [chip
+    #13]", which reads as a bare key once its chip is dropped, echo nothing."""
+    bare = turn_block.PICK.fullmatch(prompt) and not (chips and turn_block.prompt_key(chips))
+    read = prompt if bare else chips or prompt
     key = turn_block.prompt_key(read)
     return key, turn_block.picked(reply, read) if key else None, read
 
