@@ -232,13 +232,15 @@ def entry_text(entry):
 
 def typed(text, chips=False):
     """What the user typed in one text part, or "" for an injected one. With chips, a PR chip
-    whose record is in the part reads as its #N, and any other chip is dropped."""
+    whose record is in the part reads as its #N, and any other as "[unread PR chip]", so an
+    echoed line holding it matches no option's text."""
     if command := COMMAND.search(text) if text.lstrip().startswith("<command-") else None:
         name, args = command.groups()
         return " ".join(part for part in (name.strip(), typed(args or "", chips)) if part)
     if chips:
         numbers = dict(CHIP_RECORD.findall(text))
-        text = CHIP.sub(lambda chip: f"#{numbers[chip.group(1)]}" if chip.group(1) in numbers else chip.group(0), text)
+        text = CHIP.sub(lambda chip: f"#{numbers[chip.group(1)]}" if chip.group(1) in numbers else "[unread PR chip]",
+                        text)
     text = APPENDED.sub(appended_comments, MARKER.sub("", WINDOW.sub("", text)))
     text = QUOTE.sub(comment, ATTACHMENT.sub("", text)).strip()
     return "" if text.startswith(NOT_TYPED) or OTHER_THREAD.match(text) else text

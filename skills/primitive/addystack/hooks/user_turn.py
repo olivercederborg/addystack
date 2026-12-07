@@ -79,17 +79,14 @@ def answered(found):
 
 
 def pick(reply, prompt, chips=None):
-    """(key, option, read): the key the user's prompt answers with (turn_block.prompt_key), the
-    option of reply it picks (turn_block.picked) or None, and the text that key was read from,
-    or (None, None, None) when it holds no key. The prompt reads first as typed, PR chips
-    dropped, so "a [chip]" stays the bare key "a", then with each chip as its #N (chips,
-    transcripts.Exchange.chips), so "`a` → merge [chip #205]" echoes "merge #205"."""
-    keyed = [(text, key) for text in dict.fromkeys((prompt, chips or prompt))
-             if (key := turn_block.prompt_key(text))]
-    for text, key in keyed:
-        if option := turn_block.picked(reply, text):
-            return key, option, text
-    return (keyed[-1][1], None, keyed[-1][0]) if keyed else (None, None, None)
+    """(key, option, read): the key the user's prompt answers with (turn_block.prompt_key) or
+    None, the option of reply it picks (turn_block.picked) or None, and the text it was read
+    from. A bare key reads as typed, PR chips dropped, so "a [chip]" stays the key "a". Any
+    other prompt reads with every chip in it (chips, transcripts.Exchange.chips), so "`a` →
+    merge [chip #205]" echoes "merge #205", and "`a` → merge #12 [chip #13]" echoes nothing."""
+    read = prompt if turn_block.PICK.fullmatch(prompt) else chips or prompt
+    key = turn_block.prompt_key(read)
+    return key, turn_block.picked(reply, read) if key else None, read
 
 
 def said(prompt):

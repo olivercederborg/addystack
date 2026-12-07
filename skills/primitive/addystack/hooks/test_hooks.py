@@ -636,6 +636,9 @@ class UnwatchGate(unittest.TestCase):
         self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"a {label}\n\n{record}")))
         self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"),
                                             f"`a` → stop watching {label}\n\n{record}")))
+        other, other_record = pr_chip(6227)  # review-loop r1 on bb24245b: an extra chip
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"),
+                                               f"`a` → stop watching #6226 {other}\n\n{other_record}")))
 
     def test_number_and_repository_name_the_pr(self):
         self.assertIsNotNone(self.reason({"number": 6226, "repository": "acme/app"}))
@@ -3251,7 +3254,9 @@ class MergeGate(unittest.TestCase):
         # Near misses stay no go: more words, other text, a chip for another PR, or one with no record.
         other, other_record = pr_chip(13)
         for prompt in ("`a` → merge #12 now", "`a` → merge #13", f"`a` → merge {other}\n\n{other_record}", f"`a` → merge {label}",
-                       "`b` → merge #12", f"`a` → merge {label} and #13\n\n{record}"):
+                       "`b` → merge #12", f"`a` → merge {label} and #13\n\n{record}",
+                       # review-loop r1 on bb24245b: the exact line plus a chip, read or unread.
+                       f"`a` → merge #12 {other}\n\n{other_record}", f"`a` → merge #12 {other}"):
             with self.subTest(prompt=prompt):
                 reason = self.reason("gh pr merge 12", said=("fix it", card, prompt))
                 self.assertIn("picks nothing", reason)
@@ -5685,7 +5690,8 @@ class PushGate(unittest.TestCase):
         other, other_record = pr_chip(6120)
         for prompt in (f"`a` → {text} now", "`a` → push #6119", f"`b` → {text}", "`a` → push #6120 (dismisses teammate's approval)",
                        f"`a` → push {other} (dismisses teammate's approval)\n\n{other_record}",
-                       f"`a` → push {label} (dismisses teammate's approval)"):  # a chip with no record
+                       f"`a` → push {label} (dismisses teammate's approval)",  # a chip with no record
+                       f"`a` → {text} {other}\n\n{other_record}"):  # review-loop r1 on bb24245b: an extra chip
             with self.subTest(prompt=prompt):
                 reason = self.reason("gh stack push", said=("fix it", card, prompt))
                 self.dismisses(reason)
@@ -7824,7 +7830,8 @@ class Exchanges(unittest.TestCase):
         stray = "[Review comment: #131; ref=review-comment_pr-reference-131]"  # no record of its own
         for prompt, read, chips in [(f"`a` → merge {label}", "`a` → merge", "`a` → merge #130"),
                                     (f"{label} merge it", "merge it", "#130 merge it"),
-                                    (f"`a` → merge {stray}", "`a` → merge", None), ("merge #12", "merge #12", None)]:
+                                    (f"`a` → merge {stray}", "`a` → merge", "`a` → merge [unread PR chip]"),
+                                    ("merge #12", "merge #12", None)]:
             with self.subTest(prompt=prompt):
                 [exchange] = self.read(claude_said(f"{prompt}\n\n{record}"))
                 self.assertEqual((exchange.prompt, exchange.chips), (read, chips))
