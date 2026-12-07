@@ -11,14 +11,24 @@ thread, as you run a merge line.
    the PRs the push moves, whose approval it dismisses, its checkout, and the push line,
    such as `gh stack push`. Get any of those the report lacks from the worker before the
    user sees the card.
-2. **Ask.** Show the worker's `stop:push` option in your own reply, its text unchanged,
-   on its own Next line, as "- `a` → <text>", and in your turn block with class
-   `stop:push`, so the user's key picks it. The text is a go push-gate reads, such as
-   "push #12 (dismisses the reviewer's approval), post the reply, then re-request the
-   reviewer's review". Check it before you show it, since card-check runs only in Claude
-   Code: `python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import push_go;
-   sys.exit(not push_go.literal_go(sys.argv[2]))' <kit>/hooks '<text>'` exits 0 for a go.
-   On exit 1, have the worker reword the option.
+2. **Ask.** Before the card, run `cd <worker checkout> && <kit>/hooks/push-gate.py
+   --dry-run '<push line>'`. Its denial names each PR the push moves and each approval it
+   dismisses, and the option to ask for, such as "push #12 and #13 (dismisses the
+   reviewer's approval)". Offer that option. When the worker's card adds steps after the
+   dismissal, such as posting the reply, keep them only while push-gate still reads the
+   whole text as a go, since card-check, which sends back one it refuses, runs only in
+   Claude Code. Check it with the text on stdin, which needs no shell quoting:
+
+   ```sh
+   python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import push_go
+   sys.exit(not push_go.literal_go(sys.stdin.read().strip()))' <kit>/hooks <<'OPTION'
+   <the option's text>
+   OPTION
+   ```
+
+   Exit 0 is a go; on 1, offer the denial's option alone. Show it in your own reply on its
+   own Next line, as "- `a` → <text>", and in your turn block with class `stop:push`, so
+   the user's key picks it.
 3. **Push.** On the user's go, in that turn, run
    `cd <worker checkout> && <kit>/hooks/push-gate.py --dry-run '<push line>'`, and once it
    prints `would pass`, `cd <worker checkout> && <push line>`. The `cd` goes in the command
