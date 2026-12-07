@@ -7371,6 +7371,7 @@ class TurnBlock(unittest.TestCase):
                                ("**`a` → merge #12 and #13** · *recommended*", option_a), ("**a**: merge #12 and #13", option_a),
                                ("a) merge #12 and #13", option_a), ("`A` → merge #12 and #13", option_a),
                                ("  `b` → run verify-work on #13 again ", option_b),
+                               ("> - `a` → merge #12 and #13", option_a),  # review-loop r2: a quoted line, as key_line reads it
                                # Anything but the option's exact text picks nothing.
                                ("`a` → merge #12 and #13 now", None), ("`a` → merge #12", None), ("`a` → merge #13 and #12", None),
                                ("`a` → merge #12 and #13?", None), ("`a` → run verify-work on #13 again", None),
