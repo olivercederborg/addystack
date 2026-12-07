@@ -16,8 +16,11 @@ thread, as you run a merge line.
    `stop:push`, so the user's key picks it. The text is a go push-gate reads, such as
    "push #12 (dismisses the reviewer's approval), post the reply, then re-request the
    reviewer's review"; card-check sends back one it refuses.
-3. **Push.** On the user's go, in that turn, from the worker's checkout, run
-   `<kit>/hooks/push-gate.py --dry-run '<push line>'`, then the push line itself.
+3. **Push.** On the user's go, in that turn, run
+   `cd <worker checkout> && <kit>/hooks/push-gate.py --dry-run '<push line>'`, and once it
+   prints `would pass`, `cd <worker checkout> && <push line>`. The `cd` goes in the command
+   itself: push-gate reads the checkout from it, and a Codex `workdir` alone leaves it
+   checking this thread's checkout.
 4. **Hand back.** Send the worker the go's other steps, such as posting the reply and
    re-requesting the review, quoting the user's words, and set its State `running`.
 
