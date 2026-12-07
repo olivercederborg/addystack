@@ -561,8 +561,9 @@ def offered(key, text):
 
 
 def echo_pattern(key, text):
-    """offered's line, its quote and list markers optional, as a prompt repeats it."""
-    return r"(?:> ?)*(?:(?:[-+*]|1[.)])[ \t]+)?" + offered(key, text)
+    """offered's line, its quote and list markers optional, as key_pattern reads them, as a
+    prompt repeats it."""
+    return r"(?: {0,3}> ?)* {0,3}(?:(?:[-+*]|1[.)])[ \t]+)?" + offered(key, text)
 
 
 # A prompt that repeats an option's line, its list marker optional, as "`a` → merge #205". On
