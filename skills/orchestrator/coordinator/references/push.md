@@ -15,7 +15,10 @@ thread, as you run a merge line.
    on its own Next line, as "- `a` → <text>", and in your turn block with class
    `stop:push`, so the user's key picks it. The text is a go push-gate reads, such as
    "push #12 (dismisses the reviewer's approval), post the reply, then re-request the
-   reviewer's review"; card-check sends back one it refuses.
+   reviewer's review". Check it before you show it, since card-check runs only in Claude
+   Code: `python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import push_go;
+   sys.exit(not push_go.literal_go(sys.argv[2]))' <kit>/hooks '<text>'` exits 0 for a go.
+   On exit 1, have the worker reword the option.
 3. **Push.** On the user's go, in that turn, run
    `cd <worker checkout> && <kit>/hooks/push-gate.py --dry-run '<push line>'`, and once it
    prints `would pass`, `cd <worker checkout> && <push line>`. The `cd` goes in the command
