@@ -1,6 +1,6 @@
 ---
 name: request-human-review
-description: Decides whether a PR needs a human's approval, so its author learns which decisions need a human and can request one. Use when an author asks whether their PR needs a human reviewer.
+description: Finds which of a PR's decisions need a human, writes the author's verdict on each, and requests the people those verdicts name. Run by the author's agent at mark-ready in a repo whose policy names a review App, and when an author asks whether their PR needs a human.
 compatibility: Requires git, gh (authenticated), jq, and python3.
 disable-model-invocation: true
 metadata:
@@ -11,9 +11,9 @@ metadata:
 
 A human reviews decisions, not code. Code that follows the repo's established patterns
 needs a person only when it is a one-way door or a feature-flag change; a decision that
-benefits from other people's input does. This skill holds that rule once, for both sides of
-a PR: the unattended reviewer that approves what needs no human, and the author who wants
-to know whether a person must look.
+benefits from other people's input does. This skill holds that rule for a PR's author:
+their agent finds the gated decisions, the author gives each a verdict on the PR's Gated
+line, and a verdict that asks for review requests that person. The author's call is final.
 
 ## The gates
 
@@ -56,9 +56,8 @@ the code, or both):
   builds on or that reaches another team's area. A choice inside one screen or an
   app-wide look that's easy to change next week, a tightening that follows a decision
   already made in this PR or a merged one, or the wording of an error or loading message,
-  is the author's to take. Only someone other than the PR's author settles a product
-  decision: their earlier review of this PR, or a spec, ADR, or design already merged; an
-  issue or plan doesn't.
+  is the author's to take. The author's verdict on the Gated line settles a product
+  decision, as it settles every gate, and their call is final.
   For a borderline case, read [its examples](references/gate-examples.md#product).
 - **feature-flag**: a feature flag created, even one that starts out reaching nobody, moved
   to a wider stage (such as internal to beta), added to the flags every new account starts
@@ -84,7 +83,7 @@ see in the diff.
 ## 1. Read the decisions
 
 - Fetch the PR's body, base and head SHAs, linked issue, and the whole diff
-  (`git diff <base>...<head>`), even on a re-review: a gate judges the PR, not a delta.
+  (`git diff <base>...<head>`), even after a push: a gate judges the PR, not a delta.
 - Read the repo's own list of one-way doors at the base, in its PR template and its docs
   on PRs or reviews, when it has one: each change of a listed kind that alters what that
   code does gets a one-way-door entry, except the emails and retries the gate exempts. In
@@ -92,18 +91,18 @@ see in the diff.
 - Read the Review guide's **Decisions** table first, when there is one. Every row gets an
   entry under its `D<n>`, and a person makes each call once: a row that only scopes,
   enforces, helps or repeats another gated row gets `gate: null` with `why: part of
-  <label>`, the label being that row's `D<n>`, or the review's own label for a decision the
-  table lacks. That row's `decision` then carries each folded row's substance as the table
+  <D<n>>`, naming that row. That row's `decision` then carries each folded row's substance as the table
   words it: its reach, every exception and limit, and how it's enforced. The review never
   prints a folded row, and the person answers only what the gated row's `decision` says,
   so a label alone, such as "with D3", drops the row. A one-way door on money
   movement and a feature-flag change are never folded: each keeps its own ask and its own
-  area's reviewer. `gates.py check` refuses any folded row at changed money movement's
+  verdict. `gates.py check` refuses any folded row at changed money movement's
   `code`, so anchor a folded helper there at its own line.
-- Then read the diff and the issue for decisions the table lacks, and give each an entry
-  with `"id": null`.
+- Then read the diff and the issue for decisions the table lacks. Give each the next free
+  `D<n>`, add its row to the table, and give it an entry under that id, so every gated
+  decision has a row the Gated line can name, however many rows the table already holds.
 - For each entry, name its gate, or `null` with the precedent it follows as `path:line`
-  at the base, or `part of <label>` for a row folded into another. A gate's `why` says
+  at the base, or `part of <D<n>>` for a row folded into another. A gate's `why` says
   what makes it one, and its `ask` is the question the person answers, such as "Should
   totals be a public RPC?". When unsure, look for a sibling at the base, then the gate's
   examples; still unsure is a gate.
@@ -121,66 +120,67 @@ see in the diff.
   labels, such as "partner writes (D4, D5, D40) apart from the access rules (D6, D21, D26,
   D31, D34, D41)". `gates.py check` fails on the first with no `split`, and once it passes
   it names the review areas the diff touches when there are 3 or more. A split is a
-  suggestion: an unattended reviewer acts the same with or without it. For a borderline
-  case, read [its examples](references/gate-examples.md#split).
+  suggestion for the author. For a borderline case, read [its
+  examples](references/gate-examples.md#split).
 
 Write `GATES.json` in a folder of its own (`mktemp -d`), so reviews that run side by side
 in one checkout keep their files apart, in the shape `scripts/gates.py` documents, then run
 `scripts/gates.py check <PR> GATES.json` and fix what it names.
 
-**Done when:** `gates.py check` passes on the PR's current head.
+**Done when:** `gates.py check` names nothing on the PR's current head but gated decisions
+with no verdict, which step 3 settles.
 
 ## 2. Look deeper where it's sensitive
 
 For each sensitive area, run `blast-radius` on that part of the change, read-only. Verify
-its findings as the review verifies its own, and add the ones that hold to the review's
-findings, with `holds` set by the review's rule.
+its findings, and show the author the ones that hold beside the gated decisions.
 
 **Done when:** every sensitive area has a blast-radius pass, or there is none.
 
-## 3. Act
+## 3. Mark ready
 
-The **handoff** follows a needs-human review, through `scripts/handoff.py`: a PR comment
-that gives the agent running the human's review every gated decision in full, then a review
-request. It reads `.github/REVIEWERS` at the PR's base: each decision's domain is the one
-its code is in, or the PR's main change's when its file is in no domain, such as an ADR. For
-the PR's main area (the domain with the most decisions among those listing a P1 or P2 other
-than the author, else the one with the most decisions, ties going by name), it asks whoever
-scores highest among everyone the file names but the author and anyone already asked, or,
-when everyone free is already asked, keeps one of them on it without a new request: the
-domain's P1, P2 or P3 points from the settings above REVIEWERS' first domain, less their
-open review asks and their share of recent reviews, as `scripts/standing.py` counts them
-(`scripts/reviewers.py` names the settings). Each other domain the people picked so far
-aren't P1 or P2 of is scored the same way, except that someone already asked may take it
-without a new request, and anyone already asked or picked gets the `reuse` points: one
-person reviewing several areas is slightly preferred to asking another, though an owner of
-the area wins a tie. Nobody away is asked: a public Busy status on GitHub (the App can't see
-one shown only to the organization), or no PR, review, comment or authored commit in the
-last 3 working days. Nor is someone whose review request was removed from the PR, until
-anyone requests them again. The comment names each person skipped and why, or says nobody
-could be asked. A domain with nobody listed gives nobody points, and someone already
-requested, who has reviewed this head, or who is picked for another domain covers it.
-Someone already requested, or whose review of this head stands, covers the domains they're
-P1 or P2 of, and whomever its own earlier handoff picked for a domain keeps it while they're
-requested or their review of this head stands. A re-review with the same decisions as its
-own last handoff posts no new one, unless it asks someone new or someone now holds an area
-they didn't. A base without REVIEWERS hands off nothing, and one without the settings stops
-the handoff with the missing line named.
+This is the mark-ready step ready-gate names: run it while the PR is still a draft, before
+`gh pr ready`.
 
-Report each gated decision to the author with its gate and code, the split when there is
-one, and `scripts/gates.py decide GATES.json`'s line: what an unattended reviewer will do.
-Add a decision the table lacks to it. When a decision needs a human, draft the handoff with
-`scripts/handoff.py <PR> GATES.json` and show its suggested reviewer and why. The author
-may name the reviewer instead (`--reviewer LOGIN`), anyone with write access but
-themselves; when the draft's `uncovered` lists domains, say in one line that their pick
-isn't P1 or P2 there and offer to request those domains' picks too (`--with-suggested`),
-with only their pick as the default. After their go, rerun it with `--disclosure` set to the
-disclosure line and `--send`. An unattended review still hands off on its own later, and
-may still request a domain's P1 the author's pick doesn't cover.
+- Show the author each gated decision with its label, gate, ask, and code, and who made it
+  from its Decisions row: "decided by the agent during build" for a call the agent made
+  alone. Name the split when there is one.
+- The author gives each one a verdict, in any words: agreed with someone in person, within
+  their expertise, not a gate in their view, `review requested from @login` to send it to
+  that person, or `review requested` for the person REVIEWERS suggests; or one verdict for
+  the whole PR, such as `skipped by author`, or `none` when nothing is gated. An answer they
+  gave earlier, such as a `gated` row in the run's decision log about one of this PR's
+  D-numbers, can stand as its verdict. When they skipped human review for the whole PR at
+  planning, the log holds a `gated` row `skipped by author` covering it: write `skipped by
+  author` and ask nothing, even about gated decisions the build found. A skip of some
+  decisions, or no answer at planning, leaves the rest to ask. You may state one
+  disagreement with a verdict, once; then write it as given.
+- Write this PR's verdicts with `scripts/gates.py settle <PR> 'D<n>[, D<m>] <verdict>'…`,
+  the Gated line's only writer: it folds the body's own line, then the given segments, and
+  writes the line under the Decisions table. Pass only this PR's verdicts, taken from the
+  log's rows for its D-numbers yourself: a run's log holds every PR of its stack. When the
+  gates found nothing to gate, write `none` (`gates.py settle <PR> none`): in a repo whose
+  policy names a review App, ready-gate needs a Gated line on every PR it marks ready. The
+  body holds exactly one Gated line, starting its own line: any other `**Gated:**` or
+  `**Gated.**`, even an example in a code fence or a comment, is refused. Then rerun
+  `gates.py check <PR> GATES.json` until it passes.
+- When a verdict asks for review, or the author posted a handoff before, draft the handoff
+  with `scripts/handoff.py <PR> GATES.json` and show whom it asks for which decisions, and
+  whose request it removes: a verdict that no longer asks for review, such as `skipped by
+  author`, removes the requests the last handoff made and posts an empty one. `review
+  requested` alone asks the first candidate `.github/REVIEWERS` lists for the decision's
+  area, or its second when the first wrote the PR. Stop for the author's go. After it, rerun it with `--disclosure` set
+  to the disclosure line and `--send`, while the PR is still a draft, then run `gh pr ready
+  <PR>`. The handoff requests each named person, then posts one comment that gives the agent
+  running their review each decision sent to them in full; a send that stops partway posts
+  nothing, and rerunning it finishes. It refuses a verdict naming the author, and only the
+  author can send it.
+- After a push, rerun steps 1 and 2 and `gates.py check`: a new gated decision needs its
+  verdict, and when a verdict asks for review or the author posted a handoff before, the
+  handoff runs again, on the author's go. A handoff rerun asks nobody twice; one whose
+  decisions changed posts again and requests again each person whose own decisions changed. To ask the same person again with nothing changed,
+  re-request them on GitHub (`scripts/github.sh request <PR> <login>`) on the author's go.
 
-An App's unattended review runs the gates and steps 1 and 2 through its own skill, which
-posts its outcome with its own writer and hands off with `scripts/handoff.py`, so these
-steps and the scripts' usage are its contract too.
-
-**Done when:** the author has the gated decisions and, after their go, the handoff's comment
-and request.
+**Done when:** `gates.py check` passes, the Gated line holds the author's verdict on every
+gated decision, and each person a verdict sends a decision to has the handoff and a review
+request before the PR is marked ready.

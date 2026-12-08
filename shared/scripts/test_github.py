@@ -249,6 +249,13 @@ class Anchors(unittest.TestCase):
                       r"-f reviewers\[\]=bob", result.stdout)
         self.assertEqual(self.run_script("request", "7").returncode, 2)
 
+    def test_unrequest_removes_each_login_in_one_call(self):
+        result = self.run_script("unrequest", "7", "alice", "bob")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(r"api --method DELETE repos/o/r/pulls/7/requested_reviewers -f reviewers\[\]=alice "
+                      r"-f reviewers\[\]=bob", result.stdout)
+        self.assertEqual(self.run_script("unrequest", "7").returncode, 2)
+
 
 REVIEWED_GH = r"""#!/usr/bin/env python3
 import os, sys

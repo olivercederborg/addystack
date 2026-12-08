@@ -2626,7 +2626,8 @@ class MergeGate(unittest.TestCase):
         repository = {"defaultBranchRef": {"name": "main", "target": {"oid": default, "statusCheckRollup": rollup(main)}},
                       "stackOf": {"stack": None}}  # GitHub's stack of the bottom local PR: none
         for n, state in prs.items():
-            repository[f"p{n}"] = {"number": n, "state": "OPEN", "baseRefName": self.base, "baseRefOid": self.main,
+            repository[f"p{n}"] = {"number": n, "state": "OPEN", "body": "**Gated:** none", "baseRefName": self.base,
+                                   "baseRefOid": self.main,
                                    "headRefOid": self.pr(n), "potentialMergeCommit": {"oid": self.merge(n)}, "commits": {"nodes": [
                 {"commit": {"oid": self.pr(n), "statusCheckRollup": rollup(state)}}]}}
         stack = {"branches": [{"pr": {"number": n, "state": "OPEN"}, "isMerged": False} for n in prs]}
@@ -4767,6 +4768,8 @@ elif a[:2] == ["stack", "view"]:
     print(json.dumps(s["stack"]))
 elif a[:2] == ["repo", "view"]:
     print("main")
+elif a[:1] == ["api"] and any(arg.endswith("/timeline") for arg in a):
+    print("\n".join(json.dumps(event) for event in s.get("timeline", [])))
 else:
     sys.exit(1)
 """
@@ -4853,6 +4856,119 @@ class ReadyGate(unittest.TestCase):
         pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
         self.review(self.main, second, "--rounds", "1")
         self.assertIn("#12 has no review-loop result", self.denial("gh pr ready 2> \\\n err.txt 12") or "")
+
+    def test_a_review_app_repo_needs_the_authors_gated_line_and_its_reviewers_asked(self):
+        # DEV-4326: the author settles each gated decision on the Gated line and requests whom it
+        # names before marking ready; a skipped step was readied with nobody asked.
+        kit = pathlib.Path(self.dir, "skills", "addystack")
+        kit.mkdir(parents=True)
+        state = os.path.join(self.dir, "state")
+        os.makedirs(state)
+        self.env["ADDYSTACK_STATE"] = state
+        resolved_state(state, '{"policy": {"defaults": {"review": {"app": "acme-reviewer"}}}}', kit=kit)
+        self.review(self.main, self.head, "--rounds", "1")
+        table = ("**Decisions.** D1–D2\n\n| # | Decision |\n|---|---|\n| D1 | Store totals in cents |\n"
+                 "| D2 | Drop the legacy table |\n")
+
+        def ready(body, requests=(), events=()):
+            """`gh pr ready 12`'s denial with this body, live requests, and timeline, oldest first:
+            (event, login) or (event, login, body)."""
+            scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
+            for key in ("12", "current"):
+                scenario["prs"][key].update(body=body, author={"login": "carol"},
+                                            reviewRequests=[{"__typename": "User", "login": login} for login in requests])
+            scenario["timeline"] = [{"event": event, "login": login, "body": (rest or [None])[0]}
+                                    for event, login, *rest in events]
+            pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
+            return self.denial("gh pr ready 12")
+
+        install = ("Install request-human-review with `npx skills add olivercederborg/addystack -g --skill "
+                   "request-human-review`, then read its SKILL.md and follow its mark-ready step")
+        self.assertEqual(ready(table), "Ready gate: #12 has no Gated line: write the author's verdict on each gated "
+                                       "decision, or `**Gated:** none` when the gates found nothing. "
+                                       f"{install}, which gets the author's verdicts onto the Gated "
+                                       "line and, on their go, requests whom it names. Don't route around the gate with "
+                                       "`gh api` or the web.")
+        skill = pathlib.Path(self.dir, "skills", "request-human-review", "SKILL.md")
+        skill.parent.mkdir()
+        skill.write_text("---\nname: request-human-review\n---\n")
+        self.assertIn(f"Read `{skill.resolve()}` and follow its mark-ready step", ready(table))
+        line = table + "\n**Gated.** D1 mine · D2 review requested from `@leo`\n"
+
+        def handoff(*sent, by="carol"):
+            """The author's handoff comment, sending each (decision, [login]) or (decision, [login], wording)."""
+            block = json.dumps({"decisions": [{"id": decision, "key": f"{decision}:interface", "decision": (rest or ["call"])[0],
+                                               "ask": "a", "why": "w", "code": "x.ts:1", "reviewers": logins}
+                                              for decision, logins, *rest in sent]})
+            return ("commented", by, f"Needs a human\n<!-- addystack-handoff:v2\n{block}\n-->\n")
+        to_leo = handoff(("D2", ["leo"]))
+        # DEV-4326 review, 1a: a live request alone passed with no handoff, or one that didn't send D2 to leo.
+        self.assertIn("#12's Gated line sends decisions to review, but the author's handoff, which names each reviewer, "
+                      "hasn't posted", ready(line, requests=["leo"]))
+        self.assertIn("hasn't posted", ready(line, requests=["leo"], events=[handoff(("D2", ["leo"]), by="dave")]))
+        lacking = "#12's last handoff doesn't send D2 to anyone, though the Gated line sends it to review"
+        self.assertIn(lacking, ready(line, requests=["leo"], events=[handoff()]))
+        self.assertIn(lacking, ready(line, requests=["leo"], events=[to_leo, handoff(("D1", ["leo"]))]))
+        self.assertIn("#12's last handoff sends D2 to ann, where the Gated line names leo: run the handoff again",
+                      ready(line, requests=["leo"], events=[handoff(("D2", ["ann"]))]))
+        waiting = "#12's handoff sends decisions to leo, with no live review request, nor a review after a request made for it"
+        self.assertIn(waiting, ready(line, events=[to_leo]))
+        self.assertIsNone(ready(line, requests=["Leo"], events=[to_leo]))
+        # With one handoff, any request for them counts, once they reviewed after it.
+        self.assertIsNone(ready(line, events=[("review_requested", "leo"), to_leo, ("reviewed", "Leo")]))
+        self.assertIn(waiting, ready(line, events=[("reviewed", "leo"), to_leo]))
+        self.assertIn(waiting, ready(line, events=[("review_requested", "leo"), ("reviewed", "ann"), to_leo]))
+        # 1b: with two, by the timeline's order, so requests and comments in one second can't stand
+        # in for each other. A handoff that asks leo the same keeps leo's earlier request and review.
+        self.assertIsNone(ready(line, events=[("review_requested", "leo"), ("reviewed", "leo"), to_leo, to_leo]))
+        self.assertIsNone(ready(line, events=[to_leo, ("review_requested", "leo"), to_leo, ("reviewed", "leo")]))
+        self.assertIsNone(ready(line, events=[to_leo, ("review_requested", "leo"), ("reviewed", "leo"), to_leo]))
+        self.assertIn(waiting, ready(line, events=[to_leo, ("review_requested", "leo"), ("reviewed", "leo"),
+                                                   ("review_requested", "leo"), to_leo]))
+        # DEV-4326 review, round 3: the cutoff is each reviewer's own. leo reviewed D2 under the first
+        # handoff; the second adds D1 for casper only, so leo's request and review still stand.
+        two = table + "\n**Gated.** D1 review requested from @casper · D2 review requested from `@leo`\n"
+        first, added = handoff(("D2", ["leo"])), handoff(("D1", ["casper"]), ("D2", ["leo"]))
+        self.assertIsNone(ready(two, requests=["casper"], events=[("review_requested", "leo"), first, ("reviewed", "leo"),
+                                                                  ("review_requested", "casper"), added]))
+        # A change to leo's own D2 needs a request made for it, after the handoff before that change.
+        reworded = handoff(("D1", ["casper"]), ("D2", ["leo"], "a reworded call"))
+        self.assertIn(waiting, ready(two, requests=["casper"], events=[("review_requested", "leo"), first,
+                                                                        ("reviewed", "leo"), ("review_requested", "casper"),
+                                                                        reworded]))
+        self.assertIsNone(ready(two, requests=["casper", "leo"], events=[
+            ("review_requested", "leo"), first, ("reviewed", "leo"), ("review_requested", "casper"),
+            ("review_requested", "leo"), reworded]))
+        self.assertIsNone(ready(two, requests=["casper"], events=[
+            ("review_requested", "leo"), first, ("reviewed", "leo"), ("review_requested", "casper"),
+            ("review_requested", "leo"), reworded, ("reviewed", "leo")]))
+        # A range over a row folded into another: the handoff sends both, gated or not, so ready
+        # passes once leo is asked; a handoff missing the folded row still holds it.
+        ranged = table + "\n**Gated.** D1–D2 review requested from `@leo`\n"
+        self.assertIsNone(ready(ranged, requests=["leo"], events=[handoff(("D1", ["leo"]), ("D2", ["leo"]))]))
+        self.assertIn("doesn't send D2 to anyone", ready(ranged, requests=["leo"], events=[handoff(("D1", ["leo"]))]))
+        # "review requested" with no login: the handoff's reviewers are checked the same way.
+        unnamed = table + "\n**Gated.** D1 mine · D2 review requested\n"
+        self.assertIn("hasn't posted", ready(unnamed, requests=["bob"]))
+        self.assertIn("#12's handoff sends decisions to bob", ready(unnamed, events=[handoff(("D2", ["bob"]))]))
+        self.assertIsNone(ready(unnamed, requests=["bob"], events=[handoff(("D2", ["bob"]))]))
+        # The colon form sends every decision the handoff holds, to whom it names.
+        everything = table + "\n**Gated:** review requested from @leo\n"
+        self.assertIn("#12's last handoff sends no decision to review", ready(everything, requests=["leo"],
+                                                                                events=[handoff()]))
+        self.assertIn("sends D1 to ann, where the Gated line names leo",
+                      ready(everything, requests=["leo"], events=[handoff(("D1", ["ann"]), ("D2", ["leo"]))]))
+        self.assertIsNone(ready(everything, requests=["leo"], events=[handoff(("D1", ["leo"]), ("D2", ["leo"]))]))
+        self.assertIsNone(ready(table + "\n**Gated:** skipped by author\n"))
+        self.assertIn("#12's Gated line can't be read (the Gated line's segment 'agreed' isn't",
+                      ready(table + "\n**Gated.** agreed\n"))
+        # DEV-4326 review: a body with no Decisions rows went ready with no Gated line at all.
+        self.assertIn("#12 has no Gated line", ready("Fixes the export.\n"))
+        self.assertIsNone(ready("Fixes the export.\n\n**Gated:** none\n"))
+        # A repo with no review App needs no Gated line.
+        resolved_state(state, "{}", kit=kit)
+        self.assertIsNone(ready(table))
+        self.assertIsNone(ready("Fixes the export.\n"))
 
     def test_a_literal_loop_marks_each_of_its_prs_ready(self):
         # 10 denials Nov 10-23, 2026: `for n in 6118 6080 6081; do gh pr ready $n; done` was
@@ -5196,6 +5312,58 @@ class ReadyGate(unittest.TestCase):
         self.assertNotIn("#12", reason)
         self.review("feat", "top", "--rounds", "3")
         self.assertEqual(self.output("gh stack submit --open"), {})
+
+    def test_a_review_app_repo_checks_each_layer_a_stack_readies_and_any_pr_that_opens_ready(self):
+        # DEV-4326 review: `gh stack submit --open` and a non-draft `gh pr create` readied a PR
+        # with no Gated line, since only `gh pr ready` was checked.
+        state = os.path.join(self.dir, "state")
+        os.makedirs(state)
+        self.env["ADDYSTACK_STATE"] = state
+        resolved_state(state, '{"policy": {"defaults": {"review": {"app": "acme-reviewer"}}}}')
+        table = "| # | Decision |\n|---|---|\n| D1 | Store totals in cents |\n"
+        top = self.git("checkout", "-q", "-b", "top") or self.commit({"t": "1\n"}, "top")
+        layers = [{"name": "feat", "pr": {"number": 12, "state": "OPEN"}, "isMerged": False}]
+        self.publish(12, self.main, self.head, stack={"trunk": "main", "branches": layers + [{"name": "top", "isMerged": False}]})
+        self.review(self.main, self.head, "--rounds", "1")
+        self.review("feat", "top", "--rounds", "1")
+
+        def twelve(body):
+            scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
+            scenario["prs"]["12"].update(body=body, author={"login": "carol"}, reviewRequests=[])
+            pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
+        twelve(table)
+        reason = self.denial("gh stack submit --open")
+        self.assertIn("#12 has no Gated line", reason)
+        self.assertIn("top would open ready for review in a checkout whose policy names a review App: open it as a "
+                      "draft, run the mark-ready step, then `gh pr ready`", reason)
+        twelve(table + "\n**Gated:** skipped by author\n")
+        reason = self.denial("gh stack submit --open")
+        self.assertTrue(reason.startswith("Ready gate: top would open ready for review"), reason)
+        self.assertNotIn("#12", reason)
+        scenario = json.loads(pathlib.Path(self.scenario_path).read_text())
+        scenario["stack"]["branches"] = layers
+        pathlib.Path(self.scenario_path).write_text(json.dumps(scenario))
+        self.assertEqual(self.output("gh stack submit --open"), {})
+        # A PR that opens ready: denied unless its --body-file holds a Gated line asking for no review.
+        self.git("checkout", "-q", "feat")
+        opens = "the new PR from feat would open ready for review"
+        self.assertIn(opens, self.denial("gh pr create --fill"))
+        pathlib.Path(self.dir, "plain.md").write_text("Fixes the export.\n")
+        pathlib.Path(self.dir, "none.md").write_text("Fixes the export.\n\n**Gated:** none\n")
+        pathlib.Path(self.dir, "rows.md").write_text(table)
+        pathlib.Path(self.dir, "skipped.md").write_text(table + "\n**Gated:** skipped by author\n")
+        pathlib.Path(self.dir, "asks.md").write_text(table + "\n**Gated.** D1 review requested from @leo\n")
+        self.assertEqual(self.output(f"gh pr create --body-file {self.dir}/none.md"), {})
+        self.assertEqual(self.output(f"gh pr create --body-file {self.dir}/skipped.md"), {})
+        self.assertIn(opens, self.denial(f"gh pr create --body-file {self.dir}/plain.md"))
+        self.assertIn(opens, self.denial(f"gh pr create -F {self.dir}/rows.md"))
+        # One that asks for review needs the handoff, which can't post before the PR exists.
+        self.assertIn(opens, self.denial(f"gh pr create -F {self.dir}/asks.md"))
+        self.assertIn(opens, self.denial(f"gh pr create --body-file {self.dir}/missing.md"))
+        self.assertEqual(self.output("gh pr create --draft --fill"), {})
+        # Without a review App, none of it is checked.
+        resolved_state(state, "{}")
+        self.assertEqual(self.output("gh pr create --fill"), {})
 
     def test_fails_closed(self):
         with open(self.scenario_path, "w") as f:
