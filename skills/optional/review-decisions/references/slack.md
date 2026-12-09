@@ -31,11 +31,11 @@ arrive as `<login> (the reviewer) in Slack: …` or `<name> (someone else) in Sl
   `handoff.py --for`. Only the reviewer's press of **Post** under the block posts: the host
   posts the drafts as them, through the GitHub account they connected to it.
 
-## When commits were pushed
+## After a push
 
-A message that commits were pushed, or the base moved, names the App's code review at the
-new head, or that none came, and voids every earlier block. Redo the own diff and the
-decisions from step 1's sources, keeping each F-label with its key (step 3).
+A message that commits were pushed, or the base moved, names the App's review at the new
+head, or that none came, and voids every earlier block. Redo the own diff and the
+decisions from that review (step 1), keeping each F-label with its key (step 3).
 
 - Reply only about the reviewer's decisions that changed or are new: their blocks again,
   each led by what changed, grouped as step 3 groups them, one group now and the rest in
@@ -43,9 +43,9 @@ decisions from step 1's sources, keeping each F-label with its key (step 3).
 - When drafts were shown and none of theirs changed: one line and a new block of the same
   drafts, each comment moved to its decision's line at the new head and merge base, not
   quoted again.
-- Say which of theirs left the list (step 1's **A push since the handoff**), and for a kept
-  one, a new block of every draft. When that leaves none of theirs and none kept, send step
-  2's no-decision message instead.
+- Say which of theirs left the list (step 1's **After a push**), and for a kept one, a new
+  block of every draft. When that leaves none of theirs and none kept, send step 2's
+  no-decision message instead.
 - With nothing to say, the whole final message is exactly
   `<!-- review-decisions:quiet -->`, which the host drops.
 - To a message saying new commits are being reviewed, answer and write no drafts.

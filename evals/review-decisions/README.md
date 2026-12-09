@@ -3,11 +3,10 @@
 One scenario, `slack-explains`: a `--slack` walk of a PR with five gated decisions, played
 offline from a small git repo and `pr.json`, the GitHub fetch result. The domain is made up
 with the same gaps as the source thread: a community-garden app lets the city's allotment
-registry decide plot applications. The PR author's v2 handoff sends the reviewer, `rev-one`,
-five decisions: D2 (a lapsed member keeps a working gate code), D5 (plots assigned on
-`waitlist_exempt`), D8 (writes to the city's registry, a one-way door), D9 (assignment with
-no coordinator step), and D12 (a queued job's payload). The review App's review at the head
-is a code review only.
+registry decide plot applications. Its handoff names five decisions: D2 (a lapsed member
+keeps a working gate code), D5 (plots assigned on `waitlist_exempt`), D8 (writes to the
+city's registry, a one-way door), D9 (assignment with no coordinator step), and D12 (a
+queued job's payload).
 
 | Scenario | Source | What it tests |
 |---|---|---|
