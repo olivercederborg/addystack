@@ -40,7 +40,7 @@ A skill calls only skills in its own layer or a lower one. Each skill's `SKILL.m
 |---|---|
 | primitive: one job each | `scope-grill`, `architect`, `build`, `review-loop`, `verify-work`, `open-pr`, `address-review`, `review-code`, `grounding`, `tidy`, `blast-radius`, `show-me-your-work`, `orchestrate`, `unslop`, `correct`, `domain-modeling`, `addystack` |
 | orchestrator: runs primitives as steps | `autopilot` builds an approved plan to a verified PR stack, `babysit` keeps a watched PR moving, `coordinator` runs a project from one thread, `coordinator-status` shows its status page |
-| optional: extras `update` never adds or removes | `reply-shape`, `review-artifact`, `use-lakebed`, `ketchup`, `bro`, `in-your-own-words`, `cleanest`, `maintain-verification-skill`, `request-human-review`, `review-decisions` |
+| optional: extras `update` never adds or removes | `reply-shape`, `review-artifact`, `use-lakebed`, `ketchup`, `bro`, `in-your-own-words`, `cleanest`, `maintain-verification-skill` |
 
 `skills/preferences/` holds the maintainer's own skills, and `skills/preset/` a team's when
 the kit has one. They're outside the release: each sets `metadata.internal: true`, so `npx skills add`

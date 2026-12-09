@@ -120,7 +120,7 @@ class SkillRefs(Doctor):
     # A machine after a branch test: 8 optional skills added from a closed PR's branch, which
     # `skills update` kept fetching, beside the kit's own entries without a ref.
     BRANCH = ["bro", "cleanest", "in-your-own-words", "ketchup", "maintain-verification-skill", "reply-shape",
-              "review-artifact", "review-decisions"]
+              "review-artifact", "use-lakebed"]
 
     def lock(self, skills):
         entries = {name: {"source": "olivercederborg/addystack", "sourceType": "github", **entry}
