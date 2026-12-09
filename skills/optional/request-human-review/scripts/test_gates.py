@@ -1,5 +1,5 @@
-"""gates.py: the GATES.json shape, its coverage of the PR's Decisions table, and the author's
-verdicts on the Gated line."""
+"""gates.py: the GATES.json shape, its coverage of the PR's Decisions table, and the rule an
+unattended reviewer follows."""
 import io
 import json
 import pathlib
@@ -10,7 +10,6 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import gated_line  # noqa: E402
 import gates  # noqa: E402
 import verdicts  # noqa: E402
 
@@ -24,8 +23,6 @@ BODY = """## Review guide
 | D1 | Store totals in cents | 🧑 human · plan | floats | — | `db/schema.ts:12` |
 | D2 | Reuse the export query | 🤖 agent · build | a new query | — | `export.ts:4` |
 """
-# BODY with the author's verdict on D1, the one decision the tests below gate.
-SETTLED = BODY + '\n**Gated.** D1 agreed with Casper in person\n'
 
 
 def verdict(*decisions, sensitive=()):
@@ -87,139 +84,90 @@ class Check(unittest.TestCase):
     def test_current_adds_a_changed_diff_only_once_the_verdict_matches_the_pr(self):
         judged = verdict(decision('D1', 'interface'), decision('D2'))
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: False):
-            self.assertEqual(gates.current(judged, SETTLED, BASE, HEAD),
+            self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
                              [f"the PR's diff against its base is not the one the gates judged from {BASE}; review it again"])
-            self.assertEqual(gates.current(judged, SETTLED, BASE, BASE), [f'the verdict judged {HEAD}, but the head is {BASE}'])
+            self.assertEqual(gates.current(judged, BODY, BASE, BASE), [f'the verdict judged {HEAD}, but the head is {BASE}'])
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
-            self.assertEqual(gates.current(judged, SETTLED, BASE, HEAD), [])
-            # The same verdict without the author's says so last.
-            self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
-                             ['D1 (architectural or interface decision) has no verdict on the Gated line: ask the author'])
+            self.assertEqual(gates.current(judged, BODY, BASE, HEAD), [])
         # A lockfile the PR changes needs a dependencies area, so an empty list can't skip it.
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': ['apps/web/bun.lock']):
-            self.assertEqual(gates.current(judged, SETTLED, BASE, HEAD),
+            self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
                              ['apps/web/bun.lock changes dependencies: sensitive needs a dependencies entry'])
             listed = verdict(decision('D1', 'interface'), decision('D2'),
                              sensitive=[{'area': 'dependencies', 'code': 'package.json:12'}])
-            self.assertEqual(gates.current(listed, SETTLED, BASE, HEAD), [])
+            self.assertEqual(gates.current(listed, BODY, BASE, HEAD), [])
         # Once the verdict matches the PR, money movement needs its one-way door too.
         sensitive = verdict(decision('D1', 'interface'), decision('D2'), sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
-            self.assertEqual(len(gates.current(sensitive, SETTLED, BASE, HEAD)), 1)
-            self.assertIn('money-movement at pay.ts:3 is a one-way door', gates.current(sensitive, SETTLED, BASE, HEAD)[0])
+            self.assertEqual(len(gates.current(sensitive, BODY, BASE, HEAD)), 1)
+            self.assertIn('money-movement at pay.ts:3 is a one-way door', gates.current(sensitive, BODY, BASE, HEAD)[0])
 
     def test_current_asks_a_crowded_verdict_for_a_split(self):
         crowded = verdict(*(decision(f'D{n}', 'interface') for n in range(1, 7)))
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
-            rows = ''.join(f'| D{n} | call |\n' for n in range(1, 7))
-            self.assertEqual(gates.current(crowded, rows + '**Gated:** skipped by author', BASE, HEAD),
+            self.assertEqual(gates.current(crowded, '', BASE, HEAD),
                              ['6 decisions need a person: name a direction to split the PR in split'])
 
     def test_a_pr_without_a_table_needs_only_what_the_diff_shows(self):
         self.assertEqual(gates.check(verdict(), '**Decisions.** N/A', HEAD), [])
 
 
-class Unsettled(unittest.TestCase):
-    """The author's verdict settles a gated decision, whatever it says: only a missing one fails."""
-    GATED = verdict(decision('D1', 'interface'), decision('D2', 'one-way-door'), decision('D3'))
+class Decide(unittest.TestCase):
+    def test_a_held_finding_requests_changes_whatever_else_holds(self):
+        for gated in (verdict(), verdict(decision('D1', 'one-way-door'))):
+            self.assertEqual(gates.decide(gated, True, 'ran'), 'request-changes')
 
-    def unsettled(self, body, judged=None):
-        return gates.unsettled(judged or self.GATED, gated_line.read(body))
+    def test_a_gate_needs_a_human(self):
+        self.assertEqual(gates.decide(verdict(decision('D1', 'product'), decision('D2')), False, 'ran'), 'needs-human')
 
-    def test_skipped_by_author_settles_every_gated_decision(self):
-        self.assertEqual(self.unsettled('**Gated:** skipped by author'), [])
-        many = verdict(*(decision(f'D{n}', 'pattern') for n in range(1, 9)))
-        self.assertEqual(self.unsettled('**Gated:** skipped by author', many), [])
+    def test_with_no_gate_or_held_finding_it_approves(self):
+        clear = verdict(decision('D2'), sensitive=[{'area': 'auth', 'code': 'auth.ts:1'}])
+        self.assertEqual(gates.decide(clear, False, 'ran'), 'approve')
 
-    def test_a_verdict_the_agent_disagrees_with_still_settles_it(self):
-        self.assertEqual(self.unsettled('**Gated.** D1 mine · D2 not a one-way door, my call'), [])
+    def test_a_missing_second_opinion_needs_a_human_only_where_the_pr_is_sensitive_or_gated(self):
+        clear = verdict(decision('D2'))
+        self.assertEqual(gates.decide(clear, False, 'ran'), 'approve')
+        self.assertEqual(gates.decide(clear, False, 'not-needed'), 'approve')
+        self.assertEqual(gates.decide(clear, False, 'missing'), 'approve')
+        self.assertEqual(gates.decide(clear, True, 'missing'), 'request-changes')
+        sensitive = verdict(decision('D2'), sensitive=[{'area': 'dependencies', 'code': 'package.json:4'}])
+        self.assertEqual(gates.decide(sensitive, False, 'ran'), 'approve')
+        self.assertEqual(gates.decide(sensitive, False, 'missing'), 'needs-human')
+        self.assertEqual(gates.decide(verdict(decision('D1', 'pattern')), False, 'missing'), 'needs-human')
+        self.assertEqual([gates.second_opinion_needs_human(sensitive, status) for status in gates.SECOND_OPINION],
+                         [False, False, True])
+        self.assertFalse(gates.second_opinion_needs_human(clear, 'missing'))
+        with self.assertRaises(ValueError):
+            gates.decide(clear, False, 'skipped')
+        text = gates.section(sensitive, 'Codex is not signed in')
+        self.assertIn('**Needs a human.** A person approves this PR:', text)
+        self.assertIn("- **Second opinion** · the other provider's review didn't run (Codex is not signed in)", text)
 
-    def test_a_missing_verdict_or_line_fails_naming_each_decision(self):
-        self.assertEqual(self.unsettled('**Gated.** D1 mine'),
-                         ['D2 (one-way door) has no verdict on the Gated line: ask the author'])
-        self.assertEqual(self.unsettled('No Gated line.'),
-                         ['D1 (architectural or interface decision) has no verdict on the Gated line: ask the author',
-                          'D2 (one-way door) has no verdict on the Gated line: ask the author'])
-        # Nothing gated needs no verdict, line or not.
-        self.assertEqual(self.unsettled('', verdict(decision('D3'))), [])
+    def test_section_names_each_gated_decision_with_its_gate_and_code(self):
+        text = gates.section(verdict(decision('D1', 'interface', 'db/schema.ts:12'), decision(None, 'pattern'), decision('D2'),
+                                     decision('D3', 'feature-flag', 'flags.ts:9')))
+        self.assertIn('- **D1** · architectural or interface decision: D1 call · `db/schema.ts:12` · adds a column', text)
+        self.assertIn('- **Not in the Decisions table** · new or changed pattern: found call', text)
+        self.assertIn('- **D3** · feature flag change: D3 call · `flags.ts:9`', text)
+        self.assertNotIn('D2', text)
 
-    def test_none_fails_while_anything_is_gated(self):
-        self.assertEqual(self.unsettled('**Gated:** none'),
-                         ['the Gated line says none, but 2 decisions need a person: D1, D2'])
-        self.assertEqual(self.unsettled('**Gated:** None', verdict(decision('D3'))), [])
+    def test_section_is_empty_with_nothing_gated_and_no_split(self):
+        self.assertEqual(gates.section(verdict(decision('D2'))), '')
+        self.assertEqual(gates.section({**verdict(decision('D2')), 'split': None}), '')
 
-    def test_a_range_verdict_covers_its_decisions(self):
-        self.assertEqual(self.unsettled('**Gated.** D1–D2 agreed with Casper in person'), [])
-        self.assertEqual(self.unsettled('**Gated.** D1-D2 review requested from `@leo`'), [])
-
-    def test_a_gated_decision_without_a_decisions_row_needs_one_whatever_the_verdict(self):
-        # DEV-4326 review: a colon-form verdict let a gated decision with no D-number through.
-        found = verdict(decision('D1', 'interface'), decision(None, 'pattern', 'lint.ts:4'))
-        no_row = ('"found call" at lint.ts:4 (new or changed pattern) needs a person but has no Decisions row: give it '
-                  'the next free D<n> and a row, then ask the author for its verdict')
-        for line in ('**Gated.** D1 mine', '**Gated:** skipped by author', '**Gated:** review requested from @leo',
-                     '**Gated:** none', None):
-            with self.subTest(line=line):
-                self.assertEqual(self.unsettled(line or '', found)[:1], [no_row])
-        self.assertEqual(self.unsettled('', verdict(decision(None, 'pattern', 'lint.ts:4'))), [no_row])
-
-    def test_a_gated_d_number_without_a_row_in_the_table_fails_check_whatever_the_verdict(self):
-        judged = verdict(decision('D1', 'interface'), decision('D2'), decision('D3', 'product', 'app.tsx:9'))
-        missing = 'D3 needs a person but has no row in the Decisions table: add its row'
-        for line in ('**Gated.** D1 mine · D3 review requested from @leo', '**Gated:** skipped by author',
-                     '**Gated:** review requested from @leo'):
-            with self.subTest(line=line):
-                self.assertEqual(gates.check(judged, BODY + '\n' + line + '\n', HEAD), [missing])
-        # An ungated decision with no row needs none.
-        self.assertEqual(gates.check(verdict(decision('D1', 'interface'), decision('D2'), decision('D3')), BODY, HEAD), [])
-
-    def test_current_names_a_line_it_cannot_read(self):
-        with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
-                patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
-            self.assertEqual(gates.current(verdict(decision('D1', 'interface'), decision('D2')),
-                                           BODY + '\n**Gated.** agreed\n', BASE, HEAD),
-                             ["the Gated line's segment 'agreed' isn't `D<n>(, D<n>)* <verdict>`"])
-
-
-class Settle(unittest.TestCase):
-    """settle() folds the body's own line, then the segments."""
-
-    def settle(self, body, segments):
-        edits = []
-        def gh(*arguments):
-            if arguments[:2] == ('pr', 'view'):
-                return json.dumps({'body': body})
-            edits.append((arguments, pathlib.Path(arguments[-1]).read_text()))
-            return ''
-        with patch.object(gates, '_gh', gh):
-            written = gates.settle(7, segments)
-        return written, edits
-
-    def test_it_writes_the_line_under_the_table_and_returns_it(self):
-        written, edits = self.settle(BODY, ['D1 review requested from @leo'])
-        self.assertEqual(written, '**Gated.** D1 review requested from `@leo`')
-        self.assertEqual([arguments[:3] for arguments, _ in edits], [('pr', 'edit', '7')])
-        self.assertEqual(edits[0][1], BODY + '\n**Gated.** D1 review requested from `@leo`\n')
-
-    def test_segments_fold_over_the_bodys_own_line(self):
-        written, _ = self.settle(SETTLED.replace('D1 agreed with Casper in person', 'D1 mine'), ['D3 within my expertise'])
-        self.assertEqual(written, '**Gated.** D1 mine · D3 within my expertise')
-        written, _ = self.settle(BODY, ['D2 mine', 'D1 agreed with Casper in person'])
-        self.assertEqual(written, '**Gated.** D1 agreed with Casper in person · D2 mine')
-        written, _ = self.settle(BODY, ['D2 mine', 'skipped by author'])
-        self.assertEqual(written, '**Gated:** skipped by author')
-
-    def test_a_line_already_as_written_is_not_written_again(self):
-        written, edits = self.settle(SETTLED, [])
-        self.assertEqual((written, edits), ('**Gated.** D1 agreed with Casper in person', []))
-
-    def test_nothing_to_write_is_refused(self):
-        with self.assertRaisesRegex(ValueError, 'no Gated verdict'):
-            self.settle(BODY, [])
+    def test_a_split_is_its_own_paragraph_after_any_needs_a_human_block(self):
+        split = 'partner writes (D4, D5) apart from\n- the access rules (D6, D21)'
+        self.assertEqual(gates.section({**verdict(decision('D2')), 'split': split}),
+                         '**Consider splitting.** partner writes (D4, D5) apart from - the access rules (D6, D21)\n')
+        text = gates.section({**verdict(decision('D1', 'interface')), 'split': split})
+        block, paragraph = text.split('\n\n**Consider splitting.** ')
+        self.assertTrue(block.startswith('**Needs a human.** These decisions'))
+        self.assertTrue(block.endswith('- **D1** · architectural or interface decision: D1 call · `a.ts:1` · adds a column'))
+        self.assertEqual(paragraph, 'partner writes (D4, D5) apart from - the access rules (D6, D21)\n')
 
 
 class Crowded(unittest.TestCase):
@@ -251,6 +199,7 @@ class MoneyMovement(unittest.TestCase):
                 self.assertEqual(len(gates.doors(verdict(decision(None, gate, code), sensitive=paying['sensitive']))), 1)
         gated = verdict(decision(None, 'one-way-door', 'pay.ts:3'), sensitive=paying['sensitive'])
         self.assertEqual(gates.doors(gated), [])
+        self.assertEqual(gates.decide(gated, False, 'ran'), 'needs-human')
 
     def test_a_change_that_keeps_its_behavior_needs_no_one_way_door_and_an_omitted_flag_is_false(self):
         moved = verdict(decision(None, code='pay.ts:3'), sensitive=[
@@ -265,7 +214,7 @@ class MoneyMovement(unittest.TestCase):
                          sensitive=[{'area': 'money-movement', 'code': 'pay.ts:3'}])
         with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                 patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
-            self.assertEqual(gates.current(judged, SETTLED, BASE, HEAD),
+            self.assertEqual(gates.current(judged, BODY, BASE, HEAD),
                              [money_door('pay.ts:3'),
                               'D2 is folded into another row at money-movement pay.ts:3: a money one-way door is never '
                               'folded, so give it its own one-way-door entry'])
@@ -292,7 +241,7 @@ class MoneyMovement(unittest.TestCase):
             judged = verdict(decision('D1', gate, 'pay.ts:3'), decision('D2'), sensitive=sensitive)
             with patch.object(gates, 'same_diff', lambda judged_base, base, head: True), \
                     patch.object(gates, 'lockfiles', lambda base, head, cwd='.': []):
-                return gates.current(judged, SETTLED, BASE, HEAD)
+                return gates.current(judged, BODY, BASE, HEAD)
         moved = current([{'area': 'concurrency', 'code': 'pay.ts:3', 'keeps_behavior': True}])
         self.assertEqual(len(moved), 1)
         self.assertIn('D1 is a one-way door at pay.ts:3, but the change there keeps its behavior', moved[0])
@@ -307,6 +256,7 @@ class MoneyMovement(unittest.TestCase):
         touching = verdict(decision(None), sensitive=[{'area': area, 'code': 'a.ts:1'}
                                                       for area in gates.AREAS if area != 'money-movement'])
         self.assertEqual(gates.doors(touching), [])
+        self.assertEqual(gates.decide(touching, False, 'ran'), 'approve')
 
     def test_a_draft_rule_upstream_of_money_movement_needs_no_one_way_door(self):
         # A rule for when an imported file becomes a draft bill: a draft moves no money, so the
@@ -314,6 +264,7 @@ class MoneyMovement(unittest.TestCase):
         draft = decision(None, code='handler.ts:143')
         untagged = verdict(draft)
         self.assertEqual(gates.doors(untagged), [])
+        self.assertEqual(gates.decide(untagged, False, 'missing'), 'approve')
         # Tagged as money movement, it needs the one-way door the example says it isn't.
         tagged = verdict(draft, sensitive=[{'area': 'money-movement', 'code': 'handler.ts:143'}])
         self.assertIn('money-movement at handler.ts:143 is a one-way door', gates.doors(tagged)[0])
@@ -491,25 +442,33 @@ class OwnDiff(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
+    def test_decide_tells_an_author_what_an_unattended_reviewer_would_do(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = pathlib.Path(folder.name) / 'GATES.json'
+        path.write_text(json.dumps(verdict(decision('D1', 'interface'))))
+        script = pathlib.Path(gates.__file__)
+        result = subprocess.run([sys.executable, str(script), 'decide', str(path)], capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout), (0, 'needs a human: D1\n'))
+
     def test_check_refuses_money_movement_until_it_is_gated(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = pathlib.Path(folder.name) / 'GATES.json'
         sensitive = [{'area': 'money-movement', 'code': 'pay.ts:3'}]
-        settled = '| D1 | Pay out on approval |\n\n**Gated:** skipped by author'
-        pr = json.dumps({'body': settled, 'headRefOid': HEAD, 'baseRefOid': BASE})
+        pr = json.dumps({'body': '', 'headRefOid': HEAD, 'baseRefOid': BASE})
         gh = lambda *arguments, **options: subprocess.CompletedProcess(arguments, 0, stdout=pr)
         with patch.object(gates.subprocess, 'run', gh), patch.object(gates, 'same_diff', lambda *arguments: True), \
                 patch('sys.stdout', new_callable=io.StringIO) as printed:
-            path.write_text(json.dumps(verdict(decision('D1', code='pay.ts:3'), sensitive=sensitive)))
+            path.write_text(json.dumps(verdict(decision(None, code='pay.ts:3'), sensitive=sensitive)))
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
             # Only a one-way-door gate covers it.
-            path.write_text(json.dumps(verdict(decision('D1', 'pattern', 'pay.ts:3'), sensitive=sensitive)))
+            path.write_text(json.dumps(verdict(decision(None, 'pattern', 'pay.ts:3'), sensitive=sensitive)))
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
-            path.write_text(json.dumps(verdict(decision('D1', 'one-way-door', 'pay.ts:3'), sensitive=sensitive)))
+            path.write_text(json.dumps(verdict(decision(None, 'one-way-door', 'pay.ts:3'), sensitive=sensitive)))
             self.assertEqual(gates.main(['check', '7', str(path)]), 0)
             # A gated verdict for an older head still fails.
-            pr = json.dumps({'body': settled, 'headRefOid': BASE, 'baseRefOid': BASE})
+            pr = json.dumps({'body': '', 'headRefOid': BASE, 'baseRefOid': BASE})
             self.assertEqual(gates.main(['check', '7', str(path)]), 1)
         self.assertIn('money-movement at pay.ts:3 is a one-way door: it needs a one-way-door decision', printed.getvalue())
 
@@ -540,36 +499,6 @@ class Cli(unittest.TestCase):
                     patch('sys.stdout', new_callable=io.StringIO) as printed:
                 self.assertEqual(gates.main(['check', '7', str(path)]), 0)
                 self.assertEqual(printed.getvalue(), f'{path} covers the PR at {HEAD}\n' + hint)
-
-    def test_settle_and_line_read_and_write_the_prs_body(self):
-        body = {'body': BODY}
-        def gh(*arguments):
-            if arguments[:2] == ('pr', 'view'):
-                return json.dumps(body)
-            body['body'] = pathlib.Path(arguments[-1]).read_text()
-            return ''
-        with patch.object(gates, '_gh', gh), patch('sys.stdout', new_callable=io.StringIO) as printed, \
-                patch('sys.stderr', new_callable=io.StringIO) as errors:
-            self.assertEqual(gates.main(['line', '7']), 1)
-            self.assertEqual(gates.main(['settle', '7', 'D1–D2 mine', 'D2 review requested from @leo']), 0)
-            self.assertEqual(gates.main(['line', '7']), 0)
-        self.assertEqual(errors.getvalue(), '#7 has no Gated line\n')
-        settled, parsed = printed.getvalue().split('\n', 1)
-        self.assertEqual(settled, '**Gated.** D1 mine · D2 review requested from `@leo`')
-        self.assertEqual(json.loads(parsed), {'everything': None, 'verdicts': {
-            'D1': {'text': 'mine', 'reviewers': []},
-            'D2': {'text': 'review requested from `@leo`', 'reviewers': ['leo']}}})
-
-    def test_settle_never_writes_an_option_as_a_verdict(self):
-        def gh(*arguments):
-            raise AssertionError(f'settle ran gh {arguments} on a usage error')
-        for arguments in (['settle', '7', '--log'], ['settle', '7', '--dry-run', 'D1 mine'],
-                          ['settle', '7', '-h'], ['settle', '7', 'D1 mine', '-n'],
-                          ['settle', '7', '--log', 'log.tsv', '--send']):
-            with self.subTest(arguments), patch.object(gates, '_gh', gh), \
-                    patch('sys.stderr', new_callable=io.StringIO) as errors:
-                self.assertEqual(gates.main(arguments), 2)
-                self.assertIn('gates.py settle N SEGMENT...', errors.getvalue())
 
 
 if __name__ == '__main__':

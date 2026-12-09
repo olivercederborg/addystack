@@ -6,28 +6,6 @@ you had.
 
 ## Unreleased
 
-- **The PR's author asks for human review**: request-human-review is now the author's
-  mark-ready step. The author's agent finds the gated decisions, and the author gives each
-  a verdict on the PR's Gated line under the Decisions table, such as ``**Gated.** D1, D2
-  agreed with a teammate in person · D4 review requested from `@leo` ``, or `**Gated:**
-  skipped by author`. `gates.py settle` writes the line, and `gates.py check` fails until
-  every gated decision has a verdict, whatever it says. A verdict that asks for review sends
-  the handoff on the author's go, while the PR is still a draft: a review request to each
-  reviewer, then a comment with a v2 block that gives each decision its reviewer; `review
-  requested` alone asks the first candidate `.github/REVIEWERS` lists for the area, or the
-  second when the first wrote the PR. In a repo whose policy names a review App, every PR
-  needs exactly one Gated line, starting its own line, `**Gated:** none` when the gates found
-  nothing, and no example of it elsewhere in the body, even in a fence or a comment:
-  `ready-gate` denies `gh pr ready` on a PR body without one, or whose review verdicts the
-  author's last handoff doesn't send to the people named, or whose reviewers have no
-  request. `merge-gate` reads no Gated line, so PRs marked ready before this still merge.
-  `ready-gate` checks each open layer `gh stack submit --open` readies the same way, and
-  denies a PR that would open ready (`gh pr create` without `--draft`, or a stack's new
-  layer) unless its `--body-file` holds a Gated line that sends nothing to review.
-  review-decisions walks each reviewer through the decisions the author sent them. The
-  unattended reviewer's path goes: `gates.py decide`, the scored reviewer pick and
-  `standing.py`, REVIEWERS' settings block (still read as comments), and v1 handoff blocks,
-  which are no longer read.
 - **`addystack doctor` names kit skills stuck on another branch**: `skills update` fetches
   each skill at the ref it was added from, so skills added from a branch to test it, as
   `npx skills add <kit repo>#<branch>` does, stayed on that branch after every update,

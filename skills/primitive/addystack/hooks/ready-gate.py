@@ -5,17 +5,6 @@ review, and deny it unless review-loop recorded a result for that PR's diff in
 verify-work's store (verdicts.py `review`): the rounds it ran, or a skip with its reason.
 A result matches on patch-id, as a verdict does, so a clean rebase keeps it and a new
 commit needs another. A skip passes, and the user sees its reason.
-In a checkout whose policy names a review App (resolved.py), a `gh pr ready` also needs the
-PR body's Gated line (gated_line.py), the author's verdicts, or `**Gated:** none` when the
-gates found nothing, whatever the body's Decisions rows. When the line
-sends any decision to review, the author's last handoff comment must send each such decision
-to the logins the line names, and each of its reviewers needs a live review request, or a
-request they answered with a review, made after the handoff before the last one that changed
-what they're asked, in the PR's timeline order. `gh stack submit --open` checks each open PR it readies the same way.
-There, a PR that would open ready (`gh pr create` without `--draft`, or a stack submit's new
-layer) is denied unless its `--body-file` holds a Gated line that sends nothing to review: it
-opens as a draft, takes the mark-ready step, then `gh pr ready`. The author's agent writes the line and the requests
-with request-human-review's mark-ready step, which the denial names.
 In Nov 2026, R58 found no review-loop at all on three work-repo PRs a teammate later
 caught bugs in, and on a doc stack it ran on one layer but not the ones the teammate
 commented on. R59 found that review-loop's text catches those bugs when it runs at the
@@ -35,22 +24,13 @@ heredoc, a create or submit aimed at a repo other than `origin` (`-R`, `GH_REPO`
 through `workdir`, and a hook timeout, which Codex lets through. `gh stack submit` without
 `--auto` in a terminal opens an editor whose new PRs default to ready; agents run it
 without a terminal, which opens drafts."""
-import json, os, pathlib, re, signal, subprocess, sys, urllib.parse
+import json, os, re, signal, subprocess, sys
 
 from shell_dirs import (ASSIGNMENT, BRANCH_MOVES, HEREDOC, LEADS, QUOTED, Walk, gh_flag, gh_options, gh_switch, joined,
                         origin, same_repo, unreadable)
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RECORD = os.path.join(HERE, "verdicts.py").replace(os.path.expanduser("~"), "~", 1)
-# The block request-human-review's handoff.py ends its comment with: v2 JSON naming each reviewer.
-HANDOFF = re.compile(r"<!-- addystack-handoff:v2\n(.*?)\n-->", re.S)
-# What a reviewer is asked of a handoff decision, as request-human-review's handoff.py CONTENT names it.
-THEIRS = ("key", "decision", "ask", "why", "code")
-# What a denial says a PR body lacks: the line every PR there needs, the gates' finding or none.
-NO_LINE = ("has no Gated line: write the author's verdict on each gated decision, or `**Gated:** none` when the "
-           "gates found nothing")
-# What the Gated check reads of an open PR, from `gh pr view`.
-PR_FIELDS = "number,url,baseRefName,baseRefOid,headRefOid,body,reviewRequests,author"
 # Under the manifest's 60 s, so a slow check still denies; tests shorten it.
 SECONDS = int(os.environ.get("READY_GATE_SECONDS", "45"))
 
@@ -195,14 +175,13 @@ if not readies:
     sys.exit(0)
 
 
-def deny(*reasons, then=None):
-    then = then or (f"Run review-loop on each to its end, which records it, or record a skip with its reason: "
-                    f"`python3 {RECORD} review <base> <head> --skip '<reason>'`")
+def deny(*reasons):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
-        "permissionDecisionReason": f"Ready gate: {'; '.join(reasons)}. {then}. Don't route around the gate with "
-                                    "`gh api` or the web.",
+        "permissionDecisionReason": f"Ready gate: {'; '.join(reasons)}. Run review-loop on each to its end, which "
+                                    f"records it, or record a skip with its reason: `python3 {RECORD} review <base> "
+                                    "<head> --skip '<reason>'`. Don't route around the gate with `gh api` or the web.",
     }}))
     sys.exit(0)
 
@@ -227,15 +206,13 @@ def run(cwd, *cmd):
 
 
 def targets(kind, args, cwd):
-    """The checkout to check in, and (label, base, head, pr) for each PR the command marks
-    ready: base and head as refs or SHAs, and pr what the Gated check reads: for a `gh pr
-    ready`, the PR as `gh pr view` reads PR_FIELDS; for a stack's open layer, {'number'}; for a
-    PR the command opens, {'new': True, 'body'}, its `--body-file`'s text, or None when unknown."""
+    """The checkout to check in, and (label, base, head) for each PR the command marks ready,
+    as refs or SHAs."""
     repo = gh_flag(args, "-R", "--repo")
     if kind == "ready":
         positional = gh_options(args)[1]
         pr = json.loads(run(cwd, "gh", "pr", "view", *positional[:1], *(["-R", repo] if repo else []),
-                            "--json", PR_FIELDS))
+                            "--json", "number,url,baseRefName,baseRefOid,headRefOid"))
         # A PR another repo holds (-R, GH_REPO, its URL, or gh's pick in a fork's clone) is fetched from it.
         home = re.sub(r"/pull/\d+/?$", "", pr["url"])
         # A ready that names its repo (-R, GH_REPO) and runs outside any checkout, as `cd ~ && gh
@@ -254,7 +231,7 @@ def targets(kind, args, cwd):
         remote = origin(cwd)
         source = "origin" if remote.strip() and same_repo(remote, home) else home + ".git"
         run(cwd, "git", "fetch", "--quiet", "--no-tags", source, pr["baseRefName"], f"pull/{pr['number']}/head")
-        return cwd, [(f"#{pr['number']}", pr["baseRefOid"], pr["headRefOid"], pr)]
+        return cwd, [(f"#{pr['number']}", pr["baseRefOid"], pr["headRefOid"])]
     if kind == "create":
         # gh's own picks: --head names a pushed branch it won't push; the base is --base,
         # then the branch's gh-merge-base config, then the default branch.
@@ -268,14 +245,8 @@ def targets(kind, args, cwd):
         refs = [base] + ([branch] if named else [])
         run(cwd, "git", "fetch", "--quiet", "--no-tags", "origin",
             *(f"+refs/heads/{ref}:refs/remotes/origin/{ref}" for ref in refs))
-        body, given = None, gh_flag(args, "-F", "--body-file")
-        if given and given != "-":
-            try:
-                body = pathlib.Path(cwd, given).read_text()
-            except (OSError, UnicodeDecodeError):
-                pass
         return cwd, [(f"the new PR from {branch}", f"refs/remotes/origin/{base}",
-                      f"refs/remotes/origin/{branch}" if named else branch, {"new": True, "body": body})]
+                      f"refs/remotes/origin/{branch}" if named else branch)]
     remote = gh_flag(args, "--remote") or "origin"
     stack = json.loads(run(cwd, "gh", "stack", "view", "--json"))
     trunk = stack["trunk"]
@@ -285,181 +256,22 @@ def targets(kind, args, cwd):
         if branch.get("isMerged") or branch.get("isQueued"):
             continue
         pr = branch.get("pr") or {}
-        found.append((f"#{pr['number']}" if pr.get("number") else branch["name"], parent, branch["name"],
-                      {"number": pr["number"]} if pr.get("number") else {"new": True, "body": None}))
+        found.append((f"#{pr['number']}" if pr.get("number") else branch["name"], parent, branch["name"]))
         parent = branch["name"]
     return cwd, found
 
 
-def timeline(pr, cwd):
-    """The PR's review requests, reviews and comments, oldest first: [{event, login, body}]."""
-    url = pr["url"].rstrip("/")
-    owner, name = url.split("/")[-4:-2]
-    host = urllib.parse.urlparse(url).hostname
-    events = run(cwd, "gh", "api", *(["--hostname", host] if host and host != "github.com" else []), "--paginate",
-                 f"repos/{owner}/{name}/issues/{pr['number']}/timeline", "--jq",
-                 '.[] | select(.event == "review_requested" or .event == "reviewed" or .event == "commented") '
-                 '| {event, login: (if .event == "review_requested" then .requested_reviewer.login '
-                 'else (.user.login // .actor.login) end), body: (if .event == "commented" then .body else null end)} '
-                 '| tojson')
-    return [json.loads(event) for event in events.splitlines() if event.strip()]
-
-
-def handoffs(events, author):
-    """[(index, decisions)] for each comment the PR's author wrote that ends in a v2 handoff
-    block, in the timeline's order: its own index orders it against each request and review."""
-    found = []
-    for index, event in enumerate(events):
-        if event["event"] == "commented" and (event.get("login") or "").lower() == author.lower():
-            for block in HANDOFF.findall(event.get("body") or "")[-1:]:
-                try:
-                    decisions = json.loads(block)["decisions"]
-                    found.append((index, [{**decision, "id": decision["id"], "reviewers": list(decision["reviewers"])}
-                                          for decision in decisions]))
-                except (ValueError, KeyError, TypeError):
-                    pass
-    return found
-
-
-def theirs(decisions, login):
-    """What a handoff asks login: the THEIRS fields of each decision sent to them, sorted. Who
-    else reviews a decision isn't theirs, as in handoff.py's theirs()."""
-    return sorted(tuple(str(decision.get(field)) for field in THEIRS) for decision in decisions
-                  if any(name.lower() == login.lower() for name in decision["reviewers"]))
-
-
-def cutoff(posted, login):
-    """The timeline index login's request must come after: the handoff before the last one that
-    changed what login is asked, as its request is made just before that comment posts; -1
-    when that one is the first. A handoff that changed only others' decisions moves nothing."""
-    since, before = -1, []
-    for at, (_, decisions) in enumerate(posted):
-        asked = theirs(decisions, login)
-        if asked != before:
-            since = posted[at - 1][0] if at else -1
-        before = asked
-    return since
-
-
-def asked_for(events, login, since):
-    """Whether login's latest review request comes after index since, and a review of theirs
-    after it: a request made for what the author's handoffs last asked them, which they answered."""
-    requests = [index for index, event in enumerate(events) if event["event"] == "review_requested"
-                and (event.get("login") or "").lower() == login.lower()]
-    return bool(requests) and requests[-1] > since and any(
-        event["event"] == "reviewed" and (event.get("login") or "").lower() == login.lower()
-        for event in events[requests[-1] + 1:])
-
-
-def ungated(label, pr, cwd):
-    """Why a PR can't go ready yet in a checkout whose policy names a review App: its body needs
-    the Gated line, `**Gated:** none` when the gates found nothing. When the line sends any
-    decision to review, the author's last handoff must hold each such decision, with the
-    logins the line names; and each reviewer it names needs a live request, or a request they
-    answered with a review, made after the handoff before the last one that changed what
-    they're asked. The timeline's order, not its times, says what came after what."""
-    if not resolved.policy(cwd).review:
-        return []
-    try:
-        line = gated_line.read(pr.get("body") or "")
-    except ValueError as error:
-        return [f"{label}'s Gated line can't be read ({error})"]
-    if line is None:
-        return [f"{label} {NO_LINE}"]
-    asking = review_asks(line)
-    if not asking:
-        return []
-    events = timeline(pr, cwd)
-    posted = handoffs(events, (pr.get("author") or {}).get("login") or "")
-    if not posted:
-        return [f"{label}'s Gated line sends decisions to review, but the author's handoff, which names each reviewer, "
-                "hasn't posted"]
-    sent = {decision["id"]: decision["reviewers"] for decision in posted[-1][1]}
-    if None in asking:
-        # The colon form sends every decision the handoff holds, each to whom it names.
-        if not sent:
-            return [f"{label}'s last handoff sends no decision to review, though the Gated line does: run the handoff "
-                    "again"]
-        wanted, lines = dict(sent), {decision: asking[None] for decision in sent}
-    else:
-        wanted, lines = {decision: sent.get(decision) or [] for decision in asking}, asking
-        lacking = [decision for decision, logins in wanted.items() if not logins]
-        if lacking:
-            return [f"{label}'s last handoff doesn't send {', '.join(lacking)} to anyone, though the Gated line sends "
-                    f"{'them' if len(lacking) > 1 else 'it'} to review: run the handoff again"]
-    named = lambda logins: sorted(login.lower() for login in logins)
-    differing = [f"{decision} to {', '.join(logins)}, where the Gated line names {', '.join(lines[decision])}"
-                 for decision, logins in wanted.items() if lines[decision] and named(logins) != named(lines[decision])]
-    if differing:
-        return [f"{label}'s last handoff sends {'; '.join(differing)}: run the handoff again"]
-    once = {}
-    for logins in wanted.values():
-        for login in logins:
-            once.setdefault(login.lower(), login)
-    live = {(request.get("login") or "").lower() for request in pr.get("reviewRequests") or []}
-    waiting = [login for login in once.values()
-               if login.lower() not in live and not asked_for(events, login, cutoff(posted, login))]
-    return [f"{label}'s handoff sends decisions to {', '.join(waiting)}, with no live review request, nor a review "
-            "after a request made for it"] if waiting else []
-
-
-def review_asks(line):
-    """{decision: logins the line names} for each verdict on line that asks for review; None
-    stands for every decision the handoff holds, as the colon form sends them all."""
-    if line.everything is not None:
-        return {None: gated_line.reviewers(line)} if gated_line.ASKS.match(line.everything) else {}
-    return {decision: list(verdict.reviewers) for decision, verdict in line.verdicts.items()
-            if gated_line.ASKS.match(verdict.text)}
-
-
-def unready(label, pr, cwd):
-    """Why a PR the command marks ready, or opens ready, can't be yet: ungated's reasons for an
-    open PR, read first when only its number is known; and, in a checkout whose policy names a
-    review App, a new PR whose known body lacks a Gated line that sends nothing to review: one
-    that sends something needs the handoff, which can't post before the PR exists, so it opens
-    as a draft instead."""
-    if pr.get("new"):
-        if not resolved.policy(cwd).review:
-            return []
-        try:
-            line = gated_line.read(pr["body"]) if pr["body"] is not None else None
-        except ValueError:
-            line = None
-        if line is not None and not review_asks(line):
-            return []
-        return [f"{label} would open ready for review in a checkout whose policy names a review App: open it as a "
-                "draft, run the mark-ready step, then `gh pr ready`"]
-    if "body" not in pr:
-        if not resolved.policy(cwd).review:
-            return []
-        pr = json.loads(run(cwd, "gh", "pr", "view", str(pr["number"]), "--json", PR_FIELDS))
-    return ungated(label, pr, cwd)
-
-
-def mark_ready_step():
-    """Where the mark-ready step that writes the Gated line is: request-human-review's
-    SKILL.md beside the kit, or how to install it."""
-    skill = os.path.normpath(os.path.join(str(resolved.kit()), "..", "request-human-review", "SKILL.md"))
-    if os.path.isfile(skill):
-        return (f"Read `{skill.replace(os.path.expanduser('~'), '~', 1)}` and follow its mark-ready step, which gets "
-                "the author's verdicts onto the Gated line and, on their go, requests whom it names")
-    return ("Install request-human-review with `npx skills add olivercederborg/addystack -g --skill "
-            "request-human-review`, then read its SKILL.md and follow its mark-ready step, which gets the author's "
-            "verdicts onto the Gated line and, on their go, requests whom it names")
-
-
-missing, skips, held, step = [], [], [], None
+missing, skips = [], []
 signal.signal(signal.SIGALRM, out_of_time)
 signal.alarm(SECONDS)
 try:
-    # Here, so a broken module blocks only readying, and denies.
-    import gated_line, resolved, verdicts
+    import verdicts  # here, so a broken verdicts.py blocks only readying, and denies
     for kind, args, cwd, repo, *_ in readies:
         # The gate's gh calls see the GH_REPO this ready's gh would; -R in args still wins.
         os.environ.pop("GH_REPO", None)
         os.environ.update({"GH_REPO": repo} if repo else {})
         cwd, found = targets(kind, args, cwd)
-        for label, base, head, pr in found:
+        for label, base, head in found:
             base, head = (run(cwd, "git", "rev-parse", "--verify", f"{ref}^{{commit}}") for ref in (base, head))
             review = verdicts.find_review(cwd, verdicts.diff(cwd, base, head))
             if not review:
@@ -467,16 +279,12 @@ try:
                                f"(base {base[:12]})")
             elif review.skipped:
                 skips.append(f"{label} skipped review-loop: {review.skipped}")
-            held += unready(label, pr, cwd)
-    step = mark_ready_step() if held else None
 except Exception as error:
     signal.alarm(0)
     deny(f"couldn't check the PRs this marks ready ({error})")
 signal.alarm(0)
 if missing:
     deny(*missing)
-if held:
-    deny(*held, then=step)
 if skips:
     said = "Ready gate: " + "; ".join(skips)  # the user sees systemMessage; the agent, additionalContext
     print(json.dumps({"systemMessage": said, "hookSpecificOutput": {

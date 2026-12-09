@@ -12,7 +12,6 @@
 #   github.sh reply N COMMENT_ID FILE     reply to a thread (its first comment's replyTo id)
 #   github.sh comment N FILE              a PR comment
 #   github.sh request N LOGIN...          request each login's review of the PR
-#   github.sh unrequest N LOGIN...        remove each login's review request from the PR
 #   github.sh resolve THREAD_ID           resolve a review thread
 #   github.sh anchors N DRAFTS.json       label each draft's lines changed, context only, or outside the diff
 #   github.sh review N SHA DRAFTS.json [EVENT BODY]  post inline comments as one review; EVENT is
@@ -30,7 +29,7 @@
 # instead of sending it.
 set -euo pipefail
 
-usage() { grep -v '^# Copy of ' "$0" | sed -n '2,29p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { grep -v '^# Copy of ' "$0" | sed -n '2,28p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
 repo() { gh repo view --json owner,name --jq '.owner.login + "/" + .name'; }
 send() {
   if [ "${DRY_RUN:-}" = 1 ]; then printf 'DRY_RUN:'; printf ' %q' "$@"; echo; else "$@"; fi
@@ -270,14 +269,6 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
     fields=()
     for login in "$@"; do fields+=(-f "reviewers[]=$login"); done
     send gh api --method POST "repos/$(repo)/pulls/$n/requested_reviewers" "${fields[@]}" \
-      --jq '[.requested_reviewers[].login] | join(" ")'
-    ;;
-  unrequest)
-    [ $# -ge 2 ] || usage
-    n=$1; shift
-    fields=()
-    for login in "$@"; do fields+=(-f "reviewers[]=$login"); done
-    send gh api --method DELETE "repos/$(repo)/pulls/$n/requested_reviewers" "${fields[@]}" \
       --jq '[.requested_reviewers[].login] | join(" ")'
     ;;
   resolve)
