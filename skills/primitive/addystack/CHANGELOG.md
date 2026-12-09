@@ -6,6 +6,9 @@ you had.
 
 ## Unreleased
 
+- **request-human-review and review-decisions removed**: their only users now ask the
+  people a PR needs for input with a skill of their own, outside the kit. An installed
+  copy stays until you remove it.
 - **`addystack doctor` names kit skills stuck on another branch**: `skills update` fetches
   each skill at the ref it was added from, so skills added from a branch to test it, as
   `npx skills add <kit repo>#<branch>` does, stayed on that branch after every update,

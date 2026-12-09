@@ -37,8 +37,6 @@ HOOK_MODULES = [f"{TOOL}/hooks/*.py", f"-{TOOL}/hooks/test_*.py"]
 SKILL_SUITES = {
     "skills/orchestrator/coordinator": [],
     "skills/primitive/correct": [],
-    "skills/optional/request-human-review": [],
-    "skills/optional/review-decisions": [],
     "skills/primitive/open-pr": [],
     "skills/primitive/review-code": [],
     "skills/primitive/review-loop": ["skills/primitive/review-loop/references/review-lenses.md"],
@@ -309,18 +307,6 @@ class Skills:
     async def correct_tests(self, kit: skill_source("skills/primitive/correct")) -> None:
         """skills/primitive/correct/scripts/test_*.py"""
         await skill_tests(kit, "skills/primitive/correct")
-
-    @function
-    @check
-    async def request_human_review_tests(self, kit: skill_source("skills/optional/request-human-review")) -> None:
-        """skills/optional/request-human-review/scripts/test_*.py"""
-        await skill_tests(kit, "skills/optional/request-human-review")
-
-    @function
-    @check
-    async def review_decisions_tests(self, kit: skill_source("skills/optional/review-decisions")) -> None:
-        """skills/optional/review-decisions/scripts/test_*.py"""
-        await skill_tests(kit, "skills/optional/review-decisions")
 
     @function
     @check
