@@ -7258,7 +7258,9 @@ class TurnBlock(unittest.TestCase):
         for above in ["<!-- note -->", "<!--", "<div>", "<span hidden>x</span>", "<title>", "<script>", '<p class="x">',
                       "<?php", "<![CDATA[", "</div>", "<a href='x'>y</a>",
                       # review-loop r1 on #209: a backtick an escape or a link may leave unpaired.
-                      "Use \\`<template>`", "See [x](/u) and `<template>`"]:
+                      "Use \\`<template>`", "See [x](/u) and `<template>`",
+                      # review-loop r3: backticks inside a raw HTML block are no code span.
+                      "<details>\n`<template>`\n</details>"]:
             with self.subTest(above=above):
                 text, why = turn_block.option_line(f"{above}\n\n{line}", "a")
                 self.assertIsNone(text)
@@ -7270,10 +7272,12 @@ class TurnBlock(unittest.TestCase):
         # review-loop r2 on #209: "  once CI passes" under "- `a` → merge #12" is the same item.
         line = "- `a` → merge #12"
         for after in ["", "\n", "\n\nMore.", "\n- `b` → hold", "\n2. `b` → hold", "\n<!-- turn {} -->", "\n```", "\n## Next",
-                      "\r\n\r\n"]:
+                      "\r\n\r\n", "\n\n<!-- turn {} -->", "\n\n - one space in, not the item's column"]:
             with self.subTest(after=after):
                 self.assertEqual(turn_block.option_line(line + after, "a"), ("merge #12", None))
-        for after in ["\n  once CI passes", "\nonce CI passes", "\n---", "\n| a | b |"]:
+        for after in ["\n  once CI passes", "\nonce CI passes", "\n---", "\n| a | b |",
+                      # review-loop r3: a second paragraph or a nested list at the item's content column.
+                      "\n\n  once CI passes", "\n  - only after CI passes", "\n\n\n   once CI passes"]:
             with self.subTest(after=after):
                 self.assertIn("running on past its line", turn_block.option_line(line + after, "a")[1])
 

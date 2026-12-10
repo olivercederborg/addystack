@@ -419,18 +419,34 @@ def shown_lines(lines):
 
 # A line that offers an option by its key, in key_pattern's grammar, either key's case.
 OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
-# A line that ends the item above it: blank, another list item, a comment or fence, or a
-# heading. Any other line runs on as that item's text, as "  once CI passes" under "- `a` →
-# merge #12" does, so the key line alone isn't the option the user read.
+# A line that may end the item above it: blank, another list item, a comment or fence, or a
+# heading. Any other line right below a key line runs on as its text (CommonMark §5.2's lazy
+# continuation), as "once CI passes" under "- `a` → merge #12" does.
 ENDS_ITEM = re.compile(r"[ \t>]*$| {0,3}(?:> {0,4})*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|<!--|`{3}|~{3}|#{1,6}(?:[ \t]|$))")
 SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
+# A line that starts an HTML block, which runs to the next blank line (CommonMark §4.6): no
+# backtick in it starts a code span.
+HTML_BLOCK = re.compile(r" {0,3}</?[A-Za-z]")
 
 
-def hides(line):
+def hides(line, raw=False):
     """Whether line, outside code, holds raw HTML that may hide what follows it (HIDES). A
-    code span holds none, but an escaped backtick or a link destination may end one early,
-    so on a line with either, a tag in backticks counts too."""
-    return bool(HIDES.search(line if "\\`" in line or "](" in line else SPAN.sub("", line)))
+    code span holds none, unless the line is raw HTML, or an escaped backtick or a link
+    destination may end the span early: then a tag in backticks counts too."""
+    return bool(HIDES.search(line if raw or "\\`" in line or "](" in line else SPAN.sub("", line)))
+
+
+def runs_on(lines, at):
+    """Whether the list item that lines[at] opens holds more than that line: a next line that
+    doesn't end it (ENDS_ITEM), or, past blank lines, a line indented to the item's content
+    column, as a nested list or a second paragraph is (CommonMark §5.2)."""
+    if at + 1 == len(lines):
+        return False
+    if not ENDS_ITEM.match(lines[at + 1]):
+        return True
+    content = re.match(r" {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+", lines[at]).end()
+    after = next((line for line in lines[at + 1:] if line.strip()), "")
+    return len(after) - len(after.lstrip(" ")) >= content
 
 
 def offers(reply):
@@ -438,20 +454,21 @@ def offers(reply):
     fenced code and folds (shown_lines), in order, the key lowercased and the text without
     the line's markup and with ’ as ': why is None for a line the user surely sees as the
     whole option, else why not: in a quote, at or below raw HTML that may hide it (hides), or
-    with a next line that runs on as its text (ENDS_ITEM). None when a fence line can't be
-    placed (scan), since then no line is sure."""
+    in an item that runs on past it (runs_on). None when a fence line can't be placed (scan),
+    since then no line is sure."""
     lines = lines_ended(reply).split("\n") if isinstance(reply, str) else []
     if not scan(lines)[1]:
         return None
-    found, hidden = [], False
+    found, hidden, html = [], False, False
     for at, (line, fenced, seen) in enumerate(zip(lines, in_fence(lines), shown_lines(lines))):
-        hidden = hidden or not fenced and hides(line)
+        html = not fenced and bool(line.strip()) and (html or bool(HTML_BLOCK.match(line)))
+        hidden = hidden or not fenced and hides(line, raw=html)
         offer = OFFER.fullmatch(line) if seen else None
         if offer:
-            ends = at + 1 == len(lines) or ENDS_ITEM.match(lines[at + 1])
             why = ("shows it only at or below raw HTML that may hide it, such as a comment or a tag" if hidden
                    else "shows it only in a quote, as an earlier card" if line.lstrip(" ").startswith(">")
-                   else "shows its text running on past its line, which may add to it" if not ends else None)
+                   else "shows its text running on past its line, which may add to it" if runs_on(lines, at)
+                   else None)
             found.append((offer.group("key").lower(), offer.group("text").replace("’", "'"), why))
     return found
 
