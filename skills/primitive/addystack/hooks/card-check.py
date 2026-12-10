@@ -149,19 +149,16 @@ def keyed(reply):
     return found
 
 
-def unpickable(reply, event):
+def unpickable(reply):
     """(key, text, why) for each line of the reply offering a key (keyed) with text a gate
     takes as the user's go (gate_go) that the key doesn't pick (turn_block.option_line),
     with why: a gate then refuses the user's key and they pick again. A quiet reply passes: a
     key typed next answers the card on screen (user_turn.answered), which the quiet check
-    compares it with. So does a reply in a session where no key is a go
-    (user_turn.exchanges), such as a T3 delegated child's, whose cards its parent reads."""
-    import turn_block, user_turn
+    compares it with."""
+    import turn_block
     if turn_block.quiet(reply):
         return []
     lines = [(key, text) for key, text, _ in keyed(reply) if gate_go(text)]
-    if not lines or user_turn.exchanges(event) is None:  # read the transcript only for a go
-        return []
     missed = []
     for key, text in lines:
         picked, why = turn_block.option_line(reply, key)
@@ -548,16 +545,23 @@ def card_reason(found, unpicked):
 
 def card_options(reply, event):
     """(found, unpicked): the reply's push lines push-gate refuses (refused), and its push or
-    merge lines a key can't pick (unpickable)."""
+    merge lines a key can't pick (unpickable); neither in a session where no key is a go
+    (user_turn.exchanges), such as a T3 delegated child's, whose cards its parent reads."""
     try:  # each line's text as the gates read it, markup and all, when they read it
         import turn_block
         found = refused([(key, turn_block.option_line(reply, key)[0] or text, line) for key, text, line in keyed(reply)])
     except Exception:
         found = []
     try:
-        unpicked = unpickable(reply, event)
+        unpicked = unpickable(reply)
     except Exception:
         unpicked = []
+    try:  # read the transcript only for a card that would go back
+        import user_turn
+        if (found or unpicked) and user_turn.exchanges(event) is None:
+            return [], []
+    except Exception:
+        return [], []
     return found, unpicked
 
 

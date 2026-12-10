@@ -6336,6 +6336,9 @@ class CardCheck(unittest.TestCase):
         child = {"T3CODE_THREAD_ID": "thread:delegated-task:abc",
                  "T3_STATE_DB": state_db(folder.name, "thread:delegated-task:abc", "Fix it.")}
         self.assertIsNone(self.run_hook(reply=head + "2. a. merge #12\n", transcript=str(wrote), env=child, session="s"))
+        # review-loop r1 on #209: nor a push it words in a way push-gate refuses.
+        self.assertIsNone(self.run_hook(reply=head + "- `a` → push #12 (dismisses the teammate's approval), after CI passes\n",
+                                        transcript=str(wrote), env=child, session="s"))
         # Passes: an option no gate reads, or no keyed push or merge.
         for reply in (head + "- **a**: post the reply, then re-request review\n", head + "- **a**: push the fix\n",
                       head + "- **a**: ready it\n", head + "- `a` → merge #12 into `main`\n",
@@ -6369,8 +6372,9 @@ class CardCheck(unittest.TestCase):
         text = "push #6090 now (dismisses the reviewer's approval)"
         reply = f"Push?\n\n- `a` → {text}\n\n" + block({"state": "stop", "options": [{"key": "a", "class": "stop:push", "text": text}],
                                                          "standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]})
+        outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
-            {"hook_event_name": "Stop", "last_assistant_message": reply})).stdout
+            {"hook_event_name": "Stop", "last_assistant_message": reply}), env=outside).stdout
         self.assertIn(f'option a, "{text}", asks for a push', json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
 
@@ -6638,7 +6642,8 @@ class CardCheckWakes(unittest.TestCase):
                        (self.THREAD, json.dumps({"pullRequests": list(links)})))
             db.executemany("insert into orchestration_v2_projection_provider_threads values (?, ?, ?)",
                            [(self.THREAD, "p1", json.dumps({"pendingBackgroundTasks": list(other_tasks)})),
-                            (self.THREAD, "p2", json.dumps({"pendingBackgroundTasks": list(tasks)}))])
+                            (self.THREAD, "p2", json.dumps({"pendingBackgroundTasks": list(tasks),
+                                                            "nativeThreadRef": {"nativeId": "s"}}))])
             for at, (kind, status, run_status, given, *call) in enumerate(items):
                 db.execute("insert into orchestration_v2_projection_runs values (?, ?)", (f"run-{at}", run_status))
                 db.execute("insert into orchestration_v2_projection_turn_items values (?, ?, ?, ?, ?, ?)",
@@ -6657,7 +6662,7 @@ class CardCheckWakes(unittest.TestCase):
                "T3CODE_THREAD_ID": self.THREAD, "ADDYSTACK_ORCHESTRATE": str(self.dir / "orchestrate"), **(env or {})}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, env=env,
                              input=json.dumps({"hook_event_name": "Stop", "last_assistant_message": reply,
-                                               "stop_hook_active": active})).stdout
+                                               "stop_hook_active": active, "session_id": "s"})).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     WATCH = {"repository": "o/r", "number": 6153, "source": "agent", "watch": {"until": "merged", "checksPending": True}}
