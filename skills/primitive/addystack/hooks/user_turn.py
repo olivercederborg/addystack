@@ -4,7 +4,7 @@ prompt counts. A T3 delegated child never has one, and in T3 a state database it
 read, or a session no T3 thread owns, gives none, since only T3's database tells another
 agent's message from the user's (transcripts.py). Each gate's `--dry-run` builds its hook
 payload here, reading the latest prompt from this session's transcript."""
-import contextlib, glob, os, sqlite3, sys
+import contextlib, glob, os, re, sqlite3, sys
 
 import t3_child, transcripts, turn_block
 
@@ -78,6 +78,21 @@ def answered(found):
         return None
 
 
+def pick(reply, prompt, chips=None):
+    """(key, option, read): the key the user's prompt answers with (turn_block.prompt_key) or
+    None, the option of reply it picks (turn_block.picked) or None, and the text it was read
+    from. A bare key reads as typed, PR chips dropped, so "a [chip]" stays the key "a". Any
+    other prompt reads with every chip in it (chips, transcripts.Exchange.chips), so "`a` →
+    merge [chip #205]" echoes "merge #205", and "`a` → merge #12 [chip #13]" echoes nothing. A
+    prompt with a chip and a separator after its key (→, :, ), or >) is an echo, never a bare
+    key, so "`a` → [chip #13]" and "`a`→ [chip #13]", bare keys once their chip drops, pick
+    nothing."""
+    bare = turn_block.PICK.fullmatch(prompt) and not (chips and re.search(r"[→:)>]", prompt))
+    read = prompt if bare else chips or prompt
+    key = turn_block.prompt_key(read)
+    return key, turn_block.picked(reply, read) if key else None, read
+
+
 def said(prompt):
     """The user's prompt as a gate's denial quotes it: at most 80 characters, so a pasted
     log doesn't come back to the agent in full."""
@@ -95,8 +110,9 @@ def shows_none(exchange):
     return not exchange.ended and not turn_block.block_starts(turn_block.lines_ended(reply))
 
 
-def letter_miss(reply, key, subject="your reply before it"):
-    """Why the key picks no option of the reply, which subject names."""
+def letter_miss(reply, key, subject="your reply before it", prompt=None):
+    """Why the key picks no option of the reply, which subject names; prompt, when given, is
+    the user's, which may echo an option's line (turn_block.echoes)."""
     if reply is None:
         return ("no reply of yours came before it, or one with only its turn block offered options the card "
                 "above it doesn't")
@@ -110,6 +126,9 @@ def letter_miss(reply, key, subject="your reply before it"):
     if not turn_block.shows(reply, option):
         return (f'{subject} doesn\'t show option {key}\'s text "{option.text}" on its own line, as '
                 f'"- `{key}` → {option.text}", where the user sees it: offer it again that way')
+    if prompt is not None and not turn_block.PICK.fullmatch(prompt) and not turn_block.echoes(prompt, option):
+        return (f'it repeats option {key}\'s key, but not its line: an echo picks only with the option\'s exact text, '
+                f'"{option.text}", and nothing more')
     return ("the gate can't be sure your reply's turn block was hidden: it has raw HTML that can hide it, "
             "such as an open <title>, a comment, or a line that starts an HTML block and has no blank line after it, "
             "or a fence line it can't place")

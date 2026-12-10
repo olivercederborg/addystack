@@ -425,7 +425,7 @@ def user_go():
     PR, typed right after a reply with such an option: that reply told the user what the
     push dismisses."""
     try:
-        import turn_block, user_turn
+        import user_turn
         found = user_turn.exchanges(payload)
         if found is None:
             return False, None
@@ -444,14 +444,13 @@ def user_go():
                 return True, None
             return False, (f"{said} doesn't say it dismisses an approval, and your reply before it shows no "
                            "stop:push option that does, in its text as well as its turn block")
-        key = turn_block.PICK.fullmatch(prompt)
+        reply = user_turn.answered(found)
+        key, option, read = user_turn.pick(reply, prompt, found[-1].chips if found else None)
         if not key:  # as merge-gate.py says it, so the agent doesn't guess at the cause
             return False, (f"{said} is neither a key nor a plain request to push, so it gives no go"
                            if prompt.strip() else None)
-        reply = user_turn.answered(found)
-        option = turn_block.picked(reply, prompt)
         if option is None:
-            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key.group(1).lower())}"
+            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key, prompt=read)}"
         picks = f'{said} picks "{option.text}", a {option.cls} option of your reply before it'
         if option.cls != "stop:push":
             return False, f"{picks}, and only a stop:push option allows a push that dismisses an approval"

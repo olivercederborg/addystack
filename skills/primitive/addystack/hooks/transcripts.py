@@ -42,6 +42,11 @@ NEXT_FIELD = re.compile(r"(?i)^(?:targets: |requested visual changes:|screenshot
                         r"<element_context>|</|[a-z]+:$)")
 # A PR chip is a review-comment record on "PR #N" whose comment is T3's description of the PR.
 PR_REFERENCE = re.compile(r'<context kind="review-comment"[^>]*>\nfile: PR #\d+\n.*?</context>', re.S)
+# A PR chip's label, and its record's PR number, by the label's ref. Only Exchange.chips reads
+# a chip, as its #N, for an echoed option line: the prompt drops it, so a typed go or a bare
+# key never depends on where a chip sits (user_turn.pick reads the prompt first).
+CHIP = re.compile(r"\[Review comment: [^\]\n]*; ref=([^\]\n]*)\]")
+CHIP_RECORD = re.compile(r'<context kind="review-comment" id="([^"\n]*)"[^>]*>\nfile: PR #(\d+)\n')
 # A captured window's accessibility data, which T3 adds after a window screenshot.
 WINDOW = re.compile(r"Untrusted captured-window data follows as JSON\..*?End untrusted captured-window data\.", re.S)
 # T3's inline labels for what it appends: "[assistant-quote-1]", "[Review comment: …; ref=…]".
@@ -129,13 +134,14 @@ def texts(content):
             if isinstance(part, dict) and part.get("type") in ("text", "input_text")]
 
 
-def prompt_text(entry):
+def prompt_text(entry, chips=False):
     """For a prompt, the text the user typed in it, "" when they typed none; None for an
-    entry that isn't one (text_parts) or a tool result."""
+    entry that isn't one (text_parts) or a tool result. With chips, a PR chip reads as its
+    #N (typed)."""
     content = text_parts(entry)
     if content is None or any(isinstance(part, dict) and part.get("type") == "tool_result" for part in content):
         return None
-    return " ".join(text for text in map(typed, texts(content)) if text)
+    return " ".join(text for text in (typed(part, chips) for part in texts(content)) if text)
 
 
 def reply_text(entry):
@@ -223,11 +229,17 @@ def entry_text(entry):
     return prompt_text(entry) or None
 
 
-def typed(text):
-    """What the user typed in one text part, or "" for an injected one."""
+def typed(text, chips=False):
+    """What the user typed in one text part, or "" for an injected one. With chips, a PR chip
+    whose record is in the part reads as its #N, and any other as "[unread PR chip]", so an
+    echoed line holding it matches no option's text."""
     if command := COMMAND.search(text) if text.lstrip().startswith("<command-") else None:
         name, args = command.groups()
-        return " ".join(part for part in (name.strip(), typed(args or "")) if part)
+        return " ".join(part for part in (name.strip(), typed(args or "", chips)) if part)
+    if chips:
+        numbers = dict(CHIP_RECORD.findall(text))
+        text = CHIP.sub(lambda chip: f"#{numbers[chip.group(1)]}" if chip.group(1) in numbers else "[unread PR chip]",
+                        text)
     text = APPENDED.sub(appended_comments, MARKER.sub("", WINDOW.sub("", text)))
     text = QUOTE.sub(comment, ATTACHMENT.sub("", text)).strip()
     return "" if text.startswith(NOT_TYPED) or OTHER_THREAD.match(text) else text
@@ -262,6 +274,9 @@ class Exchange(NamedTuple):
     prompt: str  # as prompts() gives it
     agent: bool = False  # T3's state database says only other agents ever sent its text
     ended: bool = False  # a turn's end (stops) follows the reply, so the user saw it as its turn's last
+    # The prompt with each PR chip read as its #N, when it has one, else None: only an echoed
+    # option line (turn_block.echoes) reads it, since "`a` → merge [chip #205]" echoes "merge #205".
+    chips: Optional[str] = None
 
 
 def exchanges(path, strict=False):
@@ -309,8 +324,10 @@ def exchanges(path, strict=False):
                 command = sent.startswith("<command-name>")
                 sent_by_agent = bool(senders) and bool(sent) and agent_sent(senders, seen, sent)
                 # Only a text the user never sent is surely another agent's, however T3's copies pair.
+                chipped = None if sent_by_agent else prompt_text(entry, chips=True)
                 out.append(Exchange(reply, "" if sent_by_agent else text,
-                                    sent_by_agent and "user" not in senders[sent], ended))
+                                    sent_by_agent and "user" not in senders[sent], ended,
+                                    chipped if chipped != text else None))
                 reply, ended = None, False
     except (OSError, TypeError, UnicodeDecodeError, RecursionError):  # partway too, so an earlier go doesn't stand
         return []

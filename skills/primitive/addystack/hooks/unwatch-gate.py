@@ -153,16 +153,14 @@ def asks_to_stop(text, pr):
 def user_go(pr):
     """Whether the user's latest prompt, typed or a key's picked option, asks to stop watching pr."""
     try:
-        import turn_block, user_turn
+        import user_turn
         found = user_turn.exchanges(payload)
         if not found:
             return False
         prompt = found[-1].prompt
         if asks_to_stop(prompt, pr):
             return True
-        if not turn_block.PICK.fullmatch(prompt or ""):
-            return False
-        option = turn_block.picked(user_turn.answered(found), prompt)
+        _, option, _ = user_turn.pick(user_turn.answered(found), prompt, found[-1].chips)
         return option is not None and asks_to_stop(option.text, pr)
     except Exception:
         return False

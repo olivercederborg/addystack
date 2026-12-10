@@ -627,6 +627,21 @@ class UnwatchGate(unittest.TestCase):
             "state": "stop", "needs": [], "options": [{"key": "a", "class": "routine", "text": "stop watching #6226"}]}))
         self.assertIsNotNone(self.reason(said=("fix it", hidden, "a")))
 
+
+    def test_an_echoed_option_line_picks(self):
+        self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"), "`a` → stop watching #6226")))
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), "`a` → stop watching #6227")))
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("hand the thread back"), "`a` → hand the thread back")))
+        label, record = pr_chip(6226)
+        self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"a {label}\n\n{record}")))
+        self.assertIsNone(self.reason(said=("fix it", self.offer("stop watching #6226"),
+                                            f"`a` → stop watching {label}\n\n{record}")))
+        other, other_record = pr_chip(6227)  # review-loop r1 on bb24245b: an extra chip
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"),
+                                               f"`a` → stop watching #6226 {other}\n\n{other_record}")))
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"`a` → {other}\n\n{other_record}")))
+        self.assertIsNotNone(self.reason(said=("fix it", self.offer("stop watching #6226"), f"`a`→ {other}\n\n{other_record}")))
+
     def test_number_and_repository_name_the_pr(self):
         self.assertIsNotNone(self.reason({"number": 6226, "repository": "acme/app"}))
         self.assertIn("#6226 is open", self.reason({"url": "HTTPS://github.com/acme/app/pull/6226"}))
@@ -3220,6 +3235,38 @@ class MergeGate(unittest.TestCase):
                       self.reason("gh pr merge 13", said=("fix it", card, "a")))
         self.assertIsNone(self.reason("gh pr merge 13", said=("fix it", self.card(options), "a")))
 
+
+    def test_replays_an_echoed_merge_line_with_its_pr_chip(self):
+        # Dec 4, 2026, 15:20 UTC (transcript 772d2e0a): the card offered "- `a` → merge #205" and
+        # the user answered "`a` → merge [chip #205]"; merge-gate read "`a` → merge" as neither a
+        # key nor a go. Cut down, the PR renumbered.
+        self.scenario(prs={12: None})
+        self.verify(12)
+        options = [{"key": "a", "class": "stop:merge", "text": "merge #12"},
+                   {"key": "b", "class": "routine", "text": "leave #12 open"}]
+        card = self.card(options, text="🟡 **The teammate approved the fixed #12. Merge it?**\n\n---\n\n"
+                                        "- `a` → merge #12\n- `b` → leave #12 open\n\n")
+        label, record = pr_chip(12)
+        self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", card, f"`a` → merge {label}\n\n{record}")))
+        self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", card, "`a` → merge #12")))
+        # verify-work on 15e26ac7: a bare key beside a chip stays the key, as before the echo read.
+        for prompt in (f"a {label}\n\n{record}", f"{label} a\n\n{record}"):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", card, prompt)))
+        # Near misses stay no go: more words, other text, a chip for another PR, or one with no record.
+        other, other_record = pr_chip(13)
+        for prompt in ("`a` → merge #12 now", "`a` → merge #13", f"`a` → merge {other}\n\n{other_record}", f"`a` → merge {label}",
+                       "`b` → merge #12", f"`a` → merge {label} and #13\n\n{record}",
+                       # review-loop r1 on bb24245b: the exact line plus a chip, read or unread.
+                       f"`a` → merge #12 {other}\n\n{other_record}", f"`a` → merge #12 {other}",
+                       f"`a` → {other}\n\n{other_record}",  # review-loop r2: bare "`a` →" once its chip drops
+                       f"`a`→ {other}\n\n{other_record}", f"a: {other}\n\n{other_record}"):  # r3: no space, a colon
+            with self.subTest(prompt=prompt):
+                reason = self.reason("gh pr merge 12", said=("fix it", card, prompt))
+                self.assertRegex(reason, "picks nothing|is neither a key")
+        self.assertIn("it repeats option a's key, but not its line", self.reason(
+            "gh pr merge 12", said=("fix it", card, "`a` → merge #12 now")))
+
     def test_a_pick_of_a_batch_cards_merge_is_the_go_for_each_pr_it_names(self):
         # R204: a coordinator's batch card offers one plain request for every merge of a
         # verified stack, so the one key the user types is each PR's go, and no other's.
@@ -5631,6 +5678,31 @@ class PushGate(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIn("doesn't show option a's text", self.reason("gh stack push", said=card(line)))
 
+
+    def test_replays_an_echoed_push_line(self):
+        # Dec 1, 2026, 13:09 UTC (transcript 9917f707): the user answered the card's line for
+        # option a, "`a` → push #167 (dismisses …'s approval)", and push-gate read it as neither a
+        # key nor a go. Cut down, names replaced.
+        text = "push #6119 (dismisses teammate's approval)"
+        card = self.offer({"class": "stop:push", "text": text},
+                          {"class": "decision", "text": "don't push; you merge #6119 on GitHub yourself as it stands"})
+        label, record = pr_chip(6119)
+        for prompt in (f"`a` → {text}", f"- `a` → {text}", f"`a` → push {label} (dismisses teammate's approval)\n\n{record}",
+                       f"a {label}\n\n{record}"):  # verify-work on 15e26ac7: a bare key beside a chip
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(self.reason("gh stack push", said=("fix it", card, prompt)))
+        other, other_record = pr_chip(6120)
+        for prompt in (f"`a` → {text} now", "`a` → push #6119", f"`b` → {text}", "`a` → push #6120 (dismisses teammate's approval)",
+                       f"`a` → push {other} (dismisses teammate's approval)\n\n{other_record}",
+                       f"`a` → push {label} (dismisses teammate's approval)",  # a chip with no record
+                       f"`a` → {text} {other}\n\n{other_record}",  # review-loop r1 on bb24245b: an extra chip
+                       f"`a` → {other}\n\n{other_record}",  # review-loop r2: bare "`a` →" once its chip drops
+                       f"`a`→ {other}\n\n{other_record}"):  # r3: no space before the arrow
+            with self.subTest(prompt=prompt):
+                reason = self.reason("gh stack push", said=("fix it", card, prompt))
+                self.dismisses(reason)
+                self.assertRegex(reason, "picks nothing|is neither a key")
+
     def test_takes_a_typed_push_only_with_its_prs_and_a_true_count(self):
         # review-loop r1 on 7a90b85: a typed push without its dismissal names each PR itself,
         # its verb, not a branch name, pushes, and a count matches the PRs the push moves.
@@ -6046,14 +6118,17 @@ class CardCheck(unittest.TestCase):
                         "hookErrors": ["Failed with non-blocking status code: no such file"], "hookAdditionalContext": []}
         notice = {"type": "user", "message": {"role": "user", "content": "<task-notification>\n<status>completed</status>\n</task-notification>"}}
         text = "push #12 (this will dismiss the reviewer's approval)"
+        twice = [ours, context, continued, card_text, ours, context, continued]
         for records, sends in (([prompt, card_text, asked, blocked], True),
                                ([prompt, card_text, theirs, their_context, their_stop, card_text], True),
-                               ([prompt, card_text, ours, context, continued, card_text], False),
+                               # One send-back allows a second for a push option the gate still refuses; two hold the turn.
+                               ([prompt, card_text, ours, context, continued, card_text], True),
+                               ([prompt, card_text, *twice, card_text], False),
                                # A later block in that turn doesn't end it either.
-                               ([prompt, card_text, ours, context, continued, card_text, block_later, blocked_later, asked,
+                               ([prompt, card_text, *twice, card_text, block_later, blocked_later, asked,
                                  card_text], False),
                                # A notice that lands in the continued turn doesn't end it.
-                               ([prompt, card_text, ours, context, continued, notice, card_text], False),
+                               ([prompt, card_text, *twice, notice, card_text], False),
                                # Its send-back in an earlier turn doesn't hold this one, a notice's turn included.
                                ([prompt, card_text, ours, context, continued, card_text, ended, prompt, card_text, asked, blocked], True),
                                ([prompt, card_text, ours, context, continued, card_text, ended, notice, card_text, asked, blocked], True),
@@ -6068,6 +6143,60 @@ class CardCheck(unittest.TestCase):
                 reason = self.run_hook(("stop:push", text), active=True, transcript=str(path))
                 self.assertEqual(reason is not None, sends)
         self.assertIsNone(self.run_hook(("stop:push", text), active=True, transcript=str(path.parent / "missing.jsonl")))
+
+
+    def test_sends_a_resent_push_card_back_again_while_a_gate_refuses_it(self):
+        # Dec 4, 2026, 11:50 UTC (transcript 772d2e0a): card-check sent back option a's "yes: push
+        # #205 (…), post the new body and the reply to …", passed the resend unchecked though
+        # push-gate still refused "post the new body", and the gate then refused the user's "a".
+        # Cut down, names replaced.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = pathlib.Path(folder.name) / "s.jsonl"
+        prompt = claude_said("push the fix from here")
+        first = claude_wrote("Push?\n\n**a** yes: push #12 (dismisses the teammate's approval), post the new body "
+                             "and the reply to the teammate, then re-request the teammate's review")
+        ours = lambda n: [{"type": "attachment", "attachment": {
+            "type": "hook_success", "hookEvent": "Stop", "command": "~/.agents/skills/addystack/hooks/card-check.py",
+            "stdout": '{"hookSpecificOutput": {}}', "toolUseID": f"s{n}"}},
+            {"type": "attachment", "attachment": {"type": "hook_additional_context", "hookEvent": "Stop", "toolUseID": f"s{n}"}},
+            {"type": "system", "subtype": "stop_hook_summary", "toolUseID": f"s{n}", "hookErrors": [],
+             "hookAdditionalContext": ["option a"]}]
+        resent = ("push #12 (dismisses the teammate's approval), post the new body and the reply to the teammate, "
+                  "then re-request the teammate's review")
+        fixed = ("push #12 (dismisses the teammate's approval), update the description, post the reply, then "
+                 "re-request the teammate's review")
+        once = [prompt, first, *ours(1)]
+        path.write_text("".join(json.dumps(record) + "\n" for record in once))
+        reason = self.run_hook(("stop:push", resent), ("routine", "keep #12 as approved"), active=True, transcript=str(path))
+        self.assertIn(f'This reply still offers a push or merge option a gate refuses: option a, "{resent}", is stop:push, '
+                      "but push-gate would refuse it", reason)
+        self.assertIn('Any other object, such as "post the new body"', reason)
+        self.assertIsNone(self.run_hook(("stop:push", fixed), active=True, transcript=str(path)))
+        # The resend gets only the push and merge check: a letter it asks for unshown doesn't go back again.
+        self.assertIsNone(self.run_hook(reply="Say **a** or **b**.", active=True, transcript=str(path)))
+        # At most two send-backs a turn, so a card the agent can't fix can't loop.
+        path.write_text("".join(json.dumps(record) + "\n" for record in once + [first, *ours(2)]))
+        self.assertIsNone(self.run_hook(("stop:push", resent), active=True, transcript=str(path)))
+
+    def test_a_long_quote_prefix_reads_in_linear_time(self):
+        # verify-work on 53c0b597: KEYED kept the quote prefix #206's review rewrote in turn_block,
+        # so a reply line of many "> " markers backtracked exponentially.
+        self.assertIsNone(self.run_hook(reply="> " * 40 + "zzz", timeout=5))
+
+    def test_its_push_shape_is_one_the_gate_takes(self):
+        # Its message lists push_go's own steps, so a rewrite that follows it passes the gate.
+        import push_go
+        reason = self.run_hook(("stop:push", "push #12 (dismisses the reviewer's approval), post the new body"))
+        listed = reason[reason.index("After the dismissal"):]
+        for word in (*push_go.AFTER_VERBS, *push_go.AFTER_OBJECTS):
+            with self.subTest(word=word):
+                self.assertRegex(listed, rf"(?<![\w-]){re.escape(word)}\b")
+        examples = re.findall(r'"(push [^"]+)"', reason[reason.index("Write it as"):])
+        self.assertEqual(len(examples), 3)
+        for example in examples:
+            with self.subTest(example=example):
+                self.assertTrue(push_go.literal_go(example))
 
     def test_sends_back_a_push_option_the_gate_would_refuse(self):
         # Real options from Nov 18 to 26, 2026, names replaced: each a pick push-gate refuses.
@@ -7240,6 +7369,40 @@ class TurnBlock(unittest.TestCase):
         self.assertIsNone(turn_block.picked(reply + "\nmore", "a"))
         self.assertIsNone(turn_block.picked(self.REPLY + block({**self.STOP, "options": self.STOP["options"][:1]}), "b"))
 
+
+    def test_a_long_quote_prefix_reads_in_linear_time(self):
+        # #206 review: a line opening with ~30 "> " markers made the quote prefix backtrack
+        # exponentially, past a gate's 60 s timeout, which in Codex lets the merge or push through.
+        script = ("import turn_block; o = turn_block.Option('a', 'stop:merge', 'merge #12'); q = '> ' * 40\n"
+                  "assert not turn_block.echoes(q + \"a: don't merge #12\", o)\n"
+                  "assert turn_block.prompt_key(q + \"a: don't merge #12\") == 'a'\n"
+                  "assert turn_block.prompt_key(q + 'a merge #12') is None\n"
+                  "assert turn_block.echoes(q + '- `a` → merge #12', o)\n"
+                  "assert not turn_block.key_line('a', 'merge #12').search(q + '- `a` → merge #13')\n")
+        subprocess.run([sys.executable, "-c", script], cwd=HOOKS, check=True, timeout=5)
+
+    def test_picked_reads_an_echoed_option_line(self):
+        # Dec 1 and Dec 4, 2026: the user answered with the card's own line for option a, "`a` →
+        # push #167 (dismisses …)" and "`a` → merge [chip #205]", and both gates refused it.
+        reply = self.REPLY + block(self.STOP)
+        option_a, option_b = turn_block.parse(reply).options
+        for prompt, option in [("`a` → merge #12 and #13", option_a), ("- `a` → merge #12 and #13", option_a),
+                               ("**`a` → merge #12 and #13** · *recommended*", option_a), ("**a**: merge #12 and #13", option_a),
+                               ("a) merge #12 and #13", option_a), ("`A` → merge #12 and #13", option_a),
+                               ("  `b` → run verify-work on #13 again ", option_b),
+                               ("> - `a` → merge #12 and #13", option_a),  # review-loop r2: a quoted line, as key_line reads it
+                               (">  - `a` → merge #12 and #13", option_a), ("> > - `a` → merge #12 and #13", option_a),  # r3
+                               # Anything but the option's exact text picks nothing.
+                               ("`a` → merge #12 and #13 now", None), ("`a` → merge #12", None), ("`a` → merge #13 and #12", None),
+                               ("`a` → merge #12 and #13?", None), ("`a` → run verify-work on #13 again", None),
+                               ("`b` → merge #12 and #13", None), ("`a` → **merge #12 and #13**", None),
+                               ("`a` merge #12 and #13", None), ("a -> merge #12 and #13", None),
+                               ("`a` → merge #12 and #13\nand deploy", None), ("`c` → merge #12 and #13", None)]:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(turn_block.picked(reply, prompt), option)
+        self.assertEqual(turn_block.prompt_key("`a` → merge #12 and #13 now"), "a")  # a key, whose text then misses
+        self.assertIsNone(turn_block.prompt_key("merge #12 and #13"))
+
     def test_picked_needs_the_reply_to_show_its_options_text(self):
         # R206 H1: a card showed "a → merge #12" over a block whose option merged #13 too.
         for shown, go in [("- **`a` → merge #12** · *recommended*\n\n", False),
@@ -7682,6 +7845,20 @@ class Exchanges(unittest.TestCase):
                              (f"merge #12 {label}", "merge #12")]:
             with self.subTest(prompt=prompt):
                 self.assertEqual(transcripts.typed(f"{prompt}\n\n{record}"), read)
+
+
+    def test_a_pr_chip_reads_as_its_number_beside_the_prompt(self):
+        # Dec 4, 2026, transcript 772d2e0a: the user's "`a` → merge [chip #205]" echoed a card's
+        # "merge #205". The prompt still drops the chip (#170); chips reads it as its #N.
+        label, record = pr_chip(130)
+        stray = "[Review comment: #131; ref=review-comment_pr-reference-131]"  # no record of its own
+        for prompt, read, chips in [(f"`a` → merge {label}", "`a` → merge", "`a` → merge #130"),
+                                    (f"{label} merge it", "merge it", "#130 merge it"),
+                                    (f"`a` → merge {stray}", "`a` → merge", "`a` → merge [unread PR chip]"),
+                                    ("merge #12", "merge #12", None)]:
+            with self.subTest(prompt=prompt):
+                [exchange] = self.read(claude_said(f"{prompt}\n\n{record}"))
+                self.assertEqual((exchange.prompt, exchange.chips), (read, chips))
 
     def test_an_agent_message_with_t3s_sender_note_reads_as_untyped(self):
         # T3 stores the text without the note, so the note alone tells it from a typed one.
