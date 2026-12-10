@@ -3238,6 +3238,19 @@ class MergeGate(unittest.TestCase):
         self.assertIsNone(self.reason("gh pr merge 13", said=("fix it", self.card(options), "a")))
 
 
+    def test_replays_the_refused_picks_of_dec_2_to_9(self):
+        for case in (case for case in PICKS if case["gate"] == "merge"):
+            n = case["prs"][0]
+            with self.subTest(case=case["id"], note=case["note"]):
+                self.scenario(prs={n: None})
+                self.verify(n)
+                reason = self.reason(f"gh pr merge {n}", said=replayed(case))
+                if case["go"]:
+                    self.assertIsNone(reason)
+                else:
+                    self.assertIn("no CI on PRs", reason)
+                    self.assertIn(case["why"] or "no CI on PRs", reason)
+
     def test_replays_an_echoed_merge_line_with_its_pr_chip(self):
         # Dec 4, 2026, 15:20 UTC (transcript 772d2e0a): the card offered "- `a` → merge #205" and
         # the user answered "`a` → merge [chip #205]"; merge-gate read "`a` → merge" as neither a
@@ -5682,6 +5695,45 @@ class PushGate(unittest.TestCase):
                                  "shows no line for option a|isn't a plain request")
 
 
+    def test_replays_the_refused_picks_of_dec_2_to_9(self):
+        for case in (case for case in PICKS if case["gate"] == "push"):
+            with self.subTest(case=case["id"], note=case["note"]):
+                prs = {str(n): self.pull(n, self.BRANCH, self.remote_head, [self.APPROVED]) for n in case["prs"]}
+                scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+                pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**scenario, "prs": prs}))
+                reason = self.reason("gh stack push", said=replayed(case))
+                if case["go"]:
+                    self.assertIsNone(reason)
+                else:
+                    self.assertIn("which dismisses teammate's approval", reason)
+                    self.assertIn(case["why"] or "ask the user first", reason)
+
+    def test_a_key_picks_only_a_line_the_user_surely_sees_once(self):
+        # The kit owner's conditions for reading the line: exactly one line for the key, outside code,
+        # folds, comments, and quotes. A conditional push is no go (c38's text, readable key).
+        text = "push #6119 (dismisses teammate's approval)"
+        line = f"- `a` → {text}"
+        card = lambda shown: ("fix it", claude_wrote(f"🟡 **Push #6119?**\n\n{shown}\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push #6119"}],
+             "options": [{"key": "a", "class": "stop:push", "text": text}]})), "a")
+        self.assertIsNone(self.reason("gh stack push", said=card(line)))
+        self.assertIsNone(self.reason("gh stack push", said=card(f"Run `Vec<T>` <sub>x</sub><br>\n\n{line}")))
+        for shown, why in [(f"> {line}", "only in a quote"),
+                           (f"{line}\n- `a`: push #6119 (dismisses teammate's approval), then post the reply",
+                            "shows 2 lines for option a"),
+                           (f"<details><summary>Next</summary>\n\n{line}\n\n</details>", "shows no line for option a"),
+                           (f"```text\n{line}\n```", "shows no line for option a"),
+                           (f"<!--\n{line}\n-->", "raw HTML that may hide it"),
+                           (f"<!-- note -->\n{line}", "raw HTML that may hide it"),
+                           (f"<div>\n\n{line}", "raw HTML that may hide it"),
+                           (f"- notes\n  ```\n{line}\n  ```", "a fence line the gate can't place"),
+                           (f"- `a` → {text}, after I rerun the tests once you've logged in",
+                            "isn't a plain request to push")]:
+            with self.subTest(shown=shown):
+                reason = self.reason("gh stack push", said=card(shown))
+                self.dismisses(reason)
+                self.assertIn(why, reason)
+
     def test_replays_an_echoed_push_line(self):
         # Dec 1, 2026, 13:09 UTC (transcript 9917f707): the user answered the card's line for
         # option a, "`a` → push #167 (dismisses …'s approval)", and push-gate read it as neither a
@@ -7360,6 +7412,27 @@ def pr_chip(number, title="Add a status overview"):
             "  Its branch is `b` targeting `main`.\n</context>\n</t3_context>")
 
 
+# The user's key picks push-gate and merge-gate refused from Dec 2 to 9, 2026, replayed as cut
+# down, names and repos replaced: the card the key answered and what came around it. `go`
+# says whether the user meant a go the gates now take; `why`, when set, is in the denial.
+PICKS = json.loads((HOOKS / "test_picks.json").read_text())
+
+
+def replayed(case):
+    """A case's transcript entries, for a gate test's reason(said=…): a typed prompt or an
+    agent's untyped one as text, with "{chip}" as a T3 PR chip, and a reply as Claude wrote it."""
+    said = []
+    for entry in case["said"]:
+        if "reply" in entry:
+            said.append(claude_wrote(entry["reply"]))
+        elif "chip" in entry:
+            label, record = pr_chip(entry["chip"])
+            said.append(entry["user"].replace("{chip}", label) + "\n\n" + record)
+        else:
+            said.append(entry.get("user", entry.get("agent")))
+    return tuple(said)
+
+
 def claude_wrote(*parts, **flags):
     return {"type": "assistant", "isSidechain": False, **flags, "message": {"content": [
         {"type": "text", "text": part} if isinstance(part, str) else part for part in parts]}}
@@ -7373,6 +7446,47 @@ def codex_said(text):
 def codex_wrote(text, phase="final_answer"):
     return {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": phase,
                                                  "content": [{"type": "output_text", "text": text}]}}
+
+
+class PickedText(unittest.TestCase):
+    """user_turn.picked_text, the one reader push-gate, merge-gate, and unwatch-gate share."""
+    REPLY = ("✅ **Verified.**\n\n**Next**\n\n- **`a` → push #202 (dismisses the owner's approval), post the comment** · "
+             "*recommended*\n- `b` → don't push yet\n")
+
+    def picks(self, prompt, chips=None, reply=REPLY):
+        return user_turn.picked_text([transcripts.Exchange(None, "fix it"), transcripts.Exchange(reply, prompt, chips=chips)])
+
+    def test_reads_a_bare_key(self):
+        a, b = "push #202 (dismisses the owner's approval), post the comment", "don't push yet"
+        for prompt, text in [("a", a), (" A. ", a), ("`b`", b), ("b!", b), ("Option A", a), ("option b.", b), ("**a**", a),
+                             ("“a”", a), ('"a"', a), ("a.", a)]:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.picks(prompt), (text, None))
+        for prompt in ["option a?", "Option A？", "a ❓", "¿a", "a?", "options a", "a, skip 3", "ab", "merge it", ""]:
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(self.picks(prompt)[0])
+        self.assertIn("shows no line for option c", self.picks("c")[1])
+
+    def test_reads_a_key_and_the_start_of_its_line(self):
+        # Dec 4, 2026: "a push #202" and "`a` → merge [chip #205]" meant the card's a.
+        text = "push #202 (dismisses the owner's approval), post the comment"
+        for prompt in ["a push #202", "`a` → push #202", "- `a` → push #202 (dismisses the owner's approval)", "a: push",
+                       f"**`a` → {text}** · *recommended*", "A PUSH #202", "a push #202 (dismisses the owner’s approval)"]:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.picks(prompt), (text, None))
+        for prompt in ["a push #20", "a push #203", "a push #202 now", "`a` → merge #202", "`b` → push #202",
+                       "a pus", "`a` → push #202\nand merge it"]:
+            with self.subTest(prompt=prompt):
+                text_read, why = self.picks(prompt)
+                self.assertIsNone(text_read)
+                self.assertTrue(why is None or "isn't the start of option" in why, why)
+        # A chip reads as its #N for a key with a separator after it, never a bare key once it drops.
+        label, _ = pr_chip(202)
+        self.assertEqual(self.picks(f"`a` → push {label}", chips="`a` → push #202")[0], text)
+        self.assertIsNone(self.picks(f"`a` → push {label}", chips="`a` → push #203")[0])
+        self.assertIsNone(self.picks("`a` → ", chips="`a` → #203")[0])
+        self.assertIsNone(self.picks("`a` → push ", chips="`a` → push [unread PR chip]")[0])
+        self.assertEqual(self.picks("a ", chips="a #203")[0], text)  # a bare key beside a chip stays the key
 
 
 class Exchanges(unittest.TestCase):
