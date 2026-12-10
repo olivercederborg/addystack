@@ -6586,6 +6586,12 @@ class CardCheckUnanswerable(unittest.TestCase):
                                                   "<!-- turn\n- a) Approve the change\n-->\n", options=None))
         # review-loop r1 on #209: raw HTML that may hide the ask leaves its letters unread, as before.
         self.assertIsNone(self.reason("Done.\n\n<template>\nSay **a** or **b**.\n</template>\n", options=None))
+        # review-loop r3 on #209: as main read it, an inline tag hides nothing, and a fold's tag line
+        # that runs into the next one may hide what follows.
+        self.assertIn("asks for `a` and `b`", self.reason("The <span>fixed</span> part is ready. Say **a** or **b**.\n",
+                                                          options=None))
+        self.assertIsNone(self.reason("<details>\n<summary>Details</summary>\n\nSay **a** or **b**.\n\n</details>\n\nDone.\n",
+                                      options=None))
 
     def test_passes_a_key_that_a_done_or_running_reply_mentions(self):
         # PR review on #159: a block that says done or running asks nothing, so a key in its prose is no ask.

@@ -390,6 +390,13 @@ EARLIER = re.compile(r"\b(?:steps?|options?|instructions?)\b[^.\n]{0,40}?\b(?:in
                      r"|\bsame as (?:before|earlier|last time)\b", re.I)
 
 
+# What turn_block called UNSAFE: raw HTML that reads what follows as text or markup to its own end.
+HIDES_TEXT = re.compile(r"<(?:[!?]|(?:script|style|textarea|title|xmp|iframe|noembed|noframes|noscript|plaintext|pre|"
+                        r"table|caption|colgroup|col|tbody|thead|tfoot|tr|td|th|template|select|object|applet|marquee|"
+                        r"svg|math)(?=[\t\f />]|$))", re.I)
+LEADS_TAG = re.compile(r"[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t>]*)*</?[A-Za-z]")
+
+
 def unanswerable(reply):
     """Why the reader can't answer the reply from what it shows, or None: it asks for an
     option letter its visible Next list doesn't define, or points to options or steps in an
@@ -397,9 +404,12 @@ def unanswerable(reply):
     import turn_block
     lines = reply.splitlines()
     marks, sure = turn_block.scan(lines)  # not sure: a fence a list item may hold, so letters go unread
-    # nor raw HTML that may hide them, outside code and the turn block
-    sure = sure and not any(turn_block.hides(line) for line, fenced in zip(lines, marks)
-                            if not fenced and not turn_block.CARRIER.match(line))
+    # nor raw HTML that may hide them, outside code and the turn block, as turn_block read it
+    # before the gates stopped reading the block: an element read as text to its end, or a
+    # line that starts with a tag and runs on into the next one.
+    sure = sure and not any(not fenced and not turn_block.CARRIER.match(line) and (
+        HIDES_TEXT.search(line) or LEADS_TAG.match(line) and at + 1 < len(lines) and lines[at + 1].strip())
+        for at, (line, fenced) in enumerate(zip(lines, marks)))
     shown = "\n".join(line for line, fenced in zip(lines, marks) if not fenced)
     shown = re.sub(r"<!--.*?(?:-->|\Z)", "", shown, flags=re.S)  # the turn block, or any comment, shows nothing
     asked, defined = [], set()
