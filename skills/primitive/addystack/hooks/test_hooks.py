@@ -6596,7 +6596,7 @@ class CardCheckWakes(unittest.TestCase):
         value = {"state": state, "elapsed": "3 min", **({"eta": eta} if eta else {})} if state == "running" else {
             "state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}],
             "options": [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]}
-        reply = f"⏳ {said}\n\n" + block({**value, **(extra or {})})
+        reply = f"⏳ {said}\n\n" + (next_lines(value["options"]) if state == "stop" else "") + block({**value, **(extra or {})})
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}, "T3_STATE_DB": db,
                "T3CODE_THREAD_ID": self.THREAD, "ADDYSTACK_ORCHESTRATE": str(self.dir / "orchestrate"), **(env or {})}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, env=env,
@@ -6625,8 +6625,8 @@ class CardCheckWakes(unittest.TestCase):
                 self.assertIn("Send your whole reply again with the wake set.", reason)
                 self.assertIsNone(self.run_hook(db, active=True))  # once per stop
 
-    def test_a_block_parse_rejects_gets_no_wake_check_but_its_options_are_read(self):
-        # R196 on #118: refused reads the options alone, and wake_gap reads state and eta, so a
+    def test_a_block_parse_rejects_gets_no_wake_check_but_its_lines_are_read(self):
+        # R196 on #118: refused reads the Next lines, and wake_gap reads state and eta, so a
         # block parse rejects on a field neither reads gets no wake check, as before options().
         long_standing, db = {"standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]}, self.db()
         self.assertIn("nothing in T3 will wake this thread", self.run_hook(db))
