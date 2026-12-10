@@ -38,8 +38,8 @@ flag, author, fork flag, and base and head from `gh pr view`; the user is `gh ap
 merged or closed PR, a draft that isn't due, or another author's PR passes, as does a T3
 delegated child, whose watches are its own: the thread it reports to keeps the user's. A
 go, which passes a due draft too, is the user's own latest prompt
-(user_turn.py) that asks to stop watching or unwatch, typed or as the text of the option
-its key picks, which the reply shows (turn_block.picked): at most 200 characters, and the whole text a request to stop watching
+(user_turn.py) that asks to stop watching or unwatch, typed or as the text of the line its
+key picks in the reply it answered (user_turn.picked_text): at most 200 characters, and the whole text a request to stop watching
 (unwatch, stop watching, don't watch) with its PRs, naming this one or none, as
 push-gate.py reads a push go; a URL names it on its host, owner, repo, and number, and an
 owner/repo#N on its owner, repo, and number.
@@ -151,7 +151,7 @@ def asks_to_stop(text, pr):
 
 
 def user_go(pr):
-    """Whether the user's latest prompt, typed or a key's picked option, asks to stop watching pr."""
+    """Whether the user's latest prompt, typed or a key's picked line, asks to stop watching pr."""
     try:
         import user_turn
         found = user_turn.exchanges(payload)
@@ -160,8 +160,8 @@ def user_go(pr):
         prompt = found[-1].prompt
         if asks_to_stop(prompt, pr):
             return True
-        _, option, _ = user_turn.pick(user_turn.answered(found), prompt, found[-1].chips)
-        return option is not None and asks_to_stop(option.text, pr)
+        text, _ = user_turn.picked_text(found)
+        return text is not None and asks_to_stop(text, pr)
     except Exception:
         return False
 

@@ -26,11 +26,11 @@ a Strict stack merged 11 minutes after main went red, and a noyer PR merged with
 no review, and no verify-work run on its final commit. The go never stands in for the
 verdict or for failing checks. A command that writes out more than one merge is denied, since the
 checks read one. A go is a short literal merge request (merge_go.py), or a
-pick of the reply's stop:merge option whose text is itself one (turn_block.py); either names
-the PR or none. A T3 delegated child, a question, or a "don't merge" gives none. A pick answers
+key that picks the reply's line offering it (user_turn.picked_text), whose text is itself
+one; either names the PR or none. A T3 delegated child, a question, or a "don't merge" gives none. A pick answers
 the last reply before it, past messages T3 says another agent sent that landed in the same
 turn, such as a worker's result that arrived as they typed, whose own turn blocks never
-count; a denial says what a pick picked and why it isn't a go. Messages another thread sent
+count; a denial says what a key picked and why it isn't a go. Messages another thread sent
 are dropped (transcripts.py); in T3, a state database it can't read, or a session no T3
 thread owns, gives no go.
 The user merging from their own terminal isn't affected. Fails closed: when a check can't
@@ -119,12 +119,11 @@ def user_go(numbers, owner, repo):
     """(go, note): whether the user's latest prompt in this session asks to merge the last
     of numbers, pr, and, for a prompt that doesn't, why: what a key picked, or that a typed
     prompt is neither a key nor a go. A
-    go is a literal go (merge_go.py), or a key that picks an option of the reply it answered
-    (user_turn.answered, turn_block.picked) that is a stop:merge and is itself a literal go;
-    either names pr or no PR, and no PR of numbers in another repo (merge_go.names).
-    stop:merge also covers marking ready, so "mark #17 ready, but don't merge" isn't one. A
-    pick needs that reply's turn block, so an earlier reply's option, a reply without one,
-    or a block in a message another agent sent gives no go."""
+    go is a literal go (merge_go.py), or a key that picks a line of the reply it answered
+    (user_turn.picked_text) whose text is itself a literal go, so "mark #17 ready, but don't
+    merge" isn't one; either names pr or no PR, and no PR of numbers in another repo
+    (merge_go.names). An earlier reply's line, or one in a message another agent sent, gives
+    no go."""
     pr = numbers[-1]
     try:
         import user_turn
@@ -142,20 +141,19 @@ def user_go(numbers, owner, repo):
             if names(prompt, pr, owner, repo, numbers):
                 return True, None
             return False, f"{said} isn't a merge of #{pr}"
-        reply = user_turn.answered(found)
-        key, option, read = user_turn.pick(reply, prompt, found[-1].chips if found else None)
-        if not key:
+        text, why = user_turn.picked_text(found)
+        if text is None:
             # Say why, so the agent doesn't guess: on Nov 27, 2026 one blamed a missing turn
             # block for "A merge #139", which the gate then read as neither a pick nor a go.
+            if why:
+                return False, f"{said} picks nothing: {why}"
             return False, (f"{said} is neither a key nor a plain request to merge, so it gives no go"
                            if prompt.strip() else None)
-        if option is None:
-            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key, prompt=read)}"
-        if option.cls != "stop:merge" or not literal_go(option.text):
-            return False, f'{said} picks "{option.text}" from your reply before it, which isn\'t a merge go'
-        if not names(option.text, pr, owner, repo, numbers):
-            return False, (f'{said} picks "{option.text}" from your reply before it, not a merge of #{pr}; '
-                           "a turn block in a message you didn't write, such as a worker's result, never counts")
+        if not literal_go(text):
+            return False, f'{said} picks "{text}" from your reply before it, which isn\'t a merge go'
+        if not names(text, pr, owner, repo, numbers):
+            return False, (f'{said} picks "{text}" from your reply before it, not a merge of #{pr}; '
+                           "a line in a message you didn't write, such as a worker's result, never counts")
         return True, None
     except Exception:
         return False, None

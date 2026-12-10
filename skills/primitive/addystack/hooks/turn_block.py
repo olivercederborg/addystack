@@ -21,43 +21,18 @@ It must be the last non-whitespace text of the reply, outside any code block, an
 only one there: a block in a code block or a code span is an example, and a second one
 outside makes the reply Malformed. It starts at column 0 of its own line, which per
 CommonMark 0.31.2 puts it at the top level, since `<!--` starts an HTML block that
-interrupts a paragraph. A line reader can tell whether a top-level fence holds it only
-when it can place every fence line, so `picked` returns None for a reply with a fence
-marker after a list marker or `>`, indented 4+ or by a tab, or in an indented fence a less
-indented line may end with its list item: merge-gate reads a pick as a merge go, and a
-refused one costs the user a typed go. A pick counts only when the text above the block
-shows the option's text (`shows`), so a card showing "a → merge #12" over a block whose
-option says "merge #12 and #13" merges neither (R206 H1). Raw HTML can hide the block in three ways, and a
-pick counts only when the lines outside fences before it, inline code included, since a
-code span doesn't hide a `<` once a link destination eats its backtick, hold none of them:
-- An element the renderer reads by HTML's rules, not CommonMark's, as text to its end tag:
-  a start tag of `script`, `style`, `textarea`, `title`, `xmp`, `iframe`, `noembed`,
-  `noframes`, `noscript`, or `plaintext`, or of `pre`, whose CommonMark HTML block runs to
-  `</pre>` past any fence. So does any `<!` or `<?`: a comment, CDATA, or declaration. A
-  `<table>` or one of its parts moves what follows it out of the table and leaves the block
-  inside it, so the block is no longer the reply's last node, and the renderer drops a
-  `<template>`'s content. A `<details>` fold still open at the block shows the options
-  above it collapsed, and inside a `<select>`, `<object>`, `<applet>`, `<marquee>`, `<svg>`,
-  or `<math>` the parser may ignore the `</details>` that closes it.
-- A line that starts an HTML block, past list and quote markers, with no blank line after
-  it: the block runs to the next blank line, so the lines after it are raw HTML, not fences.
-  A block tag such as `<div` starts one, as does a whole tag alone on its line (CommonMark
-  0.31.2 §4.6). Any other line starting with a tag holds only attribute-free formatting
-  tags (PLAIN), such as `<sub>…</sub><br>`.
-- A line whose tag the WHATWG tokenizer hasn't closed at the line's end, such as
-  `<div title="x`, when it starts an HTML block or a line follows it: what follows
-  becomes the tag's attribute.
-Other tags, such as `<code>` in a fold's summary or `Option<T>` in inline code, are safe:
-CommonMark reads inline HTML only as a whole tag, which ends where HTML's tokenizer ends it.
-Known limit: an unsafe tag in a code span that does hold it, such as `<table>`, refuses
-too, since a line reader can't prove the span; 0 of 308 merge picks since Nov 1, 2026 had one.
-T3's session importer
-shows the reply after JS `trim()`, so a pick needs the block certain both as written and
-trimmed, with the same options. Known limits: code spans are read line by line, so one that
-wraps onto the next line doesn't hide a mention there, and a record with more than one
-text part is joined untrimmed here but trimmed part by part by the importer, which 0 of
-26,386 assistant records did in 14 days. `in_fence` is the fence reader check_examples.py
-shares."""
+interrupts a paragraph.
+
+The gates that take a key as a go (merge-gate.py, push-gate.py, unwatch-gate.py) don't read
+the block: a key picks the text of the one line the user sees offering it (option_line), as
+"- `a` → merge #12", so a block that is missing, malformed, or says something else can't
+change what a key means. From Dec 2 to 9, 2026 they refused the user's key 26 times; 12 of
+those keys meant a go the card's line showed, over a block that was missing, broken, or
+listed no options. A line counts only when the user surely sees it: outside fenced code and
+`<details>` folds (shown_lines), not in a quote, and below no raw HTML other than a fold's
+tags or plain formatting tags (HIDES), which may hide what follows; a fence line a line
+reader can't place (scan) refuses every line. Two lines offering one key give no pick.
+`in_fence` is the fence reader check_examples.py shares."""
 from __future__ import annotations
 
 import json, re
@@ -75,44 +50,18 @@ Class = Literal["routine", "decision", "stop:merge", "stop:push", "stop:post", "
 OPENER = re.compile(r"( {0,3})(`{3,}(?=[^`]*$)|~{3,})")
 # A fence marker after any indent and container prefixes ("- ", "1. ", "> ").
 MARKER = re.compile(r"([ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t>]*)*)(?:`{3}|~{3})")
-# Raw HTML that reads what follows as text or as markup to its own end, anywhere on a line.
-UNSAFE = re.compile(r"<(?:[!?]|(?:script|style|textarea|title|xmp|iframe|noembed|noframes|noscript|plaintext|pre|"
-                    r"table|caption|colgroup|col|tbody|thead|tfoot|tr|td|th|template|select|object|applet|marquee|"
-                    r"svg|math)(?=[\t\f />]|$))", re.I)
 OPENS_FOLD = re.compile(r"<details(?=[\t\f />]|$)", re.I)
-# A line that starts a `<details>` HTML block: raw HTML to its end, with no code spans in it.
-FOLD_LINE = re.compile(r" {0,3}</?details(?=[\t\f />]|$)", re.I)
-# A line that starts an HTML block, past list and quote markers, by CommonMark 0.31.2 §4.6's
-# start condition 6, a block tag name (micromark's htmlBlockNames) then whitespace, the
-# line's end, > or />, or 7, one whole open or closing tag
-# with only whitespace after it. Whitespace is any \s, as markdown-it-py reads it, wider
-# than micromark's spaces and tabs. UNSAFE holds conditions 1 to 5.
-BLOCK_NAMES = ("address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|"
-               "div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|"
-               "li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|"
-               "tbody|td|tfoot|th|thead|title|tr|track|ul")
-ATTRIBUTE = r"""\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^"'=<>`\x00-\x20]+|'[^']*'|"[^"]*"))?"""
-HTML_START = re.compile(rf"[ \t>]*(?:(?:[-+*]|\d{{1,9}}[.)])[ \t>]*)*<(?:/?(?:{BLOCK_NAMES})(?=\s|/?>|$)"
-                        rf"|(?:[A-Za-z][A-Za-z0-9-]*(?:{ATTRIBUTE})*\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>\s*$)", re.I)
-# A line that starts with a tag, past list and quote markers, but not with a URI autolink
-# (CommonMark 0.31.2 §6.5, without a backtick, so it can't pair with a code span).
+# A URI autolink (CommonMark 0.31.2 §6.5), which is a link, not a tag.
 AUTOLINK = r"<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\x00-\x20<>`\x7f]*>"
-LEADS = re.compile(rf"[ \t>]*(?:(?:[-+*]|\d{{1,9}}[.)])[ \t>]*)*<(?!{AUTOLINK[1:]})[A-Za-z/]")
 # Inline tags that format text and hide none of it, such as the reviewer-reply disclosure's.
-PLAIN = re.compile(r"</?(?:sub|sup|br|wbr|b|i|em|strong|code|kbd|s|del|ins|mark|small)\s*/?>", re.I)
-TAG = re.compile(r"</?[A-Za-z]")
-SPACE = "\t\n\f "
+PLAIN = r"</?(?:sub|sup|br|wbr|b|i|em|strong|code|kbd|s|del|ins|mark|small)\s*/?>"
+# Raw HTML that may hide what follows it: a comment, or any `<!` or `<?`, or a tag other than
+# a fold's own, `<details>`, `<details open>`, and `<summary>`, or a PLAIN one, each with no
+# other attributes. A line reader can't tell what it hides, so no key line at or below it picks.
+HIDES = re.compile(rf"<(?!{AUTOLINK[1:]})(?!/?(?:details|summary)>|details open>|{PLAIN[1:]})(?=[!?/A-Za-z])", re.I)
 CARRIER = re.compile(r"<!--\s*turn\b")
 TICKS = re.compile(r"`+")
 BLOCK = re.compile(r"<!--\s*turn\b\s*(.*?)\s*-->\s*\Z", re.S)
-# Exactly one key, which "option" may lead ("Option A"), and marks around it (“a”, a ✅),
-# but no question mark: "a?" is a question, not a pick, and so is "a？" or "a؟". QUESTIONS
-# holds every character whose Unicode name says QUESTION, so no script's question passes.
-QUESTIONS = ("?\u00bf\u037e\u055e\u061f\u1367\u1945\u2047\u2048\u2049\u225f\u2370\u2753\u2754\u2a7b"
-             "\u2a7c\u2cfa\u2cfb\u2e2e\u2e54\u3244\ua60f\ua6f7\ufe16\ufe56\uff1f\U00011143\U0001e95f"
-             "\U0001fbc4\U000e003f")
-AROUND = rf"[^\w{QUESTIONS}]"
-PICK = re.compile(rf"{AROUND}*(?:option\s+)?([abc]){AROUND}*", re.I)
 WORD = re.compile(r"[^\W\d_]{3}")
 # Exactly what JS trim() drops: ECMAScript WhiteSpace and LineTerminator.
 JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
@@ -168,15 +117,14 @@ def in_fence(lines):
 
 
 def scan(lines):
-    """in_fence's marks for lines, and whether they and the raw HTML before the last
-    top-level turn block line are certain. Certain is False when a fence marker sits where
-    a container may hold it, or a line outside fences holds raw HTML that may hide the
-    block, as the module docstring says."""
+    """in_fence's marks for lines, and whether a line reader can place every fence line:
+    False when a fence marker sits after a list marker or `>`, or indented 4+ or by a tab,
+    where a container may hold it, or a line left of an indented opener may end the list
+    item that holds the fence."""
     marks, sure, fence, indent = [], True, None, 0
     for line in lines:
         if fence:
             marks.append(True)
-            # A line left of an indented opener may end the list item that holds the fence.
             sure = sure and not line[:indent].strip()
             if re.match(rf" {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*$", line):
                 fence = None
@@ -187,108 +135,7 @@ def scan(lines):
         marks.append(bool(opener))
         if opener:
             indent, fence = len(opener.group(1)), opener.group(2)
-    top = max((at for at, line in enumerate(lines) if not marks[at] and CARRIER.match(line)), default=len(lines))
-    # A fold still open at the block holds it, and the options above it, collapsed. Any
-    # `<details` may open one, but only a `</details>` the tokenizer reads on a line that
-    # starts a fold's HTML block surely closes one: elsewhere it may sit in a code span.
-    depth = 0
-    for at in range(top):
-        line = lines[at]
-        folds = [] if marks[at] else [closing for closing, name in tags(line) if name == "details"] \
-            if FOLD_LINE.match(line) else [False] * len(OPENS_FOLD.findall(line))
-        for closing in folds:
-            depth = max(depth - 1, 0) if closing else depth + 1
-    sure = sure and not depth
-    for at in range(top):
-        line = lines[at]
-        after = lines[at + 1] if at + 1 < len(lines) else ""
-        starts, follows = HTML_START.match(line), after.strip(" \t")
-        # A tag left open at the line's end runs on, as an HTML block's raw HTML or as an
-        # inline tag whose attribute takes the paragraph's next line, and a line that starts
-        # with a tag other than PLAIN ones may hide what follows, as `<h2 class="sr-only">`.
-        if not marks[at] and (UNSAFE.search(line) or starts and follows or not closed(line) and (starts or follows)
-                              or LEADS.match(line) and not starts and not plain(line)):
-            sure = False
     return marks, sure
-
-
-def plain(line):
-    """Whether each tag on line, past autolinks, is a PLAIN one with no attributes."""
-    at = 0
-    while (at := line.find("<", at)) >= 0:
-        link, tag = re.compile(AUTOLINK).match(line, at), TAG.match(line, at)
-        found = None if link or not tag else PLAIN.match(line, at)
-        if tag and not link and not found:
-            return False
-        at = (link or found).end() if link or found else at + 1
-    return True
-
-
-def tags(line):
-    """(closing, name) for each tag in line, in order, as the WHATWG tokenizer reads it from
-    its data state, up to one it can't end on the line."""
-    at = 0
-    while (at := line.find("<", at)) >= 0:
-        if TAG.match(line, at):
-            closing = line[at + 1] == "/"
-            name = re.match(r"[^\t\n\f />]*", line[at + 1 + closing:]).group().lower()
-            at = tag_end(line, at + 1 + closing)
-            if at is None:
-                return
-            yield closing, name
-        else:
-            at = (line.find(">", at + 2) + 1 or len(line)) if line.startswith("</", at) else at + 1
-
-
-def closed(line):
-    """Whether the WHATWG tokenizer, reading line from its data state, is back in it at the
-    line's end: every tag it opens ends with a > outside a quoted attribute value, and every
-    `</` that starts no end tag, a bogus comment, at the next >."""
-    at = 0
-    while (at := line.find("<", at)) >= 0:
-        if TAG.match(line, at):
-            at = tag_end(line, at + (2 if line[at + 1] == "/" else 1))
-        elif line.startswith("</", at):
-            at = line.find(">", at + 2) + 1 or None
-        else:
-            at += 1
-        if at is None:
-            return False
-    return True
-
-
-def tag_end(line, at):
-    """Where the tag whose name starts at line[at] ends, just past its >, by the WHATWG
-    tokenizer's tag states (HTML 13.2.5.8 to 13.2.5.40), or None when the line ends first."""
-    state = "name"
-    while at < len(line):
-        char = line[at]
-        # The states that hand the character on to another one unread.
-        if state == "self-closing" and char != ">" or state == "after value" and char not in SPACE + "/>":
-            state = "before attribute"
-            continue
-        if state in ("before attribute", "attribute") and char in "/>" or state == "attribute" and char in SPACE:
-            state = "after attribute"
-            continue
-        if state == "before value" and char not in SPACE + "\"'>":
-            state = "unquoted"
-            continue
-        if state in ("double", "single"):
-            state = "after value" if char == ('"' if state == "double" else "'") else state
-        elif char == ">":
-            return at + 1
-        elif char in SPACE:
-            state = "before attribute" if state in ("name", "unquoted", "after value") else state
-        elif char == "/" and state in ("name", "after attribute", "after value"):
-            state = "self-closing"
-        elif char == "=" and state in ("attribute", "after attribute"):
-            state = "before value"
-        elif char in "\"'" and state == "before value":
-            state = "double" if char == '"' else "single"
-        elif state in ("before attribute", "after attribute"):
-            state = "attribute"  # an = here starts a name too
-        at += 1
-    return None
 
 
 def carriers(line):
@@ -523,33 +370,15 @@ def parse(reply: str) -> Turn:
     return Turn(state, needs, options, value.get("eta"), value.get("elapsed"), value.get("project"), standing)
 
 
-def certain(view):
-    """view's turn block options, read by options(), when scan is certain of its lines and
-    they read, else None; () is a block with no options."""
-    if not scan(lines_ended(view).split("\n"))[1]:
-        return None
-    try:
-        return options(view)
-    except Malformed:
-        return None
-
-
-def key_line(key, text):
-    """The line that offers option key with text and nothing after it, as the views write
-    it, "- **`a` → text** · *recommended*" or "- `b` → text", or with the key in the other
-    spellings cards use, "- **a**: text", "- **a)** text", "- **a**) text", or "- `a`: text":
-    the key, plain, bold, or in code, then →, a colon, or a parenthesis. On Nov 30 and Dec 1,
-    2026 push-gate refused four picks whose card showed the option's exact text after such a
-    key. So the line can't add a condition or a step the text lacks, as "merge #12 once CI
-    passes" over "merge #12". Its marker is one that always interrupts a paragraph, so a
-    definition's title above it can't swallow it: a bullet or 1., not 2. (CommonMark §5.2),
-    indented under 4 spaces, past which it's code."""
-    return re.compile(key_pattern(key, re.escape(text)), re.M)
-
-
 def key_pattern(key, text):
-    """key_line's pattern, with key and text as patterns, so card-check finds the lines a key
-    picks with the gates' own grammar. Its quote prefix reads each space once: written as
+    """The pattern of a line that offers option key with text, key and text as patterns, as
+    the views write it, "- **`a` → text** · *recommended*" or "- `b` → text", or with the key
+    in the other spellings cards use, "- **a**: text", "- **a)** text", "- **a**) text", or
+    "- `a`: text": the key, plain, bold, or in code, then →, a colon, or a parenthesis. On Nov
+    30 and Dec 1, 2026 push-gate refused four picks over such a key. Its marker is one that
+    always interrupts a paragraph, so a definition's title above it can't swallow it: a
+    bullet or 1., not 2. (CommonMark §5.2), indented under 4 spaces, past which it's code. Its
+    quote prefix reads each space once: written as
     `(?: {0,3}> ?)* {0,3}`, a space could sit on either side of a marker, and a line opening
     with 40 markers backtracked past a gate's 60 s timeout (#206 review)."""
     return rf"^ {{0,3}}(?:> {{0,4}})*(?:[-+*]|1[.)])[ \t]+{offered(key, text)}[ \t]*$"
@@ -557,42 +386,9 @@ def key_pattern(key, text):
 
 def offered(key, text):
     """An option's line past its list marker, with key and text as patterns: the key in a
-    spelling key_line lists, then the text and the line's own markup."""
+    spelling key_pattern lists, then the text and the line's own markup."""
     spelled = rf"(?:\*\*)?(?P<tick>`?){key}(?P=tick)(?:(?: →|:|\))(?:\*\*)?|\*\*(?: →|:|\)))"
     return rf"{spelled} {text}(?:\*\*)?(?: · \*recommended\*)?"
-
-
-def echo_pattern(key, text):
-    """offered's line, its quote and list markers optional, as key_pattern reads them, as a
-    prompt repeats it."""
-    return r" {0,3}(?:> {0,4})*(?:(?:[-+*]|1[.)])[ \t]+)?" + offered(key, text)
-
-
-# A prompt that repeats an option's line, its list marker optional, as "`a` → merge #205". On
-# Dec 1 and Dec 4, 2026 push-gate and merge-gate refused two such prompts, each the card's own
-# line for option a, as neither a key nor a go. ECHO reads only its key; echoes holds its text
-# to the option's.
-ECHO = re.compile(echo_pattern("(?P<key>[abc])", r"[^\n]+"), re.I)
-
-
-def prompt_key(prompt):
-    """The key prompt answers with, lowercased: exactly one key (PICK), or an echoed option
-    line (ECHO), whose text picked then holds to that option's. None for anything else."""
-    if not isinstance(prompt, str):
-        return None
-    if found := PICK.fullmatch(prompt):
-        return found.group(1).lower()
-    found = ECHO.fullmatch(as_shown(prompt).strip())
-    return found.group("key").lower() if found else None
-
-
-def echoes(prompt, option):
-    """Whether prompt is option's own line as key_line reads it, without its list marker or
-    with it: its key, then option's exact text, with ’ as ', and no word more or less. A PR
-    chip in it reads as its #N (transcripts.Exchange.chips), so "`a` → merge [chip #205]"
-    echoes "merge #205", and a chip for another PR doesn't."""
-    pattern = echo_pattern(f"(?i:{option.key})", re.escape(as_shown(option.text)))
-    return re.fullmatch(pattern, as_shown(prompt).strip()) is not None
 
 
 def shown_lines(lines):
@@ -621,36 +417,42 @@ def shown_lines(lines):
     return out
 
 
-def as_shown(text):
-    """text as shows compares it: line endings as lines_ended writes them, and ’ as '."""
-    return lines_ended(text).replace("’", "'")
+# A line that offers an option by its key, in key_pattern's grammar, either key's case.
+OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
+SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
-def shows(reply: str, option: Option) -> bool:
-    """Whether the reply above its turn block offers option on its own key's line
-    (key_line), with ’ as ' and line endings as lines_ended writes them, and the user sees
-    that line (shown_lines). The line holds nothing but its key and the text, so no markup
-    beside them can hide words. The block is hidden, so a key picks only the text the user
-    read beside that key. Markup inside the text, as "merge **#13**", or a key spelling
-    key_line doesn't list isn't shown: a refused pick costs a re-ask, a wrong one a merge.
-    Raises Malformed."""
-    text = as_shown(before_block(reply))
-    seen = shown_lines(text.split("\n"))
-    return any(all(seen[text.count("\n", 0, found.start()):text.count("\n", 0, found.end()) + 1])
-               for found in key_line(option.key, as_shown(option.text)).finditer(text))
-
-
-def picked(reply: str | None, prompt: str) -> Option | None:
-    """The option the prompt picks from the reply's block: None when the reply is None, its
-    block isn't certain, with the same options, both as written and after JS trim(), the
-    prompt isn't exactly one key ("a", " A. "; not "a, skip 3" or "a?") or that option's own
-    line (echoes), the block has no option with that key, or the reply doesn't show that
-    option's text (shows)."""
-    key = prompt_key(prompt) if isinstance(reply, str) else None
-    found = certain(reply) if key else None
-    if found is None or found != certain(reply.strip(JS_SPACE)):
+def offers(reply):
+    """(key, text, why) for each line of reply that offers an option by its key (OFFER) outside
+    fenced code and folds (shown_lines), in order, the key lowercased and the text without
+    the line's markup and with ’ as ': why is None for a line the user surely sees, else why
+    they may not, in a quote or at or below raw HTML that may hide it (HIDES; a code span
+    holds none). None when a fence line can't be placed (scan), since then no line is sure."""
+    lines = lines_ended(reply).split("\n") if isinstance(reply, str) else []
+    if not scan(lines)[1]:
         return None
-    option = next((option for option in found if option.key == key), None)
-    if option is None or not shows(reply, option):
-        return None
-    return option if PICK.fullmatch(prompt) or echoes(prompt, option) else None
+    found, hidden = [], False
+    for line, fenced, seen in zip(lines, in_fence(lines), shown_lines(lines)):
+        hidden = hidden or not fenced and bool(HIDES.search(SPAN.sub("", line)))
+        offer = OFFER.fullmatch(line) if seen else None
+        if offer:
+            why = ("shows it only at or below raw HTML that may hide it, such as a comment or a tag" if hidden
+                   else "shows it only in a quote" if line.lstrip(" ").startswith(">") else None)
+            found.append((offer.group("key").lower(), offer.group("text").replace("’", "'"), why))
+    return found
+
+
+def option_line(reply, key):
+    """(text, why): the text of the one line of reply that offers key (offers), or None and
+    why not, as words that follow "your reply before it" or "this reply"."""
+    found = offers(reply)
+    if found is None:
+        return None, "has a fence line the gate can't place, after a list marker or `>`, or indented 4+"
+    lines = [(text, why) for offered_key, text, why in found if offered_key == key]
+    if not lines:
+        return None, (f'shows no line for option {key}, as "- `{key}` → <text>", where the user sees it: '
+                      "offer it again that way")
+    if len(lines) > 1:
+        return None, f"shows {len(lines)} lines for option {key}, so the gate can't tell which the user picked"
+    text, why = lines[0]
+    return (None, f"{why}, where the user may not see it") if why else (text, None)
