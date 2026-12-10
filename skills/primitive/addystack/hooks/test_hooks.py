@@ -6577,6 +6577,8 @@ class CardCheckUnanswerable(unittest.TestCase):
         # review-loop r2 on the restack: a key line in a malformed turn block shows nothing.
         self.assertIn("asks for `a`", self.reason("Choose **a** or **b**.\n\n- **b** Hold off.\n\n"
                                                   "<!-- turn\n- a) Approve the change\n-->\n", options=None))
+        # review-loop r1 on #209: raw HTML that may hide the ask leaves its letters unread, as before.
+        self.assertIsNone(self.reason("Done.\n\n<template>\nSay **a** or **b**.\n</template>\n", options=None))
 
     def test_passes_a_key_that_a_done_or_running_reply_mentions(self):
         # PR review on #159: a block that says done or running asks nothing, so a key in its prose is no ask.
@@ -7247,7 +7249,9 @@ class TurnBlock(unittest.TestCase):
             with self.subTest(above=above):
                 self.assertEqual(turn_block.option_line(f"{above}\n\n{line}", "a"), ("merge #12 and #13", None))
         for above in ["<!-- note -->", "<!--", "<div>", "<span hidden>x</span>", "<title>", "<script>", '<p class="x">',
-                      "<?php", "<![CDATA[", "</div>", "<a href='x'>y</a>"]:
+                      "<?php", "<![CDATA[", "</div>", "<a href='x'>y</a>",
+                      # review-loop r1 on #209: a backtick an escape or a link may leave unpaired.
+                      "Use \\`<template>`", "See [x](/u) and `<template>`"]:
             with self.subTest(above=above):
                 text, why = turn_block.option_line(f"{above}\n\n{line}", "a")
                 self.assertIsNone(text)

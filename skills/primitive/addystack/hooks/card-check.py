@@ -397,6 +397,9 @@ def unanswerable(reply):
     import turn_block
     lines = reply.splitlines()
     marks, sure = turn_block.scan(lines)  # not sure: a fence a list item may hold, so letters go unread
+    # nor raw HTML that may hide them, outside code and the turn block
+    sure = sure and not any(turn_block.hides(line) for line, fenced in zip(lines, marks)
+                            if not fenced and not turn_block.CARRIER.match(line))
     shown = "\n".join(line for line, fenced in zip(lines, marks) if not fenced)
     shown = re.sub(r"<!--.*?(?:-->|\Z)", "", shown, flags=re.S)  # the turn block, or any comment, shows nothing
     asked, defined = [], set()

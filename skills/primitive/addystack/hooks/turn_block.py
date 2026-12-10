@@ -422,6 +422,13 @@ OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
 SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
+def hides(line):
+    """Whether line, outside code, holds raw HTML that may hide what follows it (HIDES). A
+    code span holds none, but an escaped backtick or a link destination may end one early,
+    so on a line with either, a tag in backticks counts too."""
+    return bool(HIDES.search(line if "\\`" in line or "](" in line else SPAN.sub("", line)))
+
+
 def offers(reply):
     """(key, text, why) for each line of reply that offers an option by its key (OFFER) outside
     fenced code and folds (shown_lines), in order, the key lowercased and the text without
@@ -433,7 +440,7 @@ def offers(reply):
         return None
     found, hidden = [], False
     for line, fenced, seen in zip(lines, in_fence(lines), shown_lines(lines)):
-        hidden = hidden or not fenced and bool(HIDES.search(SPAN.sub("", line)))
+        hidden = hidden or not fenced and hides(line)
         offer = OFFER.fullmatch(line) if seen else None
         if offer:
             why = ("shows it only at or below raw HTML that may hide it, such as a comment or a tag" if hidden
