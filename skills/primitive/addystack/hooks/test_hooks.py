@@ -5548,7 +5548,9 @@ class PushGate(unittest.TestCase):
                               "push #6203 (dismisses the reviewer's approval), then wait until CI passes before doing it",
                               "push #6203 (dismisses the reviewer's approval), then don't do it yet",
                               "push #6203 (dismisses the reviewer's approval), post the reply, but not yet",
-                              "push #6203 (dismisses the reviewer's approval), then wait for CI")),
+                              "push #6203 (dismisses the reviewer's approval), then wait for CI",
+                              # review-loop r3: a later step that points back to the push.
+                              "push #6203 (dismisses the reviewer's approval), then only do so if CI passes")),
                           # The PRs count only in the push: a trailing step names none.
                           ("push #6204 (dismisses the reviewer's approval), then post the reply on #6203", "doesn't name #6203")]:
             with self.subTest(text=text):

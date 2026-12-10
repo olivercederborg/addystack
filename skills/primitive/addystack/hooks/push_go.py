@@ -49,7 +49,8 @@ DISMISSAL = (rf"(?:\s*\(\s*dismiss(?:es|ing)?\s+{WHOSE}approvals?{ON}\s*\)"
 # "…. Then the reviewer re-reviews, and I merge once the gate allows it". They open on "then"
 # or a step verb, never on a condition ("…, after I rerun the tests" waits, so it's no go), and
 # hold no push verb, question, line break, or word that holds or cancels, so "…, post the reply
-# and skip the push" and "…, then don't do it yet" aren't one; a condition on a later step, as
+# and skip the push", "…, then don't do it yet", and "…, then only do so if CI passes" aren't
+# one; a condition on a later step, as
 # "I merge once the gate allows it", is. The go
 # is read from the push and its dismissal alone, so a PR a later step names counts for nothing.
 # card-check's message lists the verbs, so its rewrite of a refused option passes the first time.
@@ -58,7 +59,8 @@ AFTER_VERBS = ("post", "reply", "answer", "resolve", "comment", "re-request", "r
 AFTER = (rf"(?P<after>(?:\s*[,;.]\s*|,?\s+and\s+)(?:and\s+)?"
          rf"(?:then|{'|'.join(verb.replace('re-', 're-?') for verb in AFTER_VERBS)})\b[^\n]*)")
 LATER_REFUSAL = re.compile(rf"\?|(?<![\w-]){VERB}(?![\w-])|\b(?:\w+n't|dont|wont|cant|shouldnt|do not|never|not|no|"
-                           r"without|avoid|unless|wait|hold|stop|skip|cancel|before|until|later|instead)\b", re.I)
+                           r"without|avoid|unless|wait|hold|stop|skip|cancel|before|until|later|instead|only|"
+                           r"do(?:ing)? (?:so|it|that))\b", re.I)
 PUSH = rf"(?:yes:\s*)?{merge_go.OPENER}(?P<push>{STEP}(?:(?:,\s*|,?\s+and\s+(?:then\s+)?){STEP})*)"
 GO = re.compile(rf"{PUSH}{DISMISSAL}(?:{AFTER})?[.!]?", re.I)
 PLAIN = re.compile(rf"{PUSH}(?:{AFTER})?[.!]?", re.I)
