@@ -5528,8 +5528,7 @@ class PushGate(unittest.TestCase):
                     {"class": "stop:push", "text": text}), "a")))
         self.scenario(n=6203)
         # Dec 2 to 9, 2026: later steps of any kind, which open on "then" or a step verb (D4).
-        for text in ("push #6203 (dismisses the reviewer's approval), then wait for CI",
-                     "push #6203 (dismisses the reviewer's approval), post the reply once CI passes",
+        for text in ("push #6203 (dismisses the reviewer's approval), post the reply once CI passes",
                      "push #6203 (dismisses the reviewer's approval), post the new body and the reply"):
             with self.subTest(text=text):
                 self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
@@ -5542,7 +5541,12 @@ class PushGate(unittest.TestCase):
                               "push #6203 (dismisses the reviewer's approval), tomorrow post the reply",
                               "push #6203 (dismisses the reviewer's approval), after I rerun the tests",
                               "push #6203 (dismisses the reviewer's approval), then post the reply?",
-                              "push #6203 (dismisses the reviewer's approval), then restack #6204")),
+                              "push #6203 (dismisses the reviewer's approval), then restack #6204",
+                              # review-loop r1 on #209: a later step that holds or cancels the push itself.
+                              "push #6203 (dismisses the reviewer's approval), then wait until CI passes before doing it",
+                              "push #6203 (dismisses the reviewer's approval), then don't do it yet",
+                              "push #6203 (dismisses the reviewer's approval), post the reply, but not yet",
+                              "push #6203 (dismisses the reviewer's approval), then wait for CI")),
                           # The PRs count only in the push: a trailing step names none.
                           ("push #6204 (dismisses the reviewer's approval), then post the reply on #6203", "doesn't name #6203")]:
             with self.subTest(text=text):
