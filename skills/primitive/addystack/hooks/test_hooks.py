@@ -2905,6 +2905,8 @@ class MergeGate(unittest.TestCase):
                 "merge #90 and deploy production from the main checkout on main")},
             "a pick of a stale reply's option": ("fix it", offer(merge), "hold on", claude_wrote("Holding."), "a"),
             "a pick with more in it": ("fix it", offer(merge), "a, but wait"),
+            # review-loop r2 on #209: a merge line whose next line runs on as its text.
+            "a merge line that runs on": ("fix it", claude_wrote("**Next**\n\n- `a` → merge #12\n  once CI passes\n"), "a"),
             "a question": ("fix it", offer(merge), "a?"),
             "no option with that key": ("fix it", offer(merge), "c"),
         }.items():
@@ -5732,7 +5734,10 @@ class PushGate(unittest.TestCase):
                            (f"<div>\n\n{line}", "raw HTML that may hide it"),
                            (f"- notes\n  ```\n{line}\n  ```", "a fence line the gate can't place"),
                            (f"- `a` → {text}, after I rerun the tests once you've logged in",
-                            "isn't a plain request to push")]:
+                            "isn't a plain request to push"),
+                           # review-loop r2 on #209: a next line that runs on as the option's text.
+                           (f"{line}\n  once CI passes", "running on past its line"),
+                           (f"{line}\nonce CI passes", "running on past its line")]:
             with self.subTest(shown=shown):
                 reason = self.reason("gh stack push", said=card(shown))
                 self.dismisses(reason)
@@ -7258,6 +7263,17 @@ class TurnBlock(unittest.TestCase):
                 self.assertIn("raw HTML", why)
         self.assertEqual(turn_block.option_line(f"{line}\n<div>x</div>\n", "a"), ("merge #12 and #13", None))  # below it
         self.assertIsNone(turn_block.option_line(f"<details data-open>\n\n{line}", "a")[0])  # a fold, and raw HTML
+
+    def test_option_line_reads_only_an_item_that_ends_on_its_line(self):
+        # review-loop r2 on #209: "  once CI passes" under "- `a` → merge #12" is the same item.
+        line = "- `a` → merge #12"
+        for after in ["", "\n", "\n\nMore.", "\n- `b` → hold", "\n2. `b` → hold", "\n<!-- turn {} -->", "\n```", "\n## Next",
+                      "\r\n\r\n"]:
+            with self.subTest(after=after):
+                self.assertEqual(turn_block.option_line(line + after, "a"), ("merge #12", None))
+        for after in ["\n  once CI passes", "\nonce CI passes", "\n---", "\n| a | b |"]:
+            with self.subTest(after=after):
+                self.assertIn("running on past its line", turn_block.option_line(line + after, "a")[1])
 
     def test_a_long_quote_prefix_reads_in_linear_time(self):
         # #206 review: a line opening with ~30 "> " markers made the quote prefix backtrack

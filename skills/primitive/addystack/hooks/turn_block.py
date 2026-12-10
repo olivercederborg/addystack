@@ -419,6 +419,10 @@ def shown_lines(lines):
 
 # A line that offers an option by its key, in key_pattern's grammar, either key's case.
 OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
+# A line that ends the item above it: blank, another list item, a comment or fence, or a
+# heading. Any other line runs on as that item's text, as "  once CI passes" under "- `a` →
+# merge #12" does, so the key line alone isn't the option the user read.
+ENDS_ITEM = re.compile(r"[ \t>]*$| {0,3}(?:> {0,4})*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|<!--|`{3}|~{3}|#{1,6}(?:[ \t]|$))")
 SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
@@ -432,19 +436,22 @@ def hides(line):
 def offers(reply):
     """(key, text, why) for each line of reply that offers an option by its key (OFFER) outside
     fenced code and folds (shown_lines), in order, the key lowercased and the text without
-    the line's markup and with ’ as ': why is None for a line the user surely sees, else why
-    they may not, in a quote or at or below raw HTML that may hide it (HIDES; a code span
-    holds none). None when a fence line can't be placed (scan), since then no line is sure."""
+    the line's markup and with ’ as ': why is None for a line the user surely sees as the
+    whole option, else why not: in a quote, at or below raw HTML that may hide it (hides), or
+    with a next line that runs on as its text (ENDS_ITEM). None when a fence line can't be
+    placed (scan), since then no line is sure."""
     lines = lines_ended(reply).split("\n") if isinstance(reply, str) else []
     if not scan(lines)[1]:
         return None
     found, hidden = [], False
-    for line, fenced, seen in zip(lines, in_fence(lines), shown_lines(lines)):
+    for at, (line, fenced, seen) in enumerate(zip(lines, in_fence(lines), shown_lines(lines))):
         hidden = hidden or not fenced and hides(line)
         offer = OFFER.fullmatch(line) if seen else None
         if offer:
+            ends = at + 1 == len(lines) or ENDS_ITEM.match(lines[at + 1])
             why = ("shows it only at or below raw HTML that may hide it, such as a comment or a tag" if hidden
-                   else "shows it only in a quote" if line.lstrip(" ").startswith(">") else None)
+                   else "shows it only in a quote, as an earlier card" if line.lstrip(" ").startswith(">")
+                   else "shows its text running on past its line, which may add to it" if not ends else None)
             found.append((offer.group("key").lower(), offer.group("text").replace("’", "'"), why))
     return found
 
@@ -462,4 +469,4 @@ def option_line(reply, key):
     if len(lines) > 1:
         return None, f"shows {len(lines)} lines for option {key}, so the gate can't tell which the user picked"
     text, why = lines[0]
-    return (None, f"{why}, where the user may not see it") if why else (text, None)
+    return (None, why) if why else (text, None)
