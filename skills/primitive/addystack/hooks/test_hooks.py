@@ -7297,6 +7297,14 @@ class TurnBlock(unittest.TestCase):
                       "\r\n\r\n", "\n\n<!-- turn {} -->"]:
             with self.subTest(after=after):
                 self.assertEqual(turn_block.option_line(line + after, "a"), ("merge #12", None))
+        # verify-work on 3cb02e07: a list indented under a numbered step ends each item at its sibling.
+        for indent in (" ", "  ", "   "):
+            with self.subTest(indent=indent):
+                for gap in ("\n", "\n\n"):
+                    reply = f"1. **Push**\n\n{indent}{line}{gap}{indent}- `b` → hold\n"
+                    self.assertEqual(turn_block.option_line(reply, "a"), ("merge #12", None))
+                    self.assertEqual(turn_block.option_line(reply, "b"), ("hold", None))
+                self.assertIsNone(turn_block.option_line(f"{indent}{line}\n{indent}  - only after CI passes\n", "a")[0])
         for after in ["\n  once CI passes", "\nonce CI passes", "\n---", "\n| a | b |",
                       # review-loop r3: a second paragraph or a nested list at the item's content column.
                       "\n\n  once CI passes", "\n  - only after CI passes", "\n\n\n   once CI passes",

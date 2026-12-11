@@ -448,13 +448,15 @@ def hides(line, raw=False):
 
 def runs_on(lines, at):
     """Whether the list item that lines[at] opens may hold more than that line: a next line
-    that doesn't end it (ENDS_ITEM), or, past blank lines, a line that opens with a space or a
-    tab, as a nested list or a second paragraph does (CommonMark §5.2)."""
+    that doesn't end it (ENDS_ITEM), or, past blank lines, a line indented deeper than the key
+    line, tabs to 4, as a nested list or a second paragraph is (CommonMark §5.2). A sibling
+    item at the key line's own indent, as in a list under a numbered step, ends it."""
     if at + 1 == len(lines):
         return False
     if not ENDS_ITEM.match(lines[at + 1]):
         return True
-    return next((line for line in lines[at + 1:] if line.strip()), "")[:1] in (" ", "\t")
+    indent = lambda line: len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+    return indent(next((line for line in lines[at + 1:] if line.strip()), "")) > indent(lines[at])
 
 
 def offers(reply):
