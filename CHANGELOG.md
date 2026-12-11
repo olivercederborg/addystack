@@ -5,6 +5,11 @@ you had.
 
 ## Unreleased
 
+- **A coordinator groups its workers on another machine with its thread**: a worker
+  started there with `delegate_task` is a top-level thread on that machine that T3 groups
+  with nothing, so it sat apart from its coordinator in the sidebar. The coordinator now
+  puts it in its own T3 thread group, making one named after the project when it has
+  none. Where thread groups is off, it goes on without one.
 - **request-human-review and review-decisions removed**: their only users now ask the
   people a PR needs for input with a skill of their own, outside the kit. An installed
   copy stays until you remove it.
