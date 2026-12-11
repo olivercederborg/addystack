@@ -7,7 +7,7 @@ a key picks the text of the one Next line the user sees offering it (`turn_block
 so write each option's text there exactly as its block does. `hooks/card-check.py` sends a reply
 back once when a Next line asks for a push that dismisses an approval in words push-gate won't
 take as a go, and when a key can't pick its push or merge line: no line the gates read for that
-key, two of them, or one in a quote, a fold, code, or below raw HTML. A T3 delegated child's
+key, a second line for it in any shape, or one in a quote, a fold, code, or below raw HTML. A T3 delegated child's
 reply passes, since no gate reads a key there. `replies.turnBlock` no longer changes anything.
 `turn_block.py`'s docstring holds the parser's exact limits: which code blocks and spans
 hide an example block, and which Next lines a key picks.

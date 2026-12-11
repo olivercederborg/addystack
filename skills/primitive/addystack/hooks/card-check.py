@@ -121,27 +121,18 @@ def refused(lines):
             if DISMISS.search(text) and asks_push(text) and not push_go.literal_go(text)]
 
 
-# A line that offers an option by its key, what the user answers with a key: in a spelling
-# the gates take (turn_block.key_pattern), or one cards use that they refuse, as in
-# "**Next**: `a` merge #12", "2. a. merge #12", or "- `a`. merge #12", in a quote or not. Either
-# key's case.
-# Its quote prefix reads each space once, as key_pattern's does, so a line of many "> " markers
-# doesn't backtrack past the hook's timeout.
-KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]| →))"
-KEYED = re.compile(rf" {{0,3}}(?:> {{0,4}})*(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
-                   r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>.+?)(?:\*\*)?(?: · \*recommended\*)?[ \t]*", re.I)
-
-
 def keyed(reply):
-    """(key, text, line) for each line the user sees that offers an option by its key, in order,
-    its text without the markup around it; none when a fence line can't be placed (turn_block.scan)."""
+    """(key, text, line) for each line the user sees that offers an option by its key, in a
+    spelling the gates take (turn_block.key_pattern) or any other cards use (turn_block.KEYED),
+    in order, its text without the markup around it; none when a fence line can't be placed
+    (turn_block.scan)."""
     import turn_block
     offers = re.compile(turn_block.key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
     lines, found = turn_block.lines_ended(reply).split("\n"), []
     if not turn_block.scan(lines)[1]:
         return found
     for line, seen in zip(lines, turn_block.shown_lines(lines)):
-        match = (offers.fullmatch(line) or KEYED.fullmatch(line)) if seen else None
+        match = (offers.fullmatch(line) or turn_block.KEYED.fullmatch(line)) if seen else None
         if match:
             groups = match.groupdict()
             key = groups.get("key") or groups.get("bold") or groups.get("code") or groups.get("plain")

@@ -378,11 +378,12 @@ def key_pattern(key, text):
     "- `a`: text": the key, plain, bold, or in code, then →, a colon, or a parenthesis. On Nov
     30 and Dec 1, 2026 push-gate refused four picks over such a key. Its marker is one that
     always interrupts a paragraph, so a definition's title above it can't swallow it: a
-    bullet or 1., not 2. (CommonMark §5.2), indented under 4 spaces, past which it's code. Its
+    bullet or 1., not 2. (CommonMark §5.2), indented under 4 spaces, past which it's code, with
+    one space after it, since five make the item's text indented code. Its
     quote prefix reads each space once: written as
     `(?: {0,3}> ?)* {0,3}`, a space could sit on either side of a marker, and a line opening
     with 40 markers backtracked past a gate's 60 s timeout (#206 review)."""
-    return rf"^ {{0,3}}(?:> {{0,4}})*(?:[-+*]|1[.)])[ \t]+{offered(key, text)}[ \t]*$"
+    return rf"^ {{0,3}}(?:> {{0,4}})*(?:[-+*]|1[.)]) {offered(key, text)}[ \t]*$"
 
 
 def offered(key, text):
@@ -420,6 +421,14 @@ def shown_lines(lines):
 
 # A line that offers an option by its key, in key_pattern's grammar, either key's case.
 OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
+# A line where a key stands as an offer in any spelling cards use, at any indent and in any
+# container: "- a. merge #12", "**Next**: `a` merge #12", "| `a` → merge #12 |", or a nested
+# or quoted item. The gates count each one outside fenced code, so a second line for a key in
+# another shape refuses the pick instead of passing as nothing: they detect loosely and accept
+# only the one OFFER line the user surely sees.
+KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]| →))"
+KEYED = re.compile(rf"[ \t>|]*(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
+                   r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>\S.*?)(?:\*\*)?(?: · \*recommended\*)?[ \t|]*", re.I)
 # A line that may end the item above it: blank, another list item, a comment or fence, or a
 # heading. Any other line right below a key line runs on as its text (CommonMark §5.2's lazy
 # continuation), as "once CI passes" under "- `a` → merge #12" does.
@@ -438,25 +447,23 @@ def hides(line, raw=False):
 
 
 def runs_on(lines, at):
-    """Whether the list item that lines[at] opens holds more than that line: a next line that
-    doesn't end it (ENDS_ITEM), or, past blank lines, a line indented to the item's content
-    column, as a nested list or a second paragraph is (CommonMark §5.2)."""
+    """Whether the list item that lines[at] opens may hold more than that line: a next line
+    that doesn't end it (ENDS_ITEM), or, past blank lines, a line that opens with a space or a
+    tab, as a nested list or a second paragraph does (CommonMark §5.2)."""
     if at + 1 == len(lines):
         return False
     if not ENDS_ITEM.match(lines[at + 1]):
         return True
-    content = re.match(r" {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+", lines[at]).end()
-    after = next((line for line in lines[at + 1:] if line.strip()), "")
-    return len(after) - len(after.lstrip(" ")) >= content
+    return next((line for line in lines[at + 1:] if line.strip()), "")[:1] in (" ", "\t")
 
 
 def offers(reply):
-    """(key, text, why) for each line of reply that offers an option by its key (OFFER) outside
-    fenced code and folds (shown_lines), in order, the key lowercased and the text without
-    the line's markup and with ’ as ': why is None for a line the user surely sees as the
-    whole option, else why not: in a quote, at or below raw HTML that may hide it (hides), or
-    in an item that runs on past it (runs_on). None when a fence line can't be placed (scan),
-    since then no line is sure."""
+    """(key, text, why) for each line of reply outside fenced code where a key stands as an
+    offer in any shape (KEYED), in order, the key lowercased and the text without the line's
+    markup and with ’ as ': why is None for an OFFER line the user surely sees as the whole
+    option, else why not: another shape, in a fold (shown_lines), at or below raw HTML that
+    may hide it (hides), in a quote, or in an item that runs on past it (runs_on). None when a
+    fence line can't be placed (scan), since then no line is sure."""
     lines = lines_ended(reply).split("\n") if isinstance(reply, str) else []
     if not scan(lines)[1]:
         return None
@@ -464,13 +471,19 @@ def offers(reply):
     for at, (line, fenced, seen) in enumerate(zip(lines, in_fence(lines), shown_lines(lines))):
         html = not fenced and bool(line.strip()) and (html or bool(HTML_BLOCK.match(line)))
         hidden = hidden or not fenced and hides(line, raw=html)
-        offer = OFFER.fullmatch(line) if seen else None
-        if offer:
-            why = ("shows it only at or below raw HTML that may hide it, such as a comment or a tag" if hidden
-                   else "shows it only in a quote, as an earlier card" if line.lstrip(" ").startswith(">")
-                   else "shows its text running on past its line, which may add to it" if runs_on(lines, at)
-                   else None)
-            found.append((offer.group("key").lower(), offer.group("text").replace("’", "'"), why))
+        offer = None if fenced else OFFER.fullmatch(line)
+        keyed = offer or (None if fenced else KEYED.fullmatch(line))
+        if not keyed:
+            continue
+        key = next(group for group in (keyed.groupdict().get(name) for name in ("key", "bold", "code", "plain")) if group)
+        why = (f'shows "{line.strip()}", which offers it in a shape the gates don\'t read' if not offer
+               else "shows it only where the user may not see it, such as a fold" if not seen
+               else "shows it only at or below raw HTML that may hide it, such as a comment or a tag" if hidden
+               else "shows it only in a quote, as an earlier card" if line.lstrip(" ").startswith(">")
+               else "shows its text running on past its line, which may add to it" if runs_on(lines, at)
+               else None)
+        found.append((key.lower(), keyed.group("text").strip("`* ").replace("’", "'") if not offer
+                      else offer.group("text").replace("’", "'"), why))
     return found
 
 

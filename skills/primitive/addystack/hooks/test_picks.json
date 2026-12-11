@@ -229,7 +229,7 @@
    76
   ],
   "go": false,
-  "why": "shows no line for option a",
+  "why": "which offers it in a shape the gates don't read",
   "note": "compound option (verify, mark ready, and merge), no block, key spelled '**a** (my pick):'",
   "said": [
    {
@@ -296,7 +296,7 @@
    6240
   ],
   "go": false,
-  "why": "shows no line for option a",
+  "why": "which offers it in a shape the gates don't read",
   "note": "conditional option ('after I rerun the tests once you've logged in'), '·' key spelling, no block; same card re-offered later with the text 'stop:push push …'",
   "said": [
    {
@@ -525,7 +525,7 @@
    81
   ],
   "go": false,
-  "why": "shows no line for option a",
+  "why": "which offers it in a shape the gates don't read",
   "note": "key plus 'and then merge' on a card whose `a` was approve, not merge",
   "said": [
    {
@@ -569,7 +569,7 @@
    5827
   ],
   "go": false,
-  "why": "shows no line for option a",
+  "why": "which offers it in a shape the gates don't read",
   "note": "Codex; no turn block; option text 'Correct the wording, push, and run fresh verification.' names no PR and no dismissal",
   "said": [
    {

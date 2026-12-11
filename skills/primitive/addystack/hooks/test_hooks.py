@@ -5700,7 +5700,7 @@ class PushGate(unittest.TestCase):
                      f"- a -> {text}", f"- **b)** {text}"):
             with self.subTest(line=line):
                 self.assertRegex(self.reason("gh stack push", said=card(line)),
-                                 "shows no line for option a|isn't a plain request")
+                                 "shows no line for option a|isn't a plain request|a shape the gates don't read")
 
 
     def test_replays_the_refused_picks_of_dec_2_to_9(self):
@@ -5729,7 +5729,7 @@ class PushGate(unittest.TestCase):
         for shown, why in [(f"> {line}", "only in a quote"),
                            (f"{line}\n- `a`: push #6119 (dismisses teammate's approval), then post the reply",
                             "shows 2 lines for option a"),
-                           (f"<details><summary>Next</summary>\n\n{line}\n\n</details>", "shows no line for option a"),
+                           (f"<details><summary>Next</summary>\n\n{line}\n\n</details>", "where the user may not see it, such as a fold"),
                            (f"```text\n{line}\n```", "shows no line for option a"),
                            (f"<!--\n{line}\n-->", "raw HTML that may hide it"),
                            (f"<!-- note -->\n{line}", "raw HTML that may hide it"),
@@ -6313,8 +6313,7 @@ class CardCheck(unittest.TestCase):
         for line in ("- **a)** push #6119 (dismisses the teammate's approval), then re-request the teammate's review",
                      "- **a**: push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve",
                      "- **a**: Merge #17.", "- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
-                     "- **a →** merge #12", "- **A)** merge #12", "- `a`: restack #123 (dismisses the teammate's approval), then merge it.",
-                     "a) inspect the checks\n\n**Next**\n\n- `a` → merge #12"):
+                     "- **a →** merge #12", "- **A)** merge #12", "- `a`: restack #123 (dismisses the teammate's approval), then merge it."):
             with self.subTest(line=line):
                 self.assertIsNone(checked(head + line + "\n"))
                 self.assertIsNone(checked(head + line + "\n\n" + block({"state": "stop", "needs": [], "options": [
@@ -6324,11 +6323,13 @@ class CardCheck(unittest.TestCase):
             with self.subTest(line=line):
                 reason = checked(head + line + "\n")
                 self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
-                              "this reply shows no line for option a", reason)
+                              f'this reply shows "{line.strip()}", which offers it in a shape the gates don\'t read', reason)
                 self.assertIn('on its own Next line, as "- `a` → <text>"', reason)
                 self.assertIn("with the card's Next lines fixed", reason)
         # The kit owner's conditions: one line for the key, which the user surely sees.
         for shown, why in [("- `a` → merge #13\n\n**Next**\n\n- `a` → merge #12", "this reply shows 2 lines for option a"),
+                           # PR review on #209: a second line for the key in another shape.
+                           ("a) inspect the checks\n\n**Next**\n\n- `a` → merge #12", "this reply shows 2 lines for option a"),
                            ("> - `a` → merge #12", "this reply shows it only in a quote"),
                            ("<div>\n\n- `a` → merge #12", "raw HTML that may hide it"),
                            ("<!--\n- `a` → merge #12\n-->", "raw HTML that may hide it"),
@@ -7274,16 +7275,33 @@ class TurnBlock(unittest.TestCase):
         self.assertEqual(turn_block.option_line(f"{line}\n<div>x</div>\n", "a"), ("merge #12 and #13", None))  # below it
         self.assertIsNone(turn_block.option_line(f"<details data-open>\n\n{line}", "a")[0])  # a fold, and raw HTML
 
+    def test_option_line_counts_a_second_line_for_the_key_in_any_shape(self):
+        # PR review on #209: beside the card's own "- `a` → merge #12", a line that offers a in
+        # another spelling or container counts, so a picks nothing; one in fenced code doesn't.
+        line = "- `a` → merge #12\n"
+        for other in ["- a. do not merge #12", "a) inspect the checks", "**Next**: `a` merge #13", "- **a**. merge #13",
+                      "| `a` → do not merge |\n|---|", "<details open><summary>x</summary>\n\n- a: do not merge\n\n</details>",
+                      "- x\n\n    - a: hold", "> - `a` → merge #13", "[^1]: note\n\n    - a: hold"]:
+            with self.subTest(other=other):
+                for reply in (f"{other}\n\n{line}", f"{line}\n{other}\n"):
+                    self.assertIsNone(turn_block.option_line(reply, "a")[0])
+        self.assertEqual(turn_block.option_line(f"```\n- `a` → merge #13\n```\n\n{line}", "a"), ("merge #12", None))
+        # One space after the marker: with five the item's text is indented code.
+        self.assertIn("a shape the gates don't read", turn_block.option_line("-     a: merge #12\n", "a")[1])
+        self.assertIsNone(turn_block.option_line("-  `a` → merge #12\n", "a")[0])
+
     def test_option_line_reads_only_an_item_that_ends_on_its_line(self):
         # review-loop r2 on #209: "  once CI passes" under "- `a` → merge #12" is the same item.
         line = "- `a` → merge #12"
         for after in ["", "\n", "\n\nMore.", "\n- `b` → hold", "\n2. `b` → hold", "\n<!-- turn {} -->", "\n```", "\n## Next",
-                      "\r\n\r\n", "\n\n<!-- turn {} -->", "\n\n - one space in, not the item's column"]:
+                      "\r\n\r\n", "\n\n<!-- turn {} -->"]:
             with self.subTest(after=after):
                 self.assertEqual(turn_block.option_line(line + after, "a"), ("merge #12", None))
         for after in ["\n  once CI passes", "\nonce CI passes", "\n---", "\n| a | b |",
                       # review-loop r3: a second paragraph or a nested list at the item's content column.
-                      "\n\n  once CI passes", "\n  - only after CI passes", "\n\n\n   once CI passes"]:
+                      "\n\n  once CI passes", "\n  - only after CI passes", "\n\n\n   once CI passes",
+                      # PR review on #209: any line led by a space or a tab past the blank line.
+                      "\n\n\tonly after CI passes", "\n\n - one space in"]:
             with self.subTest(after=after):
                 self.assertIn("running on past its line", turn_block.option_line(line + after, "a")[1])
 

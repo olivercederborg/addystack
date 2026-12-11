@@ -12,8 +12,9 @@ you had.
   key 26 times; 12 of those keys meant a go the card's line showed, over a block that was
   missing, broken, or listed no options, or a push line with steps after it. A key now
   picks the text of the one Next line the user sees offering it: outside code, folds, and
-  quotes, and below no raw HTML other than a fold's tags or plain formatting tags. Two
-  lines for one key give no pick. A key may carry the start of its line, as "a push #202"
+  quotes, and below no raw HTML other than a fold's tags or plain formatting tags. A
+  second line for the key in any shape or container outside fenced code, as "- a. do not
+  merge #12", gives no pick. A key may carry the start of its line, as "a push #202"
   or "`a` → merge #205". A push line may carry later steps after the dismissal, opening on
   "then" or a step verb, such as "…, then post the reply", never a condition such as "…,
   after I rerun the tests", and a dismissal that names more PRs than the push moves now
@@ -23,7 +24,8 @@ you had.
   `QUESTIONS`, `AROUND`, `UNSAFE`, `FOLD_LINE`, `BLOCK_NAMES`, `ATTRIBUTE`, `HTML_START`,
   `LEADS`, `TAG`, `SPACE`, `plain`, `tags`, `closed`, and `tag_end` are gone, `PLAIN` is a
   pattern string, and `scan` now says only whether every fence line can be placed; use
-  `option_line(reply, key)`, `offers(reply)`, and `HIDES`. `user_turn.pick` and
+  `option_line(reply, key)`, `offers(reply)`, `HIDES`, and `KEYED`, card-check's key-line
+  grammar, now shared. `user_turn.pick` and
   `letter_miss` give way to `user_turn.picked_text`, and `push_go` drops `AFTER_OBJECTS`,
   `NOUN`, `NAME`, and `AFTER_STEP`.
 - **request-human-review and review-decisions removed**: their only users now ask the
