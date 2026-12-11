@@ -10,21 +10,19 @@ The router lists "a push that would dismiss someone's approval" as a Stop, and t
 rule failed twice on Nov 24, 2026, on a work repo's #6119; PushGate in test_hooks.py
 replays both.
 
-Only the user's latest prompt allows such a push (user_turn.py): a pick of a `stop:push`
-option the reply it answers shows (turn_block.picked), or a typed request, either one at most 200 characters, a
-request whose whole text is a push verb (push, force-push, restack, rebase, sync, or
-submit) with its object and each PR (#N), or none for a lone approval, then the dismissal
-set off by "(", a comma, or "and" ("yes: push #6119 (dismisses the … approval)"), which may
-instead list each PR whose approval goes and only PRs the push moves ("… approvals on #6179
-and #6213"), then only routine steps such as "post the reply" (AFTER), with no refusal,
-condition, question, or modal in it (push_go.py), so "no: push the cleanup only", "pushing
-#6091 dismisses the approval", or "push #6091 once the approval is dismissed" isn't one.
-The same request typed without the dismissal, naming each PR, is one right after a reply
-that shows a stop:push option that is one: that reply told the user what goes. A count ("all five PRs")
-must be the number of PRs the push moves. A pick of any other class, such as
-the coordinator's `stop:post` "push the cleanup, post the reply, re-request <reviewer> on
-#6119", gives no go, nor does a T3 delegated child, or, in T3, a state database it can't
-read or a session no T3 thread owns.
+Only the user's latest prompt allows such a push (user_turn.py): a key that picks the line
+of the reply it answers offering that key (user_turn.picked_text), whose text is a go, or
+a go typed, either one a request at most 200 characters whose whole text is a push verb
+(push, force-push, restack, rebase, sync, or submit) with its object and each PR (#N), or
+none for a lone approval, then the dismissal set off by "(", a comma, or "and" ("yes: push
+#6119 (dismisses the … approval)"), which may instead list each PR whose approval goes ("…
+approvals on #6179 and #6213"), with no refusal, condition, question, or modal in it, then
+any later steps (push_go.py), so "no: push the cleanup only", "pushing #6091 dismisses the
+approval", or "push #6091 once the approval is dismissed" isn't one. The same request typed
+without the dismissal, naming each PR, is one right after a reply whose line for a key is
+one: that reply told the user what goes. A count ("all five PRs") must be the number of PRs
+the push moves. A T3 delegated child gives no go, nor, in T3, does a state database it
+can't read or a session no T3 thread owns.
 
 The gate reads pushes outside quotes and heredocs, at the start of a command after `cd`,
 `&&`, `;`, a pipe, or a subshell, and follows `git -C <path>` and each cd, pushd, and popd
@@ -382,27 +380,13 @@ def unnamed(go, explicit=False):
     return " and ".join(missing)
 
 
-def strays(go):
-    """The PRs a Go's dismissal names that this push doesn't move, as its words, so a go
-    can't claim a dismissal somewhere else."""
-    read, unread = merge_go.spans(go.dismissed)
-    if unread:
-        return unread[0]
-    here = lambda end, pr: end[0] is None or end[0][1].lower() == slug(pr)[1].lower() and (
-        not end[0][0] or end[0][0].lower() == slug(pr)[0].lower())
-    return " and ".join(f"#{low[1]}" for low, _ in read
-                        if not any(pr["number"] == low[1] and here(low, pr) for pr in moved.values()))
-
-
 def unmet(go, explicit=False):
     """Why a Go isn't one for every live approval, or None when it is. Each count of PRs, as in
     "all five PRs" or "push both", must be the number the push moves, so it can't understate
     the push."""
-    missing, stray, count = unnamed(go, explicit), strays(go), counted(go.push)
+    missing, count = unnamed(go, explicit), counted(go.push)
     if missing:
         return f"doesn't name {missing}"
-    if stray:
-        return f"names {stray} in its dismissal, which this push doesn't move"
     wrong = [n for n in count if n != len(moved)]
     if wrong:
         return f"says {wrong[0]} PRs, but this push moves {len(moved)}"
@@ -410,20 +394,18 @@ def unmet(go, explicit=False):
 
 
 def offered(reply):
-    """The reply's stop:push options that are a go for every live approval and that the
-    user saw, each one a key would pick (turn_block.picked), or ()."""
+    """Whether a line of reply the user sees offers a key whose text is a go for every live
+    approval (turn_block.option_line)."""
     import turn_block  # here, as user_turn: a broken module then gives no go, not a crash
-    found = (turn_block.picked(reply, key) for key in "abc")
-    return tuple(option for option in found if option is not None and option.cls == "stop:push"
-                 and (go := literal_go(option.text)) and not unmet(go))
+    texts = (turn_block.option_line(reply, key)[0] for key in "abc")
+    return any(text and (go := literal_go(text)) and not unmet(go) for text in texts)
 
 
 def user_go():
     """(go, note): whether the user's latest prompt allows dismissing every live approval,
-    and, for one that doesn't, why. A go is literal_go naming each PR, a key that picks a
-    stop:push option of the reply it answered whose text is one, or plain_go naming each
-    PR, typed right after a reply with such an option: that reply told the user what the
-    push dismisses."""
+    and, for one that doesn't, why. A go is literal_go naming each PR, a key whose line in
+    the reply it answered is one (user_turn.picked_text), or plain_go naming each PR, typed
+    right after a reply with such a line: that reply told the user what the push dismisses."""
     try:
         import user_turn
         found = user_turn.exchanges(payload)
@@ -443,18 +425,15 @@ def user_go():
             if offered(user_turn.answered(found)):
                 return True, None
             return False, (f"{said} doesn't say it dismisses an approval, and your reply before it shows no "
-                           "stop:push option that does, in its text as well as its turn block")
-        reply = user_turn.answered(found)
-        key, option, read = user_turn.pick(reply, prompt, found[-1].chips if found else None)
-        if not key:  # as merge-gate.py says it, so the agent doesn't guess at the cause
+                           "option line that does")
+        text, why = user_turn.picked_text(found)
+        if text is None:  # as merge-gate.py says it, so the agent doesn't guess at the cause
+            if why:
+                return False, f"{said} picks nothing: {why}"
             return False, (f"{said} is neither a key nor a plain request to push, so it gives no go"
                            if prompt.strip() else None)
-        if option is None:
-            return False, f"{said} picks nothing: {user_turn.letter_miss(reply, key, prompt=read)}"
-        picks = f'{said} picks "{option.text}", a {option.cls} option of your reply before it'
-        if option.cls != "stop:push":
-            return False, f"{picks}, and only a stop:push option allows a push that dismisses an approval"
-        go = literal_go(option.text)  # as a typed go: a push, the dismissal, and no refusal or condition
+        picks = f'{said} picks "{text}" from your reply before it'
+        go = literal_go(text)  # as a typed go: a push, the dismissal, and no refusal or condition
         if not go:
             return False, f"{picks}, which isn't a plain request to push that says it dismisses an approval"
         why = unmet(go)

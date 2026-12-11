@@ -8,7 +8,8 @@ the stack, and a branch it goes onto, then last the dismissal of whose approval:
 #6119 (dismisses the teammate's approval)", "ok, restack and push #6091, dismissing …",
 never "push #6119 tomorrow (dismisses …)" or "push #6119 is risky, it dismisses …". The
 dismissal may name the PRs whose approval goes, each with its #: "push all five PRs,
-dismissing the teammate's approvals on #6179 and #6213". plain_go reads the same request
+dismissing the teammate's approvals on #6179 and #6213". Later steps may follow it
+(AFTER). plain_go reads the same request
 without the dismissal, which push-gate.py takes only right after a reply that shows a
 stop:push option that is a go for the same dismissals."""
 import re
@@ -43,24 +44,26 @@ DREFS = rf"(?:prs?\s+)?{DREF}(?:(?:\s*[,&]\s*|,?\s+and\s+){DREF})*"
 ON = rf"(?:\s+(?:on|of|for)\s+(?P<dismissed>{DREFS}))?"
 DISMISSAL = (rf"(?:\s*\(\s*dismiss(?:es|ing)?\s+{WHOSE}approvals?{ON}\s*\)"
              rf"|(?:,\s*(?:it\s+|which\s+)?|,?\s+and\s+)dismiss(?:es|ing)?\s+{WHOSE}approvals?{ON.replace('dismissed', 'listed')})")
-# Routine steps may follow the dismissal, each a verb and what it acts on, ending on a reply,
-# thread, comment, review, CI, or description, never a PR: "push #6203 (dismisses the
-# teammate's approval), then post 3 replies, resolve both threads", but not "…, post the reply
-# and skip the push", or "…, post the reply on #6216".
-# card-check's message lists both, so its rewrite of a refused option passes the first time.
+# Later steps may follow the dismissal, as the user's cards write them: "push #6203 (dismisses
+# the teammate's approval), then post 3 replies", "…, post the new body and the reply", or
+# "…. Then the reviewer re-reviews, and I merge once the gate allows it". They open on "then"
+# or a step verb, never on a condition ("…, after I rerun the tests" waits, so it's no go), and
+# hold no push verb, question, line break, or word that holds or cancels, so "…, post the reply
+# and skip the push", "…, then don't do it yet", and "…, then only do so if CI passes" aren't
+# one; a condition on a later step, as
+# "I merge once the gate allows it", is. The go
+# is read from the push and its dismissal alone, so a PR a later step names counts for nothing.
+# card-check's message lists the verbs, so its rewrite of a refused option passes the first time.
 AFTER_VERBS = ("post", "reply", "answer", "resolve", "comment", "re-request", "re-verify", "verify", "watch", "re-run",
                "run", "update")
-AFTER_OBJECTS = {"reply": "repl(?:y|ies)", "thread": "threads?", "comment": "comments?", "review": "reviews?", "CI": "ci",
-                 "check": "checks?", "description": "descriptions?"}
-NOUN = rf"(?:{'|'.join(AFTER_OBJECTS.values())})"
-NAME = r"[A-Za-z@.'_-]+"  # no digit, so no PR
-AFTER_STEP = (rf"(?:(?:{'|'.join(verb.replace('re-', 're-?') for verb in AFTER_VERBS)})"
-              rf"(?:(?:\s+(?:the|both|all|its|their|this|that))?(?:\s+\d{{1,2}})?(?:\s+{NAME}){{0,2}}?\s+{NOUN})?"
-              rf"(?:\s+(?:on|to|in|for)\s+{NAME}(?:\s+{NOUN})?)?|re-?request\s+{NAME}(?:\s+review)?)")
-AFTER = rf"(?:\s*[,;]\s*(?:then\s+)?|,?\s+and\s+(?:then\s+)?){AFTER_STEP}"
+AFTER = (rf"(?P<after>(?:\s*[,;.]\s*|,?\s+and\s+)(?:and\s+)?"
+         rf"(?:then|{'|'.join(verb.replace('re-', 're-?') for verb in AFTER_VERBS)})\b[^\n]*)")
+LATER_REFUSAL = re.compile(rf"\?|(?<![\w-]){VERB}(?![\w-])|\b(?:\w+n't|dont|wont|cant|shouldnt|do not|never|not|no|"
+                           r"without|avoid|unless|wait|hold|stop|skip|cancel|before|until|later|instead|only|"
+                           r"do(?:ing)? (?:so|it|that))\b", re.I)
 PUSH = rf"(?:yes:\s*)?{merge_go.OPENER}(?P<push>{STEP}(?:(?:,\s*|,?\s+and\s+(?:then\s+)?){STEP})*)"
-GO = re.compile(rf"{PUSH}{DISMISSAL}(?:{AFTER})*[.!]?", re.I)
-PLAIN = re.compile(rf"{PUSH}(?:{AFTER})*[.!]?", re.I)
+GO = re.compile(rf"{PUSH}{DISMISSAL}(?:{AFTER})?[.!]?", re.I)
+PLAIN = re.compile(rf"{PUSH}(?:{AFTER})?[.!]?", re.I)
 # A request with any of these may refuse, wait, ask, or only describe what the push would do,
 # so it's no go: a question opens with its verb or asks word even without its ?.
 REFUSAL = re.compile(r"\?|\b(?:\w+n't|\w+'ll|dont|wont|cant|shouldnt|do not|never|not|no|without|avoid|unless|if|until|"
@@ -75,8 +78,14 @@ class Go(NamedTuple):
 
 
 def read(pattern, text):
+    """pattern's whole match of text when its push and dismissal, the text before any later
+    steps (AFTER), are at most 200 characters and refuse nothing, and its later steps push
+    nothing and ask nothing; else None."""
     text = text.strip().replace("’", "'")
-    return len(text) <= 200 and not REFUSAL.search(text) and pattern.fullmatch(text)
+    found = pattern.fullmatch(text)
+    after = found and found.group("after") or ""
+    head = text[:len(text) - len(after)] if after else text
+    return found if found and len(head) <= 200 and not REFUSAL.search(head) and not LATER_REFUSAL.search(after) else None
 
 
 def literal_go(text):

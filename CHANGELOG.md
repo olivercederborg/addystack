@@ -5,6 +5,29 @@ you had.
 
 ## Unreleased
 
+- **A key picks the line the user sees, not the hidden turn block**: merge-gate,
+  push-gate, and unwatch-gate took a key as a go only when the reply's turn block listed
+  that option, in the right class, with the text its Next line showed, and when no raw HTML
+  anywhere in the reply could hide the block. From Dec 2 to 9, 2026 they refused the user's
+  key 26 times; 12 of those keys meant a go the card's line showed, over a block that was
+  missing, broken, or listed no options, or a push line with steps after it. A key now
+  picks the text of the one Next line the user sees offering it: outside code, folds, and
+  quotes, and below no raw HTML other than a fold's tags or plain formatting tags. A
+  second line for the key in any shape or container outside fenced code, as "- a. do not
+  merge #12", gives no pick. A key may carry the start of its line, as "a push #202"
+  or "`a` → merge #205". A push line may carry later steps after the dismissal, opening on
+  "then" or a step verb, such as "…, then post the reply", never a condition such as "…,
+  after I rerun the tests", and a dismissal that names more PRs than the push moves now
+  counts. card-check reads a card's push wording and pickability from the same lines.
+  **Breaking for code that imports `turn_block`**: `picked`, `shows`, `certain`,
+  `key_line`, `as_shown`, `echoes`, `prompt_key`, `echo_pattern`, `ECHO`, `PICK`,
+  `QUESTIONS`, `AROUND`, `UNSAFE`, `FOLD_LINE`, `BLOCK_NAMES`, `ATTRIBUTE`, `HTML_START`,
+  `LEADS`, `TAG`, `SPACE`, `plain`, `tags`, `closed`, and `tag_end` are gone, `PLAIN` is a
+  pattern string, and `scan` now says only whether every fence line can be placed; use
+  `option_line(reply, key)`, `offers(reply)`, `HIDES`, and `KEYED`, card-check's key-line
+  grammar, now shared. `user_turn.pick` and
+  `letter_miss` give way to `user_turn.picked_text`, and `push_go` drops `AFTER_OBJECTS`,
+  `NOUN`, `NAME`, and `AFTER_STEP`.
 - **request-human-review and review-decisions removed**: their only users now ask the
   people a PR needs for input with a skill of their own, outside the kit. An installed
   copy stays until you remove it.

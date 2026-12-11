@@ -68,8 +68,8 @@ class Unnamed(unittest.TestCase):
 
 
 class MergeGoStillReadsTheOption(unittest.TestCase):
-    """The named link goes in the visible reply; the turn block's option keeps `merge #124`,
-    so merge-gate's pick still reads as a go for #124."""
+    """The named link goes in the visible reply; the Next line keeps `merge #124`, so
+    merge-gate's pick still reads as a go for #124."""
 
     REPLY = ("🟡 **Merge #124, so a retried upload stops creating a second receipt?**\n\n"
              "| PR | State |\n|---|---|\n"
@@ -80,10 +80,9 @@ class MergeGoStillReadsTheOption(unittest.TestCase):
 
     def test_the_reply_is_clean_and_its_pick_is_a_merge_go(self):
         self.assertEqual(named_links.unnamed(self.REPLY), [])
-        option = turn_block.picked(self.REPLY, "a")
-        self.assertEqual(option.cls, "stop:merge")
-        self.assertTrue(merge_go.literal_go(option.text))
-        self.assertTrue(merge_go.names(option.text, 124, "acme", "app", [124]))
+        text, _ = turn_block.option_line(self.REPLY, "a")
+        self.assertTrue(merge_go.literal_go(text))
+        self.assertTrue(merge_go.names(text, 124, "acme", "app", [124]))
 
 
 class TheTableNamesTheNextLinesId(unittest.TestCase):

@@ -2,7 +2,7 @@
 check whether it denies."""
 import contextlib, dataclasses, functools, hashlib, json, os, pathlib, random, re, shlex, shutil, sqlite3, subprocess, sys, tempfile, time, unicodedata, unittest, unittest.mock, warnings
 
-import hook_parity, merge_go, resolved, t3_child, transcripts, turn_block, verdicts, workflow_triggers
+import hook_parity, merge_go, resolved, t3_child, transcripts, turn_block, user_turn, verdicts, workflow_triggers
 
 try:
     from markdown_it import MarkdownIt
@@ -2886,6 +2886,7 @@ class MergeGate(unittest.TestCase):
         offer = lambda *options: claude_wrote("✅ Verified.\n\n" + next_lines(options) + block({"state": "stop", "needs": [],
                                               "options": [{**option, "key": key} for key, option in zip("abc", options)]}))
         for said in [("fix it", offer(merge, verify), "a"), ("fix it", offer(verify, merge), " B. "),
+                     ("fix it", claude_wrote("**Next**\n\n- `a` → merge #12"), "a"),  # a reply without a block (D1)
                      ("fix it", offer(merge), "a, and merge it")] + [
                      ("fix it", offer({**merge, "text": text}), "a") for text in (
                          "merge #12 and #13", "merge the stack", "mark them ready for review and merge them all",
@@ -2903,8 +2904,9 @@ class MergeGate(unittest.TestCase):
                 "confirm the merge gate allows #48, and mark it ready",
                 "merge #90 and deploy production from the main checkout on main")},
             "a pick of a stale reply's option": ("fix it", offer(merge), "hold on", claude_wrote("Holding."), "a"),
-            "a reply without a block": ("fix it", claude_wrote("**Next**\n\n- `a` → merge #12"), "a"),
             "a pick with more in it": ("fix it", offer(merge), "a, but wait"),
+            # review-loop r2 on #209: a merge line whose next line runs on as its text.
+            "a merge line that runs on": ("fix it", claude_wrote("**Next**\n\n- `a` → merge #12\n  once CI passes\n"), "a"),
             "a question": ("fix it", offer(merge), "a?"),
             "no option with that key": ("fix it", offer(merge), "c"),
         }.items():
@@ -2919,7 +2921,8 @@ class MergeGate(unittest.TestCase):
                 self.assertIsNone(self.reason("gh pr merge 12 --squash", said=said))
         pasted = "Investigate this log: " + "x" * 5000  # Codex, review of #144: no pasted log in full
         self.assertNotIn(pasted, self.reason("gh pr merge 12", said=("fix it", offer(merge), pasted)))
-        self.assertIn('the user\'s "a fix it and merge #12" is neither a key nor a plain request to merge, so it gives no go',
+        self.assertIn('the user\'s "a fix it and merge #12" picks nothing: it adds "fix it and merge #12" to the key, '
+                      "which isn't the start of option a's line",
                       self.reason("gh pr merge 12", said=("fix it", offer(merge), "a fix it and merge #12")))
         with tempfile.TemporaryDirectory() as folder:  # a delegated child's pick isn't the user's
             self.env["T3_STATE_DB"] = ReplyShapeContext.state_db(self, folder, ReplyShapeContext.CHILD, "a")
@@ -3024,10 +3027,13 @@ class MergeGate(unittest.TestCase):
                 self.assertIsNone(self.reason("gh pr merge 12", said=said))
         # A /compact still waiting on its output answered nothing, so the pick picks nothing.
         self.assertIn("no reply of yours came before it", self.reason("gh pr merge 12", said=(cast, self.COMPACT[3], "a")))
-        # A tag that hides the block still refuses the pick.
+        # A tag in inline code hides nothing; one above the line refuses the pick.
+        coded = self.card([{"key": "a", "class": "stop:merge", "text": "merge #12"}],
+                          text=self.CAST_CARD.replace("<p>save as Draft</p>", "<title>"))
+        self.assertIsNone(self.reason("gh pr merge 12", said=(coded, "a")))
         hidden = self.card([{"key": "a", "class": "stop:merge", "text": "merge #12"}],
-                           text=self.CAST_CARD.replace("<p>save as Draft</p>", "<title>"))
-        self.assertIn("can't be sure your reply's turn block was hidden", self.reason("gh pr merge 12", said=(hidden, "a")))
+                           text=self.CAST_CARD.replace("`<p>save as Draft</p>`", "<title>"))
+        self.assertIn("raw HTML that may hide it", self.reason("gh pr merge 12", said=(hidden, "a")))
 
     def t3_sent(self, folder, sent, native_id=ReplyShapeContext.SESSION):
         """T3's state database for sent, as t3_state writes it, set as this test's."""
@@ -3077,9 +3083,9 @@ class MergeGate(unittest.TestCase):
                           {"key": "a", "class": "routine", "text": "fix the flaky test"}]), wake, "a")))
         self.assertIn('the user\'s "a" picks nothing: no reply of yours came before it',
                       reason("gh pr merge 12", (self.card(merge), "hold on", "a")))
-        self.assertIn('picks nothing: your reply before it offers no option c',
+        self.assertIn('picks nothing: your reply before it shows no line for option c',
                       reason("gh pr merge 12", (self.card(merge), "c")))
-        self.assertIn("picks nothing: the gate can't be sure your reply's turn block was hidden",
+        self.assertIn("picks nothing: your reply before it shows it only at or below raw HTML",
                       reason("gh pr merge 12", (self.card(merge, "<title>\n\n" + next_lines(merge)), "a")))
 
     def test_a_pick_after_quiet_wakes_answers_the_card_on_screen(self):
@@ -3109,10 +3115,9 @@ class MergeGate(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertIsNone(reason(said))
         other = [{"key": "a", "class": "stop:merge", "text": "merge #12 and #13"}]
-        # R209: past a quiet wake, the card on screen must show the option's text too (R206 H1).
+        # R209: past a quiet wake, the key picks the card on screen's line, not its block's text.
         self.assertIsNone(reason((self.card(other), self.WAKE, quiet(other), "a")))
-        self.assertIn('doesn\'t show option a\'s text "merge #12 and #13"',
-                      reason((self.card(other, text=self.CARD), self.WAKE, quiet(other), "a")))
+        self.assertIsNone(reason((self.card(other, text=self.CARD), self.WAKE, quiet(other), "a")))  # its line: merge #12
         # Codex review of r204/quiet, round 3: text shaped like a definition or a comment that T3 shows
         # isn't quiet, so a key reads it as the card it is, not as the card above it.
         for shown in ("<!-- note -->\n[a]: keep #12 open\n\n", "<!-->a: keep #12 open -->\n\n"):
@@ -3206,21 +3211,20 @@ class MergeGate(unittest.TestCase):
 
     def test_a_pick_merges_only_what_its_card_shows(self):
         # R206 H1 and H2: the card showed "a → merge #12" while its hidden block said more, and
-        # the key merged #13. The block is hidden, so a pick is a go only for text the user read.
+        # the key merged #13. A key picks only the line the user read.
         for text in ["merge #12 and #13", "merge #12, #13, and #14"]:
             options = [{"key": "a", "class": "stop:merge", "text": text}]
-            for n in (12, 13):
-                with self.subTest(text=text, pr=n):
-                    self.scenario(prs={n: None})
-                    self.verify(n)
-                    reason = self.reason(f"gh pr merge {n}", said=("fix it", self.card(options, text=self.CARD), "a"))
-                    self.assertIn(f'the user\'s "a" picks nothing: your reply before it doesn\'t show option a\'s '
-                                  f'text "{text}" on its own line', reason)
-                    self.assertIsNone(self.reason(f"gh pr merge {n}", said=("fix it", self.card(options), "a")))
-                    # review-loop r1: a link reference's title renders nothing, so it shows nothing.
-                    hidden = self.CARD + f'[ref]: /url "{text}"\n\n'
-                    self.assertIn("on its own line", self.reason(
-                        f"gh pr merge {n}", said=("fix it", self.card(options, text=hidden), "a")))
+            # review-loop r1: a link reference's title renders nothing, so it shows nothing.
+            for card_text in (self.CARD, self.CARD + f'[ref]: /url "{text}"\n\n'):
+                with self.subTest(text=text, card=card_text[-40:]):
+                    self.scenario(prs={13: None})
+                    self.verify(13)
+                    self.assertIn('the user\'s "a" picks "merge #12" from your reply before it, not a merge of #13',
+                                  self.reason("gh pr merge 13", said=("fix it", self.card(options, text=card_text), "a")))
+                    self.assertIsNone(self.reason("gh pr merge 13", said=("fix it", self.card(options), "a")))
+                    self.scenario(prs={12: None})
+                    self.verify(12)
+                    self.assertIsNone(self.reason("gh pr merge 12", said=("fix it", self.card(options, text=card_text), "a")))
 
     def test_a_pick_merges_only_the_text_on_its_keys_line(self):
         # D-r209b (review-loop r3): a card shows "a → merge #12" and "b → merge #12 and #13"
@@ -3231,10 +3235,23 @@ class MergeGate(unittest.TestCase):
                    {"key": "b", "class": "stop:merge", "text": "merge #12"}]
         card = self.card(options, text=self.CARD[:self.CARD.index("**Next**")] + "**Next**\n\n- `a` → merge #12\n"
                                        "- `b` → merge #12 and #13\n\n")
-        self.assertIn('doesn\'t show option a\'s text "merge #12 and #13" on its own line',
+        self.assertIn('picks "merge #12" from your reply before it, not a merge of #13',
                       self.reason("gh pr merge 13", said=("fix it", card, "a")))
         self.assertIsNone(self.reason("gh pr merge 13", said=("fix it", self.card(options), "a")))
 
+
+    def test_replays_the_refused_picks_of_dec_2_to_9(self):
+        for case in (case for case in PICKS if case["gate"] == "merge"):
+            n = case["prs"][0]
+            with self.subTest(case=case["id"], note=case["note"]):
+                self.scenario(prs={n: None})
+                self.verify(n)
+                reason = self.reason(f"gh pr merge {n}", said=replayed(case))
+                if case["go"]:
+                    self.assertIsNone(reason)
+                else:
+                    self.assertIn("no CI on PRs", reason)
+                    self.assertIn(case["why"] or "no CI on PRs", reason)
 
     def test_replays_an_echoed_merge_line_with_its_pr_chip(self):
         # Dec 4, 2026, 15:20 UTC (transcript 772d2e0a): the card offered "- `a` → merge #205" and
@@ -3264,7 +3281,7 @@ class MergeGate(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 reason = self.reason("gh pr merge 12", said=("fix it", card, prompt))
                 self.assertRegex(reason, "picks nothing|is neither a key")
-        self.assertIn("it repeats option a's key, but not its line", self.reason(
+        self.assertIn("isn't the start of option a's line", self.reason(
             "gh pr merge 12", said=("fix it", card, "`a` → merge #12 now")))
 
     def test_a_pick_of_a_batch_cards_merge_is_the_go_for_each_pr_it_names(self):
@@ -5426,12 +5443,11 @@ class PushGate(unittest.TestCase):
         self.scenario(reviews=reviews)
         reason = self.reason(self.COORDINATOR, said=("fix it", self.offer(*self.CARD_OPTIONS), "a"), cwd=self.dir)
         self.dismisses(reason, approved="2026-11-24 12:12")
-        self.assertIn('the user\'s "a" picks "push the cleanup, post the reply, re-request the teammate on #6119", a '
-                      "stop:post option of your reply before it, and only a stop:push option allows a push that "
-                      "dismisses an approval", reason)
+        self.assertIn('the user\'s "a" picks "push the cleanup, post the reply, re-request the teammate on #6119" from '
+                      "your reply before it, which isn't a plain request to push that says it dismisses an approval", reason)
         # Its b, a stop:push option that doesn't say the push dismisses an approval, and says "no".
         reason = self.reason(self.COORDINATOR, said=("fix it", self.offer(*self.CARD_OPTIONS), "b"), cwd=self.dir)
-        self.assertIn('picks "no: push the cleanup only", a stop:push option of your reply before it, which isn\'t '
+        self.assertIn('picks "no: push the cleanup only" from your reply before it, which isn\'t '
                       "a plain request to push that says it dismisses an approval", reason)
 
     def test_allows_a_push_the_users_go_names_the_dismissal_of(self):
@@ -5442,6 +5458,7 @@ class PushGate(unittest.TestCase):
         restack = {"class": "stop:push", "text": "restack #6091 onto develop, push (dismisses the teammate's approval)"}
         for said in [("fix it", self.offer(restack), "a"),
                      ("fix it", self.offer({"class": "routine", "text": "verify"}, restack), " B. "),
+                     ("fix it", self.offer({**restack, "class": "decision"}), "a"),  # the line decides, not its class
                      ("push #6091 (dismisses teammate's approval)",),
                      ("ok, restack and push #6091, dismissing the teammate's approval",),
                      ("go ahead and push #6091, it dismisses the teammate's approval",),
@@ -5450,7 +5467,6 @@ class PushGate(unittest.TestCase):
                 self.assertIsNone(self.reason("gh stack push", said=said))
                 self.assertIsNone(self.reason("git push --force-with-lease", said=said))
         for said, why in [
-            (("fix it", self.offer({**restack, "class": "decision"}), "a"), "a decision option"),
             (("fix it", self.offer({**restack, "text": "restack #6091 onto develop and push"}), "a"),
              "isn't a plain request to push"),
             # verify-work, Nov 24, 2026: a stop:push option that refuses or puts off the push.
@@ -5462,8 +5478,7 @@ class PushGate(unittest.TestCase):
             (("fix it", self.offer({**restack, "text": "push #6092 (dismisses the teammate's approval)"}), "a"),
              "doesn't name #6091"),
             (("fix it", self.offer(restack), "hold on", claude_wrote("Holding."), "a"), "picks nothing"),
-            (("fix it", self.offer(restack), "a restack it"),
-             "is neither a key nor a plain request to push"),
+            (("fix it", self.offer(restack), "a restack it"), "isn't the start of option a's line"),
             (("fix it", self.offer(restack), "Investigate this log: " + "x" * 5000), "x…\""),
             (("push #6091",), None), (("push #6091, dismissing the teammate's approval?",), None),
             (("don't push #6091, it would dismiss the teammate's approval",), None),
@@ -5514,22 +5529,38 @@ class PushGate(unittest.TestCase):
                 self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
                     {"class": "stop:push", "text": text}), "a")))
         self.scenario(n=6203)
+        # Dec 2 to 9, 2026: later steps of any kind, which open on "then" or a step verb (D4).
+        for text in ("push #6203 (dismisses the reviewer's approval), post the reply once CI passes",
+                     "push #6203 (dismisses the reviewer's approval), post the new body and the reply"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
+                    {"class": "stop:push", "text": text}), "a")))
         for text, why in [("yes: push both fixes, post the 3 replies, resolve both threads", "isn't a plain request"),
-                          # A step after the dismissal that refuses, waits, asks, or opens on no step verb.
+                          # A step after the dismissal that opens on no step verb, or pushes, or asks.
                           *((text, "isn't a plain request") for text in (
                               "push #6203 (dismisses the reviewer's approval), so ask me first",
                               "push #6203 (dismisses the reviewer's approval), and ask me first",
-                              "push #6203 (dismisses the reviewer's approval), then wait for CI",
-                              "push #6203 (dismisses the reviewer's approval), post the reply once CI passes",
                               "push #6203 (dismisses the reviewer's approval), tomorrow post the reply",
-                              "push #6203 (dismisses the reviewer's approval), post the reply, but not yet")),
+                              "push #6203 (dismisses the reviewer's approval), after I rerun the tests",
+                              "push #6203 (dismisses the reviewer's approval), then post the reply?",
+                              "push #6203 (dismisses the reviewer's approval), then restack #6204",
+                              # review-loop r1 on #209: a later step that holds or cancels the push itself.
+                              "push #6203 (dismisses the reviewer's approval), then wait until CI passes before doing it",
+                              "push #6203 (dismisses the reviewer's approval), then don't do it yet",
+                              "push #6203 (dismisses the reviewer's approval), post the reply, but not yet",
+                              "push #6203 (dismisses the reviewer's approval), then wait for CI",
+                              # review-loop r3: a later step that points back to the push.
+                              "push #6203 (dismisses the reviewer's approval), then only do so if CI passes")),
                           # The PRs count only in the push: a trailing step names none.
-                          ("push #6204 (dismisses the reviewer's approval), then post the reply on #6203", "isn't a plain request")]:
+                          ("push #6204 (dismisses the reviewer's approval), then post the reply on #6203", "doesn't name #6203")]:
             with self.subTest(text=text):
                 reason = self.reason("gh stack push", said=("fix it", self.offer(
                     {"class": "stop:push", "text": text}), "a"))
                 self.assertIn("which dismisses teammate's approval", reason)
                 self.assertIn(why, reason)
+        # A typed go's later steps end with its line: what the user adds below may hold the push.
+        self.assertIsNotNone(self.reason("gh stack push", said=(
+            "push #6203 (dismisses the reviewer's approval), then post the reply\n\nwait, actually no",)))
 
     def test_takes_a_yes_opener_and_no_pr_for_one_live_approval(self):
         # Nov 25, 2026: the stop:push option the user picked on #6215 at 11:58:09 (transcript
@@ -5548,7 +5579,7 @@ class PushGate(unittest.TestCase):
         for text, why in [("yes: push (dismisses the reviewer's approval), post the reply, resolve the thread",
                            "doesn't name #6215 and #6216"),
                           ("push #6215 (dismisses the reviewer's approval)", "doesn't name #6216"),
-                          ("yes: push (dismisses the reviewer's approval), post the reply on #6216", "isn't a plain request")]:
+                          ("yes: push (dismisses the reviewer's approval), post the reply on #6216", "doesn't name #6215 and #6216")]:
             with self.subTest(text=text):
                 self.assertIn(why, self.reason("gh stack push", said=("fix it", self.offer(
                     {"class": "stop:push", "text": text}), "a")))
@@ -5556,28 +5587,21 @@ class PushGate(unittest.TestCase):
         # verify-work on b512f73: with one live approval, a go naming no PR in its push names
         # none after it either, and a step after the dismissal opens on a routine step verb.
         pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**scenario, "prs": {"6216": scenario["prs"]["6216"]}}))
-        for text, why in [("push it (dismisses the reviewer's approval), then post the reply on #6215", "isn't a plain request"),
-                          ("push (dismisses the reviewer's approval), then run gh stack push on #6215", "isn't a plain request"),
-                          ("push #6216 (dismisses the reviewer's approval), then run the deploy to production",
-                           "isn't a plain request"),
-                          ("push #6216 (dismisses the reviewer's approval), then update production data", "isn't a plain request"),
-                          ("push #6216 (dismisses the reviewer's approval), restack #6215", "isn't a plain request"),
-                          # verify-work on dc8690e and review-loop r1: a step after the dismissal names
-                          # no PR, takes no other action, and doesn't undo the push.
-                          *((text, "isn't a plain request") for text in (
-                              "push (dismisses the reviewer's approval), then post the reply on PR 6215",
-                              "push it (dismisses the reviewer's approval), then post the reply and force-push 6215",
-                              "push (dismisses the reviewer's approval), post the reply on https://github.com/acme/app/pull/6215",
-                              "push (dismisses the reviewer's approval), then post the reply on #6215",
-                              "push #6216 (dismisses the reviewer's approval), post the reply and skip the push",
-                              "push #6216 (dismisses the reviewer's approval), post the reply and do the push tomorrow",
-                              "push #6216 (dismisses the reviewer's approval), then watch #6215",
-                              # review-loop r2: a name after the dismissal holds no digit, so no PR.
-                              "push (dismisses the reviewer's approval), post the reply on PR6215",
-                              "push (dismisses the reviewer's approval), post the reply on PR-6215",
-                              "push (dismisses the reviewer's approval), post the PR6215 reply"))]:
+        # A later step names no PR the push moves, and may name any other (D4); one that pushes is no go.
+        for text in ("push it (dismisses the reviewer's approval), then post the reply on #6215",
+                     "push #6216 (dismisses the reviewer's approval), then update production data",
+                     "push (dismisses the reviewer's approval), post the reply on https://github.com/acme/app/pull/6215",
+                     "push #6216 (dismisses the reviewer's approval), then watch #6215"):
             with self.subTest(text=text):
-                self.assertIn(why, self.reason("gh stack push", said=("fix it", self.offer(
+                self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
+                    {"class": "stop:push", "text": text}), "a")))
+        for text in ("push it (dismisses the reviewer's approval), then post the reply and force-push 6215",
+                     "push #6216 (dismisses the reviewer's approval), post the reply and skip the push",
+                     "push #6216 (dismisses the reviewer's approval), post the reply and do the push tomorrow",
+                     "push (dismisses the reviewer's approval), then run gh stack push on #6215",
+                     "push #6216 (dismisses the reviewer's approval), restack #6215"):
+            with self.subTest(text=text):
+                self.assertIn("isn't a plain request", self.reason("gh stack push", said=("fix it", self.offer(
                     {"class": "stop:push", "text": text}), "a")))
         for text in ("push #6216 (dismisses the reviewer's approval), run CI, update both PR descriptions",
                      "push (dismisses the reviewer's approval), then re-verify and watch CI",
@@ -5627,6 +5651,10 @@ class PushGate(unittest.TestCase):
                      pick("yes: push all five PRs, dismissing the teammate's approvals on #6179 and #6213")[:2] + (typed,),
                      pick("push the stack (dismisses the teammate's approvals on #6179 & #6213)"),
                      pick("push #6153 (dismisses the teammate's approval on #6179 and #6213), post the reply"),
+                     # The line decides, not its class (D1), and a dismissal may name more than the push moves (D6).
+                     pick("push all five PRs, dismissing the teammate's approvals on #6179 and #6213", "stop:post"),
+                     pick(named, "decision")[:2] + (typed,),
+                     pick("push all five PRs, dismissing the teammate's approvals on #6179, #6213 and #6999"),
                      (typed + " (dismisses the teammate's approval on PR #6179 and #6213)",)]:
             with self.subTest(said=repr(said)[-240:]):
                 self.assertIsNone(self.reason("gh stack push", said=said))
@@ -5636,20 +5664,15 @@ class PushGate(unittest.TestCase):
                 (pick("push #6179 and #6213 (dismisses the teammate's approval on #6179 and #6213)?"), "isn't a plain request"),
                 (pick("push all five PRs, dismissing the teammate's approvals on #6179"), "doesn't name #6213"),
                 (pick("push all five PRs (dismisses the teammate's approval)"), "doesn't name #6179 and #6213"),
-                (pick("push all five PRs, dismissing the teammate's approvals on #6179, #6213 and #6999"),
-                 "names #6999 in its dismissal, which this push doesn't move"),
                 (pick("push all 5 PRs, dismissing the teammate's approvals on 6179 and 6213"), "isn't a plain request"),
-                (pick("push all five PRs, dismissing the teammate's approvals on #6179 and #6213", "stop:post"),
-                 "only a stop:push option"),
-                # A typed push without the dismissal: only right after a reply whose stop:push option is a go.
-                ((typed,), "your reply before it shows no stop:push option that does"),
-                (pick(named, "decision")[:2] + (typed,), "shows no stop:push option that does"),
+                # A typed push without the dismissal: only right after a reply whose line is a go.
+                ((typed,), "your reply before it shows no option line that does"),
                 (pick("push #6153, #6179, #6213, #6225 and #6248 (dismisses the teammate's approval on #6179)")[:2]
-                 + (typed,), "shows no stop:push option that does"),
+                 + (typed,), "shows no option line that does"),
                 (pick("push #6153, #6179, #6213, #6225 and #6248 (dismisses the teammate's approval on #6179)"),
                  "doesn't name #6213"),
                 (pick(named)[:2] + ("push #6153 and #6179",), "doesn't name #6213"),
-                (pick(named)[:2] + ("hold on", claude_wrote("Holding."), typed), "shows no stop:push option"),
+                (pick(named)[:2] + ("hold on", claude_wrote("Holding."), typed), "shows no option line"),
                 (pick(named)[:2] + ("push #6153, #6179, #6213, #6225 and #6248 tomorrow",), None),
                 (pick(named)[:2] + ("rebase the stack",), None)]:
             with self.subTest(said=repr(said)[-240:]):
@@ -5676,8 +5699,51 @@ class PushGate(unittest.TestCase):
         for line in (f"- {text}", f"- **a** {text}", f"- **`a`**: {text} *(my pick)*", f"Next: a → {text}",
                      f"- a -> {text}", f"- **b)** {text}"):
             with self.subTest(line=line):
-                self.assertIn("doesn't show option a's text", self.reason("gh stack push", said=card(line)))
+                self.assertRegex(self.reason("gh stack push", said=card(line)),
+                                 "shows no line for option a|isn't a plain request|a shape the gates don't read")
 
+
+    def test_replays_the_refused_picks_of_dec_2_to_9(self):
+        for case in (case for case in PICKS if case["gate"] == "push"):
+            with self.subTest(case=case["id"], note=case["note"]):
+                prs = {str(n): self.pull(n, self.BRANCH, self.remote_head, [self.APPROVED]) for n in case["prs"]}
+                scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+                pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**scenario, "prs": prs}))
+                reason = self.reason("gh stack push", said=replayed(case))
+                if case["go"]:
+                    self.assertIsNone(reason)
+                else:
+                    self.assertIn("which dismisses teammate's approval", reason)
+                    self.assertIn(case["why"] or "ask the user first", reason)
+
+    def test_a_key_picks_only_a_line_the_user_surely_sees_once(self):
+        # The kit owner's conditions for reading the line: exactly one line for the key, outside code,
+        # folds, comments, and quotes. A conditional push is no go (c38's text, readable key).
+        text = "push #6119 (dismisses teammate's approval)"
+        line = f"- `a` → {text}"
+        card = lambda shown: ("fix it", claude_wrote(f"🟡 **Push #6119?**\n\n{shown}\n\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push #6119"}],
+             "options": [{"key": "a", "class": "stop:push", "text": text}]})), "a")
+        self.assertIsNone(self.reason("gh stack push", said=card(line)))
+        self.assertIsNone(self.reason("gh stack push", said=card(f"Run `Vec<T>` <sub>x</sub><br>\n\n{line}")))
+        for shown, why in [(f"> {line}", "only in a quote"),
+                           (f"{line}\n- `a`: push #6119 (dismisses teammate's approval), then post the reply",
+                            "shows 2 lines for option a"),
+                           (f"<details><summary>Next</summary>\n\n{line}\n\n</details>", "where the user may not see it, such as a fold"),
+                           (f"```text\n{line}\n```", "shows no line for option a"),
+                           (f"<!--\n{line}\n-->", "raw HTML that may hide it"),
+                           (f"<!-- note -->\n{line}", "raw HTML that may hide it"),
+                           (f"<div>\n\n{line}", "raw HTML that may hide it"),
+                           (f"- notes\n  ```\n{line}\n  ```", "a fence line the gate can't place"),
+                           (f"- `a` → {text}, after I rerun the tests once you've logged in",
+                            "isn't a plain request to push"),
+                           # review-loop r2 on #209: a next line that runs on as the option's text.
+                           (f"{line}\n  once CI passes", "running on past its line"),
+                           (f"{line}\nonce CI passes", "running on past its line")]:
+            with self.subTest(shown=shown):
+                reason = self.reason("gh stack push", said=card(shown))
+                self.dismisses(reason)
+                self.assertIn(why, reason)
 
     def test_replays_an_echoed_push_line(self):
         # Dec 1, 2026, 13:09 UTC (transcript 9917f707): the user answered the card's line for
@@ -5688,11 +5754,12 @@ class PushGate(unittest.TestCase):
                           {"class": "decision", "text": "don't push; you merge #6119 on GitHub yourself as it stands"})
         label, record = pr_chip(6119)
         for prompt in (f"`a` → {text}", f"- `a` → {text}", f"`a` → push {label} (dismisses teammate's approval)\n\n{record}",
+                       "`a` → push #6119",  # the start of its line (D3)
                        f"a {label}\n\n{record}"):  # verify-work on 15e26ac7: a bare key beside a chip
             with self.subTest(prompt=prompt):
                 self.assertIsNone(self.reason("gh stack push", said=("fix it", card, prompt)))
         other, other_record = pr_chip(6120)
-        for prompt in (f"`a` → {text} now", "`a` → push #6119", f"`b` → {text}", "`a` → push #6120 (dismisses teammate's approval)",
+        for prompt in (f"`a` → {text} now", f"`b` → {text}", "`a` → push #6120 (dismisses teammate's approval)",
                        f"`a` → push {other} (dismisses teammate's approval)\n\n{other_record}",
                        f"`a` → push {label} (dismisses teammate's approval)",  # a chip with no record
                        f"`a` → {text} {other}\n\n{other_record}",  # review-loop r1 on bb24245b: an extra chip
@@ -5713,13 +5780,13 @@ class PushGate(unittest.TestCase):
         # review-loop r3: the dismissal counts only when the reply shows it, not just its turn block.
         hidden = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
                                        text="Next: a → push #6119\n\n"))
-        self.assertIn("shows no stop:push option", self.reason("gh stack push", said=hidden + ("push #6119",)))
+        self.assertIn("shows no option line", self.reason("gh stack push", said=hidden + ("push #6119",)))
         referenced = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
                                            text="- `a` → push #6119\n\n[r]: /u \"push #6119 (dismisses the teammate's approval)\"\n\n"))
-        self.assertIn("shows no stop:push option", self.reason("gh stack push", said=referenced + ("push #6119",)))
-        self.assertIn("on its own line", self.reason("gh stack push", said=referenced + ("a",)))
-        self.assertIn("doesn't show option a's text \"push #6119 (dismisses the teammate's approval)\"",
-                      self.reason("gh stack push", said=hidden + ("a",)))  # R209: nor a key's pick
+        self.assertIn("shows no option line", self.reason("gh stack push", said=referenced + ("push #6119",)))
+        self.assertIn('picks "push #6119" from your reply before it, which isn\'t a plain request',
+                      self.reason("gh stack push", said=referenced + ("a",)))
+        self.assertIn("shows no line for option a", self.reason("gh stack push", said=hidden + ("a",)))  # R209: nor a key's pick
         self.assertIsNone(self.reason("gh stack push", said=card + ("a",)))
         self.assertIsNotNone(self.reason("gh stack push", said=card + ("rebase #6119 onto push-fixes",)))
         self.five()
@@ -5773,7 +5840,7 @@ class PushGate(unittest.TestCase):
     def test_replays_the_pick_under_a_reviewer_reply_disclosure(self):
         self.scenario(n=6215)
         self.assertIsNone(self.reason("gh stack push", said=("fix it", claude_wrote(self.DISCLOSED), "a")))
-        self.assertIn('picks "no: keep the approval, reply that the test change is a follow-up", a stop:post option',
+        self.assertIn('picks "no: keep the approval, reply that the test change is a follow-up" from your reply before it',
                       self.reason("gh stack push", said=("fix it", claude_wrote(self.DISCLOSED), "b")))
 
     def test_passes_a_push_that_dismisses_nothing(self):
@@ -6037,34 +6104,26 @@ class PushGate(unittest.TestCase):
                                                               "`git push`, outside quotes for the gate to check\n"))
 
 
-    def test_a_pick_reads_a_block_that_fails_only_on_fields_the_gate_doesnt_read(self):
+    def test_a_pick_reads_the_line_whatever_the_block_says(self):
         # Nov 26, 2026 08:21: the user's "a" picked a push from a card with no needs, and the
-        # gate read it as no pick. It now reads the option and checks it as a go.
+        # gate read it as no pick. A key reads its line, so no block field can void it (D1).
         go = {"key": "a", "class": "stop:push", "text": "push #6119 (dismisses teammate's approval)"}
-        plain = {"key": "a", "class": "stop:push", "text": "push the cleanup"}
+        head = self.CARD[:self.CARD.index("**Next**")]
         for shape in UNREAD:
             with self.subTest(shape=shape):
-                card = lambda option: claude_wrote(self.CARD + next_lines([option]) + block(unread({"state": "stop", "needs": [
-                    {"id": 15, "kind": "review", "name": "push #6119"}], "options": [option]}, shape)))
-                self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", card(go), "a"), cwd=self.dir))
-                reason = self.reason(self.COORDINATOR, said=("fix it", card(plain), "a"), cwd=self.dir)
-                self.assertIn('picks "push the cleanup", a stop:push option of your reply before it, which isn\'t a plain '
-                              "request to push that says it dismisses an approval", reason)
+                card = claude_wrote(head + next_lines([go]) + block(unread({"state": "stop", "needs": [
+                    {"id": 15, "kind": "review", "name": "push #6119"}], "options": [go]}, shape)))
+                self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", card, "a"), cwd=self.dir))
+        bad = claude_wrote(head + next_lines([go]) + block({"state": "stop", "options": [{**go, "class": "push"}]}))
+        self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", bad, "a"), cwd=self.dir))
         # review-loop r1: a typed push without its dismissal counts only after a reply whose
-        # visible text shows the option, whatever spelling of the block's opener it uses.
-        for opener in ("<!-- turn ", "<!--turn "):
-            hidden = claude_wrote("Next: a → push #6119\n\n" + opener + json.dumps(unread(
-                {"state": "stop", "options": [go]}, "a standing name over 80 characters")) + " -->")
-            with self.subTest(opener=opener):
-                self.assertIsNotNone(self.reason(self.COORDINATOR, said=("fix it", hidden, "push #6119"), cwd=self.dir))
-        # review-loop r3 (Codex): a shown option that wraps with CRLF still counts as shown.
-        crlf = {**go, "text": "push #6119\r\n(dismisses teammate's approval)"}
-        shown = claude_wrote("- `a` → " + crlf["text"] + "\r\n\r\n" + block({"state": "stop", "needs": [
-            {"id": 1, "kind": "decide", "name": "push #6119"}], "options": [crlf]}))
-        self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", shown, "push #6119"), cwd=self.dir))
-        bad = claude_wrote(self.CARD + block({"state": "stop", "options": [{**go, "class": "push"}]}))
-        self.assertIn('picks nothing: your reply before it has no valid turn block (options[0].class "push" is not one of',
-                      self.reason(self.COORDINATOR, said=("fix it", bad, "a"), cwd=self.dir))
+        # visible line says it, whatever the block holds.
+        hidden = claude_wrote("Next: a → push #6119\n\n" + block({"state": "stop", "options": [go]}))
+        self.assertIsNotNone(self.reason(self.COORDINATOR, said=("fix it", hidden, "push #6119"), cwd=self.dir))
+        # An option's text wrapped onto a second line isn't on its key's line.
+        wrapped = claude_wrote("- `a` → push #6119\r\n(dismisses teammate's approval)\r\n\r\n" + block(
+            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push #6119"}], "options": [go]}))
+        self.assertIsNotNone(self.reason(self.COORDINATOR, said=("fix it", wrapped, "push #6119"), cwd=self.dir))
 
 class CardCheck(unittest.TestCase):
     """card-check.py on the stop:push options of real cards."""
@@ -6162,16 +6221,15 @@ class CardCheck(unittest.TestCase):
             {"type": "attachment", "attachment": {"type": "hook_additional_context", "hookEvent": "Stop", "toolUseID": f"s{n}"}},
             {"type": "system", "subtype": "stop_hook_summary", "toolUseID": f"s{n}", "hookErrors": [],
              "hookAdditionalContext": ["option a"]}]
-        resent = ("push #12 (dismisses the teammate's approval), post the new body and the reply to the teammate, "
-                  "then re-request the teammate's review")
-        fixed = ("push #12 (dismisses the teammate's approval), update the description, post the reply, then "
-                 "re-request the teammate's review")
+        resent = "push #12 (dismisses the teammate's approval), after I rerun the tests"
+        fixed = ("push #12 (dismisses the teammate's approval), then rerun the tests, post the new body and the reply "
+                 "to the teammate, and re-request the teammate's review")
         once = [prompt, first, *ours(1)]
         path.write_text("".join(json.dumps(record) + "\n" for record in once))
         reason = self.run_hook(("stop:push", resent), ("routine", "keep #12 as approved"), active=True, transcript=str(path))
-        self.assertIn(f'This reply still offers a push or merge option a gate refuses: option a, "{resent}", is stop:push, '
-                      "but push-gate would refuse it", reason)
-        self.assertIn('Any other object, such as "post the new body"', reason)
+        self.assertIn(f'This reply still offers a push or merge option a gate refuses: option a, "{resent}", asks for a '
+                      "push, but push-gate would refuse it", reason)
+        self.assertIn('a condition or modal on it, such as ", after I rerun the tests"', reason)
         self.assertIsNone(self.run_hook(("stop:push", fixed), active=True, transcript=str(path)))
         # The resend gets only the push and merge check: a letter it asks for unshown doesn't go back again.
         self.assertIsNone(self.run_hook(reply="Say **a** or **b**.", active=True, transcript=str(path)))
@@ -6187,9 +6245,9 @@ class CardCheck(unittest.TestCase):
     def test_its_push_shape_is_one_the_gate_takes(self):
         # Its message lists push_go's own steps, so a rewrite that follows it passes the gate.
         import push_go
-        reason = self.run_hook(("stop:push", "push #12 (dismisses the reviewer's approval), post the new body"))
-        listed = reason[reason.index("After the dismissal"):]
-        for word in (*push_go.AFTER_VERBS, *push_go.AFTER_OBJECTS):
+        reason = self.run_hook(("stop:push", "push #12 (dismisses the reviewer's approval), so ask me first"))
+        listed = reason[reason.index("Later steps"):]
+        for word in push_go.AFTER_VERBS:
             with self.subTest(word=word):
                 self.assertRegex(listed, rf"(?<![\w-]){re.escape(word)}\b")
         examples = re.findall(r'"(push [^"]+)"', reason[reason.index("Write it as"):])
@@ -6212,7 +6270,7 @@ class CardCheck(unittest.TestCase):
                      "push #6119 (dismisses the teammate's approval), but don't push #6120"):
             with self.subTest(text=text):
                 reason = self.run_hook(("stop:push", text), ("decision", "no: hold it"))
-                self.assertIn(f'option a, "{text}", is stop:push, but push-gate would refuse it', reason)
+                self.assertIn(f'option a, "{text}", asks for a push, but push-gate would refuse it', reason)
                 self.assertIn("Send your whole reply again", reason)
                 self.assertIsNone(self.run_hook(("stop:push", text), active=True))  # once per stop
 
@@ -6242,114 +6300,61 @@ class CardCheck(unittest.TestCase):
     def test_sends_back_a_card_whose_push_or_merge_a_key_cant_pick(self):
         # Nov 25 to Dec 1, 2026 (transcripts 697cc382, 76cb826b, 4dfffa5e, 772d2e0a, 1ca953c3): the
         # user's "A" on each card picked nothing at push-gate or merge-gate, and the card went out
-        # as it was. Cut down, names replaced.
+        # as it was. Cut down, names replaced. A key now picks its line whatever the turn block
+        # says, so only a line the gates can't read, or can't be sure the user sees, goes back.
         head = "🟡 **Push the run-link fix to #6119, though it dismisses the approval?**\n\n---\n\n**Next**:\n\n"
-        # A session whose earlier reply ended on a turn block, so the agent has the format.
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         wrote = pathlib.Path(folder.name, "s.jsonl")
         wrote.write_text("".join(json.dumps(entry) + "\n" for entry in (
-            claude_said("fix it"), claude_wrote("Fixed.\n\n" + block({"state": "done", "needs": [], "options": []})),
-            claude_said("push it"))))
+            claude_said("fix it"), claude_wrote("Fixed."), claude_said("push it"))))
         checked = lambda reply: self.run_hook(reply=reply, transcript=str(wrote))
-        unblocked = [
-            ("- **a)** push #6119 (dismisses the teammate's approval), then re-request the teammate's review",
-             "push #6119 (dismisses the teammate's approval), then re-request the teammate's review"),
-            ("- **a**: `push #6119 (dismisses the teammate's approval)`", "push #6119 (dismisses the teammate's approval)"),
-            # Not a go even with a block: the wording check then sends it back again.
-            ("- **a**: push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve",
-             "push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve"),
-            ("- **a**: Merge #17.", "Merge #17.")]
-        for line, text in unblocked:
+        # The gates read these lines, with no turn block or with one that says something else.
+        for line in ("- **a)** push #6119 (dismisses the teammate's approval), then re-request the teammate's review",
+                     "- **a**: push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve",
+                     "- **a**: Merge #17.", "- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
+                     "- **a →** merge #12", "- **A)** merge #12", "- `a`: restack #123 (dismisses the teammate's approval), then merge it."):
             with self.subTest(line=line):
-                reason = checked(head + line + "\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n")
-                self.assertIn(f'option a, "{text}", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
-                              "this reply has no valid turn block (no turn block at the end of the reply)", reason)
+                self.assertIsNone(checked(head + line + "\n"))
+                self.assertIsNone(checked(head + line + "\n\n" + block({"state": "stop", "needs": [], "options": [
+                    {"key": "a", "class": "routine", "text": "inspect the checks"}]})))
+        # review-loop r1-r3 on #183: a key line in a spelling the gates refuse, in either case.
+        for line in ("**Next**: `a` merge #12", "2. a. merge #12", "- `a`. merge #12", "- **a**. merge #12", "> - **a**. merge #12"):
+            with self.subTest(line=line):
+                reason = checked(head + line + "\n")
+                self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
+                              f'this reply shows "{line.strip()}", which offers it in a shape the gates don\'t read', reason)
                 self.assertIn('on its own Next line, as "- `a` → <text>"', reason)
-                self.assertIn("with the card's options and turn block fixed", reason)
-        # review-loop r1 on #183: a key line in the spellings the gates take, or one they refuse, in
-        # either case, and a later Next line whose key an earlier line used for something else.
-        for line in ("- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
-                     "- **a →** merge #12", "- **A)** merge #12", "**Next**: `a` merge #12", "2. a. merge #12",
-                     "- `a`. merge #12", "- **a**. merge #12",  # review-loop r2 on #183
-                     "> - **a**. merge #12",  # review-loop r3 on #183
-                     "a) inspect the checks\n\n**Next**\n\n- `a` → merge #12"):
-            with self.subTest(line=line):
-                self.assertIn('option a, "merge #12", is one a gate takes', checked(head + line + "\n"))
-        offered = lambda line, text, cls="stop:push": head + line + "\n\n" + block(
-            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fix"}],
-             "options": [{"key": "a", "class": cls, "text": text}]})
-        restack = "restack #123 (dismisses the teammate's approval)"
-        reason = checked(offered(f"- `a`: {restack}, then merge it.", restack))
-        self.assertIn(f'option a, "{restack}", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
-                      f'this reply doesn\'t show option a\'s text "{restack}" on its own line', reason)
-        self.assertIn(f'option a, "merge #125", is one a gate takes',
-                      checked(offered("- **a** Merge #125. Then I pull your `main`.", "merge #125", "stop:merge")))
-        # review-loop r1 on #183: a session that never wrote a turn block, as a reply style
-        # or a T3 child without one, isn't asked for one.
-        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n"))
+                self.assertIn("with the card's Next lines fixed", reason)
+        # The kit owner's conditions: one line for the key, which the user surely sees.
+        for shown, why in [("- `a` → merge #13\n\n**Next**\n\n- `a` → merge #12", "this reply shows 2 lines for option a"),
+                           # PR review on #209: a second line for the key in another shape.
+                           ("a) inspect the checks\n\n**Next**\n\n- `a` → merge #12", "this reply shows 2 lines for option a"),
+                           ("> - `a` → merge #12", "this reply shows it only in a quote"),
+                           ("<div>\n\n- `a` → merge #12", "raw HTML that may hide it"),
+                           ("<!--\n- `a` → merge #12\n-->", "raw HTML that may hide it"),
+                           ("- **a**: `push #6119 (dismisses the teammate's approval)`",
+                            "option a, \"`push #6119 (dismisses the teammate's approval)`\", asks for a push, but push-gate "
+                            "would refuse it"),
+                           ("- **a**: `merge #12`", "this reply shows option a as \"`merge #12`\", which no gate takes as a go: "
+                            "write its text without markup")]:
+            with self.subTest(shown=shown):
+                self.assertIn(why, checked(head + shown + "\n"))
         # PR review on #183: nor is a T3 delegated child, where no gate reads a key.
         child = {"T3CODE_THREAD_ID": "thread:delegated-task:abc",
                  "T3_STATE_DB": state_db(folder.name, "thread:delegated-task:abc", "Fix it.")}
-        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n", transcript=str(wrote), env=child, session="s"))
-        self.assertIsNone(self.run_hook(reply=head + "- `a` → merge #12\n\n" + block({"state": "stop", "needs": [], "options": []}),
+        self.assertIsNone(self.run_hook(reply=head + "2. a. merge #12\n", transcript=str(wrote), env=child, session="s"))
+        # review-loop r1 on #209: nor a push it words in a way push-gate refuses.
+        self.assertIsNone(self.run_hook(reply=head + "- `a` → push #12 (dismisses the teammate's approval), after CI passes\n",
                                         transcript=str(wrote), env=child, session="s"))
-        # review-loop r2 on #183: nor is one whose earlier reply only quoted a marker in prose.
-        quoted = pathlib.Path(folder.name, "quoted.jsonl")
-        quoted.write_text("".join(json.dumps(entry) + "\n" for entry in (
-            claude_said("what's a turn block?"), claude_wrote("It looks like <!-- turn {} --> in logs."),
-            claude_said("push it"))))
-        self.assertIsNone(self.run_hook(reply=head + unblocked[0][0] + "\n", transcript=str(quoted)))
-        # review-loop r1 on #183: a block that lacks the key a line offers a merge by.
-        lacking = head + "- `a` → merge #12\n\n" + block(
-            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "merge the fix"}], "options": []})
-        self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
-                      "this reply offers no option a", checked(lacking))
-        # review-loop r2 on #183: a block that gives the key to another option, or to the line's
-        # text in a class no gate takes as its go.
-        for cls, text in (("routine", "merge #12"), ("stop:push", "merge #12"), ("routine", "inspect checks")):
-            with self.subTest(cls=cls, text=text):
-                reason = checked(offered("- `a` → merge #12" + ("" if text == "merge #12" else f"\n- `a` → {text}"), text, cls))
-                self.assertIn(f'option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
-                              f'this reply\'s turn block gives key a to the {cls} option "{text}", and a gate takes the '
-                              "user's key as that go only from a stop:merge option", reason)
-        # review-loop r3 on #183: a key the block gives to another merge an earlier line shows.
-        twice = offered("- `a` → merge #13\n\n**Next**\n\n- `a` → merge #12", "merge #13", "stop:merge")
-        self.assertIn('option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: this '
-                      'reply offers key a for "merge #13" too, which its turn block gives it to: give each option its own key',
-                      checked(twice))
-        # PR review on #183: the same, with the line the block doesn't name first.
-        push = "push #12 (dismisses the teammate's approval)"
-        self.assertIn(f'option a, "merge #13", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
-                      f'this reply\'s turn block gives key a to the stop:push option "{push}"',
-                      checked(offered(f"- **a**: merge #13\n- `a` → {push}", push)))
-        # PR review on #183: a block text that carries the line's markup, which merge-gate
-        # doesn't take as a go though the key picks it.
-        for marked in ("merge #12 · *recommended*", "merge #12**"):
-            with self.subTest(marked=marked):
-                self.assertIn(f'option a, "merge #12", is one a gate takes as the user\'s go, but their key wouldn\'t pick it: '
-                              f'this reply\'s turn block gives key a the text "{marked}", which no gate takes as a go: '
-                              "write the option's text in the block without the line's markup",
-                              checked(offered(f"- `a` → {marked}", marked, "stop:merge")))
-        # And a push that says it dismisses an approval in another class: push-gate takes it only from stop:push.
-        post = "push #6091 and post the reply, which dismisses the approval"
-        self.assertIn(f'gives key a to the stop:post option "{post}", and a gate takes the user\'s key as that go only '
-                      "from a stop:push option", checked(offered(f"- `a` → {post}", post, "stop:post")))
-        # Passes: a line a key picks, as the gate reads it; an option no gate reads; no keyed push or merge.
-        text = "push #6119 (dismisses the teammate's approval)"
-        for reply in (offered(f"- `a` → {text}", text), offered(f"- **a)** {text}", text),
-                      offered("- **a**: post the reply, then re-request review", "post the reply", "stop:post"),
-                      # PR review on #183: a push or merge option whose text no gate takes as a go.
-                      offered("- **a**: push the fix", "push abc123 to #12"),
-                      offered("- **a**: ready it", "mark #12 ready", "stop:merge"),
-                      # verify-work on #183: a line the gate reads as the option's, with a code span or ’.
-                      offered("- `a` → merge #12 into `main`", "merge #12 into `main`", "stop:merge"),
-                      offered("- `a` → push #12 (dismisses Sam’s approval)", "push #12 (dismisses Sam's approval)"),
+        # Passes: an option no gate reads, or no keyed push or merge.
+        for reply in (head + "- **a**: post the reply, then re-request review\n", head + "- **a**: push the fix\n",
+                      head + "- **a**: ready it\n", head + "- `a` → merge #12 into `main`\n",
+                      head + "- `a` → push #12 (dismisses Sam’s approval)\n", head + "- **a** Merge #125. Then I pull your `main`.\n",
                       head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
                       # review-loop r1 on #183: a push it declines is no push a gate takes.
                       head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",
                       head + "```\n- `a` → merge #12\n```\n",  # in code, so not an option
-                      head + "<!--\n- `a` → merge #12\n-->\n",  # in a comment
                       "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
             with self.subTest(reply=reply[-120:]):
                 self.assertIsNone(checked(reply))
@@ -6369,15 +6374,16 @@ class CardCheck(unittest.TestCase):
             with self.subTest(reply=reply[:30]):
                 self.assertIsNone(self.run_hook(reply=reply, transcript=fifo, timeout=20))
 
-    def test_reads_the_options_of_a_block_parse_rejects(self):
+    def test_reads_the_lines_of_a_card_whose_block_parse_rejects(self):
         # Nov 23, 2026: a card's standing name over 80 characters failed parse, so card-check
-        # saw no options and passed a push option push-gate refuses.
+        # saw no options and passed a push option push-gate refuses. It reads the lines now.
         text = "push #6090 now (dismisses the reviewer's approval)"
-        reply = "Push?\n\n" + block({"state": "stop", "options": [{"key": "a", "class": "stop:push", "text": text}],
-                                      "standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]})
+        reply = f"Push?\n\n- `a` → {text}\n\n" + block({"state": "stop", "options": [{"key": "a", "class": "stop:push", "text": text}],
+                                                         "standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]})
+        outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
-            {"hook_event_name": "Stop", "last_assistant_message": reply})).stdout
-        self.assertIn(f'option a, "{text}", is stop:push', json.loads(out)["hookSpecificOutput"]["additionalContext"])
+            {"hook_event_name": "Stop", "last_assistant_message": reply}), env=outside).stdout
+        self.assertIn(f'option a, "{text}", asks for a push', json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
 
 class CardCheckQuiet(unittest.TestCase):
@@ -6579,6 +6585,14 @@ class CardCheckUnanswerable(unittest.TestCase):
         # review-loop r2 on the restack: a key line in a malformed turn block shows nothing.
         self.assertIn("asks for `a`", self.reason("Choose **a** or **b**.\n\n- **b** Hold off.\n\n"
                                                   "<!-- turn\n- a) Approve the change\n-->\n", options=None))
+        # review-loop r1 on #209: raw HTML that may hide the ask leaves its letters unread, as before.
+        self.assertIsNone(self.reason("Done.\n\n<template>\nSay **a** or **b**.\n</template>\n", options=None))
+        # review-loop r3 on #209: as main read it, an inline tag hides nothing, and a fold's tag line
+        # that runs into the next one may hide what follows.
+        self.assertIn("asks for `a` and `b`", self.reason("The <span>fixed</span> part is ready. Say **a** or **b**.\n",
+                                                          options=None))
+        self.assertIsNone(self.reason("<details>\n<summary>Details</summary>\n\nSay **a** or **b**.\n\n</details>\n\nDone.\n",
+                                      options=None))
 
     def test_passes_a_key_that_a_done_or_running_reply_mentions(self):
         # PR review on #159: a block that says done or running asks nothing, so a key in its prose is no ask.
@@ -6608,14 +6622,12 @@ class CardCheckUnanswerable(unittest.TestCase):
         options = (("stop:push", push), ("decision", "no: hold it"))
         reason = self.reason(f"Push?\n\n- `a` → {push}\n\nOr say **c**.\n", options=options)
         self.assertIn("asks for `c`", reason)
-        self.assertIn(f'option a, "{push}", is stop:push', reason)
+        self.assertIn(f'option a, "{push}", asks for a push', reason)
         self.assertIn("with what it asks for shown, and with only that option reworded", reason)
-        # With no Next line for a either, unpickable's reason joins too (#183).
+        # With no Next line for a, the turn block's push isn't one a key picks: only the ask goes back.
         reason = self.reason("Push?\n\nSay **a** or **c**.\n", options=options)
         self.assertIn("asks for `a` and `c`", reason)
-        self.assertIn(f'option a, "{push}", is stop:push', reason)
-        self.assertIn(f'option a, "{push}", is one a gate takes as the user\'s go', reason)
-        self.assertIn("with what it asks for shown, and with the card's options and turn block fixed", reason)
+        self.assertNotIn("push-gate", reason)
 
 
 class CardCheckWakes(unittest.TestCase):
@@ -6646,7 +6658,8 @@ class CardCheckWakes(unittest.TestCase):
                        (self.THREAD, json.dumps({"pullRequests": list(links)})))
             db.executemany("insert into orchestration_v2_projection_provider_threads values (?, ?, ?)",
                            [(self.THREAD, "p1", json.dumps({"pendingBackgroundTasks": list(other_tasks)})),
-                            (self.THREAD, "p2", json.dumps({"pendingBackgroundTasks": list(tasks)}))])
+                            (self.THREAD, "p2", json.dumps({"pendingBackgroundTasks": list(tasks),
+                                                            "nativeThreadRef": {"nativeId": "s"}}))])
             for at, (kind, status, run_status, given, *call) in enumerate(items):
                 db.execute("insert into orchestration_v2_projection_runs values (?, ?)", (f"run-{at}", run_status))
                 db.execute("insert into orchestration_v2_projection_turn_items values (?, ?, ?, ?, ?, ?)",
@@ -6660,12 +6673,12 @@ class CardCheckWakes(unittest.TestCase):
         value = {"state": state, "elapsed": "3 min", **({"eta": eta} if eta else {})} if state == "running" else {
             "state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}],
             "options": [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]}
-        reply = f"⏳ {said}\n\n" + block({**value, **(extra or {})})
+        reply = f"⏳ {said}\n\n" + (next_lines(value["options"]) if state == "stop" else "") + block({**value, **(extra or {})})
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}, "T3_STATE_DB": db,
                "T3CODE_THREAD_ID": self.THREAD, "ADDYSTACK_ORCHESTRATE": str(self.dir / "orchestrate"), **(env or {})}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, env=env,
                              input=json.dumps({"hook_event_name": "Stop", "last_assistant_message": reply,
-                                               "stop_hook_active": active})).stdout
+                                               "stop_hook_active": active, "session_id": "s"})).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     WATCH = {"repository": "o/r", "number": 6153, "source": "agent", "watch": {"until": "merged", "checksPending": True}}
@@ -6689,15 +6702,15 @@ class CardCheckWakes(unittest.TestCase):
                 self.assertIn("Send your whole reply again with the wake set.", reason)
                 self.assertIsNone(self.run_hook(db, active=True))  # once per stop
 
-    def test_a_block_parse_rejects_gets_no_wake_check_but_its_options_are_read(self):
-        # R196 on #118: refused reads the options alone, and wake_gap reads state and eta, so a
+    def test_a_block_parse_rejects_gets_no_wake_check_but_its_lines_are_read(self):
+        # R196 on #118: refused reads the Next lines, and wake_gap reads state and eta, so a
         # block parse rejects on a field neither reads gets no wake check, as before options().
         long_standing, db = {"standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]}, self.db()
         self.assertIn("nothing in T3 will wake this thread", self.run_hook(db))
         self.assertIsNone(self.run_hook(db, extra=long_standing))
         refusable = ("stop:push", "push #6090 now (dismisses the reviewer's approval)")
         reason = self.run_hook(db, state="stop", options=(refusable,), extra=long_standing)
-        self.assertIn('option a, "push #6090 now (dismisses the reviewer\'s approval)", is stop:push', reason)
+        self.assertIn('option a, "push #6090 now (dismisses the reviewer\'s approval)", asks for a push', reason)
         self.assertNotIn("wake", reason)
 
     def test_passes_each_wake_t3_holds(self):
@@ -6845,7 +6858,7 @@ class CardCheckWakes(unittest.TestCase):
         # A running block carries no options, so the two checks never meet on one reply.
         reason = self.run_hook(self.db(), state="stop", options=[("stop:push", "push #12 once CI is green (dismisses "
                                                                                "the reviewer's approval)")])
-        self.assertIn("is stop:push, but push-gate would refuse it", reason)
+        self.assertIn("asks for a push, but push-gate would refuse it", reason)
         self.assertNotIn("wake", reason)
 
 
@@ -6873,8 +6886,8 @@ class VerdictStamp(unittest.TestCase):
 
 
 def next_lines(options):
-    """The Next lines a reply shows for options, keyed in order: a pick counts only when the
-    reply shows its option's text (turn_block.shows)."""
+    """The Next lines a reply shows for options, keyed in order: a key picks its line's text
+    (turn_block.option_line)."""
     return "**Next**\n\n" + "".join(f"- `{key}` → {option['text']}\n" for key, option in zip("abc", options)) + "\n"
 
 
@@ -6905,7 +6918,7 @@ class TurnBlock(unittest.TestCase):
     STOP = {"state": "stop", "needs": [{"id": 3, "kind": "decide", "name": "currency column"}],
             "options": [{"key": "a", "class": "stop:merge", "text": "merge #12 and #13"},
                         {"key": "b", "class": "routine", "text": "run verify-work on #13 again"}]}
-    # A pick counts only when the reply shows its option's text (turn_block.shows).
+    # A key picks the text of its line (turn_block.option_line).
     NEXT = "**Next**\n\n- **`a` → merge #12 and #13** · *recommended*\n- `b` → run verify-work on #13 again\n\n"
     REPLY = "✅ **Verified.**\n\n" + NEXT
 
@@ -6967,7 +6980,8 @@ class TurnBlock(unittest.TestCase):
         self.assertEqual(turn_block.parse(block({**self.STOP, "standing": []})), old)
         self.assertEqual(old, turn_block.Turn("stop", old.needs, old.options, None, None))
         # A pick reads the same, so merge-gate's go doesn't depend on it.
-        self.assertEqual(turn_block.picked(self.REPLY + block({**self.STOP, "standing": [keychain]}), "a").cls, "stop:merge")
+        self.assertEqual(turn_block.option_line(self.REPLY + block({**self.STOP, "standing": [keychain]}), "a")[0],
+                         "merge #12 and #13")
         # standing alone doesn't make a stop, and done still carries no needs.
         self.assertEqual(self.reason(block({"state": "stop", "needs": [], "options": [], "standing": [keychain]})),
                          "state stop has no options or needs")
@@ -7034,9 +7048,9 @@ class TurnBlock(unittest.TestCase):
             for field in ("needs", "options", "standing"):
                 with self.subTest(state=value["state"], null=field):
                     self.assertEqual(self.reason(block({**value, field: None})), f"{field} is not a list")
-        # Picks from a stop's options read as before, and a listless done picks nothing.
-        self.assertEqual(turn_block.picked(self.REPLY + block(self.STOP), "a").cls, "stop:merge")
-        self.assertIsNone(turn_block.picked("Done.\n" + block({"state": "done"}), "a"))
+        # Picks read the lines as before, and a reply with no line picks nothing.
+        self.assertEqual(turn_block.option_line(self.REPLY + block(self.STOP), "a")[0], "merge #12 and #13")
+        self.assertIsNone(turn_block.option_line("Done.\n" + block({"state": "done"}), "a")[0])
 
     def test_the_block_is_last_outside_code_blocks_and_alone(self):
         valid = block(self.STOP)
@@ -7083,9 +7097,9 @@ class TurnBlock(unittest.TestCase):
         self.assertEqual(turn_block.parse(f"Done.\n\n{valid}").state, "stop")
         self.assertEqual(turn_block.parse(f"- ```\n  code\n{valid}").state, "stop")
         self.assertEqual(turn_block.parse(f"Done.\r\n\r\n{valid}\r\n").state, "stop")
-        for example in ["Here is an example:\n\n    ", "Example:\n\n- ```markdown\n  ", "1. ```\n   "]:
+        for example in ["Example:\n\n- ```markdown\n  ", "1. ```\n   "]:
             with self.subTest(example=example):
-                self.assertIsNone(turn_block.picked(f"{example}{valid}\n", "a"))
+                self.assertIsNone(turn_block.option_line(f"{example}{valid}\n", "a")[0])
         # A line of backticks with more after it on the line isn't a fence.
         self.assertEqual(self.reason(f"```inline``` {valid}\n{valid}"), "more than one turn block")
         # A mention in a code span is text, not a block: a reply may talk about the format.
@@ -7101,7 +7115,7 @@ class TurnBlock(unittest.TestCase):
             {"key": "a", "class": "routine", "text": "run `verify-work` on #13"}]})).recommended.text, "run `verify-work` on #13")
         self.assertEqual(self.reason(f"Done. `{valid}`"), "no turn block at the end of the reply")
 
-    def test_picked_refuses_a_fence_line_it_cant_place(self):
+    def test_option_line_refuses_a_fence_line_it_cant_place(self):
         valid = self.NEXT + block(self.STOP)
         for example, parsed in [
             # A closer or opener indented 4+ isn't one, and a lone CR ends a line, so the
@@ -7119,7 +7133,7 @@ class TurnBlock(unittest.TestCase):
             ("<!--\n\n```\n\n-->\n```\n", "stop"),
         ]:
             with self.subTest(example=example):
-                self.assertIsNone(turn_block.picked(example + valid, "a"))
+                self.assertEqual(turn_block.option_line(example + valid, "a")[0], None)
                 if parsed:
                     self.assertEqual(turn_block.parse(example + valid).state, parsed)
                 else:
@@ -7131,33 +7145,24 @@ class TurnBlock(unittest.TestCase):
             f"1. Step\n   ```bash\n   cmd\n   ```\n\n{valid}",
         ]:
             with self.subTest(reply=reply):
-                self.assertEqual(turn_block.picked(reply, "a").cls, "stop:merge")
+                self.assertEqual(turn_block.option_line(reply, "a"), ("merge #12 and #13", None))
         # The renderer drops one byte-order mark at the very start, so its fence line opens a
         # code block that holds the block; a mark anywhere else stays text.
         for reply in [f"\ufeff```markdown\n{valid}", f"\ufeff~~~\n{valid}"]:
             with self.subTest(reply=reply):
-                self.assertIsNone(turn_block.picked(reply, "a"))
+                self.assertEqual(turn_block.option_line(reply, "a")[0], None)
                 self.assertEqual(self.reason(reply), "no turn block at the end of the reply")
         for reply in [f"\ufeffDone.\n\n{valid}", f"Done.\ufeff\n\n{valid}", f"It costs 5\u00a0kr.\n\n{valid}"]:
             with self.subTest(reply=reply):
-                self.assertEqual(turn_block.picked(reply, "a").cls, "stop:merge")
-        # T3's importer shows the reply after JS trim(), so a leading run trim drops may open a
-        # fence there. A run inside the reply stays, so a line there reads the same both ways.
-        for pre in ["\ufeff\ufeff", "\v", "\f", "\u00a0", "\u1680", "\u2000", "\u200a", "\u2028", "\u2029",
-                    "\u202f", "\u205f", "\u3000", "\ufeff", "  \u3000", "\t\u3000", "    \u3000", "   \u3000"]:
-            with self.subTest(pre=pre):
-                self.assertIsNone(turn_block.picked(f"{pre}```markdown\n\n{valid}", "a"))
-                self.assertEqual(turn_block.picked(f"Intro.\n{pre}```markdown\n\n{valid}", "a").cls, "stop:merge")
-                self.assertEqual(turn_block.picked(f"```\n{pre}```\n```\n\n{valid}", "a").cls, "stop:merge")
-        for reply in [f"  ```markdown\n\n{valid}", f"\u3000~~~\n{valid}", f"\n\n    ```\n{valid}",
-                      f"\n\u3000\v```\n{valid}"]:
+                self.assertEqual(turn_block.option_line(reply, "a")[0], "merge #12 and #13")
+        for reply in [f"  ```markdown\n\n{valid}", f"\n\n    ```\n{valid}"]:
             with self.subTest(reply=reply):
-                self.assertIsNone(turn_block.picked(reply, "a"))
-        # A closer may trail only spaces and tabs, and trim() reaches no line end before the block.
+                self.assertEqual(turn_block.option_line(reply, "a")[0], None)
+        # A closer may trail only spaces and tabs.
         for pre, post in [("    ", ""), ("\t", ""), (" \t", ""), ("", "\u3000"), ("", "\u00a0"), ("", "\v")]:
             with self.subTest(pre=pre, post=post):
-                self.assertEqual(turn_block.picked(f"```\n{pre}```{post}\n```\n\n{valid}", "a").cls, "stop:merge")
-        self.assertEqual(turn_block.picked(f"\u3000Done.\n\n{valid}\n\u3000", "a").cls, "stop:merge")
+                self.assertEqual(turn_block.option_line(f"```\n{pre}```{post}\n```\n\n{valid}", "a")[0], "merge #12 and #13")
+        self.assertEqual(turn_block.option_line(f"\u3000Done.\n\n{valid}\n\u3000", "a")[0], "merge #12 and #13")
         example = f"Shape:\n\n```markdown\n{valid}\n```\n\n{valid}"
         self.assertEqual(turn_block.parse("\ufeff" + example), turn_block.parse(example))
         self.assertEqual(turn_block.lines_ended("\ufeff\ufeffa\r\nb\rc\ufeff"), "\ufeffa\nb\nc\ufeff")
@@ -7168,111 +7173,6 @@ class TurnBlock(unittest.TestCase):
                   "if ((c + 'a' + c).trim() === 'a') s += c; } process.stdout.write(JSON.stringify(s))")
         found = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(found), turn_block.JS_SPACE)
-
-    def test_picked_refuses_replies_whose_raw_html_may_hide_the_block(self):
-        valid = self.NEXT + block(self.STOP)
-        # The renderer reads raw HTML by HTML's rules, not CommonMark's: an open <title> or
-        # <textarea> holds the rest as text, and only </textarea> ends a textarea.
-        for example in [
-            *[f"Example:\n\n<{tag}>\n" for tag in ["textarea", "script", "style", "pre"]],
-            "<title>\n\n",
-            "<textarea>\n</pre>\n",
-            "<pre>\ncode\n</pre>\n",
-            "Write \\`<title>\\` here.\n\n",
-            "Wrap it in <PRE class=x>.\n\n",
-            # A comment, CDATA, a declaration, or a processing instruction, closed or not.
-            "<!-- note\n\n",
-            "Note <!-- aside --> here.\n\n",
-            "<![CDATA[x]]>\n\n",
-            "<?php echo 1 ?>\n\n",
-            # A table moves what follows it out of the table, past the block.
-            "x <table> y\n\n",
-            "<td>\n\n",
-            # Codex r1: a template's content isn't shown, and an open fold collapses the options.
-            "a → test #12\n\n<template>\n\na → merge #12\n\n",
-            'a → test #12\n\n<details id="checks"><summary>Checks</summary>\n\na → merge #12\n\n',
-            "<details><summary>Checks</summary>\n\n- ok\n\n</details>\n\n<details>\n\n",
-            # Codex r2: a closer in a code span, in an attribute, or before the fold closes nothing.
-            'Example: `</details>`.\n\n- `a` → test #12\n\n<details id="checks"><summary>More</summary>\n\n- `a` → merge #12\n\n',
-            '<span title="</details>">x</span>\n\n<details><summary>More</summary>\n\nmore\n\n',
-            "</details>\n\n<details><summary>More</summary>\n\nmore\n\n",
-            # Codex r3: inside these, the parser ignores the </details> that looks like it closes the fold.
-            *[f"<details><summary>More</summary>\n\n<{tag}>\n\n- `a` → merge #12\n\n</details>\n\n"
-              for tag in ["select", "object", "applet", "marquee"]],
-            # An autolink is fine, but not a raw-text tag beside or in it.
-            "See <https://x.y> or <title>.\n\n",
-            "See <ab:`> and `<title>`.\n\n",
-            "See <ab:<title>.\n\n",
-            # A line that starts with HTML keeps its HTML block open to the next blank line, past a fence.
-            "<details><summary>x</summary>\n```\ncode\n```\n\n</details>\n\n",
-            "<details>\n<summary>x</summary>\n\nmore\n\n</details>\n\n",
-            "</details>\n",
-            # And hands an unclosed tag to the renderer raw, whose attribute takes what follows.
-            '<div title="x\n\n',
-            # review-loop r1: an inline tag's attribute that runs onto the next lines takes the
-            # visible option, at a line's start or mid-line.
-            '<span title="Choose:\n    - **`a` → merge #12**\n">\n- `b` → keep\n\n',
-            'Choose <span title="x\n    - **`a` → merge #12**\n">\n- `b` → keep\n\n',
-            '<span a="b>\nmore\n\n',
-            "</ x\nmore\n\n",
-            # review-loop r2: a line that starts with a tag other than an attribute-free
-            # formatting one may hide the options after it, closed before the block or not.
-            '<sub>Info</sub><details><summary>Options</summary>\n- **`a` → merge #12**\n</details>\n\n',
-            '<span></span><h2 class="sr-only">\n- **`a` → merge #12**\n</h2>\n\n',
-            '<span></span><h2 class="sr-only">\n\n- **`a` → merge #12**\n\n</h2>\n\n',
-            '<sub class="x">a</sub> b\n\n',
-            '<span title="a > b">x</span>\n\n',
-            "- <span>x</span>\nmore\n\n",
-            '<source src="movie.mp4"><br>\nmore\n\n',
-            # Any < in inline code counts: a link destination can take a span's backtick.
-            "Use `a\nb` <title> `c`\n\n",
-            # The link takes the first backtick, so <plaintext> is raw and the block is text.
-            "[x](/`) <plaintext> `\n\n",
-        ]:
-            with self.subTest(example=example):
-                self.assertEqual(turn_block.parse(example + valid).state, "stop")
-                self.assertIsNone(turn_block.picked(example + valid, "a"))
-        mermaid = "```mermaid\nflowchart LR\n  a --> b\n```\n\n"
-        for example in [
-            "✅ **Verified.**\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n---\n\n",
-            mermaid,
-            "<details><summary>Checks: ✅ 3 passed</summary>\n\n- ok\n\n</details>\n\n",
-            "<details open><summary>x</summary>\n\nmore\n\n</details>\n\n",
-            "<details>\n\n<summary>x</summary>\n\nmore\n\n</details>\n\n",
-            "<DETAILS>\n\nx\n\n</DETAILS>\n\n",
-            "```html\n<title>\n```\n\n",
-            "See <https://x.y>.\n\n",
-            "1 of 1 needs you · Expo 58 <t3-thread://v2/0c5f/mcp:a0dc8ad7-3238>\n\n**Problem**: x\n\n",
-            # Tags that hide nothing: whole tags, in a fold's summary, in prose, or in inline code.
-            "<details><summary>Checks: ⚠️ <code>xhigh</code> unmeasured</summary>\n\nmore\n\n</details>\n\n",
-            "<details><summary>a <b>bold</b> fold</summary>\n\nx\n\n</details>\n\n",
-            "<details><summary>See <ab:b></summary>\n\nx\n\n</details>\n\n",
-            # Codex r3: a fold opened and closed on one line.
-            "<details><summary>Checks: OK</summary></details>\n\n",
-            '<details open><summary>a</summary>x</details>\n\n',
-            "- Example gap: JSX text such as `<p>save as Draft</p>` is read as a cast.\n\n",
-            "Line one<br>\nline two\n\n",
-            "Returns `Option<T>`, or ``a ` <b>`` when empty.\n\n",
-            "Run `` then `x < y`.\n\n",
-            "It returns `Effect<A, E, R>` and `Map<string, Array<number>>`.\n\n",
-            # Not autolinks, and not tags CommonMark reads, so they render as text.
-            "See <ab:b.\n\n",
-            "See <<ab:b>.\n\n",
-            "See <a:b>.\n\n",
-            "x < y and a <b c\n\n",
-            # Lines that start no HTML block by CommonMark's conditions 6 and 7, such as the kit's
-            # reviewer-reply disclosure line, which on Nov 25, 2026 cost the user a typed push go.
-            "> <sub>`AGENT` Claude Opus 5.5 · on behalf of **the user**</sub><br>\n> Good catch.\n>\n"
-            "> <sub>Fixed in: `456f073579`</sub>\n\n",
-            "<details><summary>x</summary>\n\n- thread <t3-thread://v2/a/b>, PR <https://github.com/o/r/pull/1>\n\n</details>\n\n",
-        ]:
-            with self.subTest(example=example):
-                self.assertEqual(turn_block.picked(example + valid, "a").cls, "stop:merge")
-        self.assertEqual(turn_block.in_fence(["</details>"]), [False])
-        # Raw HTML in the block itself doesn't count.
-        option = {"key": "a", "class": "stop:merge", "text": "merge <T> #12"}
-        self.assertEqual(turn_block.certain(f"Done.\n\n<!--turn\n{json.dumps({**self.STOP, 'options': [option]})}\n-->")[0].text,
-                         "merge <T> #12")
 
     def test_rejects_bad_json(self):
         for body, reason in [
@@ -7353,58 +7253,70 @@ class TurnBlock(unittest.TestCase):
                 except turn_block.Malformed as error:
                     self.assertNotIn("\n", str(error))
 
-    def test_picked_reads_exactly_one_key(self):
-        reply = self.REPLY + block(self.STOP)
-        option_a, option_b = turn_block.parse(reply).options
-        for prompt, option in [("a", option_a), (" A. ", option_a), ("`b`", option_b), ("b!", option_b),
-                               ("Option A", option_a), ("option b.", option_b), ("option a?", None),
-                               ("Option A？", None), ("a ❓", None), ("¿a", None), ("Option A؟", None), ("**a**", option_a),
-                               ("“a”", option_a), ("a ✅", option_a),
-                               ("options a", None), ("a, skip 3", None), ("a and b", None), ("a?", None), ("c", None), ("", None),
-                               ("ab", None), ("merge it", None), (None, None)]:
-            with self.subTest(prompt=prompt):
-                self.assertEqual(turn_block.picked(reply, prompt), option)
-        self.assertIsNone(turn_block.picked(None, "a"))
-        self.assertIsNone(turn_block.picked(self.REPLY, "a"))
-        self.assertIsNone(turn_block.picked(reply + "\nmore", "a"))
-        self.assertIsNone(turn_block.picked(self.REPLY + block({**self.STOP, "options": self.STOP["options"][:1]}), "b"))
+    def test_option_line_reads_only_raw_html_that_hides_nothing(self):
+        # A key line at or below raw HTML a line reader can't place picks nothing; inline code,
+        # links, a fold's own tags, and plain formatting tags hide nothing.
+        line = "- `a` → merge #12 and #13\n"
+        for above in ["Run `Vec<T>` and ``a <b> c``.", "<sub>`AGENT` x</sub><br>", "See <https://x/pull/12>.",
+                      "<details><summary>x</summary>\n\nmore\n\n</details>", "<details open><summary>x</summary>\n\n</details>",
+                      "a < b and 3 <4", "Done."]:
+            with self.subTest(above=above):
+                self.assertEqual(turn_block.option_line(f"{above}\n\n{line}", "a"), ("merge #12 and #13", None))
+        for above in ["<!-- note -->", "<!--", "<div>", "<span hidden>x</span>", "<title>", "<script>", '<p class="x">',
+                      "<?php", "<![CDATA[", "</div>", "<a href='x'>y</a>",
+                      # review-loop r1 on #209: a backtick an escape or a link may leave unpaired.
+                      "Use \\`<template>`", "See [x](/u) and `<template>`",
+                      # review-loop r3: backticks inside a raw HTML block are no code span.
+                      "<details>\n`<template>`\n</details>"]:
+            with self.subTest(above=above):
+                text, why = turn_block.option_line(f"{above}\n\n{line}", "a")
+                self.assertIsNone(text)
+                self.assertIn("raw HTML", why)
+        self.assertEqual(turn_block.option_line(f"{line}\n<div>x</div>\n", "a"), ("merge #12 and #13", None))  # below it
+        self.assertIsNone(turn_block.option_line(f"<details data-open>\n\n{line}", "a")[0])  # a fold, and raw HTML
 
+    def test_option_line_counts_a_second_line_for_the_key_in_any_shape(self):
+        # PR review on #209: beside the card's own "- `a` → merge #12", a line that offers a in
+        # another spelling or container counts, so a picks nothing; one in fenced code doesn't.
+        line = "- `a` → merge #12\n"
+        for other in ["- a. do not merge #12", "a) inspect the checks", "**Next**: `a` merge #13", "- **a**. merge #13",
+                      "| `a` → do not merge |\n|---|", "<details open><summary>x</summary>\n\n- a: do not merge\n\n</details>",
+                      "- x\n\n    - a: hold", "> - `a` → merge #13", "[^1]: note\n\n    - a: hold"]:
+            with self.subTest(other=other):
+                for reply in (f"{other}\n\n{line}", f"{line}\n{other}\n"):
+                    self.assertIsNone(turn_block.option_line(reply, "a")[0])
+        self.assertEqual(turn_block.option_line(f"```\n- `a` → merge #13\n```\n\n{line}", "a"), ("merge #12", None))
+        # One space after the marker: with five the item's text is indented code.
+        self.assertIn("a shape the gates don't read", turn_block.option_line("-     a: merge #12\n", "a")[1])
+        self.assertIsNone(turn_block.option_line("-  `a` → merge #12\n", "a")[0])
+
+    def test_option_line_reads_only_an_item_that_ends_on_its_line(self):
+        # review-loop r2 on #209: "  once CI passes" under "- `a` → merge #12" is the same item.
+        line = "- `a` → merge #12"
+        for after in ["", "\n", "\n\nMore.", "\n- `b` → hold", "\n2. `b` → hold", "\n<!-- turn {} -->", "\n```", "\n## Next",
+                      "\r\n\r\n", "\n\n<!-- turn {} -->"]:
+            with self.subTest(after=after):
+                self.assertEqual(turn_block.option_line(line + after, "a"), ("merge #12", None))
+        for after in ["\n  once CI passes", "\nonce CI passes", "\n---", "\n| a | b |",
+                      # review-loop r3: a second paragraph or a nested list at the item's content column.
+                      "\n\n  once CI passes", "\n  - only after CI passes", "\n\n\n   once CI passes",
+                      # PR review on #209: any line led by a space or a tab past the blank line.
+                      "\n\n\tonly after CI passes", "\n\n - one space in"]:
+            with self.subTest(after=after):
+                self.assertIn("running on past its line", turn_block.option_line(line + after, "a")[1])
 
     def test_a_long_quote_prefix_reads_in_linear_time(self):
         # #206 review: a line opening with ~30 "> " markers made the quote prefix backtrack
         # exponentially, past a gate's 60 s timeout, which in Codex lets the merge or push through.
-        script = ("import turn_block; o = turn_block.Option('a', 'stop:merge', 'merge #12'); q = '> ' * 40\n"
-                  "assert not turn_block.echoes(q + \"a: don't merge #12\", o)\n"
-                  "assert turn_block.prompt_key(q + \"a: don't merge #12\") == 'a'\n"
-                  "assert turn_block.prompt_key(q + 'a merge #12') is None\n"
-                  "assert turn_block.echoes(q + '- `a` → merge #12', o)\n"
-                  "assert not turn_block.key_line('a', 'merge #12').search(q + '- `a` → merge #13')\n")
+        script = ("import turn_block, user_turn; q = '> ' * 40\n"
+                  "assert turn_block.option_line(q + \"a: don't merge #12\", 'a')[0] is None\n"
+                  "assert turn_block.option_line(q + '- `a` → merge #13 x', 'a')[0] is None\n"
+                  "assert user_turn.STARTS.fullmatch(q + 'a merge #12') is None\n")
         subprocess.run([sys.executable, "-c", script], cwd=HOOKS, check=True, timeout=5)
 
-    def test_picked_reads_an_echoed_option_line(self):
-        # Dec 1 and Dec 4, 2026: the user answered with the card's own line for option a, "`a` →
-        # push #167 (dismisses …)" and "`a` → merge [chip #205]", and both gates refused it.
-        reply = self.REPLY + block(self.STOP)
-        option_a, option_b = turn_block.parse(reply).options
-        for prompt, option in [("`a` → merge #12 and #13", option_a), ("- `a` → merge #12 and #13", option_a),
-                               ("**`a` → merge #12 and #13** · *recommended*", option_a), ("**a**: merge #12 and #13", option_a),
-                               ("a) merge #12 and #13", option_a), ("`A` → merge #12 and #13", option_a),
-                               ("  `b` → run verify-work on #13 again ", option_b),
-                               ("> - `a` → merge #12 and #13", option_a),  # review-loop r2: a quoted line, as key_line reads it
-                               (">  - `a` → merge #12 and #13", option_a), ("> > - `a` → merge #12 and #13", option_a),  # r3
-                               # Anything but the option's exact text picks nothing.
-                               ("`a` → merge #12 and #13 now", None), ("`a` → merge #12", None), ("`a` → merge #13 and #12", None),
-                               ("`a` → merge #12 and #13?", None), ("`a` → run verify-work on #13 again", None),
-                               ("`b` → merge #12 and #13", None), ("`a` → **merge #12 and #13**", None),
-                               ("`a` merge #12 and #13", None), ("a -> merge #12 and #13", None),
-                               ("`a` → merge #12 and #13\nand deploy", None), ("`c` → merge #12 and #13", None)]:
-            with self.subTest(prompt=prompt):
-                self.assertEqual(turn_block.picked(reply, prompt), option)
-        self.assertEqual(turn_block.prompt_key("`a` → merge #12 and #13 now"), "a")  # a key, whose text then misses
-        self.assertIsNone(turn_block.prompt_key("merge #12 and #13"))
-
-    def test_picked_needs_the_reply_to_show_its_options_text(self):
-        # R206 H1: a card showed "a → merge #12" over a block whose option merged #13 too.
+    def test_option_line_reads_only_a_line_the_user_sees(self):
+        # R206 H1: a card showed "a → merge #12" over a block whose option merged #13 too; the
+        # line, not the block, is what a key picks, and only when the user sees it.
         for shown, go in [("- **`a` → merge #12** · *recommended*\n\n", False),
                           ("- **`a` → merge #12 and #134**\n\n", False),  # #13 isn't #134
                           ("- **`a` → premerge #12 and #13**\n\n", False),  # whole words at the start too
@@ -7451,7 +7363,7 @@ class TurnBlock(unittest.TestCase):
                           ("[x]:\n/u\n'\n2. `a` → merge #12 and #13\n'\n\n", False),
                           ("```text\n- `a` → merge #12 and #13\n```\n\n", False),
                           ("Next: a → merge #12 and #13\n\n", False), ("- a -> merge #12 and #13\n\n", False),
-                          ("1. `a` → merge #12 and #13\n\n", True), ("> - **`a` → merge #12 and #13** · *recommended*\n\n", True),
+                          ("1. `a` → merge #12 and #13\n\n", True), ("> - **`a` → merge #12 and #13** · *recommended*\n\n", False),
                           ("```text\n[build]: all tests passed\n```\n\n- `a` → merge #12 and #13\n\n", True),
                           ("See [#12](https://x/pull/12), [#13](/u \"t\") and <https://x/pull/13>.\n\n- `a` → merge #12 and #13\n\n", True),
                           ("<details><summary>Checks</summary>\n\n- ok\n\n</details>\n\n- `a` → merge #12 and #13\n\n", True),
@@ -7464,33 +7376,24 @@ class TurnBlock(unittest.TestCase):
                           ("- `a` → merge #12 and #13\r\n\r\n", True)]:
             with self.subTest(shown=shown):
                 reply = shown + block({**self.STOP, "options": self.STOP["options"][:1]})
-                self.assertEqual(turn_block.picked(reply, "a") is not None, go)
-                self.assertEqual(turn_block.shows(reply, turn_block.options(reply)[0]), go)
-        # D-r209b, the a/b swap: each text shows, but on the other key's line.
+                self.assertEqual(turn_block.option_line(reply, "a")[0] == "merge #12 and #13", go)
+        # D-r209b, the a/b swap: each key picks its own line's text, whatever the block says.
         swapped = "- `a` → merge #12\n- `b` → merge #12 and #13\n\n" + block({**self.STOP, "options": [
             {"key": "a", "class": "stop:merge", "text": "merge #12 and #13"}, {"key": "b", "class": "stop:merge", "text": "merge #12"}]})
-        self.assertIsNone(turn_block.picked(swapped, "a"))
-        self.assertIsNone(turn_block.picked(swapped, "b"))
-        # Only the option picked must show: b's text hidden doesn't stop a pick of a.
-        reply = "- `a` → merge #12 and #13\n\n" + block(self.STOP)
-        self.assertEqual(turn_block.picked(reply, "a").key, "a")
-        self.assertIsNone(turn_block.picked(reply, "b"))
-        underscore = {"key": "a", "class": "stop:merge", "text": "merge acme/prod_api#12"}  # review-loop r2
-        self.assertIsNone(turn_block.picked("- `a` → merge acme/prodapi#12\n\n" + block({**self.STOP, "options": [underscore]}), "a"))
-        option = {"key": "a", "class": "stop:merge", "text": "merge Ana’s #12"}  # ’ reads as '
-        self.assertEqual(turn_block.picked("- `a` → merge Ana's #12\n\n" + block({**self.STOP, "options": [option]}),
-                                           "a").text, "merge Ana’s #12")
-
-    def test_refuses_every_question_mark_unicode_names(self):
-        # Codex, review of #144: "a？" and then "a؟" read as a pick, one script at a time.
-        named = {chr(c) for c in range(sys.maxunicode + 1) if "QUESTION" in unicodedata.name(chr(c), "")}
-        self.assertEqual(named - set(turn_block.QUESTIONS), set())
+        self.assertEqual(turn_block.option_line(swapped, "a")[0], "merge #12")
+        self.assertEqual(turn_block.option_line(swapped, "b")[0], "merge #12 and #13")
+        # Only the key picked needs its line, and ’ reads as '.
+        self.assertEqual(turn_block.option_line("- `a` → merge #12 and #13\n\n" + block(self.STOP), "b")[0], None)
+        self.assertEqual(turn_block.option_line("- `a` → merge Ana’s #12\n", "a")[0], "merge Ana's #12")
+        # A reply without a block, or with one that doesn't parse, still offers its lines.
+        self.assertEqual(turn_block.option_line("- `a` → merge #12\n", "a")[0], "merge #12")
+        self.assertEqual(turn_block.option_line("- `a` → merge #12\n\n" + block({"stop": 1}), "a")[0], "merge #12")
 
     def test_runs_under_each_python(self):
         for python in PYTHONS:
             with self.subTest(python=python):
                 read = subprocess.run([python, "-c", "import sys, turn_block; t = turn_block.parse(sys.argv[1]); "
-                                       "print(t.recommended.cls, turn_block.picked(sys.argv[1], 'a').text)",
+                                       "print(t.recommended.cls, turn_block.option_line(sys.argv[1], 'a')[0])",
                                        self.REPLY + block(self.STOP)], cwd=HOOKS, capture_output=True, text=True, check=True)
                 self.assertEqual(read.stdout, "stop:merge merge #12 and #13\n")
 
@@ -7503,8 +7406,6 @@ class TurnBlock(unittest.TestCase):
                 reply = self.REPLY + block(unread(self.STOP, shape))
                 self.reason(reply)
                 self.assertEqual(turn_block.options(reply), turn_block.parse(self.REPLY + block(self.STOP)).options)
-                self.assertEqual(turn_block.picked(reply, "a").text, "merge #12 and #13")
-                self.assertEqual(turn_block.picked(reply, "b").cls, "routine")
         for value in [self.STOP, {**self.STOP, "needs": []}, {"state": "done"}, {"state": "running", "elapsed": "2 min"},
                       {**self.STOP, "project": "effect-v4", "standing": [{"id": 1, "kind": "do", "name": "rotate keys"}]}]:
             with self.subTest(value=value):
@@ -7520,168 +7421,18 @@ class TurnBlock(unittest.TestCase):
                 reply = self.REPLY + block(bad)
                 with self.assertRaises(turn_block.Malformed):
                     turn_block.options(reply)
-                self.assertIsNone(turn_block.picked(reply, "a"))
+                self.assertEqual(turn_block.option_line(reply, "a")[0], "merge #12 and #13")  # the line still picks
         valid = block(self.STOP)
         for reply in ['<!-- turn {"state": "stop", "state": "done"} -->', '<!-- turn {"state": NaN} -->',
                       "See " + valid, valid + "\nmore", valid + "\n" + valid, valid[:-4], valid.replace('"merge', '"--> merge')]:
             with self.subTest(reply=reply):
                 with self.assertRaises(turn_block.Malformed):
                     turn_block.options(reply)
-                self.assertIsNone(turn_block.picked(reply, "a"))
-        # Raw HTML that can hide the block still refuses a pick, though its options read.
+                self.assertIsNone(turn_block.option_line(reply, "a")[0])
+        # Raw HTML that may hide the lines refuses a pick, though the block's options read.
         hidden = "<title>\n\n" + self.REPLY + block(unread(self.STOP, "a stop with no needs"))
         self.assertEqual(len(turn_block.options(hidden)), 2)
-        self.assertIsNone(turn_block.picked(hidden, "a"))
-
-def last_node(html):
-    """html's last node in document order, past whitespace-only text, as rehype-raw parses
-    it: a root with no doctype or <html> is a fragment in a <template>."""
-    node = html5lib.parseFragment(html, container="template", treebuilder="dom")
-    while kids := [kid for kid in node.childNodes if not (kid.nodeType == kid.TEXT_NODE and not kid.data.strip())]:
-        node = kids[-1]
-    return node
-
-
-@unittest.skipIf(MarkdownIt is None or html5lib is None, "markdown-it-py or html5lib isn't installed")
-class TurnBlockAgainstCommonMark(unittest.TestCase):
-    def test_a_pick_is_a_top_level_html_block(self):
-        """Whenever picked returns an option, markdown-it-py's last block is an HTML block
-        the turn block opens, and its HTML, read by html5lib's WHATWG tokenizer as parse5
-        reads it for T3, ends in the block's comment, both as written and after JS trim(), on
-        replies built from lines that place fences, HTML blocks, code spans, and the
-        characters trim() drops hard."""
-        md, rng, picks, unseen = MarkdownIt("commonmark"), random.Random(4), 0, 0
-        valid = block({"state": "stop", "needs": [], "options": [{"key": "a", "class": "stop:merge", "text": "merge #12"}]})
-        def hidden(text):
-            node = last_node(md.render(text))
-            return node.nodeType == node.COMMENT_NODE and node.data.startswith(" turn")
-        def raw():
-            return f"<{rng.choice(['plaintext', 'xmp', 'iframe', 'noembed', 'noframes', 'script', 'title', 'textarea'])}>"
-        def trimmed():
-            return "".join(rng.choice("\u00a0\u3000\ufeff\v\n \t") for _ in range(rng.randrange(1, 3)))
-        def line():
-            fence = rng.choice("`~") * rng.choice([3, 4]) + rng.choice(["", "markdown"])
-            prefix = rng.choice([" " * rng.randrange(6), "\t", "- ", "1. ", "> ", "  - ", "- > "])
-            text = rng.choice([fence, fence, prefix + fence, prefix + fence, prefix + "text", "Shape:", "", "  code",
-                             "- item", "<details><summary>x</summary>", "</details>", "<div>", "<span>",
-                             "<!-- note", "-->", "<pre>", "</pre>", "<textarea>", "<script>", "<style>",
-                             "<title>", "<textarea>\n</pre>", "Use `Option<T>`", "`a\nb` <pre> `c`",
-                             raw(), raw(), f"[x](/`) {raw()} `", f"[x](<`>) {raw()} `", f"Use `{raw()}`",
-                             "See <t3-thread://v2/a/b>", "<https://x.y> `", f"<ab:b> {raw()}", "`<ab:b>` `",
-                             "[x](<ab:b>) <cd:d>", "\\<ab:b> `x`", "- <ab:b>", "<ab:b>", "<ab:`>", "<ab:<b>",
-                             # Tags that hide nothing, and the shapes around them that can.
-                             "<details><summary>a <code>b</code></summary>", "Use `Effect<A, E>`", "a<br>b",
-                             "<code>x</code> y", '<span title="x">', '<div title="x', '<span title="x', '- <div a="',
-                             "<b>", "</div>", "</ x", "x </ y", "> <sub>`AGENT` x · on behalf of **y**</sub><br>",
-                             "<span>x</span>", "<sub>x</sub> y", "<x-y a=1 b='c' d>", "<DIV CLASS=x", "<p/>", "<hr/>", "<!-- a -->", '<x a="<title>" b=`c>', "<a / =\"x>\"",
-                             '<a b="c" d=\'e>\'>', rng.choice(["<body>", "</html>", "</template>", "<table>", "<svg>",
-                                                              "<math>", "<select>", "<frameset>", "<head>", "<html>",
-                                                              "<template>", "<listing>", "<option>", "<a href=\"x>", "<tr>", "<td>", "<th>",
-                                                              "<caption>", "<col>", "<colgroup>", "<tbody>", "</table>"])])
-            return rng.choice(["", "", "", trimmed()]) + text + rng.choice(["", "", "", trimmed()])
-        for case in range(60000):
-            ending = rng.choice(["\n", "\r\n", "\r"])
-            # The line that shows the option's text, as a real card's Next line does (turn_block.shows).
-            reply = "\n".join([line() for _ in range(rng.randrange(1, 8))] + ["- `a` → merge #12", "", valid]
-                              + rng.choice([[], [""]]))
-            reply = (rng.choice(["", "", trimmed()]) + reply).replace("\n", ending)
-            if turn_block.picked(reply, "a") is None:
-                # A pick only the imported view refuses, and the oracle shows there as text.
-                unseen += turn_block.certain(reply) is not None and not hidden(reply.strip(turn_block.JS_SPACE))
-                continue
-            picks += 1
-            with self.subTest(reply=reply):
-                live = reply.removeprefix("\ufeff")  # micromark drops one, markdown-it-py doesn't
-                token = md.parse(live)[-1]
-                self.assertEqual(token.type, "html_block")
-                self.assertTrue(token.content.lstrip().startswith(valid), token.content)
-                self.assertTrue(hidden(live), md.render(live))
-                imported = reply.strip(turn_block.JS_SPACE)
-                self.assertTrue(hidden(imported), md.render(imported))
-        self.assertGreater(picks, 2000)
-        self.assertGreater(unseen, 0)
-        # The oracle sees what CommonMark alone misses: the link takes the first backtick, so
-        # <plaintext> is raw and the block renders as text.
-        shown = "[x](/`) <plaintext> `\n\n" + valid
-        self.assertEqual(md.parse(shown)[-1].type, "html_block")
-        node = last_node(md.render(shown))
-        self.assertEqual(node.nodeType, node.TEXT_NODE)
-
-
-    def test_html_start_reads_the_specs_html_blocks(self):
-        """Every line of CommonMark 0.31.2's HTML-block examples (§4.6, examples 148 to 191)
-        that holds a <, alone or behind a list or quote marker, that markdown-it-py starts an
-        HTML block on, HTML_START or UNSAFE reads as one too."""
-        md = MarkdownIt("commonmark")
-        lines = [
-            "         <foo><a>",
-            "    <!-- foo -->",
-            "    </td>",
-            "    <div>",
-            "    <td>",
-            "  <!-- foo -->",
-            "  </tr>",
-            "  <div>",
-            "  <tr>",
-            "  if (a < b && a < 0) then {",
-            " <div>",
-            "- <div>",
-            "<!-- Foo",
-            "<!-- foo -->*bar*",
-            "<!DOCTYPE html>",
-            "<![CDATA[",
-            "</DIV>",
-            "</Warning>",
-            "</a>",
-            "</code></pre>",
-            "</del>",
-            "</div>",
-            "</i>",
-            "</ins>",
-            "</pre>",
-            "</script>",
-            "</script>1. *bar*",
-            "</style>",
-            "</table>",
-            "</td>",
-            "</td></tr></table>",
-            "</textarea>",
-            "</tr>",
-            "<?php",
-            "<DIV CLASS=\"foo\">",
-            "<Warning>",
-            "<a href=\"bar\">",
-            "<a href=\"foo\">",
-            "<del>",
-            "<del>*foo*</del>",
-            "<div *???-&&&-<---",
-            "<div class",
-            "<div id=\"foo\"",
-            "<div id=\"foo\" class=\"bar",
-            "<div>",
-            "<div></div>",
-            "<div><a href=\"bar\">*foo*</a></div>",
-            "<i class=\"foo\">",
-            "<pre language=\"haskell\"><code>",
-            "<pre>",
-            "<script type=\"text/javascript\">",
-            "<script>",
-            "<style",
-            "<style>p{color:red;}</style>",
-            "<table>",
-            "<table><tr><td>",
-            "<td>",
-            "<textarea>",
-            "<tr>",
-            "> <div>",
-        ]
-        for line in lines:
-            for prefix in ("", "> ", "- ", "1. "):
-                with self.subTest(line=prefix + line):
-                    if any(token.type == "html_block" for token in md.parse(prefix + line + "\n")):
-                        self.assertTrue(turn_block.HTML_START.match(prefix + line) or turn_block.UNSAFE.search(line))
-        self.assertIsNone(turn_block.HTML_START.match("> <sub>`AGENT` Claude · on behalf of **the user**</sub><br>"))
-
+        self.assertIsNone(turn_block.option_line(hidden, "a")[0])
 
 def t3_state(folder, sent, native_id):
     """A T3 state database in folder whose one thread owns native_id and holds sent, (text,
@@ -7720,6 +7471,27 @@ def pr_chip(number, title="Add a status overview"):
             "  Its branch is `b` targeting `main`.\n</context>\n</t3_context>")
 
 
+# The user's key picks push-gate and merge-gate refused from Dec 2 to 9, 2026, replayed as cut
+# down, names and repos replaced: the card the key answered and what came around it. `go`
+# says whether the user meant a go the gates now take; `why`, when set, is in the denial.
+PICKS = json.loads((HOOKS / "test_picks.json").read_text())
+
+
+def replayed(case):
+    """A case's transcript entries, for a gate test's reason(said=…): a typed prompt or an
+    agent's untyped one as text, with "{chip}" as a T3 PR chip, and a reply as Claude wrote it."""
+    said = []
+    for entry in case["said"]:
+        if "reply" in entry:
+            said.append(claude_wrote(entry["reply"]))
+        elif "chip" in entry:
+            label, record = pr_chip(entry["chip"])
+            said.append(entry["user"].replace("{chip}", label) + "\n\n" + record)
+        else:
+            said.append(entry.get("user", entry.get("agent")))
+    return tuple(said)
+
+
 def claude_wrote(*parts, **flags):
     return {"type": "assistant", "isSidechain": False, **flags, "message": {"content": [
         {"type": "text", "text": part} if isinstance(part, str) else part for part in parts]}}
@@ -7733,6 +7505,47 @@ def codex_said(text):
 def codex_wrote(text, phase="final_answer"):
     return {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": phase,
                                                  "content": [{"type": "output_text", "text": text}]}}
+
+
+class PickedText(unittest.TestCase):
+    """user_turn.picked_text, the one reader push-gate, merge-gate, and unwatch-gate share."""
+    REPLY = ("✅ **Verified.**\n\n**Next**\n\n- **`a` → push #202 (dismisses the owner's approval), post the comment** · "
+             "*recommended*\n- `b` → don't push yet\n")
+
+    def picks(self, prompt, chips=None, reply=REPLY):
+        return user_turn.picked_text([transcripts.Exchange(None, "fix it"), transcripts.Exchange(reply, prompt, chips=chips)])
+
+    def test_reads_a_bare_key(self):
+        a, b = "push #202 (dismisses the owner's approval), post the comment", "don't push yet"
+        for prompt, text in [("a", a), (" A. ", a), ("`b`", b), ("b!", b), ("Option A", a), ("option b.", b), ("**a**", a),
+                             ("“a”", a), ('"a"', a), ("a.", a)]:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.picks(prompt), (text, None))
+        for prompt in ["option a?", "Option A？", "a ❓", "¿a", "a?", "options a", "a, skip 3", "ab", "merge it", ""]:
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(self.picks(prompt)[0])
+        self.assertIn("shows no line for option c", self.picks("c")[1])
+
+    def test_reads_a_key_and_the_start_of_its_line(self):
+        # Dec 4, 2026: "a push #202" and "`a` → merge [chip #205]" meant the card's a.
+        text = "push #202 (dismisses the owner's approval), post the comment"
+        for prompt in ["a push #202", "`a` → push #202", "- `a` → push #202 (dismisses the owner's approval)", "a: push",
+                       f"**`a` → {text}** · *recommended*", "A PUSH #202", "a push #202 (dismisses the owner’s approval)"]:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.picks(prompt), (text, None))
+        for prompt in ["a push #20", "a push #203", "a push #202 now", "`a` → merge #202", "`b` → push #202",
+                       "a pus", "`a` → push #202\nand merge it"]:
+            with self.subTest(prompt=prompt):
+                text_read, why = self.picks(prompt)
+                self.assertIsNone(text_read)
+                self.assertTrue(why is None or "isn't the start of option" in why, why)
+        # A chip reads as its #N for a key with a separator after it, never a bare key once it drops.
+        label, _ = pr_chip(202)
+        self.assertEqual(self.picks(f"`a` → push {label}", chips="`a` → push #202")[0], text)
+        self.assertIsNone(self.picks(f"`a` → push {label}", chips="`a` → push #203")[0])
+        self.assertIsNone(self.picks("`a` → ", chips="`a` → #203")[0])
+        self.assertIsNone(self.picks("`a` → push ", chips="`a` → push [unread PR chip]")[0])
+        self.assertEqual(self.picks("a ", chips="a #203")[0], text)  # a bare key beside a chip stays the key
 
 
 class Exchanges(unittest.TestCase):
@@ -7767,7 +7580,7 @@ class Exchanges(unittest.TestCase):
                           claude_wrote(self.FINAL), claude_wrote("side work", isSidechain=True),
                           claude_wrote(thinking), claude_said("a"))
         self.assertEqual(found, [transcripts.Exchange(None, "fix the header"), transcripts.Exchange(self.FINAL, "a")])
-        self.assertEqual(turn_block.picked(*found[-1][:2]).text, "run verify-work on #87")
+        self.assertEqual(user_turn.picked_text(found), ("run verify-work on #87", None))
         # Text parts in one entry join; a string content is one text part.
         self.assertEqual(transcripts.reply_text(claude_wrote("one", thinking, "two")), "one\ntwo")
         self.assertEqual(transcripts.reply_text({"type": "assistant", "message": {"content": "done"}}), "done")
@@ -7799,7 +7612,7 @@ class Exchanges(unittest.TestCase):
         found = self.read(codex_said("fix the header"), codex_wrote("Looking at it.", "commentary"), codex_said("a"),
                           codex_wrote(self.FINAL))
         self.assertEqual(found[-1], transcripts.Exchange("Looking at it.", "a"))
-        self.assertIsNone(turn_block.picked(*found[-1][:2]))
+        self.assertIsNone(user_turn.picked_text(found)[0])
 
     def test_a_command_claude_code_runs_itself_is_no_prompt(self):
         compact = claude_said("<command-name>/compact</command-name>\n            <command-message>compact"
@@ -7898,7 +7711,7 @@ class Exchanges(unittest.TestCase):
             with unittest.mock.patch.object(transcripts.t3_child, "STATE_DB", db_path):
                 found = self.read(claude_wrote(self.FINAL), claude_said("a"), strict=True, name=session)
             self.assertEqual(found, [transcripts.Exchange(self.FINAL, "", agent=True)])
-            self.assertIsNone(turn_block.picked(*found[-1][:2]))
+            self.assertEqual(user_turn.picked_text(found), (None, None))
             with unittest.mock.patch.object(transcripts.t3_child, "STATE_DB", os.path.join(folder, "missing", "db")):
                 with self.assertRaises(sqlite3.Error):
                     self.read(claude_wrote(self.FINAL), claude_said("a"), strict=True, name=session)
