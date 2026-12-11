@@ -25,3 +25,10 @@ Beyond [t3-delegation's On another machine](t3-delegation.md#on-another-machine)
   its hourly reminder read its status, `itemCount`, and `pendingRequestCount` with
   `t3_thread_read` and that `environmentId`, since `task_status` lags there and its
   question wakes no one here.
+- **Group**: keep a `delegate_task` worker there beside this thread in T3's sidebar. Take
+  the group from this thread's row in `t3_thread_list`; when it has none, make one with a
+  new UUID and the project's name and put this thread in it with `t3_thread_group`. Then
+  group the worker's `remoteChild.threadId` with its `environmentId`. A
+  `t3_thread_launch` worker joins this thread's group by itself, and a child on this
+  machine gets none, since it's a sub-thread the sidebar doesn't list. When the tool says
+  thread groups is off, go on without one.
