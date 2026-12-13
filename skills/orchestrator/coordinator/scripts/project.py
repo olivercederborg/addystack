@@ -35,6 +35,11 @@ of the file byte for byte and replaces the file atomically.
   project.py DIR tick [--send]      print what changed since the last tick that T3 doesn't
                                     report; --send messages it to the coordinator's thread
                                     and saves DIR/tick.json, while Heartbeat is `tick`
+  project.py DIR schedules [--once] print each scheduled check Listening names that missed,
+                                    is paused, can't be read, or recovered, from
+                                    list_scheduled_tasks' JSON on standard input; --once prints
+                                    only what changed since its last --once and saves
+                                    DIR/schedules.json
   project.py DIR priority set WORDS --match TERM [TERM...] [--until WHEN]
                                     write the user's priority, in their words, for every
                                     project on this machine: items and queued units a TERM
@@ -1448,6 +1453,95 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+SCHEDULED = re.compile(r"scheduled-task:[^\s·,;()<>`]+")  # a T3 scheduled task's id
+CURSOR = re.compile(r"\blast (\d{4}-\d\d-\d\dT[\d:.]+Z?)")  # a duty line's last successful window end
+DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")  # T3's weekdays, 0 for Sunday
+
+
+def _cadence(schedule: dict) -> tuple[str, float | None]:
+    """A schedule in words, and the longest wait in seconds between two of its runs, or None
+    for a schedule with no fixed period."""
+    if schedule.get("type") == "interval" and isinstance(schedule.get("everyMs"), (int, float)):
+        every = schedule["everyMs"] / 1000
+        return f"every {_span(every)}", every
+    if schedule.get("type") == "fixed_time":
+        days = sorted(set(schedule.get("weekdays") or []))
+        at = schedule.get("timeOfDay", "?")
+        if not days:
+            return f"daily {at}", 86400
+        gaps = [(b - a) % 7 or 7 for a, b in zip(days, days[1:] + days[:1])]
+        return f"{'/'.join(DAYS[d % 7] for d in days)} {at}", max(gaps) * 86400
+    return str(schedule.get("type", "unknown schedule")), None
+
+
+def _span(seconds: float) -> str:
+    hours = seconds / 3600
+    return f"{round(seconds / 60)} min" if hours < 1 else f"{round(hours)} h" if hours < 48 else f"{round(hours / 24)} d"
+
+
+def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once: bool = False) -> tuple[list[str], dict]:
+    """Each scheduled check Listening names, against list_scheduled_tasks' tasks, as the lines
+    worth showing and the states to save; with once, only the lines whose state `seen` doesn't
+    hold. A check is missed when its task's last run failed or was cancelled, or, on a `Duty`
+    line, when its `last` time is two periods old, since a probe that fails leaves that time
+    where it was; paused when its task is off and its line says `paused`; unknown when its
+    task is off with no recorded pause, unless it was a one-time task that ran, or isn't in
+    tasks; and recovered when `seen` held it and it's fine now. A state changes only when the
+    outage does, so once names each outage, pause, and recovery one time."""
+    start, end = _section(lines, "Listening")
+    by_id = {task.get("scheduledTaskId"): task for task in tasks if isinstance(task, dict)}
+    found, states = [], {}
+    for line in lines[start + 1:end]:
+        key, _, value = line.removeprefix("- ").partition(":")
+        ident = SCHEDULED.search(value)
+        if not line.startswith("- ") or not ident or value.strip().lower().startswith("none"):
+            continue
+        ident, key = ident.group(0), key.strip()
+        task = by_id.get(ident)
+        if task is None:
+            state, text = "unknown:gone", ("unknown: list_scheduled_tasks didn't return its task; read it with its "
+                                           "projectId, or it was deleted")
+        elif not task.get("enabled") and not ((task.get("schedule") or {}).get("type") == "once"
+                                              and task.get("lastRunStatus") == "succeeded"):  # one that ran is done
+            state, text = (("paused", "paused, as its line records") if re.search(r"\bpaused\b", value, re.I) else
+                           ("unknown:off", "unknown: its task is off, and its line records no pause"))
+        else:
+            words, period = _cadence(task.get("schedule") or {})
+            duty = key.startswith("Duty ")
+            cursor = CURSOR.search(value) if duty else None
+            since = _when(cursor.group(1)) if cursor else None
+            failed = task.get("lastRunStatus") in ("failed", "cancelled")
+            stale = duty and period is not None and (since is None or now - since > 2 * period)
+            if not (failed or stale):
+                if ident in seen:
+                    found.append(f"{key}: recovered, {words}" + (f", covered through {cursor.group(1)}" if cursor else
+                                                                  f", last run {task.get('lastRunAt')}"))
+                continue
+            covered = (f"covered through {cursor.group(1)}, {_span(now - since)} uncovered" if since is not None
+                       else "no successful window recorded" if duty
+                       else f"last start {task.get('lastRunAt') or 'never'}")
+            why = (f"last run {task.get('lastRunStatus')}: {(task.get('lastRunError') or 'no reason given').strip()}"
+                   if failed else "its probe hasn't moved `last`")
+            state = f"missed:{cursor.group(1) if cursor else task.get('lastRunAt')}"
+            text = f"missed, {words} · {covered} · {why} · next run {task.get('nextRunAt') or 'none'}"
+        states[ident] = state
+        if not (once and seen.get(ident) == state):
+            found.append(f"{key}: {text}")
+    return found, states
+
+
+def _tasks(text: str) -> list[dict]:
+    """The tasks in one or more list_scheduled_tasks results, as JSON objects or lists one after
+    another, or a list of tasks."""
+    decoder, tasks, at = json.JSONDecoder(), [], 0
+    while at < len(text.rstrip()):
+        while text[at].isspace():
+            at += 1
+        value, at = decoder.raw_decode(text, at)
+        tasks += value.get("tasks", []) if isinstance(value, dict) else value if isinstance(value, list) else []
+    return tasks
+
+
 def _state(store: Path) -> dict:
     """What tick.json holds, or {} when it's missing or isn't a JSON object. Raises OSError
     when it's there but can't be read, so a tick never saves over it."""
@@ -1543,6 +1637,7 @@ def main(argv: list[str]) -> int:
     starting.add_argument("--goal", required=True)
     starting.add_argument("--proof", required=True)
     commands.add_parser("tick", allow_abbrev=False).add_argument("--send", action="store_true")
+    commands.add_parser("schedules", allow_abbrev=False).add_argument("--once", action="store_true")
     ranking = commands.add_parser("priority", allow_abbrev=False).add_subparsers(dest="action", required=True)
     setting = ranking.add_parser("set", allow_abbrev=False)
     setting.add_argument("words")
@@ -1637,6 +1732,20 @@ def main(argv: list[str]) -> int:
         lines = path.read_text().split("\n")
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
+        if args.command == "schedules":
+            try:
+                text = sys.stdin.read()
+                if not text.strip():
+                    raise ValueError("standard input is empty")
+                tasks = _tasks(text)
+            except (ValueError, IndexError) as error:
+                raise ProjectError(f"schedules reads list_scheduled_tasks' JSON on standard input: {error}")
+            store = args.dir / "schedules.json"
+            found, states = schedules(lines, tasks, _state(store), time.time(), once=args.once)
+            if args.once:
+                _write(store, json.dumps(states, indent=1) + "\n")
+            print("".join(f"{text}\n" for text in found), end="")
+            return 0
         if args.command == "status":
             data = status_data(lines, live=not args.no_live, line=_held(args.dir))
             print(status_html(data) if args.html else json.dumps(data, ensure_ascii=False, indent=2), end="")
