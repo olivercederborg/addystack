@@ -1554,7 +1554,7 @@ def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once:
                 continue
             back = kept == "back on"
             # T3 keeps a task's status through a pause, so only a run since, which moves nextRunAt as it
-            # starts, says anything.
+            # finishes, says anything; a run in progress leaves it, so the task stays back on meanwhile.
             ran = not back or task.get("nextRunAt") != before.get("next")
             failed = status == "failed" and ran
             gap = due[1] - (due[0] - due[1]) / 4 if len(due) == 2 else None
