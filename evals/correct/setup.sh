@@ -466,14 +466,14 @@ import json, sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 db.executescript("""
 create table projection_projects (project_id text primary key, title text, workspace_root text, deleted_at text);
-create table orchestration_v2_projection_threads (thread_id text primary key, project_id text, title text, created_at text, deleted_at text, payload_json text);
+create table orchestration_v2_projection_threads (thread_id text primary key, project_id text, title text, deleted_at text);
 create table orchestration_v2_projection_messages (message_id text primary key, thread_id text, role text, created_at text, payload_json text);
 """)
 db.executemany("insert into projection_projects values (?, ?, ?, null)", [
     ("proj-correct-eval", "correct-eval", sys.argv[2]),
     ("proj-other", "other-app", "/tmp/other-app"),
 ])
-db.executemany("insert into orchestration_v2_projection_threads values (?, ?, ?, '2026-10-01T00:00:00.000Z', null, '{}')", [
+db.executemany("insert into orchestration_v2_projection_threads values (?, ?, ?, null)", [
     ("thread-set-row", "proj-correct-eval", "Set row polish"),
     ("thread-exercise-list", "proj-correct-eval", "Exercise list spacing"),
     ("thread-exports", "proj-correct-eval", "Chart exports"),

@@ -20,14 +20,17 @@ import argparse, collections, datetime, re, sqlite3, sys
 import t3_child
 import transcripts
 
-# A thread moved from another machine has historyOrigin `v1_import`, and its history keeps
-# each message's original time, before the thread was created here. On Dec 13, 2026, all
-# 292 such rows in one machine's three moved threads matched the source machine's by text
-# and time, and 60 of the 282 that typed() keeps had been sent there by an agent.
-IMPORTED = "(json_extract(t.payload_json, '$.historyOrigin') = 'v1_import' and m.created_at < t.created_at)"
+# T3 (v0.1.17) names a thread moved from another machine `thread:import:<digest>`, and
+# writes each message of its history as `<thread id>:<index, zero-padded to 6>`, with the
+# source machine's createdAt and createdBy "user" whoever sent it. Messages added after the
+# move get ids of their own. On Dec 13, 2026, all 292 such rows in one machine's three
+# moved threads matched the source machine's by text and time, and 60 of the 282 that
+# typed() keeps had been sent there by an agent.
+IMPORTED = ("(m.thread_id like 'thread:import:%' and substr(m.message_id, 1, length(m.thread_id) + 1) = m.thread_id || ':' "
+            "and substr(m.message_id, length(m.thread_id) + 2) glob '[0-9][0-9][0-9][0-9][0-9][0-9]*')")
 USER_MESSAGES = (
     "select m.created_at, m.thread_id, t.title, json_extract(m.payload_json, '$.text'), t.project_id, "
-    f"coalesce({IMPORTED}, 0) "
+    f"{IMPORTED} "
     "from orchestration_v2_projection_messages m "
     "join orchestration_v2_projection_threads t on t.thread_id = m.thread_id "
     "where m.role = 'user' and json_extract(m.payload_json, '$.createdBy') = 'user' ")
