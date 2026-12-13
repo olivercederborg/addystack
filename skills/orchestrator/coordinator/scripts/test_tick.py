@@ -2,7 +2,7 @@
 state from JSON files and record each `t3 thread send`. The rule under test: a change T3
 doesn't tell the coordinator wakes it once, and an unchanged project wakes nothing.
 Run: python3 -m unittest discover -s coordinator/scripts"""
-import json, os, pathlib, re, subprocess, sys, tempfile, time, unittest
+import json, os, pathlib, re, subprocess, sys, tempfile, time, unittest, unittest.mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCRIPT = HERE / "project.py"
@@ -45,6 +45,8 @@ if sys.argv[1:3] == ["thread", "show"]:
 elif sys.argv[1:3] == ["thread", "send"]:
     with open(f"{fake}/sent.jsonl", "a") as out:
         out.write(json.dumps({"to": sys.argv[3], "message": sys.stdin.read()}) + "\n")
+    if os.environ.get("SEND_ERR"):
+        print(os.environ["SEND_ERR"].replace("<id>", sys.argv[3]), file=sys.stderr)
     sys.exit(int(os.environ.get("SEND_CODE", "0")))
 """
 
@@ -102,10 +104,11 @@ class Tick(unittest.TestCase):
             text = text.replace(old, new)
         (self.dir / "project.md").write_text(text)
 
-    def tick(self, *args, code=0, send_code=0):
+    def tick(self, *args, code=0, send_code=0, send_err=""):
         (self.fake / "threads.json").write_text(json.dumps(self.threads))
         (self.fake / "prs.json").write_text(json.dumps(self.prs))
-        env = {**os.environ, "FAKE": str(self.fake), "SEND_CODE": str(send_code), "T3CODE_HOME": str(self.fake),
+        env = {**os.environ, "FAKE": str(self.fake), "SEND_CODE": str(send_code), "SEND_ERR": send_err,
+               "T3CODE_HOME": str(self.fake),
                "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}"}
         result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir), "tick", *args],
                                 capture_output=True, text=True, env=env)
@@ -663,6 +666,76 @@ class Tick(unittest.TestCase):
         self.sent()
         self.tick("--send")
         self.assertIn("- acme/app#12: closed", self.sent()[0]["message"])
+
+    def calls(self):
+        """The t3 and gh reads since the last call, and forgets them."""
+        found = []
+        for name in ("t3-calls.jsonl", "gh-calls.jsonl"):
+            path = self.fake / name
+            found += path.read_text().splitlines() if path.exists() else []
+            path.unlink(missing_ok=True)
+        return found
+
+    # Dec 2 to 13, 2026: two copies of projects moved to another machine logged 893 refusals in this
+    # shape, one per 10-minute tick, since a failed send keeps the news due.
+    MOVED = "Unable to send to thread <id>: This thread moved to buildhost. Continue it there."
+
+    def test_a_send_t3_refuses_as_moved_stops_this_copy_until_project_md_links_another_thread(self):
+        self.tick("--send")
+        self.threads["w1"] = thread("completed", 2)
+        self.tick("--send")
+        result = self.tick("--send", send_code=1, send_err=self.MOVED)
+        self.assertEqual(len(self.sent()), 1)  # the one refused send
+        self.assertRegex(result.stderr, r"^\S+Z tick: lead moved to buildhost, so this copy stops sending; set its "
+                                        r"Heartbeat to none once that machine's copy ticks\n$")
+        self.assertEqual(self.state()["moved"]["thread"], "lead")
+        self.assertEqual(self.state()["moved"]["to"], "buildhost")
+        self.calls()
+        for _ in range(3):  # each later tick reads, sends, and logs nothing
+            result = self.tick("--send", send_code=1, send_err=self.MOVED)
+            self.assertEqual((result.stderr, self.sent(), self.calls()), ("", [], []))
+        self.assertEqual(self.tick().stdout, "its coordinator's thread moved to buildhost, so nothing here can reach "
+                                             "it: once that machine's copy ticks and watches its PRs, set this "
+                                             "copy's Heartbeat to none\n")
+        # A Coordinator line that links another thread, such as a move back, ticks again.
+        (self.dir / "project.md").write_text((self.dir / "project.md").read_text().replace("env/lead", "env/lead2"))
+        self.threads["lead2"] = thread("completed", 1)
+        self.tick("--send")
+        self.tick("--send")
+        self.assertEqual([sent["to"] for sent in self.sent()], ["lead2"])
+
+    def test_a_transient_send_failure_keeps_retrying(self):
+        # The real shapes the Mac's timer log holds besides the move: the server not running, or
+        # not reachable. Neither is a move, so the news stays due.
+        self.tick("--send")
+        self.threads["w1"] = thread("completed", 2)
+        self.tick("--send")
+        for err in ("No running T3 Code server uses /Users/me/.t3. Start T3 Code, then retry.",
+                    "Could not reach the T3 Code server at http://127.0.0.1:3773. fetch failed",
+                    "Unable to send to thread <id>: This thread is archived."):
+            self.assertIn("t3 thread send failed", self.tick("--send", code=1, send_code=1, send_err=err).stderr)
+            self.assertNotIn("moved", self.state())
+        self.sent()
+        self.tick("--send")
+        self.assertIn("build: its thread stopped", self.sent()[0]["message"])
+
+    def test_a_proposed_or_failed_move_keeps_the_copy_ticking(self):
+        # t3_thread_handoff answers `state: proposed`; until the import lands, or when it's declined or
+        # fails, the source thread takes sends as before, so the copy here goes on covering the project.
+        self.tick("--send")
+        self.threads["w1"] = thread("completed", 2)
+        self.tick("--send")
+        self.tick("--send")
+        self.assertEqual(len(self.sent()), 1)
+        self.assertNotIn("moved", self.state())
+
+    def test_the_status_page_counts_a_moved_copy_as_tick_off(self):
+        sys.path.insert(0, str(HERE))
+        import project
+        with unittest.mock.patch.dict(os.environ, {"T3CODE_HOME": str(self.fake)}):
+            self.assertTrue(project.snapshot(self.dir)["tickOn"])
+            (self.dir / "tick.json").write_text(json.dumps({"moved": {"thread": "lead", "to": "buildhost", "at": 1}}))
+            self.assertFalse(project.snapshot(self.dir)["tickOn"])
 
     def test_with_the_heartbeat_off_send_does_nothing(self):
         self.write_project(heartbeat="none", remote="running")
