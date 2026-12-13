@@ -137,10 +137,11 @@ machine isn't `reachable`, run the child here and say so in your report.
 - **One at a time**: every `delegate_task` child there shares that project's root
   checkout, so run one per project at a time and queue the rest. A `t3_thread_launch`
   worktree child has its own checkout and doesn't wait its turn.
-- **Waiting**: start it with `mode: "async"` and honor `next`. When waiting directly,
-  use `t3_thread_wait` with `remoteChild.threadId`, its `environmentId`, and
-  `untilDelegatedWorkSettled: true`. Read the result run's final message there
-  with `t3_thread_read` if still needed. Local status and wakes can lag.
+- **Waiting**: start with `mode: "async"`. Follow `next` when present. Otherwise,
+  if still running, wait directly since local status and wakes can lag. Use
+  `t3_thread_wait` with `remoteChild.threadId`, its `environmentId` and
+  `untilDelegatedWorkSettled: true`. Use `t3_thread_read` there for the final
+  message of `resultRun` if still needed.
 - **Report**: write the report path with that machine's home, such as `/home/<user>` on
   Linux, and open it with `ssh <machine> cat <path>`.
 - **Settle**: the child is a top-level thread on that machine, so it shows in its
