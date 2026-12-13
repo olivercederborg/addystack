@@ -5,8 +5,7 @@ of the file byte for byte and replaces the file atomically.
 
   project.py DIR init --project P --coordinator LINK --checkout PATH --mode M --goal G --proof P
   project.py DIR wake               print project.md for a routine wake, with the current priority,
-                                    omitting finished workers without a branch, PR or wait and
-                                    older decisions except queue answers and user instructions.
+                                    omitting only finished workers without a branch, PR or wait.
                                     Read standing-rules.md too
   project.py DIR decide TEXT        add `- <date> · TEXT` under Decisions
   project.py DIR learn TEXT         add `- <date> · TEXT` under Learnings
@@ -1291,24 +1290,16 @@ def _wake(lines: list[str]) -> str:
         return full
     omit = {i for i, row in zip(table[2:], rows)
             if FINAL.match(row["State"]) and row["Waits on"] in EMPTY and row["Branch or PR"] in EMPTY}
-    finished = len(omit)
 
+    # Even old decisions can carry a go or a hold in free text. Keep them all.
     start, end = _section(lines, "Decisions")
-    entries = []
-    for i in range(start + 1, end):
-        line = lines[i]
+    in_entry = False
+    for line in lines[start + 1:end]:
         if re.match(r"- \d{4}-\d\d-\d\d · \S", line):
-            entries.append(i)
-        elif line.strip() and not (entries and line.startswith("  ")):
+            in_entry = True
+        elif line.strip() and not (in_entry and line.startswith("  ")):
             return full
-    older = 0
-    for first, stop in zip(entries[:-PAGE_DECISIONS], entries[1:]):
-        # A queue answer or a decision sourced to the user can still grant or withhold a go.
-        if any(re.search(r"\(queue \d+,|the user:", text, re.I) for text in lines[first:stop]):
-            continue
-        omit.update(range(first, stop))
-        older += 1
-    note = f"Omitted {finished} finished worker rows, {older} older decisions. Search: rg -n -F -- TERM project.md\n"
+    note = f"Omitted {len(omit)} finished worker row(s). Search: rg -n -F -- TERM project.md\n"
     view = note + "\n".join(line for i, line in enumerate(lines) if i not in omit)
     return view if len(view) < len(full) else full
 
