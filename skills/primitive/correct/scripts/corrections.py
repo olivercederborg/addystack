@@ -7,10 +7,11 @@ in each field escaped.
   corrections.py [--db PATH] projects
   corrections.py [--db PATH] messages --project TITLE|ID [--since YYYY-MM-DD] [--grep REGEX]
 
-`projects` also counts each project's imported history: the messages a thread moved from
-another machine brought with it. T3 records each of them as the user's, an agent's brief
-or a scheduled prompt included, so they're unverified here and left out of `messages`;
-mine them on the machine they came from.
+`projects` also counts each project's imported messages: those that would read as typed
+in the history a thread moved from another machine brought with it. T3 records each
+user-role message there as the user's, an agent's brief or a scheduled prompt included,
+so they're unverified here and left out of `messages`; mine them on the machine they came
+from.
 
 Imported threads (ids starting `import:`) replay native sessions, where T3 records every
 prompt as the user's, including agent-run ones such as a `codex exec` reviewer's brief.
@@ -22,10 +23,10 @@ import transcripts
 
 # T3 (v0.1.17) names a thread moved from another machine `thread:import:<digest>`, and
 # writes each message of its history as `<thread id>:<index, zero-padded to 6>`, with the
-# source machine's createdAt and createdBy "user" whoever sent it. Messages added after the
-# move get ids of their own. On Dec 13, 2026, all 292 such rows in one machine's three
-# moved threads matched the source machine's by text and time, and 60 of the 282 that
-# typed() keeps had been sent there by an agent.
+# source machine's createdAt, and createdBy "user" on every user-role message, whoever sent
+# it. Messages added after the move get ids of their own. On Dec 13, 2026, all 292 such
+# user-role rows in one machine's three moved threads matched the source machine's by text
+# and time, and 60 of the 282 that typed() keeps had been sent there by an agent.
 IMPORTED = ("(m.thread_id like 'thread:import:%' and substr(m.message_id, 1, length(m.thread_id) + 1) = m.thread_id || ':' "
             "and substr(m.message_id, length(m.thread_id) + 2) glob '[0-9][0-9][0-9][0-9][0-9][0-9]*')")
 USER_MESSAGES = (
