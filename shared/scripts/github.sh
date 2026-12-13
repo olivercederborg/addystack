@@ -415,7 +415,7 @@ PY
     # body posts only the inline comments.
     if ! id=$(gh api --method POST "repos/$slug/pulls/$1/reviews" --input "$payload" --jq .id); then
       echo "creating the review failed; an existing pending review blocks a new one:" >&2
-      gh api "repos/$slug/pulls/$1/reviews" --jq '.[] | select(.state == "PENDING") | {id, user: .user.login, commit_id}' >&2
+      gh api --paginate "repos/$slug/pulls/$1/reviews" --jq '.[] | select(.state == "PENDING") | {id, user: .user.login, commit_id}' >&2
       echo "submit or discard one this script reported creating; show any other to the user, who decides" >&2
       exit 1
     fi

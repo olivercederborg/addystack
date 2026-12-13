@@ -387,7 +387,7 @@ elif a.startswith("api --method POST repos/o/r/pulls/7/reviews --input "):
                          "html_url": f"https://github.com/o/r/pull/7#pullrequestreview-{number}"})
     log(f"create review {number} {state}")
     out(review(number))
-elif a.startswith("api repos/o/r/pulls/7/reviews --jq"):
+elif a.startswith("api --paginate repos/o/r/pulls/7/reviews --jq"):
     out(s["reviews"])
 elif one:
     out(review(one[1]))
