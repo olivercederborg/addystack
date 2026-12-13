@@ -96,12 +96,12 @@ an unreadable head counts as moved. A reply that claims nothing about the code t
   - It first runs `github.sh anchors N drafts.json`, which labels each draft's lines from
     the PR patch: `changed`, `context only` (the hunk shows them, but the PR didn't write
     them), or `outside the diff`, which fails, since GitHub rejects it with a 422.
-  - It creates a pending review and submits it with `event=COMMENT` and no body, so only
-    the inline comments post, naming the pending review's id in between. When the head
-    moves or the submit fails there, `github.sh submit N ID` posts it once while the head
-    is its commit, or says it already went out, since a failed answer can hide a sent
-    review, and checks the head after it like any send. Otherwise re-check the drafts,
-    then `github.sh discard N ID` and post again. Only you can see a pending review.
+  - It creates a pending review, prints its id, and submits it with `event=COMMENT` and
+    no body, so only the inline comments post. If the head moves or the submit fails in
+    between, `github.sh submit N ID` posts it once while the head is its commit, or
+    reports it already went out (a failed answer can hide a sent review). Otherwise
+    re-check the drafts, `github.sh discard N ID`, and post again. Only you can see a
+    pending review.
   - When a pending review it didn't report creating exists, it fails and lists that
     review. Show it to the user, who decides its fate.
 
