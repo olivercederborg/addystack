@@ -82,10 +82,10 @@ so nothing tells you of it.
    the results to `scripts/project.py <folder> schedules --once`; status leaves out
    `--once`, which is all the run writes.
 2. Name each line it prints in the reply: **missed** with the last good window, the gap,
-   the reason, and the next run; **paused** as its line records; **unknown** for a task
-   that's off with no recorded pause, or that T3 didn't return; **recovered**. The next
-   successful probe covers a duty's gap from its `last` time, so start no rerun and no
-   timer, and leave a pause to the user.
+   and the next run; **paused** as its line records; **unknown** for a task that's off
+   with no recorded pause, or that T3 didn't return; **recovered** once a duty's `last`
+   moves. The next successful probe covers a duty's gap from its `last` time, so start no
+   rerun and no timer, and leave a pause to the user.
 
 **Done when:** each printed line is in the reply.
 
