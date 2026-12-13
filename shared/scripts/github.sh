@@ -496,7 +496,7 @@ if reviews:
     [ $# = 2 ] || usage
     # The review's own comments endpoint returns line: null; the PR's comments carry the anchor.
     gh api --paginate "repos/$(repo)/pulls/$1/comments" \
-      --jq ".[] | select(.pull_request_review_id == $2) | {path, start_line, line, original_line, side, commit_id, html_url}"
+      --jq ".[] | select(.pull_request_review_id == $2) | {path, start_line, line, original_line, side, commit_id, body, html_url}"
     ;;
   *) usage ;;
 esac
