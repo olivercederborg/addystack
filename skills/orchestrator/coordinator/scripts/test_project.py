@@ -606,7 +606,7 @@ class Schedules(Fixture, unittest.TestCase):
         now, seen, z = stamp.timestamp() + 600, {}, stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
         for state in (task("prs", status="failed"), task("prs", enabled=False), task("prs")):
             found, seen = project.schedules(lines(z), [state], seen, now, once=True)
-        self.assertEqual(found, [])  # back on, its unknown already named
+        self.assertEqual(found, [f"Duty prs: back on, every 2 h · next run {task('prs')['nextRunAt']}"])
         self.assertEqual(project.schedules(lines(z), [task("prs")], seen, now)[0],
                          ["Duty prs: back on, every 2 h · waiting for a probe to move `last`"])
         # Review r3: a probe from before the outage was seen may finish later; it isn't a recovery.
@@ -633,6 +633,32 @@ class Schedules(Fixture, unittest.TestCase):
         self.listen(self.duty(125))
         self.assertIn("missed, every 1 min", self.run_schedules(task("prs", next_run=-55, schedule={
             "type": "interval", "everyMs": 60000})))
+
+    def test_a_task_on_again_after_a_long_pause_is_back_on_whatever_status_t3_kept(self):
+        # Verify r1: a duty paused for 2 d, or a task paused right after a failed run, keeps T3's old status
+        # and an old `last`; on again, it's back on, not missed, until a run after that.
+        paused = "· paused 2026-12-11: holiday"
+        duty = ["## Listening", f"- Duty prs: scheduled-task:prs {paused} · last {iso(2 * 86400)[:19]}Z, 0 new"]
+        audit = ["## Listening", f"- Audit: scheduled-task:audit {paused}"]
+        now = time.time()
+        _, seen = project.schedules(duty + audit[1:], [task("prs", enabled=False), task("audit", enabled=False,
+                                                                                     status="failed")], {}, now, True)
+        found, seen = project.schedules(duty + audit[1:], [task("prs"), task("audit", status="failed")], seen, now + 1, True)
+        self.assertEqual(found, [f"Duty prs: back on, every 2 h · next run {task('prs')['nextRunAt']}",
+                                 f"Audit: back on, every 2 h · next run {task('audit')['nextRunAt']}"])
+        self.assertEqual(project.schedules(duty + audit[1:], [task("prs"), task("audit", status="failed")], seen,
+                                           now + 2, True)[0], [])
+        self.assertEqual(project.schedules(duty + audit[1:], [task("prs"), task("audit", status="failed")], seen,
+                                           now + 2)[0], ["Duty prs: back on, every 2 h · waiting for a probe to move `last`",
+                                                         f"Audit: back on, every 2 h · next run {task('audit')['nextRunAt']}"])
+        # A run after it came back on that fails is missed again; one that succeeds ends it quietly.
+        self.assertIn("Audit: missed", " ".join(project.schedules(audit, [task("audit", status="failed")],
+                                                                  {k: v for k, v in seen.items() if "audit" in k} | {
+                                                                      "scheduled-task:audit": {**seen["scheduled-task:audit"],
+                                                                                               "status": "succeeded"}},
+                                                                  now + 3, True)[0]))
+        moved = ["## Listening", f"- Duty prs: scheduled-task:prs · last {iso(-5)[:19]}Z, 0 new"]
+        self.assertEqual(project.schedules(moved, [task("prs")], seen, now + 3, True), ([], {}))
 
     def test_one_outage_is_named_once_even_when_an_older_probe_moves_last(self):
         # Review r2: a probe still out from before the failure finishes and moves `last`; T3's latest run is
