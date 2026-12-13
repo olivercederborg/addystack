@@ -86,8 +86,8 @@ hook turns off fast mode on agent launches. With that hook enabled, omit
 
 New project threads start with the configured model. If you start a project in an
 existing thread with a different selection, choose the configured model and effort
-in T3 and resume, or explicitly keep the current selection. Switching providers during
-a run can disconnect the active agent.
+in T3 and resume, or explicitly keep the current selection. T3 blocks provider changes
+during an active turn.
 
 `reviewers.fallback` reviews when the other provider's reviewer fails to start, fails,
 or is cut off at a time cap you or the skill set, such as

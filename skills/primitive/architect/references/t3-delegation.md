@@ -45,17 +45,18 @@ undone. Verifiers keep the models their own skills name.
 
 For a new owner or project thread, pass its role as `modelSelection` to
 `t3_thread_launch`. Keep `model` and the `options` object. For `instanceId`, use the
-`providerInstanceId` of an enabled `driverKind` match in the destination machine's
-`orchestrator_capabilities`. Prefer the parent's instance, then the first eligible
-match. If none matches, report it and stop the launch.
+`providerInstanceId` of a matching `driverKind` in the destination machine's
+`orchestrator_capabilities`. Check the provider's constraints and skip disabled
+instances. Prefer the parent's instance, then the first eligible match. If none
+matches, report it and stop the launch.
 
 When starting a project in this thread, read `t3_thread_configure` without arguments.
 Match its `modelSelection.instanceId` to `providerInstanceId` in
 `orchestrator_capabilities` to get `driverKind`. Compare that driver, the model and
 only the project target's specified options (by `id` and `value` in the returned list).
-On a mismatch, name the selection to pick in T3 and wait for the user to resume here
-with it or explicitly keep the current one. Switching providers mid-run can disconnect
-the active agent.
+T3 refuses a provider switch during an active turn. On a mismatch, name the
+selection to pick in T3 and wait for the user to resume here with it or explicitly
+keep the current one.
 
 ## Reviewers
 
