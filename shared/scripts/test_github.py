@@ -364,6 +364,7 @@ elif reply:
     comment["html_url"] = f"https://github.com/o/r/pull/7#discussion_r{comment['id']}"
     s["comments"].append(comment)
     log(f"reply to {reply[1]}")
+    fails("reply answer")
     out(comment)
 elif a.startswith("pr comment 7 --body-file "):
     fails("comment")
@@ -371,6 +372,7 @@ elif a.startswith("pr comment 7 --body-file "):
                "html_url": f"https://github.com/o/r/pull/7#issuecomment-{len(s['issue_comments'])}"}
     s["issue_comments"].append(comment)
     log("comment")
+    fails("comment answer")
     print(comment["html_url"])
 elif a.startswith("api --method POST repos/o/r/pulls/7/reviews --input "):
     if any(r["state"] == "PENDING" for r in s["reviews"]):
@@ -535,6 +537,22 @@ class Publish(unittest.TestCase):
                 for thread, body in batch:
                     self.assertEqual(self.run_script("reply", "7", thread, body, head).returncode, 0)
                 self.assertEqual(sorted(c["in_reply_to_id"] for c in self.state()["comments"]), [10, 11, 12])
+
+    def test_a_whole_batch_run_again_posts_each_comment_once(self):
+        for _ in range(2):
+            for body in ("r10.md", "body.md"):
+                self.assertEqual(self.run_script("comment", "7", body, "abc").returncode, 0)
+        self.assertEqual([c["body"] for c in self.state()["issue_comments"]], ["Fixed in abc.\n", "Two notes.\n"])
+
+    def test_a_retry_after_a_lost_answer_checks_the_head_and_never_resends(self):
+        for args, kind in ((("reply", "7", "10", "r10.md", "abc"), "reply answer"), (("comment", "7", "body.md", "abc"), "comment answer")):
+            with self.subTest(args[0]):
+                self.remote(heads=["abc", "def"], fail=[kind], comments=[], issue_comments=[])
+                self.assertNotEqual(self.run_script(*args).returncode, 0)
+                retry = self.run_script(*args)
+                self.assertEqual(retry.returncode, 3)
+                self.assertTrue(retry.stdout.startswith("already posted: "), retry.stdout)
+                self.assertEqual(len(self.state()["comments"] + self.state()["issue_comments"]), 1)
 
     def test_a_repeat_after_another_comment_or_from_someone_else_still_posts(self):
         other = {"id": 50, "in_reply_to_id": 10, "user": {"login": "author"}, "html_url": "u50"}

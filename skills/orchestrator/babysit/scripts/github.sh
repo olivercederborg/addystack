@@ -31,7 +31,7 @@
 # instead of sending it. review, approve, and a reply or comment given a SHA send nothing
 # unless the PR's head is still that SHA, and submit nothing unless it's still the pending
 # review's commit; each exits 3 when the head moved while it sent. A reply or comment whose
-# exact body is the newest there, from the viewer, isn't sent again.
+# exact body the viewer posted there since anyone else commented isn't sent again.
 set -euo pipefail
 
 usage() { grep -v '^# Copy of ' "$0" | sed -n '2,33p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -66,17 +66,22 @@ sent_at() {
   exit 3
 }
 
-# The URL of the newest comment in {login, body, html_url} lines on stdin, oldest first,
-# when the viewer ($1) wrote it with FILE ($2)'s body; exit 1 otherwise. A retried batch
-# then skips what went out the first time, while a repeat after anyone else's comment posts.
+# The URL of a comment with FILE ($2)'s body among the viewer's ($1) since anyone else last
+# commented, from {login, body, html_url} lines on stdin, oldest first; exit 1 when none has
+# it. A retried batch then skips what went out the first time, while a repeat after someone
+# else's comment posts.
 posted() {
   python3 -c '
 import json, sys
 viewer, path = sys.argv[1:]
 lines = [json.loads(line) for line in sys.stdin if line.strip()]
-same = lambda text: text.replace("\r\n", "\n").rstrip()
-if lines and lines[-1]["login"] == viewer and same(lines[-1]["body"] or "") == same(open(path).read()):
-    print(lines[-1]["html_url"]); sys.exit(0)
+same = lambda text: (text or "").replace("\r\n", "\n").rstrip()
+body = same(open(path).read())
+for comment in reversed(lines):
+    if comment["login"] != viewer:
+        break
+    if same(comment["body"]) == body:
+        print(comment["html_url"]); sys.exit(0)
 sys.exit(1)' "$1" "$2"
 }
 
@@ -307,8 +312,9 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
     viewer=$("$0" viewer)
     thread=$(gh api --paginate "repos/$slug/pulls/$1/comments" \
       --jq ".[] | select(.id == $2 or .in_reply_to_id == $2) | {login: .user.login, body, html_url}")
+    # A retry of a send whose answer was lost: check the head as after any send.
     if url=$(printf '%s\n' "$thread" | posted "$viewer" "$3"); then
-      echo "already posted: $url"; exit 0
+      echo "already posted: $url"; [ $# = 3 ] || sent_at "$1" "$4"; exit 0
     fi
     [ $# = 3 ] || at_head "$1" "$4"
     send gh api --method POST "repos/$slug/pulls/$1/comments/$2/replies" -F body=@"$3" --jq .html_url
@@ -320,7 +326,7 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
     viewer=$("$0" viewer)
     comments=$(gh api --paginate "repos/$slug/issues/$1/comments" --jq '.[] | {login: .user.login, body, html_url}')
     if url=$(printf '%s\n' "$comments" | posted "$viewer" "$2"); then
-      echo "already posted: $url"; exit 0
+      echo "already posted: $url"; [ $# = 2 ] || sent_at "$1" "$3"; exit 0
     fi
     [ $# = 2 ] || at_head "$1" "$3"
     send gh pr comment "$1" --body-file "$2"

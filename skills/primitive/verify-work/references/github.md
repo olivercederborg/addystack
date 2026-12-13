@@ -69,9 +69,11 @@ an unreadable head counts as moved. A reply that claims nothing about the code t
   changed, and send only what hasn't gone out; each earlier write printed its URL.
 - **Exit 3**: it went out at the SHA, but afterwards the head had moved or couldn't be
   read. Re-check it against the head; don't resend it.
-- **A reply or comment already there**: when the newest comment in its thread, or on the
-  PR, is yours with the same body, it prints `already posted: <url>` and sends nothing,
-  so a stopped batch can run again whole. A batch is never atomic.
+- **A reply or comment already there**: when you posted the same body in its thread, or
+  on the PR, since anyone else last commented there, it prints `already posted: <url>`,
+  sends nothing, and checks the head as after a send. A stopped batch can then run again
+  whole, unless someone commented in between: then send only what printed no URL. A
+  batch is never atomic.
 - **Through T3's tools**, read `headSha` with `pull_request_read` right before each
   `pull_request_respond` or `pull_request_review`, and send only while it's that SHA;
   give `pull_request_review` it as `expectedHeadSha` too. Read it again after each send,
