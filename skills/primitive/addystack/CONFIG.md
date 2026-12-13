@@ -66,7 +66,7 @@ projects keep their decisions, holds, queues and optional Outcome column. The
 ordinary workflow can edit waits. A displaced hold moves to Outcome and stays
 in force. On return, recheck the original restriction and delivery evidence.
 Use `brief --resume` only with evidence of release. The separate local status
-page stays unchanged.
+page also shows displaced holds alongside current waits, even with the beta off.
 
 ## Status page
 
