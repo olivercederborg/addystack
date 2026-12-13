@@ -361,6 +361,25 @@ def _merged_targets(layers: List[Layer]) -> Dict[str, Dict[str, Any]]:
     return merged
 
 
+def _fast_mode_conflicts(layers: List[Layer]) -> Iterator[Issue]:
+    """Both hook presets turn Claude fast mode off on child launches. The project
+    thread sets its own model in place, outside that hook."""
+    claude = True
+    hooks = {"enable": [], "disable": []}
+    for layer in layers:
+        claude = layer.data.get("hosts", {}).get("claude", claude)
+        _toggle(hooks, layer.data.get("hooks", {}))
+    if not claude or "child-fast-mode-off" in hooks["disable"]:
+        return
+    for section, targets in _merged_targets(layers).items():
+        for name, target in targets.items():
+            if name == "project" or not target or target["driverKind"] != "claudeAgent":
+                continue
+            if target.get("options", {}).get("fastMode", False) is not False:
+                yield Issue(f"{section}.{name}.options.fastMode",
+                            "child-fast-mode-off overrides this setting in Claude Code. Remove fastMode or set it to false.")
+
+
 def _named_files(data: Any) -> Iterator[Tuple[str, str]]:
     """(dotted key, path) for each file a layer's data names: reply rules, taste,
     instructions, and lens files."""
@@ -420,6 +439,8 @@ def validate(layers: List[Layer]) -> List[Issue]:
         if not found:
             found += _missing_files(layer)
         issues += [Issue(issue.path, issue.message + where) for issue in found]
+    if not issues:
+        issues.extend(_fast_mode_conflicts(layers))
     return issues
 
 

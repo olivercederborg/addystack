@@ -428,6 +428,26 @@ class Roles(Cli):
                      "roles.project.options.effort: codex takes reasoningEffort, not effort"):
             self.assertIn(f"  {line}\n", result.stderr)
 
+    def test_claude_child_fast_mode_conflicts_with_the_default_hook(self):
+        fast = {"driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": {"fastMode": True}}
+        data = {"roles": {"owner": fast, "writer": fast, "project": fast},
+                "reviewers": {"claude": fast, "fallback": fast}}
+        result = self.targets(json.dumps(data))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        for key in ("roles.owner", "roles.writer", "reviewers.claude", "reviewers.fallback"):
+            self.assertIn(f"{key}.options.fastMode: child-fast-mode-off", result.stderr)
+        self.assertNotIn("roles.project", result.stderr)  # configured in place
+        for override in ({"hooks": {"disable": ["child-fast-mode-off"]}}, {"hosts": {"claude": False}}):
+            result = self.targets(json.dumps({**data, **override}))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["roles"]["writer"], fast)
+        fast["options"]["fastMode"] = "true"
+        self.assertIn("roles.owner.options.fastMode", self.targets(json.dumps(data)).stderr)
+        fast["options"]["fastMode"] = False
+        result = self.targets(json.dumps(data))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_the_example_runs_an_astra_trial_with_claude_reviewing(self):
         self.config.write_text((KIT / "examples" / "addystack.jsonc").read_text())
         result = self.run_cli("print-config")

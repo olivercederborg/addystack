@@ -80,7 +80,10 @@ Astra and leave every other role as it was:
 [`examples/addystack.jsonc`](examples/addystack.jsonc) also moves owners and writers to
 Astra while Claude reviews. Options are the provider's, as `orchestrator_capabilities`
 lists them: `reasoningEffort` for `codex`, `effort` for `claudeAgent`. A model you name
-in a request still wins for that task.
+in a request still wins for that task. Claude Code's default `child-fast-mode-off`
+hook turns off fast mode on agent launches. With that hook enabled, omit
+`fastMode` or set it to false on Claude child targets. The project thread sets
+its own model in place.
 
 `reviewers.fallback` reviews when the other provider's reviewer fails to start, fails,
 or is cut off at a time cap you or the skill set, such as
