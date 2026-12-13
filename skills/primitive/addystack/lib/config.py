@@ -345,10 +345,9 @@ def _wrong_effort(data: Any) -> List[Issue]:
             # A driver of the wrong type is the schema's issue to report, not a lookup.
             effort = _EFFORT.get(driver) if isinstance(driver, str) else None
             options = target.get("options") if effort else None
-            for other in (set(_EFFORT.values()) - {effort} if isinstance(options, dict) else ()):
-                if other in options:
-                    issues.append(Issue(f"{section}.{name}.options.{other}",
-                                        f"{target['driverKind']} takes {effort}, not {other}"))
+            for other in _EFFORT.values():
+                if isinstance(options, dict) and other != effort and other in options:
+                    issues.append(Issue(f"{section}.{name}.options.{other}", f"{driver} takes {effort}, not {other}"))
     return issues
 
 

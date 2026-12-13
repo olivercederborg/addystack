@@ -44,9 +44,9 @@ yours, so the model and effort are set. An owner thread takes its row as
 `modelSelection` on `t3_thread_launch`, and a project thread sets its own with
 `t3_thread_configure`, with `driverKind` as `instanceId` and the same `options` object:
 `{instanceId: "claudeAgent", model: "claude-opus-5-5", options: {effort: "high"}}`.
-They're required: when the child fails, report its
-layer or sketch as not done, and leave it undone rather than doing it yourself.
-Verifiers keep the models their own skills name.
+They're required: when the child fails, report its layer or sketch as not done, and
+leave it undone rather than doing it yourself. Verifiers keep the models their own
+skills name.
 
 ## Reviewers
 
@@ -66,10 +66,10 @@ another role.
 
 **Fallback.** When the other provider's reviewer fails to start, fails, or is cut off
 at a time cap the user or the calling skill set, read `reviewers.fallback`. To cut one
-off, `task_cancel` it first: when that returns `completed`, use its review and run no fallback. `cancel_requested` sends no
-completion wake, so call `t3_thread_wait` on its `childThreadId`, or on another machine
-on `remoteChild.threadId` with its `environmentId`, until it ends, then settle it the
-same way.
+off, `task_cancel` it first: when that returns `completed`, use its review and run no
+fallback. `cancel_requested` sends no completion wake, so call `t3_thread_wait` on its
+`childThreadId`, or on another machine on `remoteChild.threadId` with its
+`environmentId`, until it ends, then settle it the same way.
 When the setting names a target, run the fallback on it with the same `task`, `role`,
 `interactionMode`, and `timeoutMs`, its model in the title. Label the round or pass
 **fallback: <model>** with the reason, as in **fallback: gemini-4-neon**, Codex cut off
