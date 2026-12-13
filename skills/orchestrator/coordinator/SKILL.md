@@ -29,10 +29,10 @@ change to `project.md` before the turn ends.
   from its Workers table. A parked project wakes on the user's message, as
   [phases](references/phases.md) says.
 - **Start**: on the machine [across machines](references/across-machines.md) picks,
-  check the project model per [Roles](references/t3-delegation.md#roles), pin this
-  thread (`t3_thread_organize` `pin`), rename it `◆ <project>` with
-  `t3_thread_update`, and take its id from the
-  `currentThreadId` that `t3_thread_list` returns, with that thread's `link`. Write
+  follow [Roles](references/t3-delegation.md#roles) for an existing chat. A thread
+  launched for this project keeps its launch selection. Pin this thread
+  (`t3_thread_organize` `pin`), rename it `◆ <project>` with `t3_thread_update`,
+  and take its `currentThreadId` and `link` from `t3_thread_list`. Write
   `project.md` with `scripts/project.py <folder> init`, with the link and the target
   repo's `Mode:` line from the user's instructions, and write `standing-rules.md` from
   this chat's rules.

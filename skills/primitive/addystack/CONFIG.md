@@ -91,10 +91,10 @@ in a request still wins for that task. Claude Code's default `child-fast-mode-of
 hook turns off fast mode on agent launches. With that hook enabled, omit
 `fastMode` or set it to false on Claude targets, including project launches.
 
-New project threads start with the configured model. If you start a project in an
-existing thread with a different selection, choose the configured model and effort
-in T3 and resume, or explicitly keep the current selection. T3 blocks provider changes
-during an active turn.
+New project threads use `roles.project` or the kit's default when you omit it.
+An existing chat keeps its selection unless you set `roles.project` yourself.
+If the provider, model or any option you specified differs, the coordinator asks
+you to switch in T3 or keep the current selection.
 
 `reviewers.fallback` reviews when the other provider's reviewer fails to start, fails,
 or is cut off at a time cap you or the skill set, such as

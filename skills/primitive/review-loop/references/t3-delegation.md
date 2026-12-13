@@ -50,13 +50,17 @@ For a new owner or project thread, pass its role as `modelSelection` to
 instances. Prefer the parent's instance, then the first eligible match. If none
 matches, report it and stop the launch.
 
-When starting a project in this thread, read `t3_thread_configure` without arguments.
-Match its `modelSelection.instanceId` to `providerInstanceId` in
-`orchestrator_capabilities` to get `driverKind`. Compare that driver, the model and
-only the project target's specified options (by `id` and `value` in the returned list).
-T3 refuses a provider switch during an active turn. On a mismatch, name the
-selection to pick in T3 and wait for the user to resume here with it or explicitly
-keep the current one.
+When starting a project in an existing chat, skip the config comparison if the user
+named this thread's model. Otherwise, after `print-config` succeeds, check
+`<kit>/bin/addystack print-config --layers`. If the `user` layer or its
+`data.roles.project` is absent, keep the current selection without asking.
+
+Only when that layer sets the project target, even to the kit default, read
+`t3_thread_configure` without arguments. Match `modelSelection.instanceId` to
+`providerInstanceId` in `orchestrator_capabilities` to get `driverKind`. Compare
+the driver, model and only the specified options (by `id` and `value`). On a mismatch,
+name the selection to pick in T3 and wait for the user to switch or keep the current
+one. T3 blocks provider changes during an active turn.
 
 ## Reviewers
 

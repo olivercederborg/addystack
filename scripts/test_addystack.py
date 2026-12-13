@@ -368,14 +368,36 @@ class Roles(Cli):
         return self.run_cli("print-config")
 
     def test_without_a_config_each_role_keeps_the_kits_target(self):
+        (self.config.parent / "global.md").unlink()
         result = self.targets()
         self.assertEqual(result.returncode, 0, result.stderr)
         resolved = json.loads(result.stdout)
         kit = config.load_layers(self.dir / "missing")[0].data
         self.assertEqual((resolved["roles"], resolved["reviewers"]), (kit["roles"], kit["reviewers"]))
+        self.assertEqual(resolved["layers"], ["defaults"])
         self.assertEqual(resolved["roles"]["project"],
                          {"driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}})
         self.assertEqual(resolved["reviewers"]["codex"]["model"], "gpt-6.1-terra")
+
+    def test_layers_distinguish_a_project_choice_even_when_it_matches_the_default(self):
+        default = config.load_layers(self.dir / "missing")[0].data["roles"]["project"]
+        no_options = {"driverKind": "codex", "model": "gpt-6.3-astra"}
+        cases = [
+            (None, None),  # global.md alone still creates a user layer.
+            (USER, None),
+            (json.dumps({"roles": {"owner": self.ASTRA}}), None),
+            (json.dumps({"reviewers": {"codex": self.ASTRA}}), None),
+            (json.dumps({"roles": {"project": default}}), default),
+            (json.dumps({"roles": {"project": no_options}}), no_options),
+        ]
+        for text, choice in cases:
+            with self.subTest(text=text):
+                result = self.targets(text)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["roles"]["project"], choice or default)
+                layers = json.loads(self.run_cli("print-config", "--layers").stdout)
+                user = next((layer["data"] for layer in layers if layer["name"] == "user"), {})
+                self.assertEqual(user.get("roles", {}).get("project"), choice)
 
     def test_an_astra_coordinator_leaves_every_other_role_its_own(self):
         result = self.targets("""{
