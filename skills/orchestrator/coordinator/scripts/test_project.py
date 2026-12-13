@@ -217,6 +217,8 @@ class Beta(Fixture, unittest.TestCase):
         self.assertIn("until policy changes", data["groups"][0]["units"][0]["outcome"])
         page = self.project("status", "--html", "--no-live").stdout
         self.assertIn('"overview":', page)
+        self.assertIn("worker.outcome", page)
+        self.assertIn("data.overview", page)
         saved = self.text()
         (self.dir / "project.md").write_text(saved.replace("| 1 | stuck |", "| bad | stuck |"))
         self.assertIsNone(status()["queue"])
@@ -224,6 +226,9 @@ class Beta(Fixture, unittest.TestCase):
         (self.dir / "project.md").write_text(saved)
         self.settings.unlink()
         self.assertNotIn("overview", status())
+        plain = self.project("status", "--html", "--no-live").stdout
+        self.assertNotIn("worker.outcome", plain)
+        self.assertNotIn("data.overview", plain)
         self.project("worker", "review", "--issue", "app-1")
         self.assertIn("until policy changes", self.text())
         self.assertEqual(status()["queue"], data["queue"])

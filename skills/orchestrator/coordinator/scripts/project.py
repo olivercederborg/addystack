@@ -1268,8 +1268,10 @@ def status_html(data: dict) -> str:
     if page.count(STATUS_DATA) != 1:
         raise ValueError(f"{STATUS_PAGE} must hold the status-data block exactly once")
     page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
+    # Even unused JS can push an ordinary page past PAGE_BUDGET and hide whole groups.
+    omit = ("//",) if "overview" in data else ("//", "/* beta */")
     page = "\n".join(kept for kept in (line.strip() for line in page.split("\n"))
-                     if kept and not kept.startswith("//")) + "\n"
+                     if kept and not kept.startswith(omit)) + "\n"
     entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
     for line in data["decisions"]:
         if line.startswith("- ") or not entries:
