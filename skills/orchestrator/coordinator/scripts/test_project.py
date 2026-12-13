@@ -638,6 +638,27 @@ class Schedules(Fixture, unittest.TestCase):
         found, _ = project.schedules(self.window("18:00:00"), [later], seen, now + 14460, once=True)
         self.assertIn("Duty prs: recovered", found[0])
 
+    def test_editing_the_schedule_cannot_move_a_known_failure_back_in_time(self):
+        now = datetime(2026, 12, 9, 14, 1, tzinfo=timezone.utc).timestamp()
+        failed = task("prs", status="failed", next_run="2026-12-09T16:00:00Z")
+        _, seen = project.schedules(self.window("12:00:00"), [failed], {}, now, once=True)
+        # Moving the next run to 15:00 makes the same failure look like a 13:00 miss.
+        edited = task("prs", status="failed", next_run="2026-12-09T15:00:00Z")
+        _, seen = project.schedules(self.window("12:00:00"), [edited], seen, now + 60, once=True)
+        good = task("prs", next_run="2026-12-09T17:00:00Z")
+        self.assertIn("missed", project.schedules(self.window("13:59:59"), [good], seen, now + 3600)[0][0])
+        self.assertIn("recovered", project.schedules(self.window("14:00:00"), [good], seen, now + 3600)[0][0])
+
+    def test_a_webhook_duty_needs_coverage_through_the_first_observed_failure(self):
+        now = datetime(2026, 12, 9, 14, tzinfo=timezone.utc).timestamp()
+        failed = task("prs", status="failed", schedule={"type": "webhook"}, next_run=None)
+        older = self.window("13:59:59")
+        _, seen = project.schedules(older, [failed], {}, now, once=True)
+        _, seen = project.schedules(older, [failed], seen, now + 60, once=True)
+        good = {**failed, "lastRunStatus": "succeeded"}
+        self.assertIn("missed", project.schedules(older, [good], seen, now + 120)[0][0])
+        self.assertIn("recovered", project.schedules(self.window("14:00:00"), [good], seen, now + 120)[0][0])
+
     def test_a_skipped_weekday_run_shows_across_a_weekend_sized_schedule(self):
         # Review r2: Monday to Friday at 08:00, Tuesday's run skipped, Wednesday's just started.
         weekdays = {"type": "fixed_time", "timeOfDay": "08:00", "weekdays": [1, 2, 3, 4, 5]}
