@@ -727,7 +727,11 @@ class Wake(Fixture, unittest.TestCase):
 
     def test_a_multibyte_lookup_path_cannot_make_the_view_larger(self):
         self.dir = self.dir.rename(self.dir.with_name("界" * 80))
-        self.assertEqual(self.project("wake").stdout, self.source)
+        # The rows cost more characters but fewer bytes than the search notice.
+        history = "".join(f"| past{i} | - | - | done | - | - |\n" for i in range(9))
+        source = self.source.replace(self.finished, history)
+        (self.dir / "project.md").write_text(source)
+        self.assertEqual(self.project("wake").stdout, source)
 
     def test_annotated_states_handoffs_notes_and_issues_survive(self):
         for i, state in enumerate(("done (publish only after signoff)", "dropped: draft only",
