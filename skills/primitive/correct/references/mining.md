@@ -55,11 +55,13 @@ python3 <this skill's dir>/scripts/corrections.py messages --project <id> --grep
 ```
 
 `--db <path>` reads another state database, such as a copied one or an eval fixture.
-`projects` gives each project's id, title, workspace root, and typed-message count; pick
-the one whose root is the target repo, by id when two share a title. `messages` prints
-`created_at`, thread id, thread title, and the text, with newlines escaped. A comment the
-user wrote on a quoted reply reads as their comment, so a correction aimed at one reply
-shows as plain text.
+`projects` gives each project's id, title, workspace root, typed-message count, and
+imported count; pick the one whose root is the target repo, by id when two share a title.
+Imported messages came with a thread moved from another machine, recorded as the user's
+whoever sent them, so `messages` leaves them out: mine that machine's database for them.
+`messages` prints `created_at`, thread id, thread title, and the text, with newlines
+escaped. A comment the user wrote on a quoted reply reads as their comment, so a
+correction aimed at one reply shows as plain text.
 
 Another machine keeps its own T3 database. Stream this machine's script to it, run from
 that machine's kit checkout's `hooks/`, which holds the `transcripts.py` and `t3_child.py` it imports
