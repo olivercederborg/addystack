@@ -2,7 +2,7 @@
 decisions, a Result section, notes under the Workers table, and a learning that runs
 into the Listening heading. Each edit changes only its own lines.
 Run: python3 -m unittest discover -s coordinator/scripts"""
-import contextlib, html, io, json, os, pathlib, re, shlex, subprocess, sys, tempfile, unittest, unittest.mock
+import contextlib, html, io, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
 from datetime import date, datetime, timedelta
 
 import project
@@ -713,6 +713,8 @@ class Wake(Fixture, unittest.TestCase):
         self.path.write_text(self.source)
 
     def test_wake_only_omits_finished_workers_without_a_pr_or_wait(self):
+        import shlex
+
         before = {p: p.stat().st_mtime_ns for p in self.dir.iterdir()}
         view = self.project("wake").stdout
         self.assertIn("1 finished worker", view)
