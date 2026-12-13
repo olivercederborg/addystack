@@ -6,7 +6,8 @@ of the file byte for byte and replaces the file atomically.
   project.py DIR init --project P --coordinator LINK --checkout PATH --mode M --goal G --proof P
   project.py DIR wake               print project.md for a routine wake, with the current priority,
                                     omitting finished workers without a branch, PR or wait and
-                                    all but the ten newest decisions. Read standing-rules.md too
+                                    older decisions except queue answers and user instructions.
+                                    Read standing-rules.md too
   project.py DIR decide TEXT        add `- <date> · TEXT` under Decisions
   project.py DIR learn TEXT         add `- <date> · TEXT` under Learnings
   project.py DIR worker SLUG [--thread T] [--pr B] [--state S] [--waits W] [--last L] [--issue I]
@@ -1300,10 +1301,14 @@ def _wake(lines: list[str]) -> str:
             entries.append(i)
         elif line.strip() and not (entries and line.startswith("  ")):
             return full
-    older = max(0, len(entries) - PAGE_DECISIONS)
-    if older:
-        omit.update(range(entries[0], entries[older]))
-    note = f"Omitted {finished} finished worker rows, {older} older decisions. Full history in project.md.\n"
+    older = 0
+    for first, stop in zip(entries[:-PAGE_DECISIONS], entries[1:]):
+        # A queue answer or a decision sourced to the user can still grant or withhold a go.
+        if any(re.search(r"\(queue \d+,|the user:", text, re.I) for text in lines[first:stop]):
+            continue
+        omit.update(range(first, stop))
+        older += 1
+    note = f"Omitted {finished} finished worker rows, {older} older decisions. Search: rg -n -F -- TERM project.md\n"
     view = note + "\n".join(line for i, line in enumerate(lines) if i not in omit)
     return view if len(view) < len(full) else full
 

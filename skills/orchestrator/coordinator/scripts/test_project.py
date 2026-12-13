@@ -725,6 +725,18 @@ class Wake(Fixture, unittest.TestCase):
         self.assertEqual(self.text(), self.source)
         self.assertEqual({p: p.stat().st_mtime_ns for p in self.dir.iterdir()}, before)
 
+    def test_an_older_answer_keeps_its_source_approval_and_hold(self):
+        self.project("queue", "done", "1", "--answer", "merge #22 when green\nhold #23 until Monday")
+        self.project("decide", "manual call\nsource: the user: 'hold #24'")
+        for n in range(10):
+            self.project("decide", f"newer {n}")
+        view = self.project("wake").stdout
+        self.assertIn("11 older decisions", view)
+        self.assertIn("rg -n -F -- TERM project.md", view)
+        self.assertIn("live <t3-thread://v2/e/w> asked: Approve #22? (queue 1, decide) → "
+                      "merge #22 when green\n  hold #23 until Monday", view)
+        self.assertIn("manual call\n  source: the user: 'hold #24'", view)
+
     def test_an_unclear_project_shows_even_old_history(self):
         for old, new in [("| waiting | approval |", "| waiting |"), ("| State |", "| Status |"),
                          ("| waiting |", "|  |"), ("|---|\n\n| past", "| bad |\n\n| past"),
