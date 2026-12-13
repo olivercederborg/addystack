@@ -1511,14 +1511,17 @@ def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once:
     """Each scheduled check Listening names, against list_scheduled_tasks' tasks, as the lines
     worth showing and the outages to save; with once, only an outage whose kind `seen` doesn't
     hold, and a recovery. A check is missed when its task's last run failed or was cancelled,
-    or, on a `Duty` line, when its `last` time is older than the run before T3's latest, since
-    a probe that fails leaves that time where it was and T3 keeps only a task's latest run;
-    paused when its task is off and its line records `paused <date>`; unknown when its task
-    is off with no recorded pause, unless it was a one-time task that ran, or isn't in tasks.
-    An outage keeps the duty's `last` time from when it began, and recovers once a duty's
-    `last` passes that time or a non-duty task's last run succeeded, since T3 counts a run
-    as succeeded once it starts and a duty's probe ends later. A miss a non-duty task's next
-    run overwrites before any read stays unseen."""
+    or, on a `Duty` line whose task has run, when its `last` time is older than the run before
+    T3's latest by a quarter of a period, since a probe that fails leaves that time where it
+    was and T3 keeps only a task's latest run; paused when its task is off and its line
+    records `paused <date>`; unknown when its task is off with no recorded pause, unless it
+    was a one-time task that ran, or isn't in tasks. An outage is dated when first seen. A
+    duty recovers once its `last` passes that date, since T3 counts a run as succeeded once
+    it starts and an older probe may still finish; until then a duty back on after a pause
+    stays pending. A non-duty task recovers from a miss once its last run succeeded, and is
+    only back on after a pause, since T3 keeps the status from before it. These are
+    estimates from T3's latest run alone: a miss a non-duty task's next run overwrites before
+    any read stays unseen."""
     start, end = _section(lines, "Listening")
     by_id = {task.get("scheduledTaskId"): task for task in tasks if isinstance(task, dict)}
     found, states = [], {}
@@ -1543,14 +1546,22 @@ def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once:
         else:
             due = _due(task, now)
             failed = task.get("lastRunStatus") in ("failed", "cancelled")
-            stale = duty and len(due) == 2 and (since is None or since < due[1] - 300)
-            began = before.get("since") if before else None
-            pending = before is not None and ((since is None or (began is not None and since <= began)) if duty
-                                              else task.get("lastRunStatus") != "succeeded")
+            stale = (duty and len(due) == 2 and task.get("lastRunStatus") != "never"
+                     and (since is None or since < due[1] - (due[0] - due[1]) / 4))
+            resumed = before is not None and before.get("kind") != "missed"  # back on after a pause or an unknown
+            pending = before is not None and (since is None or since <= before.get("since", 0) if duty
+                                              else not resumed and task.get("lastRunStatus") != "succeeded")
+            if pending and resumed and not (failed or stale):
+                states[ident] = before
+                if not once:
+                    found.append(f"{key}: back on, {words} · waiting for a probe to move `last`")
+                continue
             if not (failed or stale or pending):
                 if before:
-                    found.append(f"{key}: recovered, {words}" + (f", covered through {cursor.group(1)}" if cursor
-                                                                  else ", its last run succeeded"))
+                    found.append(f"{key}: " + (f"back on, {words} · next run {task.get('nextRunAt') or 'none'}"
+                                               if resumed and not duty else f"recovered, {words}"
+                                               + (f", covered through {cursor.group(1)}" if cursor
+                                                  else ", its last run succeeded")))
                 continue
             covered = (f"covered through {cursor.group(1)}, {_span(now - since)} uncovered" if since is not None
                        else "no good window recorded" if duty else "last good run unknown")
@@ -1558,7 +1569,7 @@ def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once:
                                                                if task.get("lastRunError") else "")
                    if failed else "its probe hasn't moved `last`" if duty else "no run since it was back on")
             kind, text = "missed", f"missed, {words} · {covered} · {why} · next run {task.get('nextRunAt') or 'none'}"
-        states[ident] = {"kind": kind, "since": before.get("since") if before else since}
+        states[ident] = {"kind": kind, "since": before.get("since") if before else now}
         if not (once and before and before.get("kind") == kind):
             found.append(f"{key}: {text}")
     return found, states

@@ -603,21 +603,36 @@ class Schedules(Fixture, unittest.TestCase):
         # non-duty task back on that hasn't run, isn't a recovery.
         stamp = (datetime.now(timezone.utc) - timedelta(minutes=10)).replace(microsecond=0)
         lines = lambda when: ["## Listening", f"- Duty prs: scheduled-task:prs · last {when}, 0 new"]
-        now, seen = stamp.timestamp() + 600, {}
+        now, seen, z = stamp.timestamp() + 600, {}, stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
         for state in (task("prs", status="failed"), task("prs", enabled=False), task("prs")):
-            found, seen = project.schedules(lines(stamp.strftime("%Y-%m-%dT%H:%M:%SZ")), [state], seen, now, once=True)
-        self.assertEqual(found, ["Duty prs: missed, every 2 h · covered through "
-                                 f"{stamp.strftime('%Y-%m-%dT%H:%M:%SZ')}, 10 min uncovered · its probe hasn't moved "
-                                 f"`last` · next run {task('prs')['nextRunAt']}"])
+            found, seen = project.schedules(lines(z), [state], seen, now, once=True)
+        self.assertEqual(found, [])  # back on, its unknown already named
+        self.assertEqual(project.schedules(lines(z), [task("prs")], seen, now)[0],
+                         ["Duty prs: back on, every 2 h · waiting for a probe to move `last`"])
+        # Review r3: a probe from before the outage was seen may finish later; it isn't a recovery.
+        self.assertEqual(project.schedules(lines(iso(300)[:19] + "Z"), [task("prs")], seen, now + 1, once=True)[0], [])
         offset = stamp.astimezone(timezone(timedelta(hours=1))).isoformat()
         self.assertNotIn("recovered", " ".join(project.schedules(lines(offset), [task("prs")], seen, now, once=True)[0]))
         audit = ["## Listening", "- Audit: scheduled-task:audit"]
+        # Review r3: T3 keeps a task's status from before its pause, so a non-duty task is only back on.
         _, seen = project.schedules(audit, [task("audit", enabled=False)], {}, now, once=True)
-        self.assertEqual(project.schedules(audit, [task("audit", status="never")], seen, now, once=True)[0],
-                         ["Audit: missed, every 2 h · last good run unknown · no run since it was back on · next run "
-                          f"{task('audit')['nextRunAt']}"])
+        self.assertEqual(project.schedules(audit, [task("audit")], seen, now, once=True)[0],
+                         [f"Audit: back on, every 2 h · next run {task('audit')['nextRunAt']}"])
+        _, seen = project.schedules(audit, [task("audit", status="failed")], {}, now, once=True)
         self.assertEqual(project.schedules(audit, [task("audit")], seen, now, once=True)[0],
                          ["Audit: recovered, every 2 h, its last run succeeded"])
+
+    def test_a_new_task_or_a_late_run_isnt_a_miss_but_one_skipped_minute_run_is(self):
+        # Review r3: before a changed duty's first run, its old `last` proves no miss; T3 times an interval from
+        # each dispatch's end, so a run 10 min late isn't one either; slack scales down for a 1-minute duty.
+        self.listen(self.duty(2 * 86400))
+        self.assertEqual(self.run_schedules(task("prs", status="never", schedule={"type": "interval",
+                                                                                  "everyMs": 3600000})), "")
+        self.listen(self.duty(2 * 3600 + 600))
+        self.assertEqual(self.run_schedules(task("prs", next_run=-7200 + 600)), "")
+        self.listen(self.duty(125))
+        self.assertIn("missed, every 1 min", self.run_schedules(task("prs", next_run=-55, schedule={
+            "type": "interval", "everyMs": 60000})))
 
     def test_one_outage_is_named_once_even_when_an_older_probe_moves_last(self):
         # Review r2: a probe still out from before the failure finishes and moves `last`; T3's latest run is
@@ -670,7 +685,7 @@ class Schedules(Fixture, unittest.TestCase):
         # Review r1: the next run counts as succeeded once it starts, before its probe moves `last`.
         self.assertEqual(self.run_schedules(task("prs"), once=True), "")
         self.assertIn("its probe hasn't moved `last`", self.run_schedules(task("prs")))
-        self.listen(self.duty(60))  # the probe moved `last`; schedules never does
+        self.listen(self.duty(-2))  # a probe started after the outage was seen moved `last`; schedules never does
         written = self.text()
         out = self.run_schedules(task("prs"), once=True)
         self.assertRegex(out, r"^Duty prs: recovered, every 2 h, covered through \S+Z\n$")
