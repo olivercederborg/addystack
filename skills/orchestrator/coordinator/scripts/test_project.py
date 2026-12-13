@@ -2,7 +2,7 @@
 decisions, a Result section, notes under the Workers table, and a learning that runs
 into the Listening heading. Each edit changes only its own lines.
 Run: python3 -m unittest discover -s coordinator/scripts"""
-import contextlib, html, io, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
+import contextlib, html, io, json, os, pathlib, re, subprocess, sys, tempfile, time, unittest, unittest.mock
 from datetime import date, datetime, timedelta, timezone
 
 import project
@@ -542,11 +542,12 @@ def iso(seconds_ago):
     return (datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=seconds_ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def task(ident, enabled=True, status="succeeded", schedule=None, next_run=None):
-    """A task as list_scheduled_tasks returns it, which names no last run time or error."""
+def task(ident, enabled=True, status="succeeded", schedule=None, next_run=-7200):
+    """A task as list_scheduled_tasks returns it, which names no last run time or error; its
+    next run `next_run` seconds ago (negative: from now), or an ISO time."""
     return {"scheduledTaskId": f"scheduled-task:{ident}", "title": ident, "enabled": enabled,
-            "schedule": schedule or {"type": "interval", "everyMs": 7200000}, "nextRunAt": next_run,
-            "lastRunStatus": status}
+            "schedule": schedule or {"type": "interval", "everyMs": 7200000}, "lastRunStatus": status,
+            "nextRunAt": iso(next_run) if isinstance(next_run, int) else next_run}
 
 
 WEEKLY = {"type": "fixed_time", "timeOfDay": "07:00", "weekdays": [1]}
@@ -571,17 +572,61 @@ class Schedules(Fixture, unittest.TestCase):
     def test_a_duty_whose_runs_fail_before_any_command_is_missed_from_its_last_good_window(self):
         # Dec 9, 2026: six runs in a row failed with the provider silent, so no probe moved `last`.
         self.listen(self.duty(14 * 3600))
-        out = self.run_schedules(task("prs", status="failed", next_run="2026-12-09T16:20:00.000Z"))
+        out = self.run_schedules(task("prs", status="failed", next_run="2026-12-09T16:20:00.000Z"))  # T3's own time
         self.assertRegex(out, r"^Duty prs: missed, every 2 h · covered through \S+Z, 14 h uncovered · last run failed · "
                               r"next run 2026-12-09T16:20:00\.000Z\n$")
 
     def test_one_skipped_run_shows_through_the_duty_window_even_after_the_next_run_starts(self):
-        # Review r1: T3 keeps only the latest run, so the run after a miss overwrites its failure.
+        # Review r1: T3 keeps only the latest run, so the run after a miss overwrites its failure. The run
+        # now started; the one 2 h ago left no window, so `last` is from 4 h ago.
         self.listen(self.duty(4 * 3600 - 60))
         self.assertIn("Duty prs: missed, every 2 h · covered through", self.run_schedules(task("prs")))
         self.assertIn("4 h uncovered · its probe hasn't moved `last`", self.run_schedules(task("prs")))
-        self.listen(self.duty(2 * 3600 + 600))  # the last run's window, with its probe still out
+        self.listen(self.duty(2 * 3600 - 60))  # the run 2 h ago recorded its window; this run's probe is out
         self.assertEqual(self.run_schedules(task("prs")), "")
+
+    def test_a_skipped_weekday_run_shows_across_a_weekend_sized_schedule(self):
+        # Review r2: Monday to Friday at 08:00, Tuesday's run skipped, Wednesday's just started.
+        weekdays = {"type": "fixed_time", "timeOfDay": "08:00", "weekdays": [1, 2, 3, 4, 5]}
+        sys.path.insert(0, str(SCRIPT.parent))
+        wednesday = datetime(2026, 12, 9, 8, 1).timestamp()
+        monday, tuesday = (datetime(2026, 12, d, 8, 0, 5).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                           for d in (7, 8))
+        lines = lambda stamp: ["## Listening", f"- Duty prs: scheduled-task:prs · last {stamp}, 0 new"]
+        found, _ = project.schedules(lines(monday), [task("prs", schedule=weekdays)], {}, wednesday)
+        self.assertEqual(len(found), 1)
+        self.assertIn("missed, Mon/Tue/Wed/Thu/Fri 08:00", found[0])
+        self.assertEqual(project.schedules(lines(tuesday), [task("prs", schedule=weekdays)], {}, wednesday)[0], [])
+
+    def test_a_recovery_needs_last_to_pass_where_the_outage_began(self):
+        # Review r2: an outage that turned off and on again, or the same `last` written with an offset, or a
+        # non-duty task back on that hasn't run, isn't a recovery.
+        stamp = (datetime.now(timezone.utc) - timedelta(minutes=10)).replace(microsecond=0)
+        lines = lambda when: ["## Listening", f"- Duty prs: scheduled-task:prs · last {when}, 0 new"]
+        now, seen = stamp.timestamp() + 600, {}
+        for state in (task("prs", status="failed"), task("prs", enabled=False), task("prs")):
+            found, seen = project.schedules(lines(stamp.strftime("%Y-%m-%dT%H:%M:%SZ")), [state], seen, now, once=True)
+        self.assertEqual(found, ["Duty prs: missed, every 2 h · covered through "
+                                 f"{stamp.strftime('%Y-%m-%dT%H:%M:%SZ')}, 10 min uncovered · its probe hasn't moved "
+                                 f"`last` · next run {task('prs')['nextRunAt']}"])
+        offset = stamp.astimezone(timezone(timedelta(hours=1))).isoformat()
+        self.assertNotIn("recovered", " ".join(project.schedules(lines(offset), [task("prs")], seen, now, once=True)[0]))
+        audit = ["## Listening", "- Audit: scheduled-task:audit"]
+        _, seen = project.schedules(audit, [task("audit", enabled=False)], {}, now, once=True)
+        self.assertEqual(project.schedules(audit, [task("audit", status="never")], seen, now, once=True)[0],
+                         ["Audit: missed, every 2 h · last good run unknown · no run since it was back on · next run "
+                          f"{task('audit')['nextRunAt']}"])
+        self.assertEqual(project.schedules(audit, [task("audit")], seen, now, once=True)[0],
+                         ["Audit: recovered, every 2 h, its last run succeeded"])
+
+    def test_one_outage_is_named_once_even_when_an_older_probe_moves_last(self):
+        # Review r2: a probe still out from before the failure finishes and moves `last`; T3's latest run is
+        # still the failed one, so it's the same outage.
+        found, seen = project.schedules(["## Listening", "- Duty prs: scheduled-task:prs · last " + iso(4 * 3600)[:19]
+                                         + "Z, 0 new"], [task("prs", status="failed")], {}, time.time(), once=True)
+        again, _ = project.schedules(["## Listening", "- Duty prs: scheduled-task:prs · last " + iso(600)[:19]
+                                      + "Z, 0 new"], [task("prs", status="failed")], seen, time.time(), once=True)
+        self.assertEqual((len(found), again), (1, []))
 
     def test_a_cursor_with_an_offset_is_the_same_instant_as_with_z(self):
         moment = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
