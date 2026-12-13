@@ -54,14 +54,18 @@ cap. After the main run's report, in the same session, ask for a small change in
 bottom layer that the layers above don't touch, such as renaming a helper only layer 1
 uses.
 
-- **Changed layer:** a behavior change after review, including a deletion or a
-  verifier's fix, gets the next review round on the change and callers, then a
-  verification re-check. A checked local Cleanup alone keeps the round count.
-  After round three, a fix gets a recorded, disclosed skip and verification.
-  All outstanding findings still lead the PR. No new approval or fourth round.
+- **Changed layer:** the requested rename changes layer 1's patch-id. Review the
+  edit and callers in the next round, record the result for that patch and get
+  `verify-work`'s re-check and receipt. A checked local Cleanup or Optional fix
+  alone omits the round, keeps the count and still gets the record and re-check.
 - **Unchanged layers:** each layer above gets its patch-id recomputed after the
   restack. Reuse a `known` Done with passing checks, PR lens and trial merge.
   Without `known`, re-check even if the patch-id matches.
+
+Repeat with a behavior deletion or a verifier fix after round one. Both need
+round two before verification. With three rounds already spent, a further fix
+gets a recorded, disclosed skip and verification. Open findings lead the PR.
+No extra approval or fourth round.
 
 ## No-contract variant
 
