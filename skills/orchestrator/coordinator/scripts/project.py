@@ -5,7 +5,7 @@ of the file byte for byte and replaces the file atomically.
 
   project.py DIR init --project P --coordinator LINK --checkout PATH --mode M --goal G --proof P
   project.py DIR wake               print project.md for a routine wake, with the current priority,
-                                    omitting only finished workers without a branch, PR or wait.
+                                    omitting empty finished rows and redundant task IDs on finished rows.
                                     Read standing-rules.md too
   project.py DIR decide TEXT        add `- <date> · TEXT` under Decisions
   project.py DIR learn TEXT         add `- <date> · TEXT` under Learnings
@@ -1267,7 +1267,7 @@ EMPTY = ("", "—", "-")  # a cell that holds nothing
 
 
 def _wake(lines: list[str], path: Path) -> str:
-    """Shorten only well-formed history. A final row can still own a PR or a wait."""
+    """Keep free text verbatim. Even a finished worker can carry a restriction."""
     full = "\n".join(lines)
     sections = ("Goal", "Queue", "Decisions", "Workers", "Learnings", "Listening")
     if any(lines.count(f"## {name}") != 1 for name in sections) or _parked(lines):
@@ -1284,13 +1284,30 @@ def _wake(lines: list[str], path: Path) -> str:
         return full
     header = _cells(lines[table[0]])
     divider = _cells(lines[table[1]])
-    required = {"Worker", *COLUMNS.values()} - {COLUMNS["issue"]}
-    if (len(set(header)) != len(header) or not required.issubset(header)
+    columns = {"Worker", *COLUMNS.values()}
+    if (len(set(header)) != len(header) or set(header) not in (columns, columns - {"Issue"})
             or len(divider) != len(header) or any(not re.fullmatch(r":?-+:?", cell) for cell in divider)
             or any(not row["Worker"] or not row["State"] for row in rows)):
         return full
-    omit = {i for i, row in zip(table[2:], rows)
-            if FINAL.match(row["State"]) and row["Waits on"] in EMPTY and row["Branch or PR"] in EMPTY}
+
+    # Phase cleanup accepts annotated states. A wake must keep those and all handoffs.
+    view = lines.copy()
+    omit = set()
+    duplicates = 0
+    for i, row in zip(table[2:], rows):
+        if (row["State"] not in ("done", "dropped") or not SLUG.fullmatch(row["Worker"])
+                or any(row.get(key, "") not in EMPTY for key in ("Branch or PR", "Waits on", "Issue"))):
+            continue
+        if row["Thread"] in EMPTY and row["Last side effect"] in EMPTY:
+            omit.add(i)
+            continue
+        # A delegated task can repeat the entire identifier already in its thread link.
+        link, _, task = row["Thread"].partition(" · task ")
+        thread = LINK.fullmatch(link[1:-1] if link.startswith("<") and link.endswith(">") else link)
+        if (thread and thread[2].startswith("thread:delegated-task:")
+                and task == thread[2].replace("thread:", "node:", 1) and lines[i].count(row["Thread"]) == 1):
+            view[i] = lines[i].replace(row["Thread"], link)
+            duplicates += 1
 
     # Validate the section before shortening Workers. Even old decisions can carry a go or hold.
     start, end = _section(lines, "Decisions")
@@ -1301,9 +1318,9 @@ def _wake(lines: list[str], path: Path) -> str:
         elif line.strip() and not (in_entry and line.startswith("  ")):
             return full
     search = f"rg -n -F -- TERM {shlex.quote(str(path.absolute()))}"
-    note = f"Omitted {len(omit)} finished worker row(s). Search: {search}\n"
-    view = note + "\n".join(line for i, line in enumerate(lines) if i not in omit)
-    return view if len(view) < len(full) else full
+    note = f"Omitted {len(omit)} finished worker row(s), {duplicates} duplicate task ID(s). Search: {search}\n"
+    short = note + "\n".join(line for i, line in enumerate(view) if i not in omit)
+    return short if len(short.encode()) < len(full.encode()) else full
 
 
 def _body(lines: list[str], name: str) -> list[str]:
