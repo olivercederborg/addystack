@@ -88,8 +88,7 @@ at a time cap the user or the calling skill set, read `reviewers.fallback`. At t
 first call `task_cancel` with the `taskId`. On `cancel_requested`, wait for the run to
 end with `t3_thread_wait` on `childThreadId` (on another machine, use
 `remoteChild.threadId` and its `environmentId`). If either returns `completed`, skip
-fallback. Use the review already delivered or read that run's final message with
-`t3_thread_read` without waiting for a wake.
+fallback and [use that review](#reading-a-child-or-thread).
 
 Run a configured fallback with the same `task`, `role` and `interactionMode` and its
 own model in the title. Label the round or pass
@@ -141,8 +140,8 @@ machine isn't `reachable`, run the child here and say so in your report.
 - **Waiting**: start with `mode: "async"`. Follow `next` when present. Otherwise,
   if still running, wait directly since local status and wakes can lag. Use
   `t3_thread_wait` with `remoteChild.threadId`, its `environmentId` and
-  `untilDelegatedWorkSettled: true`. Use `t3_thread_read` there for the final
-  message of `resultRun` if still needed.
+  `untilDelegatedWorkSettled: true`. [Read the result](#reading-a-child-or-thread)
+  on that machine.
 - **Report**: write the report path with that machine's home, such as `/home/<user>` on
   Linux, and open it with `ssh <machine> cat <path>`.
 - **Settle**: the child is a top-level thread on that machine, so it shows in its
@@ -187,12 +186,14 @@ the parent agent holding only these, one line per entry, and leaving out an empt
 
 ## Reading a child or thread
 
-Keep one result per task. Use the final result in the wake or the `summary` when
-`workState` is `result_available`. Only on a completion wake that names a task whose
-result you still need, call `task_status` once. Reading the summary or final message
-marks it delivered, even on a status read. Finish any truncated text and ignore
-duplicate notices. For missing details, read the thread. Match the run before using
-its final message, especially after failure or cancellation.
+Use one result per task. Reading a summary or final message marks it delivered,
+even on a status read. Finish truncated text and ignore duplicate notices.
+
+- Use the result in the wake or the `summary` when `workState` is `result_available`.
+- On a completion wake without a result you still need, call `task_status` once.
+- When `task_cancel` or `t3_thread_wait` reports a finished run and you still need
+  its result, read its final message with `t3_thread_read` without waiting for a wake.
+  Match the run (`resultRun` when supplied). If it has no result, report that gap.
 
 `t3_thread_read` returns the newest page by default. Keep the same thread, environment
 and view (`messages` by default, `activity` for commands) across reads.
