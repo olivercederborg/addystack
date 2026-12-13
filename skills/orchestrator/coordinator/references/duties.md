@@ -85,9 +85,9 @@ Skip other wakes.
 2. Name each line it prints in the reply: **missed** with the last good window, the gap,
    and the next run; **paused** as its line records; **unknown** for a task that's off
    with no recorded pause, or that T3 didn't return; **back on** after either;
-   **recovered** once a duty's `last` passes when the outage was first seen. The next
-   successful probe covers a duty's gap from its `last` time, so start no rerun and no
-   timer, and leave a pause to the user.
+   **recovered** once a duty's `last` reaches the missed due time and T3 no longer reports
+   failure. Only successful probes move `last`. Leave pauses to the user. Start no rerun
+   or timer.
 
 **Done when:** each printed line is in the reply.
 

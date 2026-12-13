@@ -566,6 +566,9 @@ class Schedules(Fixture, unittest.TestCase):
         return (f"- Duty prs: scheduled-task:prs · every 2 h · acme/app PRs · until the user ends it · "
                 f"last {stamp or iso(last_ago)[:19] + 'Z'}, 0 new")
 
+    def window(self, at):
+        return ["## Listening", self.duty(stamp=f"2026-12-09T{at}Z")]
+
     def run_schedules(self, *tasks, once=False):
         return self.project("schedules", *(["--once"] if once else []), stdin=json.dumps({"tasks": list(tasks)})).stdout
 
@@ -581,24 +584,77 @@ class Schedules(Fixture, unittest.TestCase):
         # now started; the one 2 h ago left no window, so `last` is from 4 h ago.
         self.listen(self.duty(4 * 3600 - 60))
         self.assertIn("Duty prs: missed, every 2 h · covered through", self.run_schedules(task("prs")))
-        self.assertIn("4 h uncovered · its probe hasn't moved `last`", self.run_schedules(task("prs")))
+        self.assertIn("4 h uncovered · its probe hasn't covered the missed run", self.run_schedules(task("prs")))
         self.listen(self.duty(2 * 3600 - 60))  # the run 2 h ago recorded its window; this run's probe is out
         self.assertEqual(self.run_schedules(task("prs")), "")
+
+    def test_a_probe_started_before_the_notice_can_cover_the_miss(self):
+        # Noon was missed. At 14:01 the 14:00 probe is still out. Its result arrives at 14:02.
+        check = task("prs", next_run="2026-12-09T16:00:00.000Z")
+        now = datetime(2026, 12, 9, 14, 1, tzinfo=timezone.utc).timestamp()
+        missed, seen = project.schedules(self.window("10:00:00"), [check], {}, now, once=True)
+        self.assertIn("Duty prs: missed", missed[0])
+        self.assertEqual(project.schedules(self.window("10:00:00"), [check], seen, now, once=True)[0], [])
+        self.assertIn("missed", project.schedules(self.window("11:59:59"), [check], seen, now + 60)[0][0])
+        good = self.window("14:00:00")
+        self.assertEqual(project.schedules(good, [check], {}, now + 60)[0], [])
+        recovery = ["Duty prs: recovered, every 2 h, covered through 2026-12-09T14:00:00Z"]
+        self.assertEqual(project.schedules(good, [check], seen, now + 118 * 60)[0], recovery)
+        found, cleared = project.schedules(good, [check], seen, now + 119 * 60, once=True)
+        self.assertEqual(found, recovery)
+        self.assertEqual(project.schedules(good, [check], cleared, now + 119 * 60, once=True)[0], [])
+
+    def test_a_late_probe_must_cover_the_missed_due_time_even_inside_the_slack(self):
+        # The noon failure is still T3's latest result during the 14:00 dispatch. Its next
+        # run time moves only when that dispatch finishes. Neither read should move the gap.
+        now = datetime(2026, 12, 9, 14, tzinfo=timezone.utc).timestamp()
+        failed = task("prs", status="failed", next_run="2026-12-09T14:00:00Z")
+        good = task("prs", next_run="2026-12-09T16:00:00Z")
+        missed, seen = project.schedules(self.window("10:00:00"), [failed], {}, now - 60, once=True)
+        self.assertIn("last run failed", missed[0])
+        again, seen = project.schedules(self.window("10:00:00"), [failed], seen, now, once=True)
+        self.assertEqual(again, [])
+        partial = self.window("11:59:59")
+        self.assertEqual(project.schedules(partial, [good], {}, now + 60)[0], [])  # within the detection slack
+        self.assertIn("missed", project.schedules(partial, [good], seen, now + 60)[0][0])
+        quiet, seen = project.schedules(partial, [good], seen, now + 60, once=True)
+        self.assertEqual(quiet, [])
+        covered = self.window("12:00:00")
+        self.assertEqual(project.schedules(covered, [good], seen, now + 120, once=True)[0],
+                         ["Duty prs: recovered, every 2 h, covered through 2026-12-09T12:00:00Z"])
+
+    def test_a_new_failure_extends_the_gap_without_repeating_the_notice(self):
+        now = datetime(2026, 12, 9, 14, 1, tzinfo=timezone.utc).timestamp()
+        check = task("prs", next_run="2026-12-09T16:00:00Z")
+        _, seen = project.schedules(self.window("10:00:00"), [check], {}, now, once=True)
+        failed = task("prs", status="failed", next_run="2026-12-09T18:00:00Z")
+        quiet, seen = project.schedules(self.window("12:00:00"), [failed], seen, now + 7200, once=True)
+        self.assertEqual(quiet, [])
+        # T3 now reports success, but the older probe still falls short of the 16:00 failure.
+        later = task("prs", next_run="2026-12-09T20:00:00Z")
+        found, _ = project.schedules(self.window("15:59:59"), [later], seen, now + 14400)
+        self.assertIn("Duty prs: missed", found[0])
+        self.assertNotIn("hasn't moved", found[0])
+        found, _ = project.schedules(self.window("18:00:00"), [later], seen, now + 14460, once=True)
+        self.assertIn("Duty prs: recovered", found[0])
 
     def test_a_skipped_weekday_run_shows_across_a_weekend_sized_schedule(self):
         # Review r2: Monday to Friday at 08:00, Tuesday's run skipped, Wednesday's just started.
         weekdays = {"type": "fixed_time", "timeOfDay": "08:00", "weekdays": [1, 2, 3, 4, 5]}
-        sys.path.insert(0, str(SCRIPT.parent))
         wednesday = datetime(2026, 12, 9, 8, 1).timestamp()
         monday, tuesday = (datetime(2026, 12, d, 8, 0, 5).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                            for d in (7, 8))
         lines = lambda stamp: ["## Listening", f"- Duty prs: scheduled-task:prs · last {stamp}, 0 new"]
-        found, _ = project.schedules(lines(monday), [task("prs", schedule=weekdays)], {}, wednesday)
+        thursday = datetime(2026, 12, 10, 8).astimezone(timezone.utc).isoformat()
+        check = task("prs", schedule=weekdays, next_run=thursday)
+        found, seen = project.schedules(lines(monday), [check], {}, wednesday, once=True)
         self.assertEqual(len(found), 1)
         self.assertIn("missed, Mon/Tue/Wed/Thu/Fri 08:00", found[0])
-        self.assertEqual(project.schedules(lines(tuesday), [task("prs", schedule=weekdays)], {}, wednesday)[0], [])
+        self.assertEqual(project.schedules(lines(tuesday), [check], {}, wednesday)[0], [])
+        self.assertEqual(project.schedules(lines(tuesday), [check], seen, wednesday, once=True)[0],
+                         [f"Duty prs: recovered, Mon/Tue/Wed/Thu/Fri 08:00, covered through {tuesday}"])
 
-    def test_a_recovery_needs_last_to_pass_where_the_outage_began(self):
+    def test_a_task_back_on_after_a_pause_needs_a_new_probe(self):
         # Review r2: an outage that turned off and on again, or the same `last` written with an offset, or a
         # non-duty task back on that hasn't run, isn't a recovery.
         stamp = (datetime.now(timezone.utc) - timedelta(minutes=10)).replace(microsecond=0)
@@ -609,7 +665,7 @@ class Schedules(Fixture, unittest.TestCase):
         self.assertEqual(found, [f"Duty prs: back on, every 2 h · next run {task('prs')['nextRunAt']}"])
         self.assertEqual(project.schedules(lines(z), [task("prs")], seen, now)[0],
                          ["Duty prs: back on, every 2 h · waiting for a probe to move `last`"])
-        # Review r3: a probe from before the outage was seen may finish later; it isn't a recovery.
+        # Review r3: a probe from before the task came back on may finish later. Keep waiting.
         self.assertEqual(project.schedules(lines(iso(300)[:19] + "Z"), [task("prs")], seen, now + 1, once=True)[0], [])
         offset = stamp.astimezone(timezone(timedelta(hours=1))).isoformat()
         self.assertNotIn("recovered", " ".join(project.schedules(lines(offset), [task("prs")], seen, now, once=True)[0]))
@@ -703,19 +759,24 @@ class Schedules(Fixture, unittest.TestCase):
                                                   "read it with its projectId, or it was deleted\n")
 
     def test_once_names_each_outage_and_its_recovery_one_time_and_keeps_the_cursor(self):
-        self.listen(self.duty(600))
-        failing = task("prs", status="failed")
+        self.listen(self.duty(2 * 3600 + 1200))
+        failing = task("prs", status="failed", next_run=600)
+        succeeded = task("prs", next_run=600 - 7200)
         self.assertIn("Duty prs: missed", self.run_schedules(failing, once=True))
         self.assertEqual(self.run_schedules(failing, once=True), "")  # the same outage: quiet
         self.assertIn("Duty prs: missed", self.run_schedules(failing))  # status still shows it
-        # Review r1: the next run counts as succeeded once it starts, before its probe moves `last`.
-        self.assertEqual(self.run_schedules(task("prs"), once=True), "")
-        self.assertIn("its probe hasn't moved `last`", self.run_schedules(task("prs")))
-        self.listen(self.duty(-2))  # a probe started after the outage was seen moved `last`; schedules never does
+        # The next dispatch succeeded, but its probe has yet to report.
+        self.assertEqual(self.run_schedules(succeeded, once=True), "")
+        self.assertIn("its probe hasn't covered the missed run", self.run_schedules(succeeded))
+        self.listen(self.duty(600))  # delayed result for the window ending ten minutes ago
+        store = self.dir / "schedules.json"
+        saved = store.read_bytes()
+        self.assertIn("Duty prs: recovered", self.run_schedules(succeeded))
+        self.assertEqual(store.read_bytes(), saved)
         written = self.text()
-        out = self.run_schedules(task("prs"), once=True)
+        out = self.run_schedules(succeeded, once=True)
         self.assertRegex(out, r"^Duty prs: recovered, every 2 h, covered through \S+Z\n$")
-        self.assertEqual(self.run_schedules(task("prs"), once=True), "")
+        self.assertEqual(self.run_schedules(succeeded, once=True), "")
         self.assertEqual(self.text(), written)
 
     def test_status_reads_never_write_and_bad_input_is_refused(self):
