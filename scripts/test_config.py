@@ -218,6 +218,13 @@ class Validate(unittest.TestCase):
             Issue("roles.owner.options.reasoningEffort", "claudeAgent takes effort, not reasoningEffort"),
         ])
 
+    def test_a_driver_of_the_wrong_type_reports_instead_of_crashing(self):
+        for driver, kind in ((["codex"], "array"), ({"id": "codex"}, "object"), (None, "null")):
+            with self.subTest(driver=driver):
+                target = {"driverKind": driver, "model": "gpt-6.3-astra", "options": {"effort": "high"}}
+                self.assertEqual(self.issues({"roles": {"owner": target}}),
+                                 [Issue("roles.owner.driverKind", f"expected string, got {kind}")])
+
     def test_the_fallback_reviewer_is_a_target_or_null(self):
         self.assertEqual(self.issues({"reviewers": {"fallback": None}}), [])
         self.assertEqual(self.issues({"reviewers": {"fallback": "gemini-4-neon"}}),

@@ -341,7 +341,9 @@ def _wrong_effort(data: Any) -> List[Issue]:
     for section in _TARGET_SECTIONS:
         targets = data.get(section) if isinstance(data, dict) else None
         for name, target in (targets.items() if isinstance(targets, dict) else ()):
-            effort = _EFFORT.get(target.get("driverKind")) if isinstance(target, dict) else None
+            driver = target.get("driverKind") if isinstance(target, dict) else None
+            # A driver of the wrong type is the schema's issue to report, not a lookup.
+            effort = _EFFORT.get(driver) if isinstance(driver, str) else None
             options = target.get("options") if effort else None
             for other in (set(_EFFORT.values()) - {effort} if isinstance(options, dict) else ()):
                 if other in options:
