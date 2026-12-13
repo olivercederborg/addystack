@@ -305,6 +305,234 @@ class Reviewed(unittest.TestCase):
         self.assertEqual(failed.stdout, "")
 
 
+
+# A fake GitHub that keeps its state in $REMOTE between calls: the PR's head (each read takes
+# the next of `heads` while more remain), its thread replies, PR comments and reviews, writes
+# that fail once (`fail`), and a log of each head read and write in order.
+REMOTE_GH = r"""#!/usr/bin/env python3
+import json, os, re, subprocess, sys
+path = os.environ["REMOTE"]
+s = json.load(open(path))
+argv = sys.argv[1:]
+a = " ".join(argv)
+
+def log(entry):
+    s["log"].append(entry)
+    json.dump(s, open(path, "w"))
+
+def out(doc):
+    if "--jq" in argv:
+        # gh prints each result compact, one per line, when stdout isn't a terminal.
+        sys.exit(subprocess.run(["jq", "-rc", argv[argv.index("--jq") + 1]], input=json.dumps(doc), text=True).returncode)
+    print(json.dumps(doc))
+
+def fails(kind):
+    if kind in s["fail"]:
+        s["fail"].remove(kind)
+        log("failed " + kind)
+        sys.exit("HTTP 502: Bad Gateway")
+
+def review(n):
+    return next(r for r in s["reviews"] if r["id"] == int(n))
+
+reply = re.fullmatch(r"api --method POST repos/o/r/pulls/7/comments/(\d+)/replies -F body=@(\S+) --jq \.html_url", a)
+one = re.fullmatch(r"api repos/o/r/pulls/7/reviews/(\d+) --jq .*", a, re.S)
+submit = re.fullmatch(r"api --method POST repos/o/r/pulls/7/reviews/(\d+)/events -f event=COMMENT --jq .*", a, re.S)
+discard = re.fullmatch(r"api --method DELETE repos/o/r/pulls/7/reviews/(\d+) --jq .*", a, re.S)
+if a.startswith("repo view"):
+    print("o/r")
+elif a.startswith("pr view 7 --json headRefOid"):
+    if s.get("head_fails"):
+        log("head failed")
+        sys.exit("HTTP 502: Bad Gateway")
+    head = s["heads"].pop(0) if len(s["heads"]) > 1 else s["heads"][0]
+    log("head " + head)
+    print(head)
+elif a.startswith("api --paginate repos/o/r/pulls/7/files"):
+    log("files")
+    out([{"filename": "a.ts", "patch": s["patch"]}])
+elif a.startswith("api --paginate repos/o/r/pulls/7/comments"):
+    out(s["comments"])
+elif a.startswith("api --paginate repos/o/r/issues/7/comments"):
+    out(s["issue_comments"])
+elif reply:
+    fails("reply")
+    comment = {"id": 100 + len(s["comments"]), "in_reply_to_id": int(reply[1]), "body": open(reply[2]).read()}
+    comment["html_url"] = f"https://github.com/o/r/pull/7#discussion_r{comment['id']}"
+    s["comments"].append(comment)
+    log(f"reply to {reply[1]}")
+    out(comment)
+elif a.startswith("pr comment 7 --body-file "):
+    fails("comment")
+    comment = {"body": open(argv[-1]).read(), "html_url": f"https://github.com/o/r/pull/7#issuecomment-{len(s['issue_comments'])}"}
+    s["issue_comments"].append(comment)
+    log("comment")
+    print(comment["html_url"])
+elif a.startswith("api --method POST repos/o/r/pulls/7/reviews --input "):
+    if any(r["state"] == "PENDING" for r in s["reviews"]):
+        log("refused review")
+        sys.exit("HTTP 422: User can only have one pending review per pull request")
+    fails("review")
+    payload = json.load(open(argv[argv.index("--input") + 1]))
+    state = {"APPROVE": "APPROVED", "COMMENT": "COMMENTED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}.get(payload.get("event"), "PENDING")
+    number = 1 + max([r["id"] for r in s["reviews"]] + [0])
+    s["reviews"].append({"id": number, "state": state, "commit_id": payload["commit_id"], "body": payload.get("body", ""),
+                         "comments": payload["comments"], "user": {"login": "reviewer"},
+                         "html_url": f"https://github.com/o/r/pull/7#pullrequestreview-{number}"})
+    log(f"create review {number} {state}")
+    out(review(number))
+elif a.startswith("api repos/o/r/pulls/7/reviews --jq"):
+    out(s["reviews"])
+elif one:
+    out(review(one[1]))
+elif submit:
+    fails("submit")
+    review(submit[1])["state"] = "COMMENTED"
+    log(f"submit review {submit[1]}")
+    out(review(submit[1]))
+elif discard:
+    s["reviews"].remove(review(discard[1]))
+    log(f"discard review {discard[1]}")
+    out({"state": "PENDING"})
+else:
+    sys.exit(f"unexpected: gh {a}")
+"""
+
+
+class Publish(unittest.TestCase):
+    """Writes against the fake GitHub, sending for real: a write that rests on code reviewed at a
+    SHA goes out once while the head is still there, and nothing goes out when it moved or can't be
+    read. A pending review the head moved under stays for a re-check, and a resent batch skips
+    what already went out."""
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(subprocess.run, ["rm", "-rf", str(self.tmp)])
+        (self.tmp / "bin").mkdir()
+        (self.tmp / "bin" / "gh").write_text(REMOTE_GH)
+        (self.tmp / "bin" / "gh").chmod(0o755)
+        (self.tmp / "drafts.json").write_text(json.dumps([{"path": "a.ts", "line": 3, "body_file": "d1.md"}]))
+        for name, body in {"d1.md": "Why does this retry forever?\n", "body.md": "Two notes.\n",
+                           "r10.md": "Fixed in abc.\n", "r11.md": "Kept: the cap is the vendor's.\n",
+                           "r12.md": "Tracked in a follow-up.\n"}.items():
+            (self.tmp / name).write_text(body)
+        self.remote(heads=["abc"], fail=[], patch=PATCH, comments=[], issue_comments=[], reviews=[])
+
+    def remote(self, **changes):
+        path = self.tmp / "remote.json"
+        state = {**(json.loads(path.read_text()) if path.exists() else {}), **changes, "log": []}
+        path.write_text(json.dumps(state))
+
+    def state(self):
+        return json.loads((self.tmp / "remote.json").read_text())
+
+    def run_script(self, *args):
+        args = [str(self.tmp / arg) if (self.tmp / arg).is_file() else arg for arg in args]
+        return subprocess.run([str(SCRIPT), *args], capture_output=True, text=True,
+                              env={**os.environ, "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}",
+                                   "REMOTE": str(self.tmp / "remote.json"), "DRY_RUN": ""})
+
+    def test_an_unchanged_head_posts_each_write_once(self):
+        review = self.run_script("review", "7", "abc", "drafts.json")
+        self.assertEqual((review.returncode, review.stdout.splitlines()[-1]),
+                         (0, "https://github.com/o/r/pull/7#pullrequestreview-1"), review.stderr)
+        # The head is read after the anchors and right before each of the review's two writes.
+        self.assertEqual(self.state()["log"],
+                         ["files", "head abc", "create review 1 PENDING", "head abc", "submit review 1", "head abc"])
+        [posted] = self.state()["reviews"]
+        self.assertEqual((posted["state"], posted["commit_id"], posted["comments"]),
+                         ("COMMENTED", "abc", [{"path": "a.ts", "line": 3, "side": "RIGHT",
+                                                "body": "Why does this retry forever?\n"}]))
+        for args in (("approve", "7", "abc", "", "body.md"), ("review", "7", "abc", "drafts.json", "REQUEST_CHANGES", "body.md")):
+            with self.subTest(args[0]):
+                self.assertEqual(self.run_script(*args).returncode, 0)
+        self.assertEqual([r["state"] for r in self.state()["reviews"]], ["COMMENTED", "APPROVED", "CHANGES_REQUESTED"])
+        for _ in range(2):
+            self.assertEqual(self.run_script("reply", "7", "10", "r10.md", "abc").returncode, 0)
+            self.assertEqual(self.run_script("comment", "7", "body.md", "abc").returncode, 0)
+        # The second run of each found its body already posted and sent nothing.
+        self.assertEqual(([c["body"] for c in self.state()["comments"]], [c["body"] for c in self.state()["issue_comments"]]),
+                         (["Fixed in abc.\n"], ["Two notes.\n"]))
+
+    def test_a_head_that_moved_or_cannot_be_read_sends_nothing(self):
+        writes = [("review", "7", "abc", "drafts.json"), ("review", "7", "abc", "drafts.json", "COMMENT", "body.md"),
+                  ("approve", "7", "abc", "drafts.json"), ("reply", "7", "10", "r10.md", "abc"),
+                  ("comment", "7", "body.md", "abc")]
+        for heads, head_fails, says in ((["def"], False, "the head moved from abc to def, so nothing was sent"),
+                                        (["abc"], True, "couldn't read #7's head, so nothing was sent")):
+            for args in writes:
+                with self.subTest(args[:1] + args[4:], heads=heads):
+                    self.remote(heads=heads, head_fails=head_fails)
+                    result = self.run_script(*args)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(says, result.stderr)
+                    state = self.state()
+                    self.assertEqual((state["reviews"], state["comments"], state["issue_comments"]), ([], [], []))
+                    # The anchors were read before the head: the check runs after everything is ready.
+                    self.assertTrue(all(entry in ("files", "head def", "head failed") for entry in state["log"]), state["log"])
+                    self.assertTrue(state["log"][-1].startswith("head"), state["log"])
+
+    def test_a_head_that_moves_between_the_reviews_two_writes_leaves_it_pending(self):
+        self.remote(heads=["abc", "def"])
+        result = self.run_script("review", "7", "abc", "drafts.json")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("pending review 1 stays unsent at abc; re-check its drafts, then post them again after "
+                      "github.sh discard 7 1", result.stderr)
+        self.assertEqual([(r["id"], r["state"]) for r in self.state()["reviews"]], [(1, "PENDING")])
+        # Nothing submits it at its stale commit, and no second review stacks up beside it.
+        self.assertEqual(self.run_script("submit", "7", "1").returncode, 1)
+        blocked = self.run_script("review", "7", "def", "drafts.json")
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn('"id":1', blocked.stderr.replace(" ", ""))
+        self.assertEqual(self.run_script("discard", "7", "1").returncode, 0)
+        self.assertEqual(self.run_script("review", "7", "def", "drafts.json").returncode, 0)
+        self.assertEqual([(r["state"], r["commit_id"]) for r in self.state()["reviews"]], [("COMMENTED", "def")])
+
+    def test_a_failure_between_the_reviews_two_writes_resumes_once(self):
+        self.remote(fail=["submit"])
+        result = self.run_script("review", "7", "abc", "drafts.json")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pending review 1 holds the drafts unsent", result.stderr)
+        self.assertEqual(self.run_script("review", "7", "abc", "drafts.json").returncode, 1)
+        for says in ("https://github.com/o/r/pull/7#pullrequestreview-1\n",
+                     "review 1 is already COMMENTED: https://github.com/o/r/pull/7#pullrequestreview-1\n"):
+            submitted = self.run_script("submit", "7", "1")
+            self.assertEqual((submitted.returncode, submitted.stdout), (0, says), submitted.stderr)
+        self.assertEqual([(r["id"], r["state"]) for r in self.state()["reviews"]], [(1, "COMMENTED")])
+        self.assertEqual(self.state()["log"].count("submit review 1"), 1)
+
+    def test_a_partly_sent_batch_resends_without_duplicates(self):
+        batch = [("10", "r10.md"), ("11", "r11.md"), ("12", "r12.md")]
+        # The second reply meets a head that moved, or a failed write.
+        for heads, fail in ((["abc", "abc", "def"], []), (["abc"], ["reply"])):
+            with self.subTest(fail=fail):
+                self.remote(heads=heads, fail=[], comments=[])
+                self.assertEqual(self.run_script("reply", "7", "10", "r10.md", "abc").returncode, 0)
+                self.remote(fail=fail)
+                # The batch stops at its first refusal or failure, with one reply out.
+                self.assertNotEqual(self.run_script("reply", "7", "11", "r11.md", "abc").returncode, 0)
+                self.assertEqual([c["in_reply_to_id"] for c in self.state()["comments"]], [10])
+                # After the re-check, the same drafts go out again at the head now there.
+                head = self.state()["heads"][0]
+                for thread, body in batch:
+                    self.assertEqual(self.run_script("reply", "7", thread, body, head).returncode, 0)
+                self.assertEqual(sorted(c["in_reply_to_id"] for c in self.state()["comments"]), [10, 11, 12])
+
+    def test_a_reply_without_a_sha_never_reads_the_head(self):
+        self.remote(head_fails=True)
+        result = self.run_script("reply", "7", "10", "r11.md")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state()["log"], ["reply to 10"])
+
+    def test_a_head_that_moves_during_the_send_exits_3_and_a_resend_is_refused(self):
+        self.remote(heads=["abc", "def"])
+        result = self.run_script("approve", "7", "abc")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("sent at abc, but the head is now def; re-check what went out against it", result.stderr)
+        self.assertEqual(self.run_script("approve", "7", "abc").returncode, 1)
+        self.assertEqual([r["state"] for r in self.state()["reviews"]], ["APPROVED"])
+
+
 BRANCH_GH = r"""#!/usr/bin/env python3
 import sys
 a = " ".join(sys.argv[1:])

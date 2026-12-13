@@ -8,14 +8,16 @@
 #   github.sh head N                      the PR's head commit SHA
 #   github.sh target [N]                  the diff the merge gate checks, its verdict, and the branch's last one
 #   github.sh target --branch B [--parent P]  the same for a branch with no PR, against P or the default branch
-#   github.sh reply N COMMENT_ID FILE     reply to a thread (its first comment's replyTo id)
-#   github.sh comment N FILE              a PR comment
+#   github.sh reply N COMMENT_ID FILE [SHA]  reply to a thread (its first comment's replyTo id)
+#   github.sh comment N FILE [SHA]        a PR comment
 #   github.sh request N LOGIN...          request each login's review of the PR
 #   github.sh resolve THREAD_ID           resolve a review thread
 #   github.sh anchors N DRAFTS.json       label each draft's lines changed, context only, or outside the diff
 #   github.sh review N SHA DRAFTS.json [EVENT BODY]  post inline comments as one review; EVENT is
 #                                         COMMENT or REQUEST_CHANGES, with BODY as the review's body
 #   github.sh approve N SHA [DRAFTS.json [BODY]]  approve the head, with any inline comments and a body
+#   github.sh submit N REVIEW_ID          post a pending review this script created, at its own commit
+#   github.sh discard N REVIEW_ID         delete a pending review, which nobody else sees
 #   github.sh dismiss N REVIEW_ID FILE    dismiss a review, with FILE as the message
 #   github.sh viewer                      the login gh posts as, such as an App's <slug>[bot]
 #   github.sh reviewed N [LOGIN]          the viewer's, or LOGIN's, latest review but a bare thread reply:
@@ -25,13 +27,55 @@
 #
 # DRAFTS.json: [{"path": "src/a.ts", "line": 42, "side": "RIGHT", "body_file": "d1.md"}],
 # with optional "start_line" and "start_side" for a range. DRY_RUN=1 prints each write
-# instead of sending it.
+# instead of sending it. review, approve, and a reply or comment given a SHA send nothing
+# unless the PR's head is still that SHA, and submit unless it's still the review's own; each
+# exits 3 when the head moved while it sent. A reply or comment whose exact body is already
+# there isn't sent again.
 set -euo pipefail
 
-usage() { grep -v '^# Copy of ' "$0" | sed -n '2,28p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { grep -v '^# Copy of ' "$0" | sed -n '2,33p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
 repo() { gh repo view --json owner,name --jq '.owner.login + "/" + .name'; }
 send() {
   if [ "${DRY_RUN:-}" = 1 ]; then printf 'DRY_RUN:'; printf ' %q' "$@"; echo; else "$@"; fi
+}
+
+# Right before a write that rests on code reviewed at $2: exit 1, sending nothing, unless
+# PR $1's head is still $2. A head it can't read counts as moved.
+at_head() {
+  local head
+  if ! head=$("$0" head "$1") || [ -z "$head" ]; then
+    echo "couldn't read #$1's head, so nothing was sent" >&2; exit 1
+  fi
+  if [ "$head" != "$2" ]; then
+    echo "the head moved from $2 to $head, so nothing was sent; re-check against it first" >&2; exit 1
+  fi
+}
+
+# Right after that write: no check closes the gap between the last read and GitHub storing
+# the write, so read the head again, and exit 3 when it moved: what went out needs a re-check
+# against the new head, and resending it would be refused or skipped anyway.
+sent_at() {
+  [ "${DRY_RUN:-}" = 1 ] && return 0
+  local head
+  if ! head=$("$0" head "$1" 2>/dev/null); then
+    echo "sent; couldn't re-read #$1's head to confirm it's still $2" >&2; return 0
+  fi
+  [ "$head" = "$2" ] && return 0
+  echo "sent at $2, but the head is now $head; re-check what went out against it" >&2
+  exit 3
+}
+
+# The URL of a comment already carrying FILE ($1)'s body, from {body, html_url} lines on
+# stdin; exit 1 when none does. A retried batch then skips what went out the first time.
+posted() {
+  python3 -c '
+import json, sys
+body = open(sys.argv[1]).read().replace("\r\n", "\n").strip()
+for line in filter(str.strip, sys.stdin):
+    comment = json.loads(line)
+    if (comment.get("body") or "").replace("\r\n", "\n").strip() == body:
+        print(comment["html_url"]); sys.exit(0)
+sys.exit(1)' "$1"
 }
 
 # The review body: the draft comments (none without DRAFTS.json), `event` when given, and
@@ -255,12 +299,27 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
     fi
     ;;
   reply)
-    [ $# = 3 ] || usage
-    send gh api --method POST "repos/$(repo)/pulls/$1/comments/$2/replies" -F body=@"$3" --jq .html_url
+    { [ $# = 3 ] || [ $# = 4 ]; } && [[ $2 =~ ^[0-9]+$ ]] || usage
+    slug=$(repo)
+    # One assignment per line, so a failed read stops before anything is sent.
+    replies=$(gh api --paginate "repos/$slug/pulls/$1/comments" --jq ".[] | select(.in_reply_to_id == $2) | {body, html_url}")
+    if url=$(printf '%s\n' "$replies" | posted "$3"); then
+      echo "already posted: $url"; exit 0
+    fi
+    [ $# = 3 ] || at_head "$1" "$4"
+    send gh api --method POST "repos/$slug/pulls/$1/comments/$2/replies" -F body=@"$3" --jq .html_url
+    [ $# = 3 ] || sent_at "$1" "$4"
     ;;
   comment)
-    [ $# = 2 ] || usage
+    [ $# = 2 ] || [ $# = 3 ] || usage
+    slug=$(repo)
+    comments=$(gh api --paginate "repos/$slug/issues/$1/comments" --jq '.[] | {body, html_url}')
+    if url=$(printf '%s\n' "$comments" | posted "$2"); then
+      echo "already posted: $url"; exit 0
+    fi
+    [ $# = 2 ] || at_head "$1" "$3"
     send gh pr comment "$1" --body-file "$2"
+    [ $# = 2 ] || sent_at "$1" "$3"
     ;;
   request)
     [ $# -ge 2 ] || usage
@@ -327,13 +386,16 @@ PY
     # post leaves no pending review to block the next one.
     if [ $# = 5 ]; then
       review_payload "$2" "$3" "$event" "$5" > "$payload"
+      at_head "$1" "$2"
       if [ "${DRY_RUN:-}" = 1 ]; then
         echo "DRY_RUN: post a review on $slug#$1 with event=$event and the body in $5:"; cat "$payload"; echo; exit 0
       fi
       gh api --method POST "repos/$slug/pulls/$1/reviews" --input "$payload" --jq .html_url
+      sent_at "$1" "$2"
       exit
     fi
     review_payload "$2" "$3" > "$payload"
+    at_head "$1" "$2"
     if [ "${DRY_RUN:-}" = 1 ]; then
       echo "DRY_RUN: create a pending review on $slug#$1, then submit it with event=COMMENT:"
       cat "$payload"; echo; exit 0
@@ -342,27 +404,44 @@ PY
     # body posts only the inline comments.
     if ! id=$(gh api --method POST "repos/$slug/pulls/$1/reviews" --input "$payload" --jq .id); then
       echo "creating the review failed; an existing pending review blocks a new one:" >&2
-      gh api "repos/$slug/pulls/$1/reviews" --jq '.[] | select(.state == "PENDING") | {id, user: .user.login}' >&2
-      echo "show it to the user, who decides what happens to it" >&2
+      gh api "repos/$slug/pulls/$1/reviews" --jq '.[] | select(.state == "PENDING") | {id, user: .user.login, commit_id}' >&2
+      echo "submit or discard one this script reported creating; show any other to the user, who decides" >&2
+      exit 1
+    fi
+    echo "pending review $id holds the drafts unsent" >&2
+    # The head can move between the two writes; then the review stays pending for a re-check.
+    "$0" submit "$1" "$id"
+    ;;
+  submit)
+    [ $# = 2 ] && [[ $2 =~ ^[0-9]+$ ]] || usage
+    slug=$(repo)
+    review=$(gh api "repos/$slug/pulls/$1/reviews/$2" --jq '"\(.state) \(.commit_id) \(.html_url)"')
+    read -r state sha url <<< "$review"
+    if [ "$state" != PENDING ]; then echo "review $2 is already $state: $url"; exit 0; fi
+    if ! (at_head "$1" "$sha"); then
+      echo "pending review $2 stays unsent at $sha; re-check its drafts, then post them again" \
+        "after github.sh discard $1 $2" >&2
       exit 1
     fi
     # Submitting with COMMENT and no body posts only the inline comments.
-    gh api --method POST "repos/$slug/pulls/$1/reviews/$id/events" -f event=COMMENT --jq .html_url
+    send gh api --method POST "repos/$slug/pulls/$1/reviews/$2/events" -f event=COMMENT --jq .html_url
+    sent_at "$1" "$sha"
+    ;;
+  discard)
+    [ $# = 2 ] && [[ $2 =~ ^[0-9]+$ ]] || usage
+    send gh api --method DELETE "repos/$(repo)/pulls/$1/reviews/$2" --jq .state
     ;;
   approve)
     [ $# -ge 2 ] && [ $# -le 4 ] || usage
-    head=$("$0" head "$1")
-    if [ "$head" != "$2" ]; then
-      echo "the head moved from $2 to $head; re-check the review against it before approving" >&2
-      exit 1
-    fi
     [ -z "${3:-}" ] || "$0" anchors "$1" "$3"
     slug=$(repo); payload=$(mktemp)
     review_payload "$2" "${3:-}" APPROVE "${4:-}" > "$payload"
+    at_head "$1" "$2"
     if [ "${DRY_RUN:-}" = 1 ]; then
       echo "DRY_RUN: approve $slug#$1 at $2:"; cat "$payload"; echo; exit 0
     fi
     gh api --method POST "repos/$slug/pulls/$1/reviews" --input "$payload" --jq .html_url
+    sent_at "$1" "$2"
     ;;
   dismiss)
     [ $# = 3 ] || usage
