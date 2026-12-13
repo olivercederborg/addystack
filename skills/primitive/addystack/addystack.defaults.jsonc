@@ -27,7 +27,7 @@
   "coordinator": { "statusPage": false },
   // The T3 target each role runs on, which t3-delegation's Roles and Reviewers name.
   "roles": {
-    "coordinator": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
+    "project": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
     "owner": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
     "writer": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "medium" } },
     "hardWriter": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "xhigh" } },

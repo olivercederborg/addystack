@@ -195,11 +195,11 @@ class Validate(unittest.TestCase):
         ])
 
     def test_a_role_takes_a_whole_target(self):
-        self.assertEqual(self.issues({"roles": {"coordinator": {"model": "gpt-6.3-astra"}, "owner": None,
+        self.assertEqual(self.issues({"roles": {"project": {"model": "gpt-6.3-astra"}, "owner": None,
                                                 "planner": ASTRA}}), [
             Issue("roles.coordinator.driverKind", "missing"),
             Issue("roles.owner", "expected object, got null"),
-            Issue("roles.planner", "unknown key; expected one of coordinator, owner, writer, hardWriter, architect"),
+            Issue("roles.planner", "unknown key; expected one of project, owner, writer, hardWriter, architect"),
         ])
 
     def test_a_reviewer_row_stays_on_its_provider(self):
@@ -212,7 +212,7 @@ class Validate(unittest.TestCase):
         codex = {**ASTRA, "options": {"effort": "high"}}
         claude = {**OPUS, "options": {"effort": "high", "reasoningEffort": "max", "fastMode": False}}
         gemini = {"driverKind": "antigravity", "model": "gemini-4-neon", "options": {"effort": "high"}}
-        self.assertEqual(self.issues({"roles": {"coordinator": codex, "owner": claude},
+        self.assertEqual(self.issues({"roles": {"project": codex, "owner": claude},
                                       "reviewers": {"fallback": gemini}}), [
             Issue("roles.coordinator.options.effort", "codex takes reasoningEffort, not effort"),
             Issue("roles.owner.options.reasoningEffort", "claudeAgent takes effort, not reasoningEffort"),
@@ -329,7 +329,7 @@ class Merge(Workspace):
     def test_roles_default_to_the_kits_targets(self):
         resolved = self.merge()
         self.assertEqual(resolved["roles"], {
-            "coordinator": {**OPUS, "options": {"effort": "high"}},
+            "project": {**OPUS, "options": {"effort": "high"}},
             "owner": {**OPUS, "options": {"effort": "high"}},
             "writer": {**OPUS, "options": {"effort": "medium"}},
             "hardWriter": {**OPUS, "options": {"effort": "xhigh"}},
@@ -342,10 +342,10 @@ class Merge(Workspace):
         })
 
     def test_a_role_a_user_sets_replaces_its_whole_target_and_no_other(self):
-        resolved = self.merge(Layer("user", self.dir, {"roles": {"coordinator": ASTRA}}))
-        self.assertEqual(resolved["roles"]["coordinator"], ASTRA)
-        self.assertEqual({name: target for name, target in resolved["roles"].items() if name != "coordinator"},
-                         {name: target for name, target in self.merge()["roles"].items() if name != "coordinator"})
+        resolved = self.merge(Layer("user", self.dir, {"roles": {"project": ASTRA}}))
+        self.assertEqual(resolved["roles"]["project"], ASTRA)
+        self.assertEqual({name: target for name, target in resolved["roles"].items() if name != "project"},
+                         {name: target for name, target in self.merge()["roles"].items() if name != "project"})
         self.assertEqual(resolved["reviewers"], self.merge()["reviewers"])
 
     def test_repo_rules_concatenate_in_layer_order(self):
@@ -424,7 +424,7 @@ class Resolve(Workspace):
         self.assertEqual(resolved["kit"], str(KIT))
         self.assertEqual(resolved["policy"]["defaults"]["pushVia"], "git")
         self.assertEqual(resolved["hooks"]["enable"], [])
-        self.assertEqual(resolved["roles"]["coordinator"], ASTRA)
+        self.assertEqual(resolved["roles"]["project"], ASTRA)
         self.assertEqual(resolved["roles"]["architect"], DEFAULTS.data["roles"]["architect"])
 
 

@@ -29,7 +29,7 @@
   // runs project threads, PR owners, and writers on GPT 6.3 Astra. Architect's third sketch
   // stays on the kit's model, and the Claude reviewer gives Astra's work its second opinion.
   "roles": {
-    "coordinator": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
+    "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
     "owner": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
     "writer": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "medium" } },
     "hardWriter": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "xhigh" } }
