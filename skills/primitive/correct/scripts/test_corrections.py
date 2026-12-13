@@ -60,6 +60,9 @@ def build_db(path):
             message("thread:import:a", "2026-12-02T12:00:00.000Z", "typed here as the thread was created"),
             message("thread:import:a", "2026-12-03T09:00:00.000Z", "typed here a day later"),
             message("thread:import:a", "2026-12-03T09:05:00.000Z", "Owner report: done", "agent"),
+            # The thread's id plus a suffix that isn't a history index.
+            message("thread:import:a", "2026-12-03T09:10:00.000Z", "typed here under a prefixed id",
+                    message_id="thread:import:a:continue"),
             message("import:codex:s1", "2026-11-01T09:00:00.000Z", "typed in a native session here",
                     message_id="import:codex:s1:000000"),
         ])
@@ -117,24 +120,25 @@ class CorrectionsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("no project", result.stderr)
 
-    def test_projects_count_typed_messages_apart_from_imported_history(self):
+    def test_projects_count_typed_messages_apart_from_moved_history(self):
         self.assertEqual(self.rows("projects"), [
-            ["p-moved", "moved", "/repos/moved", "3", "3"],
+            ["p-moved", "moved", "/repos/moved", "4", "3"],
             ["p-skills-1", "skills", "/repos/skills", "1", "0"],
             ["p-skills-2", "skills", "/work/skills", "0", "0"],
             ["p-strict", "strict", "/repos/strict", "3", "0"],
         ])
 
-    def test_messages_skip_imported_history_and_keep_what_was_typed_here(self):
+    def test_messages_skip_moved_history_and_keep_what_was_typed_here(self):
         # Nothing from the other machine is matched, and no clock is trusted: every message
         # the move brought is unverified, whatever its time.
         self.assertEqual([row[:2] + row[3:] for row in self.rows("messages", "--project", "moved")], [
             ["2026-11-01T09:00:00.000Z", "import:codex:s1", "typed in a native session here"],
             ["2026-12-02T12:00:00.000Z", "thread:import:a", "typed here as the thread was created"],
             ["2026-12-03T09:00:00.000Z", "thread:import:a", "typed here a day later"],
+            ["2026-12-03T09:10:00.000Z", "thread:import:a", "typed here under a prefixed id"],
         ])
 
-    def test_imported_history_stays_out_of_since_and_grep(self):
+    def test_moved_history_stays_out_of_since_and_grep(self):
         self.assertEqual(self.rows("messages", "--project", "moved", "--since", "2026-11-15", "--grep", "other machine|brief|scheduled"), [])
 
     def test_each_project_count_matches_its_messages(self):
