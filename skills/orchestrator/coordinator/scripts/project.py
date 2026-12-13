@@ -1520,7 +1520,8 @@ def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once:
     starts and an older probe may still finish; until then a duty back on after a pause
     stays pending. A non-duty task recovers from a miss once its last run succeeded. A task
     on again after a pause or an unknown is back on, dated then; T3 keeps its status from
-    before, so only a new status or, for a duty, a missed run after that date counts. These
+    before, so only a run since, which moves its next run time, or for a duty a missed run
+    after that date, counts. These
     are estimates from T3's latest run alone: a miss a non-duty task's next run overwrites
     before any read stays unseen."""
     start, end = _section(lines, "Listening")
@@ -1548,19 +1549,21 @@ def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once:
             status, due, kept = task.get("lastRunStatus"), _due(task, now), before.get("kind") if before else None
             later = f"next run {task.get('nextRunAt') or 'none'}"
             if kept in ("paused", "unknown:off", "unknown:gone"):  # on again: named once, dated now
-                states[ident] = {"kind": "back on", "since": now, "status": status}
+                states[ident] = {"kind": "back on", "since": now, "next": task.get("nextRunAt")}
                 found.append(f"{key}: back on, {words} · {later}")
                 continue
             back = kept == "back on"
-            # T3 keeps a task's status through a pause, so the one it had then says nothing of runs since.
-            failed = status == "failed" and not (back and before.get("status") == status)
+            # T3 keeps a task's status through a pause, so only a run since, which moves nextRunAt as it
+            # starts, says anything.
+            ran = not back or task.get("nextRunAt") != before.get("next")
+            failed = status == "failed" and ran
             gap = due[1] - (due[0] - due[1]) / 4 if len(due) == 2 else None
             stale = (duty and gap is not None and status != "never" and (since is None or since < gap)
                      and not (back and gap <= before.get("since", 0)))
             pending = before is not None and (since is None or since <= before.get("since", 0) if duty
-                                              else status != ("succeeded" if not back else before.get("status")))
+                                              else status != "succeeded")
             if back and not (failed or stale):
-                if pending if duty else not pending:  # nothing new since it came back on
+                if pending if duty else not ran:  # nothing new since it came back on
                     states[ident] = before
                     if not once:
                         found.append(f"{key}: back on, {words} · "
@@ -1576,8 +1579,7 @@ def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once:
             why = ("last run failed" if failed else "its probe hasn't moved `last`" if duty
                    else "waiting for a run to succeed")
             kind, text = "missed", f"missed, {words} · {covered} · {why} · {later}"
-        states[ident] = {"kind": kind, "since": before.get("since") if before else now,
-                         "status": (task or {}).get("lastRunStatus")}
+        states[ident] = {"kind": kind, "since": before.get("since") if before else now}
         if not (once and before and before.get("kind") == kind):
             found.append(f"{key}: {text}")
     return found, states

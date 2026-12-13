@@ -651,12 +651,12 @@ class Schedules(Fixture, unittest.TestCase):
         self.assertEqual(project.schedules(duty + audit[1:], [task("prs"), task("audit", status="failed")], seen,
                                            now + 2)[0], ["Duty prs: back on, every 2 h · waiting for a probe to move `last`",
                                                          f"Audit: back on, every 2 h · next run {task('audit')['nextRunAt']}"])
-        # A run after it came back on that fails is missed again; one that succeeds ends it quietly.
-        self.assertIn("Audit: missed", " ".join(project.schedules(audit, [task("audit", status="failed")],
-                                                                  {k: v for k, v in seen.items() if "audit" in k} | {
-                                                                      "scheduled-task:audit": {**seen["scheduled-task:audit"],
-                                                                                               "status": "succeeded"}},
-                                                                  now + 3, True)[0]))
+        # Verify r2: a run since it came back on moves nextRunAt; one that fails is missed again, whatever T3 kept,
+        # and one that succeeds ends it quietly.
+        later = {"next_run": -9000}
+        self.assertIn("Audit: missed", " ".join(project.schedules(audit, [task("audit", status="failed", **later)],
+                                                                  seen, now + 3, True)[0]))
+        self.assertEqual(project.schedules(audit, [task("audit", **later)], seen, now + 3, True), ([], {}))
         moved = ["## Listening", f"- Duty prs: scheduled-task:prs · last {iso(-5)[:19]}Z, 0 new"]
         self.assertEqual(project.schedules(moved, [task("prs")], seen, now + 3, True), ([], {}))
 
