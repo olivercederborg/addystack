@@ -73,7 +73,7 @@ lists from a tree that typechecks cleanly.
 For a large PR, split the lenses across parallel sub-agents. On every PR, also run a
 read-only pass by the other provider in parallel, as a T3 child task on the
 **Reviewers** target in [t3-delegation](references/t3-delegation.md)
-(its `title` and `role`, `interactionMode: "plan"`, `mode: "wait"`). Skip it only when the
+(its `title` and `role`, `interactionMode: "plan"`). Skip it only when the
 diff changes no behavior, such as copy, formatting, or a version bump, and say so; a
 small diff that changes logic still gets it. When the pass fails or runs past your time
 cap, follow t3-delegation's **Fallback**. Verify every sub-agent's and the pass's

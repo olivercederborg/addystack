@@ -55,9 +55,8 @@ shape), not in naming or detail. Sketch one yourself. The other model (Codex whe
 are Claude, Claude when you are Codex) sketches the second, and the third sketcher from
 the Roles table in [t3-delegation](references/t3-delegation.md) sketches the third, each
 from the same brief without seeing the others. Run both as T3 child tasks in parallel,
-with the prompt below as `task`, `role: "design"`, `interactionMode: "plan"`,
-`mode: "wait"`, and `timeoutMs: 1800000`. A wait that times out isn't a failure, so wait
-for the child to finish. If the second model fails, such as on auth, sketch the second
+with the prompt below as `task`, `role: "design"` and `interactionMode: "plan"`.
+Wait for both results. If the second model fails, such as on auth, sketch the second
 yourself and say so in the report. If the third sketcher fails, report its sketch as
 missing and go on with two.
 

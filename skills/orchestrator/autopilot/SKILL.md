@@ -127,8 +127,8 @@ and each independent PR has an owner thread or a place in the queue.
 
 Create the layer with the stacking tool, then hand its build to a fresh writer child:
 the writer row in the Roles table of [t3-delegation](references/t3-delegation.md) that
-the layer's mark picks, with `role: "implementation"`, `mode: "wait"`, and
-`timeoutMs: 1800000` in this checkout, and wait for it to finish before the next layer.
+the layer's mark picks, with `role: "implementation"` in this checkout. Wait for its
+result before starting the next layer.
 Its `task` carries the `Mode:` line, the plan or brief, the contract, the layer's scope
 and checks, the decision log's path for its `--pr agent` calls, and the limits every
 writer in this skill gets: follow `build` for this layer only, commit each step, run
