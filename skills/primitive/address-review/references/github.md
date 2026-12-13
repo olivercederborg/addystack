@@ -60,9 +60,24 @@ whose required jobs were skipped.
 
 ## Writes
 
-- **Reply to a thread**: `github.sh reply N REPLY_TO reply.md`.
+Give a write that rests on the code the SHA you checked it against: a review, an
+approval, or a reply or comment that says what the code does, such as `Fixed in`. Right
+before each request it re-reads the head, and sends nothing unless it's still that SHA;
+an unreadable head counts as moved. A reply that claims nothing about the code takes no SHA.
+
+- **Exit 1, `nothing was sent`**: re-check the drafts against the new head, show what
+  changed, and send only what hasn't gone out; each earlier write printed its URL.
+- **Exit 3**: it went out at the SHA, but the head moved during the send. Re-check it
+  against the new head; don't resend it.
+- **A reply or comment already there** with the same body prints `already posted: <url>`
+  and sends nothing, so a stopped batch can run again whole. A batch is never atomic.
+- **Through T3's tools**, read `headSha` with `pull_request_read` right before each
+  `pull_request_respond` or `pull_request_review`, and send only while it's that SHA;
+  give `pull_request_review` it as `expectedHeadSha` too.
+
+- **Reply to a thread**: `github.sh reply N REPLY_TO reply.md [SHA]`.
 - **PR comment**, for a finding with no thread, such as one in a review body. Quote the
-  finding: `github.sh comment N reply.md`.
+  finding: `github.sh comment N reply.md [SHA]`.
 - **Resolve a thread**: `github.sh resolve THREAD_ID`.
 - **New review with inline comments**: `github.sh review N HEAD_SHA drafts.json`, where
   `drafts.json` lists `{"path", "line", "body_file"}` per comment, plus `"side"` and
@@ -76,15 +91,19 @@ whose required jobs were skipped.
     the PR patch: `changed`, `context only` (the hunk shows them, but the PR didn't write
     them), or `outside the diff`, which fails, since GitHub rejects it with a 422.
   - It creates a pending review and submits it with `event=COMMENT` and no body, so only
-    the inline comments post.
-  - When a pending review already exists, it fails and lists that review. Show it to the
-    user, who decides its fate.
+    the inline comments post. If the head moves or the submit fails between the two, the
+    review stays pending, which only you see, and it names its id: `github.sh submit N ID`
+    posts it once while the head is its commit; otherwise re-check the drafts, then
+    `github.sh discard N ID` and post again.
+  - When a pending review it didn't report creating exists, it fails and lists that
+    review. Show it to the user, who decides its fate.
 
 - **Approve**: `github.sh approve N HEAD_SHA [drafts.json]` approves the head, with any
-  inline comments in the same review. It fails when the head moved from `HEAD_SHA`, and
-  runs `anchors` on the drafts first, like `review`.
+  inline comments in the same review. It runs `anchors` on the drafts first, like
+  `review`.
 
 ## Verify: `github.sh landed N REVIEW_ID`
 
-After an unclear write, read back what landed before retrying, so nothing posts twice.
-Check each comment's `path`, `start_line`, and `line` against its draft.
+After an unclear write, read back what landed before retrying, so nothing posts twice;
+`github.sh reviewed N` names your latest review. Check each comment's `path`,
+`start_line`, `line`, and `commit_id` against its draft and the SHA you checked.
