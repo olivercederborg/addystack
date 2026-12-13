@@ -197,7 +197,7 @@ class Validate(unittest.TestCase):
     def test_a_role_takes_a_whole_target(self):
         self.assertEqual(self.issues({"roles": {"project": {"model": "gpt-6.3-astra"}, "owner": None,
                                                 "planner": ASTRA}}), [
-            Issue("roles.coordinator.driverKind", "missing"),
+            Issue("roles.project.driverKind", "missing"),
             Issue("roles.owner", "expected object, got null"),
             Issue("roles.planner", "unknown key; expected one of project, owner, writer, hardWriter, architect"),
         ])
@@ -214,7 +214,7 @@ class Validate(unittest.TestCase):
         gemini = {"driverKind": "antigravity", "model": "gemini-4-neon", "options": {"effort": "high"}}
         self.assertEqual(self.issues({"roles": {"project": codex, "owner": claude},
                                       "reviewers": {"fallback": gemini}}), [
-            Issue("roles.coordinator.options.effort", "codex takes reasoningEffort, not effort"),
+            Issue("roles.project.options.effort", "codex takes reasoningEffort, not effort"),
             Issue("roles.owner.options.reasoningEffort", "claudeAgent takes effort, not reasoningEffort"),
         ])
 

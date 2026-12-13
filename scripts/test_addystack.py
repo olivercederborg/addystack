@@ -425,7 +425,7 @@ class Roles(Cli):
         for line in ("roles.writer.driverKind: missing",
                      "roles.reviewer: unknown key; expected one of project, owner, writer, hardWriter, architect",
                      'reviewers.claude.driverKind: must be "claudeAgent"',
-                     "roles.coordinator.options.effort: codex takes reasoningEffort, not effort"):
+                     "roles.project.options.effort: codex takes reasoningEffort, not effort"):
             self.assertIn(f"  {line}\n", result.stderr)
 
     def test_the_example_runs_an_astra_trial_with_claude_reviewing(self):
