@@ -24,7 +24,7 @@
   "instructions": null,
   "hooks": { "preset": "recommended", "enable": [], "disable": [] },
   "checkQueue": { "enabled": true, "maxChecks": 4, "maxCores": 10 },
-  "coordinator": { "statusPage": false },
+  "coordinator": { "statusPage": false, "beta": false },
   // The T3 target each role runs on, which t3-delegation's Roles and Reviewers name.
   "roles": {
     "project": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },

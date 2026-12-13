@@ -327,9 +327,9 @@ class Merge(Workspace):
         self.assertEqual(resolved["hosts"], {"claude": True, "codex": True, "t3": False, "machines": ["b"]})
 
     def test_the_coordinator_section_defaults_off_and_a_user_turns_it_on(self):
-        self.assertEqual(self.merge()["coordinator"], {"statusPage": False})
+        self.assertEqual(self.merge()["coordinator"], {"statusPage": False, "beta": False})
         on = self.merge(Layer("user", self.dir, {"coordinator": {"statusPage": True}}))
-        self.assertEqual(on["coordinator"], {"statusPage": True})
+        self.assertEqual(on["coordinator"], {"statusPage": True, "beta": False})
 
     def test_the_fallback_reviewer_defaults_off_and_a_user_names_its_target(self):
         self.assertIsNone(self.merge()["reviewers"]["fallback"])

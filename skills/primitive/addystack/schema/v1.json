@@ -215,9 +215,14 @@
     "coordinator": {
       "type": "object",
       "additionalProperties": false,
-      "default": { "statusPage": false },
-      "markdownDescription": "The coordinator skill's machine setup.",
+      "default": { "statusPage": false, "beta": false },
+      "markdownDescription": "Personal coordinator settings.",
       "properties": {
+        "beta": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Track outcomes and feedback in coordinator threads. Run `addystack build` and reload your instructions after changing it."
+        },
         "statusPage": {
           "type": "boolean",
           "default": false,
