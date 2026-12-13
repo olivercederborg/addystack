@@ -424,6 +424,11 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
     cells = _cells(lines[rows[0]]) if rows else [slug] + ["—"] * (len(header) - 1)
     if len(cells) != len(header):  # a hand edit dropped or split a cell: which one is a guess
         raise ProjectError(f"the {slug!r} row has {len(cells)} cells and the header {len(header)}: fix it by hand")
+    if columns.get("waits") is not None and "Outcome" in header and "outcome" not in columns:
+        current = dict(zip(header, cells))
+        if current["Outcome"].partition(" ")[2] == "held" and _beta():
+            if _outcome(current) != _outcome({**current, "Waits on": columns["waits"].replace("|", r"\|")}):
+                raise ProjectError(f"{slug!r} is on hold. Keep the hold or record release with brief --resume")
     for key, value in columns.items():
         if value is not None:
             if names[key] not in header:
@@ -454,8 +459,14 @@ def _outcome(row: dict) -> tuple[str, str, str]:
         return "", "", ""
     decision, _, rest = cell.partition(" ")
     kind, _, detail = rest.partition(" ")
-    if re.fullmatch(r"D[0-9a-f]{12}", decision) and (rest == "pending" or (kind in OUTCOMES and detail)):
-        return decision, kind, detail.replace(r"\|", "|")
+    if re.fullmatch(r"D[0-9a-f]{12}", decision):
+        if rest == "held":
+            wait = row.get("Waits on", "")
+            detail, end, other = wait.removeprefix("Hold «").partition("»")
+            if wait.startswith("Hold «") and detail and end and (not other or other.startswith("; ")):
+                return decision, kind, detail.replace(r"\|", "|")
+        elif rest == "pending" or (kind in OUTCOMES and kind != "held" and detail):
+            return decision, kind, detail.replace(r"\|", "|")
     raise ProjectError(f"unreadable Outcome for {row.get('Worker')}: {cell!r}")
 
 
@@ -466,37 +477,51 @@ def _track(lines: list[str], args: argparse.Namespace) -> str:
     rows, odd = _workers(lines)
     if odd:
         raise ProjectError("unreadable Workers rows: fix the table before recording outcomes")
+    workers = dict.fromkeys(args.workers)
     if args.command == "brief":
         from uuid import uuid4
 
         decision = "D" + uuid4().hex[:12]
-        if args.resume and args.resume not in args.workers:
+        if args.resume and args.resume not in workers:
             raise ProjectError("--resume must name an affected worker")
         resumed = f" · resume {args.resume}" if args.resume else ""
-        decide(lines, f"{decision} ({', '.join(args.workers)}){resumed} · {_line('text', args.text)}")
+        decide(lines, f"{decision} ({', '.join(workers)}){resumed} · {_line('text', args.text)}")
     else:
         decision = args.decision
-    for slug in args.workers:
+    for slug in workers:
         matches = [row for row in rows if row.get("Worker", "").split(" (")[0] == slug]
         if len(matches) != 1:
             raise ProjectError(f"expected one Workers row for {slug!r}")
         previous, kind, detail = _outcome(matches[0])
+        current = matches[0].get("Waits on", "").replace(r"\|", "|")
+        waits = None
         if args.command == "brief":
             if args.resume == slug and kind != "held":
                 raise ProjectError(f"{slug!r} has no recorded hold")
             if kind == "held" and args.resume != slug:
-                result = f"held {detail}"
-            else:
-                result = "pending"
+                worker(lines, slug, outcome=f"{decision} held")
+                continue
+            if kind == "held":
+                waits = current.partition("»")[2].removeprefix("; ") or "—"
+            result = "pending"
         else:
             if not previous or previous != decision:
                 raise ProjectError(f"missing or stale brief for {slug!r}")
             if kind == "held":
                 raise ProjectError(f"{slug!r} is on hold. Record the release with brief --resume")
-            result = f"{args.kind} {_line('detail', args.detail)}"
-        if kind in ("delivered", "integrated") or (kind == "held" and args.resume == slug):
+            text = _line("detail", args.detail)
+            if args.kind == "held":
+                if "»" in text:
+                    raise ProjectError("hold text cannot contain »")
+                waits = f"Hold «{text}»" + (f"; {current}" if current not in EMPTY and current != text else "")
+                result = "held"
+            else:
+                result = f"{args.kind} {text}"
+        if kind in OUTCOMES:
             decide(lines, f"{slug} · superseded {previous} {kind} {detail}")
-        worker(lines, slug, outcome=f"{decision} {result}")
+        row = worker(lines, slug, outcome=f"{decision} {result}", waits=waits)
+        if waits is not None:
+            open_work(lines, slug, row)
     return decision
 
 
@@ -1232,7 +1257,8 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
                     kind, unit["outcome"] = "unread", str(error)
                 else:
                     if kind:
-                        unit["outcome"] = f"{kind} · {detail} ({decision})" if detail else f"pending ({decision})"
+                        label = kind if kind in ("held", "pending") else f"{kind} · {detail}"
+                        unit["outcome"] = f"{label} ({decision})"
                     elif group in ("waiting", "stuck", "unknown", "other"):
                         kind = "unclassified"
                 counts = data.setdefault("overview", {})

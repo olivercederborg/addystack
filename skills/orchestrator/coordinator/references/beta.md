@@ -44,9 +44,9 @@ Use `outcome SLUG ID KIND "detail"` alongside the usual State and Waits on.
   This replaces queueing technical stalls in steps 4–5. Keep failures with their
   owner. At a required stop, show the failed check, what it rules out and one
   specific proposal for approval. Keep the original test and retry count.
-- **held** — cite the user's restriction and release condition. Keep it in Waits on
-  too. Only on evidence of release run `brief "source and change" SLUG --resume SLUG`
-  and update the wait. Continue independent work.
+- **held** — cite the user's restriction and release condition. The command keeps it
+  in Waits on alongside other dependencies. Only on evidence of release run
+  `brief "source and change" SLUG --resume SLUG`. Continue independent work.
 - **delivered** — record the checked draft or result and how to try it. Keep open
   drafts waiting and watched. Delivery grants no shipping permission.
 - **integrated** — only the assembly owner, after the check below.
