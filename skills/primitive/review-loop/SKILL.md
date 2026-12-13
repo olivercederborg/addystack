@@ -26,8 +26,9 @@ this run.
 
 **Fewer reviewers when one would repeat work:**
 
-- When a fresh verify-work fork also checks this diff, round 1 runs only the other
-  provider's reviewer (Codex from Claude, Claude from Codex). Otherwise run both.
+- Round 1 runs both reviewers unless a fresh verify-work fork on the owner's
+  provider also checks this diff. Then run only the other provider's reviewer.
+  A Codex owner delegating verification to Claude still runs both reviewers.
 - From round 2, only the other provider reviews the changes since the last round
   and their callers. Omit the round only when every change is a local Cleanup or
   Optional fix and focused checks pass. Record the rounds actually run and name
