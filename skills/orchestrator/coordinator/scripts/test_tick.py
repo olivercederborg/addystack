@@ -687,7 +687,7 @@ class Tick(unittest.TestCase):
         result = self.tick("--send", send_code=1, send_err=self.MOVED)
         self.assertEqual(len(self.sent()), 1)  # the one refused send
         self.assertRegex(result.stderr, r"^\S+Z tick: lead moved to buildhost, so this copy stops sending; set its "
-                                        r"Heartbeat to none once that machine's copy ticks\n$")
+                                        r"Heartbeat to none once that machine's copy ticks and watches its PRs\n$")
         self.assertEqual(self.state()["moved"]["thread"], "lead")
         self.assertEqual(self.state()["moved"]["to"], "buildhost")
         self.calls()
@@ -703,6 +703,20 @@ class Tick(unittest.TestCase):
         self.tick("--send")
         self.tick("--send")
         self.assertEqual([sent["to"] for sent in self.sent()], ["lead2"])
+
+    def test_a_tick_json_it_cant_read_is_kept_and_the_tick_fails(self):
+        # Review r1: a read error other than a missing file isn't a fresh start, or the next save drops what
+        # the tick last saw, and a PR that merged meanwhile is never news.
+        self.tick("--send")
+        before = (self.dir / "tick.json").read_text()
+        (self.dir / "tick.json").chmod(0)
+        self.addCleanup((self.dir / "tick.json").chmod, 0o644)
+        self.prs["acme/app#12"] = {"state": "MERGED", "isDraft": False}
+        self.assertIn("PermissionError", self.tick("--send", code=1).stderr)
+        (self.dir / "tick.json").chmod(0o644)
+        self.assertEqual((self.dir / "tick.json").read_text(), before)
+        self.tick("--send")
+        self.assertIn("- acme/app#12: merged", self.sent()[0]["message"])
 
     def test_a_transient_send_failure_keeps_retrying(self):
         # The real shapes the Mac's timer log holds besides the move: the server not running, or

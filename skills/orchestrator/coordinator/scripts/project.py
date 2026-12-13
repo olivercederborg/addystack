@@ -1040,10 +1040,12 @@ def snapshot(folder: Path) -> dict:
     try:
         lines = (folder / "project.md").read_text().split("\n")
         data = status_data(lines, live=False, line=_held(folder))  # queue show's order
+        lead = LINK.search(_header(lines, "Coordinator"))
         try:
             threads, prs, prs_at = _seen(folder / "tick.json")
+            moved = _moved(_state(folder / "tick.json"), lead)
         except (OSError, ValueError):  # the project still shows, with no tick data
-            (threads, prs, prs_at), as_of["tick"] = ({}, {}, {}), None
+            (threads, prs, prs_at, moved), as_of["tick"] = ({}, {}, {}, None), None
         # When the tick last read each state shown: one it kept from an earlier look, as it
         # does for a failed read or a PR while the coordinator runs, keeps that look's time.
         # A look from before the tick kept times is undated, and so is one the tick should
@@ -1071,9 +1073,8 @@ def snapshot(folder: Path) -> dict:
         read = [at if isinstance(at, (int, float)) and not isinstance(at, bool) else None for at in read]
         if read:
             as_of["tick"] = None if None in read else min(read)
-        lead = LINK.search(_header(lines, "Coordinator"))
         ticking = ("## Listening" in lines and _listened(lines, "Heartbeat") == "tick" and lead is not None
-                   and lead.group(1) == here and not _moved(_state(folder / "tick.json"), lead))
+                   and lead.group(1) == here and not moved)
         return {"folder": folder.name, "state": "ok", "data": data, "phase": _phase(lines, data), "asOf": as_of,
                 "tickOn": ticking}
     except Exception as error:  # whatever a file holds, the page gets a card that says so
@@ -1448,10 +1449,11 @@ def _write(path: Path, text: str) -> None:
 
 
 def _state(store: Path) -> dict:
-    """What tick.json holds, or {} when it's missing or isn't a JSON object."""
+    """What tick.json holds, or {} when it's missing or isn't a JSON object. Raises OSError
+    when it's there but can't be read, so a tick never saves over it."""
     try:
         state = json.loads(store.read_text())
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):
         return {}
     return state if isinstance(state, dict) else {}
 
@@ -1503,7 +1505,7 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
         to = MOVED.search(out) if code else None
         if to:  # no later send can land, so this copy stops until project.md links another thread
             _warn(f"tick: {thread} moved to {to.group(1)}, so this copy stops sending; set its Heartbeat to none "
-                  "once that machine's copy ticks")
+                  "once that machine's copy ticks and watches its PRs")
             _write(store, json.dumps({**state, "moved": {"thread": thread, "to": to.group(1), "at": time.time()}},
                                      indent=1) + "\n")
             return 0
