@@ -1,7 +1,8 @@
 """Renders each host's instruction file from a Resolved config.
 
-Takes over scripts/build-global.py's section merge. The router keeps three scalar
-placeholders, `{{user}}`, `{{kit}}` for a path in prose, and `{{addystack}}` for the CLI as
+Takes over scripts/build-global.py's section merge. The router fills
+`{{user}}`, `{{beta}}` for the personal project route, `{{kit}}` for a path in prose,
+and `{{addystack}}` for the CLI as
 a shell command word, quoted when the kit's path needs it, with no conditionals. Everything list-shaped
 is a whole generated section: the repo policy table, the principles index without its
 excluded principles, the reply rules, taste, and the user's `global.md`. Claude Code's
@@ -153,6 +154,8 @@ def placeholders(resolved: Resolved, kit: str = "") -> Dict[str, str]:
     """The router's placeholders for resolved, with {{kit}} as `kit`, by default the
     Resolved kit path."""
     return {"user": resolved["identity"]["name"], "kit": kit or _home(Path(resolved["kit"])),
+            "beta": (". On every invocation, including status and after compaction, read the coordinator "
+                     "skill's `references/beta.md` before acting" if resolved["coordinator"].get("beta") is True else ""),
             "addystack": f"{hookset._kit(resolved)}/bin/addystack"}
 
 
