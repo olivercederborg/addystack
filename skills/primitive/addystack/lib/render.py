@@ -154,8 +154,8 @@ def placeholders(resolved: Resolved, kit: str = "") -> Dict[str, str]:
     """The router's placeholders for resolved, with {{kit}} as `kit`, by default the
     Resolved kit path."""
     return {"user": resolved["identity"]["name"], "kit": kit or _home(Path(resolved["kit"])),
-            "beta": (". On every invocation, including status and after compaction, read the coordinator "
-                     "skill's `references/beta.md` before acting" if resolved["coordinator"].get("beta") is True else ""),
+            "beta": (". Read the coordinator skill's `references/beta.md` once per context, "
+                     "including on resume, status or after compaction" if resolved["coordinator"].get("beta") is True else ""),
             "addystack": f"{hookset._kit(resolved)}/bin/addystack"}
 
 

@@ -99,11 +99,13 @@ class Build(Cli):
             return [(self.state / "router.md").read_text(), self.codex.read_text()]
 
         original = build()
-        self.assertIn("@", self.claude.read_text())
         self.config.write_text('{"coordinator":{"beta":true}}')
         for host in build():
-            self.assertIn("coordinator", host)
-            self.assertIn("references/beta.md", host)
+            route = host.split("- **Project**", 1)[1].split("\n- ", 1)[0]
+            self.assertIn("→ coordinator", route)
+            self.assertIn("references/beta.md", route)
+            self.assertIn("once per context", route)
+        self.assertIn(f"@{self.state}/router.md", self.claude.read_text().splitlines())
         self.config.write_text('{"coordinator":{"beta":"true"}}')
         failed = self.run_cli("build")
         self.assertNotEqual(failed.returncode, 0)
