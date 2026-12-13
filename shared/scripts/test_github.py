@@ -354,8 +354,10 @@ elif a.startswith("api --paginate repos/o/r/pulls/7/files"):
     log("files")
     out([{"filename": "a.ts", "patch": s["patch"]}])
 elif a.startswith("api --paginate repos/o/r/pulls/7/comments"):
+    fails("read comments")
     out(s["comments"])
 elif a.startswith("api --paginate repos/o/r/issues/7/comments"):
+    fails("read comments")
     out(s["issue_comments"])
 elif reply:
     fails("reply")
@@ -366,9 +368,14 @@ elif reply:
     log(f"reply to {reply[1]}")
     fails("reply answer")
     out(comment)
+elif a.startswith("api --paginate repos/o/r/issues/8/comments"):
+    out(s["another_pr"])
+elif a.startswith("pr comment 8 --body-file "):
+    log("comment on 8")
+    print("https://github.com/o/r/pull/8#issuecomment-99")
 elif a.startswith("pr comment 7 --body-file "):
     fails("comment")
-    comment = {"body": open(argv[-1]).read(), "user": {"login": "reviewer"},
+    comment = {"id": 100 + len(s["issue_comments"]), "body": open(argv[-1]).read(), "user": {"login": "reviewer"},
                "html_url": f"https://github.com/o/r/pull/7#issuecomment-{len(s['issue_comments'])}"}
     s["issue_comments"].append(comment)
     log("comment")
@@ -434,11 +441,11 @@ class Publish(unittest.TestCase):
     def state(self):
         return json.loads((self.tmp / "remote.json").read_text())
 
-    def run_script(self, *args):
+    def run_script(self, *args, dry_run=False):
         args = [str(self.tmp / arg) if (self.tmp / arg).is_file() else arg for arg in args]
         return subprocess.run([str(SCRIPT), *args], capture_output=True, text=True,
                               env={**os.environ, "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}",
-                                   "REMOTE": str(self.tmp / "remote.json"), "DRY_RUN": ""})
+                                   "REMOTE": str(self.tmp / "remote.json"), "DRY_RUN": "1" if dry_run else ""})
 
     def test_an_unchanged_head_posts_each_write_once(self):
         review = self.run_script("review", "7", "abc", "drafts.json")
@@ -553,6 +560,71 @@ class Publish(unittest.TestCase):
                 self.assertEqual(retry.returncode, 3)
                 self.assertTrue(retry.stdout.startswith("already posted: "), retry.stdout)
                 self.assertEqual(len(self.state()["comments"] + self.state()["issue_comments"]), 1)
+
+    def test_a_lost_answer_is_found_even_after_someone_else_comments(self):
+        for args, key in ((("reply", "7", "10", "r10.md", "abc"), "comments"),
+                          (("comment", "7", "body.md", "abc"), "issue_comments")):
+            with self.subTest(args[0]):
+                self.remote(fail=[args[0] + " answer"])
+                self.assertNotEqual(self.run_script(*args).returncode, 0)
+                [sent] = self.state()[key]
+                other = {**sent, "id": 101, "user": {"login": "author"}, "body": "Thanks", "html_url": "u101"}
+                self.remote(**{key: [sent, other]}, fail=["read comments"])
+                self.assertNotEqual(self.run_script(*args).returncode, 0)
+                for head, unreadable, code in (("def", False, 3), ("abc", True, 3), ("abc", False, 0)):
+                    self.remote(heads=[head], head_fails=unreadable)
+                    retry = self.run_script(*args)
+                    self.assertEqual(len(self.state()[key]), 2)
+                    self.assertEqual((retry.returncode, retry.stdout), (code, f"already posted: {sent['html_url']}\n"))
+
+    def test_a_match_without_a_readable_url_stops_the_retry(self):
+        args = ("comment", "7", "body.md")
+        self.remote(fail=["comment answer"])
+        self.assertNotEqual(self.run_script(*args).returncode, 0)
+        [sent] = self.state()["issue_comments"]
+        self.remote(issue_comments=[{**sent, "html_url": ""}])
+        self.assertNotEqual(self.run_script(*args).returncode, 0)
+        self.assertEqual(self.state()["log"], [])
+
+    def test_resume_skips_confirmed_and_uncertain_comments_but_a_fresh_draft_can_repeat(self):
+        def post(body):
+            return self.run_script("comment", "7", body)
+        self.assertEqual(post("r10.md").returncode, 0)
+        self.remote(fail=["comment answer"])
+        self.assertNotEqual(post("body.md").returncode, 0)
+        sent = self.state()["issue_comments"]
+        other = {"id": 102, "user": {"login": "author"}, "body": "What about this?", "html_url": "u102"}
+        self.remote(issue_comments=[*sent, other], head_fails=True)
+        for body in ("r10.md", "body.md", "r12.md"):
+            self.assertEqual(post(body).returncode, 0)
+        self.assertEqual(self.state()["log"], ["comment"])
+        (self.tmp / "again.md").write_text("Fixed in abc.\n")
+        self.assertEqual(post("again.md").returncode, 0)
+        self.assertEqual(self.state()["log"], ["comment", "comment"])
+        self.assertEqual(post("r10.md").stdout, f"already posted: {sent[0]['html_url']}\n")
+
+    def test_failed_write_ignores_older_edits_another_thread_and_another_author(self):
+        args = ("reply", "7", "10", "r10.md")
+        mine = {"id": 40, "in_reply_to_id": 10, "user": {"login": "reviewer"}, "html_url": "u40"}
+        self.remote(comments=[{**mine, "body": "Pending"}], fail=["reply"])
+        self.assertNotEqual(self.run_script(*args).returncode, 0)
+        edited = {**mine, "body": "Fixed in abc.\n"}
+        self.remote(comments=[edited, {**edited, "id": 41, "in_reply_to_id": 11},
+                              {**edited, "id": 42, "user": {"login": "author"}}])
+        self.assertEqual(self.run_script(*args).returncode, 0)
+        self.assertEqual(self.state()["log"], ["reply to 10"])
+        (self.tmp / "r10.md").write_text("Fixed in def.\n")
+        self.assertEqual(self.run_script(*args).returncode, 0)
+        self.assertEqual(self.state()["comments"][-1]["body"], "Fixed in def.\n")
+
+    def test_a_dry_run_and_another_pr_do_not_claim_the_draft(self):
+        mine = {"id": 40, "user": {"login": "reviewer"}, "body": "Two notes.", "html_url": "u40"}
+        other = {**mine, "id": 41, "user": {"login": "author"}}
+        self.assertEqual(self.run_script("comment", "7", "body.md", dry_run=True).returncode, 0)
+        self.remote(another_pr=[], issue_comments=[mine, other])
+        self.assertEqual(self.run_script("comment", "8", "body.md").returncode, 0)
+        self.assertEqual(self.run_script("comment", "7", "body.md").returncode, 0)
+        self.assertEqual(self.state()["log"], ["comment on 8", "comment"])
 
     def test_a_repeat_after_another_comment_or_from_someone_else_still_posts(self):
         other = {"id": 50, "in_reply_to_id": 10, "user": {"login": "author"}, "html_url": "u50"}

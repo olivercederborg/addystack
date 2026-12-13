@@ -60,26 +60,24 @@ whose required jobs were skipped.
 
 ## Writes
 
-Give a write that rests on the code the full SHA you checked it against: a review, an
-approval, or a reply or comment that says what the code does, such as `Fixed in`. Right
-before each request it re-reads the head, and sends nothing unless it's still that SHA;
-an unreadable head counts as moved. A reply that claims nothing about the code takes no SHA.
+Give reviews, approvals and replies or comments about code (`Fixed in` included) the
+full SHA you checked. Each checks the head immediately before sending. Ordinary
+conversation needs no SHA. Batches aren't atomic.
 
-- **Exit 1, `nothing was sent`**: re-check the drafts against the new head, show what
-  changed, and send only what hasn't gone out; each earlier write printed its URL.
-- **Exit 3**: it went out after the check, but the head read afterwards differs or failed,
-  so the code may have changed before GitHub stored it. Re-check it against the head;
-  don't resend it.
-- **A reply or comment already there**: when you posted the same body in its thread, or
-  on the PR, since anyone else last commented there, it prints `already posted: <url>`,
-  sends nothing, and checks the head as after a send. A stopped batch can then run again
-  whole, unless someone commented in between: then send only what printed no URL. A
-  batch is never atomic.
-- **Through T3's tools**, for a write that rests on the code, read `headSha` with
-  `pull_request_read` right before `pull_request_respond` or `pull_request_review`, and
-  send only while it's the SHA you checked; give `pull_request_review` it as
-  `expectedHeadSha` too. Read it again after the send, and treat a moved or unreadable
-  head as exit 3.
+- **Exit 1 with `nothing was sent`** means the head moved or couldn't be read. Re-check
+  drafts, show what changed and send only what's missing.
+- **Exit 3** means the write went out but the next head read differed or failed.
+  The head may have moved before GitHub stored the write. Re-check without resending.
+- **Replies and PR comments** each need their own scratch file. Keep its hidden
+  `.github-*.after` record alongside it. Retry with the same file and account. The script finds
+  your text at that target after the saved ID, even across intervening comments. It
+  prints `already posted: <url>` and checks the head as after sending. If the record is
+  lost, verify manually first. To repeat after someone else comments, use a new filename.
+- **Through T3**, read `headSha` with `pull_request_read` immediately before and after each
+  code-dependent `pull_request_respond` or `pull_request_review`. Send only at the checked
+  SHA, pass it as `expectedHeadSha` to `pull_request_review` and apply the same exit rules.
+  Before responding, note the last comment ID there. After an unclear result, check
+  newer comments for your text. Hold the retry if you can't tell what landed.
 
 - **Reply to a thread**: `github.sh reply N REPLY_TO reply.md [SHA]`.
 - **PR comment**, for a finding with no thread, such as one in a review body. Quote the

@@ -30,8 +30,8 @@
 # instead of sending it. review, approve, and a reply or comment given a SHA send nothing
 # unless the PR's head is still that SHA, and submit nothing unless it's still the pending
 # review's commit; each exits 3 when the head reads differently, or not at all, after it
-# sent. A reply or comment whose exact body the viewer posted there since anyone else
-# commented isn't sent again.
+# sent. Keep each reply or comment in its own draft file with its hidden retry record.
+# Retry with the same file. Use a new file to repeat a message after someone else comments.
 set -euo pipefail
 
 usage() { grep -v '^# Copy of ' "$0" | sed -n '2,34p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -66,23 +66,40 @@ sent_at() {
   exit 3
 }
 
-# The URL of a comment with FILE ($2)'s body among the viewer's ($1) since anyone else last
-# commented, from {login, body, html_url} lines on stdin, oldest first; exit 1 when none has
-# it. A retried batch then skips what went out the first time, while a repeat after someone
-# else's comment posts.
+# Both comment lists arrive in ascending ID order. A fresh draft looks back to the
+# last other author. On retry, keep looking past later comments to the saved ID.
 posted() {
   python3 -c '
-import json, sys
-viewer, path = sys.argv[1:]
-lines = [json.loads(line) for line in sys.stdin if line.strip()]
+import hashlib, json, os, sys
+from pathlib import Path
+viewer, target, file = sys.argv[1:]
+draft = Path(file)
 same = lambda text: (text or "").replace("\r\n", "\n").rstrip()
-body = same(open(path).read())
-for comment in reversed(lines):
-    if comment["login"] != viewer:
-        break
-    if same(comment["body"]) == body:
-        print(comment["html_url"]); sys.exit(0)
-sys.exit(1)' "$1" "$2"
+body = same(draft.read_text())
+key = hashlib.sha256(json.dumps([draft.name, viewer, target, body]).encode()).hexdigest()
+record = draft.with_name(f".github-{key}.after")
+comments = [json.loads(line) for line in sys.stdin if line.strip()]
+
+try:
+    after = int(record.read_text())
+except FileNotFoundError:
+    after = comments[-1]["id"] if comments else 0
+    for c in reversed(comments):
+        if c["login"] != viewer:
+            break
+        if same(c["body"]) == body:
+            # Include an existing match on later retries of this draft too.
+            after = c["id"] - 1
+            break
+    if os.environ.get("DRY_RUN") != "1":
+        with record.open("x") as f:
+            print(after, file=f)
+for c in comments:
+    if c["id"] > after and c["login"] == viewer and same(c["body"]) == body:
+        if not c["html_url"]:
+            sys.exit("matching comment has no URL. Check what landed before retrying")
+        print(c["html_url"])
+        break' "$@"
 }
 
 # The review body: the draft comments (none without DRAFTS.json), `event` when given, and
@@ -305,32 +322,35 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
       python3 "$verdicts" last "$branch"
     fi
     ;;
-  reply)
-    { [ $# = 3 ] || [ $# = 4 ]; } && [[ $2 =~ ^[0-9]+$ ]] || usage
-    slug=$(repo)
-    # One assignment per line, so a failed read stops before anything is sent.
-    viewer=$("$0" viewer)
-    thread=$(gh api --paginate "repos/$slug/pulls/$1/comments" \
-      --jq ".[] | select(.id == $2 or .in_reply_to_id == $2) | {login: .user.login, body, html_url}")
-    # A retry of a send whose answer was lost: check the head as after any send.
-    if url=$(printf '%s\n' "$thread" | posted "$viewer" "$3"); then
-      echo "already posted: $url"; [ $# = 3 ] || sent_at "$1" "$4"; exit 0
+  reply|comment)
+    [ $# -ge 2 ] || usage
+    pr=$1; shift
+    if [ "$cmd" = reply ]; then
+      { [ $# = 2 ] || [ $# = 3 ]; } && [[ $1 =~ ^[0-9]+$ ]] || usage
+      slug=$(repo)
+      list="repos/$slug/pulls/$pr/comments"
+      target="$list/$1/replies"
+      filter="select(.id == $1 or .in_reply_to_id == $1)"
+      shift
+      write=(gh api --method POST "$target" -F body=@"$1" --jq .html_url)
+    else
+      [ $# = 1 ] || [ $# = 2 ] || usage
+      slug=$(repo)
+      list="repos/$slug/issues/$pr/comments"
+      target=$list
+      filter=.
+      write=(gh pr comment "$pr" --body-file "$1")
     fi
-    [ $# = 3 ] || at_head "$1" "$4"
-    send gh api --method POST "repos/$slug/pulls/$1/comments/$2/replies" -F body=@"$3" --jq .html_url
-    [ $# = 3 ] || sent_at "$1" "$4"
-    ;;
-  comment)
-    [ $# = 2 ] || [ $# = 3 ] || usage
-    slug=$(repo)
     viewer=$("$0" viewer)
-    comments=$(gh api --paginate "repos/$slug/issues/$1/comments" --jq '.[] | {login: .user.login, body, html_url}')
-    if url=$(printf '%s\n' "$comments" | posted "$viewer" "$2"); then
-      echo "already posted: $url"; [ $# = 2 ] || sent_at "$1" "$3"; exit 0
+    comments=$(gh api --paginate "$list" --jq ".[] | $filter | {id, login: .user.login, body, html_url}")
+    url=$(printf '%s\n' "$comments" | posted "$viewer" "$target" "$1")
+    if [ -n "$url" ]; then
+      echo "already posted: $url"
+    else
+      [ $# = 1 ] || at_head "$pr" "$2"
+      send "${write[@]}"
     fi
-    [ $# = 2 ] || at_head "$1" "$3"
-    send gh pr comment "$1" --body-file "$2"
-    [ $# = 2 ] || sent_at "$1" "$3"
+    [ $# = 1 ] || sent_at "$pr" "$2"
     ;;
   request)
     [ $# -ge 2 ] || usage
