@@ -59,7 +59,7 @@ whose required jobs were skipped.
 
 ## Writes
 
-Give a write that rests on the code the SHA you checked it against: a review, an
+Give a write that rests on the code the full SHA you checked it against: a review, an
 approval, or a reply or comment that says what the code does, such as `Fixed in`. Right
 before each request it re-reads the head, and sends nothing unless it's still that SHA;
 an unreadable head counts as moved. A reply that claims nothing about the code takes no SHA.
