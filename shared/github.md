@@ -105,6 +105,7 @@ an unreadable head counts as moved. A reply that claims nothing about the code t
 
 ## Verify: `github.sh landed N REVIEW_ID`
 
-After an unclear write, read back what landed before retrying, so nothing posts twice;
-`github.sh reviewed N` names your latest review. Check each comment's `path`,
-`start_line`, `line`, and `commit_id` against its draft and the SHA you checked.
+After an unclear write, read back what landed before retrying, so nothing posts twice.
+For `review` without an event, use the pending review id it printed; for an approval or
+a review with a body, `github.sh reviewed N` names your latest. Check each comment's
+`path`, `start_line`, `line`, and `commit_id` against its draft and the SHA you checked.
