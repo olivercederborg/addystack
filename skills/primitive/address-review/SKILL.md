@@ -192,9 +192,10 @@ Resolve defaults:
 - **Answered but open**: the same defaults, with no new reply.
 
 Re-fetch each thread right before posting, and show any new reply first. Give each
-reply that says what the code does the remote head's SHA: `scripts/github.sh reply N ID
-FILE SHA` sends nothing once the head moved, so re-check that reply against the new
-head ([outcomes](references/github.md#writes)). After posting, confirm the reply is visible.
+reply that says what the code does the SHA you checked it against, the one its
+`Fixed in` names, not the head at posting time: `scripts/github.sh reply N ID FILE SHA`
+sends nothing once the head moved, so re-check that reply against the new head
+([outcomes](references/github.md#writes)). After posting, confirm the reply is visible.
 
 **Done when:** every item has its reply posted and visible and its thread in the
 agreed state, or the blocker is named.

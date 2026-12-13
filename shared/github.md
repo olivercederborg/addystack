@@ -74,10 +74,11 @@ an unreadable head counts as moved. A reply that claims nothing about the code t
   sends nothing, and checks the head as after a send. A stopped batch can then run again
   whole, unless someone commented in between: then send only what printed no URL. A
   batch is never atomic.
-- **Through T3's tools**, read `headSha` with `pull_request_read` right before each
-  `pull_request_respond` or `pull_request_review`, and send only while it's that SHA;
-  give `pull_request_review` it as `expectedHeadSha` too. Read it again after each send,
-  and treat a moved or unreadable head as exit 3.
+- **Through T3's tools**, for a write that rests on the code, read `headSha` with
+  `pull_request_read` right before `pull_request_respond` or `pull_request_review`, and
+  send only while it's the SHA you checked; give `pull_request_review` it as
+  `expectedHeadSha` too. Read it again after the send, and treat a moved or unreadable
+  head as exit 3.
 
 - **Reply to a thread**: `github.sh reply N REPLY_TO reply.md [SHA]`.
 - **PR comment**, for a finding with no thread, such as one in a review body. Quote the
