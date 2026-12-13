@@ -538,61 +538,6 @@ LISTENING = PROJECT[PROJECT.index("## Listening"):]
 NEXT = ["--goal", "Fix what the audit found.", "--proof", "each finding merged"]
 
 
-class Wake(Fixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.dir = self.dir / "sample"
-        self.project("init", "--project", "sample", "--coordinator", "<t3-thread://v2/e/c>", "--checkout", "/sample",
-                     "--mode", "draft", "--goal", "Audit", "--proof", "Report")
-        self.path = self.dir / "project.md"
-        self.project("queue", "add", "decide", "Approve #22?", "--from", "live <t3-thread://v2/e/w>", "--batch", "post")
-        self.project("listen", "Duty audit", "scheduled-task:check")
-        self.old = "- 2026-01-01 · earlier\n  detail\n  - nested\n"
-        self.finished = "| past | <t3-thread://v2/e/p> | — | done | — | report |\n"
-        recent = "".join(f"- 2026-02-01 · decision {n}\n  detail {n}\n" for n in range(10))
-        self.source = self.text().replace("## Decisions\n", "## Decisions\n" + self.old + recent).replace(
-            "## Learnings", self.finished +
-            "| live | <t3-thread://v2/e/w> · task t1 | #22 | waiting | approval | draft |\n"
-            "| held | — | — | done | hold for go | paused |\n"
-            "| stale | — | #45 | done | — | draft |\n"
-            "| other | — | — | unknown | — | last check failed |\n\n## Learnings")
-        self.path.write_text(self.source)
-
-    def test_wake_keeps_open_work_and_whole_recent_decisions(self):
-        before = {p: p.stat().st_mtime_ns for p in self.dir.iterdir()}
-        view = self.project("wake").stdout
-        self.assertIn("1 finished worker", view)
-        self.assertIn("1 older decision", view)
-        self.assertIn("project.md", view)
-        self.assertNotIn("nested", view)
-        self.assertNotIn(self.finished, view)
-        self.assertIn(self.source.replace(self.old, "").replace(self.finished, ""), view)
-        self.assertEqual(self.text(), self.source)
-        self.assertEqual({p: p.stat().st_mtime_ns for p in self.dir.iterdir()}, before)
-
-    def test_an_unclear_project_shows_even_old_history(self):
-        for old, new in [("| waiting | approval |", "| waiting |"), ("| State |", "| Status |"),
-                         ("| waiting |", "|  |"), ("|---|\n\n| past", "| bad |\n\n| past"),
-                         ("| done | — | report |", "| done | — | report | extra"),
-                         ("  detail\n", "a loose note\n"), ("| 1 | decide |", "| ? | decide |"),
-                         ("## Listening", "## Workers"), ("## Goal", "## Missing"),
-                         ("Audit\nProof: Report", "Parked 2026-03-01: await restart")]:
-            with self.subTest(new=new):
-                source = self.source.replace(old, new)
-                self.assertNotEqual(source, self.source)
-                self.path.write_text(source)
-                self.assertEqual(self.project("wake").stdout, source)
-
-    def test_the_current_priority_survives_even_when_the_view_is_full(self):
-        self.path.write_text(self.source.replace(self.old, ""))
-        self.project("priority", "set", "Start with #22", "--match", "#22")
-        self.assertEqual(self.project("wake").stdout, self.project("priority", "show").stdout + self.text())
-        (self.dir.parent / "priority.md").write_text("- broken\n")
-        result = self.project("wake", code=1)
-        self.assertIn("priority.md", result.stderr)
-        self.assertEqual(result.stdout, self.text())
-
-
 class Phase(Fixture, unittest.TestCase):
     def files(self):
         return sorted(p.name for p in self.dir.rglob("*") if p.is_file())
@@ -746,6 +691,61 @@ Next id: 2
 - Startup: none
 - Watches: #12 (build)
 """
+
+
+class Wake(Fixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.dir = self.dir / "sample"
+        self.project("init", "--project", "sample", "--coordinator", "<t3-thread://v2/e/c>", "--checkout", "/sample",
+                     "--mode", "draft", "--goal", "Audit", "--proof", "Report")
+        self.path = self.dir / "project.md"
+        self.project("queue", "add", "decide", "Approve #22?", "--from", "live <t3-thread://v2/e/w>", "--batch", "post")
+        self.project("listen", "Duty audit", "scheduled-task:check")
+        self.old = "- 2026-01-01 · earlier\n  detail\n  - nested\n"
+        self.finished = "| past | <t3-thread://v2/e/p> | — | done | — | report |\n"
+        recent = "".join(f"- 2026-02-01 · decision {n}\n  detail {n}\n" for n in range(10))
+        self.source = self.text().replace("## Decisions\n", "## Decisions\n" + self.old + recent).replace(
+            "## Learnings", self.finished +
+            "| live | <t3-thread://v2/e/w> · task t1 | #22 | waiting | approval | draft |\n"
+            "| held | — | — | done | hold for go | paused |\n"
+            "| stale | — | #45 | done | — | draft |\n"
+            "| other | — | — | unknown | — | last check failed |\n\n## Learnings")
+        self.path.write_text(self.source)
+
+    def test_wake_keeps_open_work_and_whole_recent_decisions(self):
+        before = {p: p.stat().st_mtime_ns for p in self.dir.iterdir()}
+        view = self.project("wake").stdout
+        self.assertIn("1 finished worker", view)
+        self.assertIn("1 older decision", view)
+        self.assertIn("project.md", view)
+        self.assertNotIn("nested", view)
+        self.assertNotIn(self.finished, view)
+        self.assertIn(self.source.replace(self.old, "").replace(self.finished, ""), view)
+        self.assertEqual(self.text(), self.source)
+        self.assertEqual({p: p.stat().st_mtime_ns for p in self.dir.iterdir()}, before)
+
+    def test_an_unclear_project_shows_even_old_history(self):
+        for old, new in [("| waiting | approval |", "| waiting |"), ("| State |", "| Status |"),
+                         ("| waiting |", "|  |"), ("|---|\n\n| past", "| bad |\n\n| past"),
+                         ("| done | — | report |", "| done | — | report | extra"),
+                         ("  detail\n", "a loose note\n"), ("| 1 | decide |", "| ? | decide |"),
+                         ("## Listening", "## Workers"), ("## Goal", "## Missing"),
+                         ("Audit\nProof: Report", "Parked 2026-03-01: await restart")]:
+            with self.subTest(new=new):
+                source = self.source.replace(old, new)
+                self.assertNotEqual(source, self.source)
+                self.path.write_text(source)
+                self.assertEqual(self.project("wake").stdout, source)
+
+    def test_the_current_priority_survives_even_when_the_view_is_full(self):
+        self.path.write_text(self.source.replace(self.old, ""))
+        self.project("priority", "set", "Start with #22", "--match", "#22")
+        self.assertEqual(self.project("wake").stdout, self.project("priority", "show").stdout + self.text())
+        (self.dir.parent / "priority.md").write_text("- broken\n")
+        result = self.project("wake", code=1)
+        self.assertIn("priority.md", result.stderr)
+        self.assertEqual(result.stdout, self.text())
 
 
 class Status(unittest.TestCase):
