@@ -744,6 +744,7 @@ class Wake(Fixture, unittest.TestCase):
                          (table, ""), (table, duplicate), ("| past |", "|  |"),
                          ("|---|---|\n\n| past", "|---|\n\n| past"), ("- 2026-01-01 · earlier", "- undated note"),
                          ("past/report.md |", "past/report.md | extra"),
+                         ("## Decisions\n-", "## Decisions\n  stray\n-"),
                          ("  detail\n", "a loose note\n"), ("| 1 | decide |", "| ? | decide |"),
                          ("## Listening", "## Workers"), ("## Goal", "## Missing"),
                          ("Audit\nProof: Report", "Parked 2026-03-01: await restart")]:

@@ -1292,7 +1292,7 @@ def _wake(lines: list[str], path: Path) -> str:
     omit = {i for i, row in zip(table[2:], rows)
             if FINAL.match(row["State"]) and row["Waits on"] in EMPTY and row["Branch or PR"] in EMPTY}
 
-    # Even old decisions can carry a go or a hold in free text. Keep them all.
+    # Validate the section before shortening Workers. Even old decisions can carry a go or hold.
     start, end = _section(lines, "Decisions")
     in_entry = False
     for line in lines[start + 1:end]:
