@@ -195,7 +195,8 @@ its final message, especially after failure or cancellation.
 `t3_thread_read` returns the newest page by default. Keep the same thread, environment
 and view (`messages` by default, `activity` for commands) across reads.
 
-- **Status**: `limit: 1` returns the `thread` with status, branch and pull requests.
+- **Status**: use `limit: 1` and `maxCharsPerItem: 200`. Read status, branch and
+  pull requests from `thread`.
 - **Older pages**: pass `beforePosition: earlierPosition` while that cursor exists.
 - **From the start**: use `afterPosition: -1`. Page forward with
   `afterPosition: nextPosition` while `hasMore` is true. Save the newest page's
