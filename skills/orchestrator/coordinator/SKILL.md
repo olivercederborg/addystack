@@ -44,8 +44,10 @@ thread is pinned under its `◆` title.
 
 ## 2. Plan the units
 
+Stay within the project's goal across repos unless the user explicitly changes scope.
 Before proposing closure, reopening a design or briefing a unit,
 [check commitments](references/project.md#commitments) by topic.
+Cite each decision's source in the brief.
 
 One unit per PR stack or research question. Start none without naming its **proof**
 (a passing check at a head SHA, a PR state or a report's finding).
@@ -80,7 +82,8 @@ Worker of: t3-thread://<the rest of this thread's link>
 Project: <project>
 Proof: <the unit's evidence>
 Decisions:
-<step 2's `D<n>. …` lines with sources, ending `[assumed]` unless the user decided>
+<the project.md decisions this unit needs, one `D<n>. …` line each, ending
+`[assumed]` on any the user didn't make>
 You own this stack: run the user's router flow (autopilot for code), push each layer
 as soon as it builds so checks start on it, and restack it yourself. The coordinator
 owns every PR watch.
@@ -130,9 +133,8 @@ inputs or one of Parallel by default's three reasons.
 
 - **The user's message**: an answer goes to step 5, a status request to
   [status](references/status.md). A priority, for every project here, goes to
-  `project.py <folder> priority set '<their words>' --match <term>`. Otherwise update
-  the plan (step 2). Unless the user sets another scope, include only work serving
-  this project's goal, in any repo.
+  `project.py <folder> priority set '<their words>' --match <term>`. Anything else
+  updates the plan.
 - **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into
