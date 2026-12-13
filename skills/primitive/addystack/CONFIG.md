@@ -60,13 +60,31 @@ in T3 Code. `addystack install` starts it as a launchd agent, and stops it once 
 setting is off. `addystack doctor` checks that it answers. The coordinator skill's
 `references/status-page.md` describes the page.
 
-## Fallback reviewer
+## Agent roles
 
-In T3 Code, review-loop, review-code, and the other skills that ask the other provider's
-model for a second opinion can run a fallback reviewer when that reviewer fails to start,
-fails, or is cut off at a time cap you or the skill set. Name its `delegate_task` target,
-such as
-`"reviewers": { "fallback": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } } }`.
+In T3 Code, `roles` names the `delegate_task` target each agent role runs on: `project`
+(the coordinator's project thread), `owner` (a PR owner), `writer` and `hardWriter`
+(autopilot's writers for routine and hard layers), and `architect` (architect's third
+sketcher). `reviewers.codex` gives a Claude session its second opinion, and
+`reviewers.claude` a Codex session's, so the second opinion stays on the other provider
+whichever model runs the session. Each target you set replaces the kit's for that role
+only, and `addystack print-config` shows them all. To run project threads on GPT 6.3
+Astra and leave every other role as it was:
+
+```jsonc
+"roles": {
+  "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } }
+}
+```
+
+[`examples/addystack.jsonc`](examples/addystack.jsonc) also moves owners and writers to
+Astra while Claude reviews. Options are the provider's, as `orchestrator_capabilities`
+lists them: `reasoningEffort` for `codex`, `effort` for `claudeAgent`. A model you name
+in a request still wins for that task.
+
+`reviewers.fallback` reviews when the other provider's reviewer fails to start, fails,
+or is cut off at a time cap you or the skill set, such as
+`{ "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }`.
 It's `null` by default, and the round then goes on with one reviewer. The fallback never
 runs beside a reviewer that finished.
 
