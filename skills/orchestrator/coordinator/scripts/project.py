@@ -65,6 +65,7 @@ import html
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1265,7 +1266,7 @@ STATUS_ORDER = ["stuck", "waiting", "overdue", "unknown", "running", "queued", "
 EMPTY = ("", "—", "-")  # a cell that holds nothing
 
 
-def _wake(lines: list[str]) -> str:
+def _wake(lines: list[str], path: Path) -> str:
     """Shorten only well-formed history. A final row can still own a PR or a wait."""
     full = "\n".join(lines)
     sections = ("Goal", "Queue", "Decisions", "Workers", "Learnings", "Listening")
@@ -1299,7 +1300,8 @@ def _wake(lines: list[str]) -> str:
             in_entry = True
         elif line.strip() and not (in_entry and line.startswith("  ")):
             return full
-    note = f"Omitted {len(omit)} finished worker row(s). Search: rg -n -F -- TERM project.md\n"
+    search = f"rg -n -F -- TERM {shlex.quote(str(path.absolute()))}"
+    note = f"Omitted {len(omit)} finished worker row(s). Search: {search}\n"
     view = note + "\n".join(line for i, line in enumerate(lines) if i not in omit)
     return view if len(view) < len(full) else full
 
@@ -1652,7 +1654,7 @@ def main(argv: list[str]) -> int:
                 raise
             if held:
                 print(held.line())
-            print(_wake(lines), end="")
+            print(_wake(lines, path), end="")
             return 0
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)

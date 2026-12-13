@@ -2,7 +2,7 @@
 decisions, a Result section, notes under the Workers table, and a learning that runs
 into the Listening heading. Each edit changes only its own lines.
 Run: python3 -m unittest discover -s coordinator/scripts"""
-import contextlib, html, io, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
+import contextlib, html, io, json, os, pathlib, re, shlex, subprocess, sys, tempfile, unittest, unittest.mock
 from datetime import date, datetime, timedelta
 
 import project
@@ -696,13 +696,13 @@ Next id: 2
 class Wake(Fixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        self.dir = self.dir / "sample"
+        self.dir = self.dir / "sample's work"
         self.project("init", "--project", "sample", "--coordinator", "<t3-thread://v2/e/c>", "--checkout", "/sample",
                      "--mode", "draft", "--goal", "Audit", "--proof", "Report")
         self.path = self.dir / "project.md"
         self.project("queue", "add", "decide", "Approve #22?", "--from", "live <t3-thread://v2/e/w>", "--batch", "post")
         self.project("listen", "Duty audit", "scheduled-task:check")
-        self.finished = "| past | <t3-thread://v2/e/p> · task t9 | — | done | — | report delivered to project |\n"
+        self.finished = f"| past | <t3-thread://v2/e/p> · task t9 | — | done | — | report saved at {self.dir}/past/report.md |\n"
         history = "- 2026-01-01 · earlier\n  detail\n  - nested\n"
         self.source = self.text().replace("## Decisions\n", "## Decisions\n" + history).replace(
             "## Learnings", self.finished +
@@ -716,7 +716,8 @@ class Wake(Fixture, unittest.TestCase):
         before = {p: p.stat().st_mtime_ns for p in self.dir.iterdir()}
         view = self.project("wake").stdout
         self.assertIn("1 finished worker", view)
-        self.assertIn("rg -n -F -- TERM project.md", view)
+        command = view.splitlines()[0].split("Search: ")[1]
+        self.assertEqual(shlex.split(command), ["rg", "-n", "-F", "--", "TERM", str(self.path)])
         self.assertNotIn(self.finished, view)
         self.assertIn(self.source.replace(self.finished, ""), view)
         self.assertEqual(self.text(), self.source)
@@ -742,7 +743,7 @@ class Wake(Fixture, unittest.TestCase):
                          ("| waiting |", "|  |"), ("|---|\n\n| past", "| bad |\n\n| past"),
                          (table, ""), (table, duplicate), ("| past |", "|  |"),
                          ("|---|---|\n\n| past", "|---|\n\n| past"), ("- 2026-01-01 · earlier", "- undated note"),
-                         ("to project |", "to project | extra"),
+                         ("past/report.md |", "past/report.md | extra"),
                          ("  detail\n", "a loose note\n"), ("| 1 | decide |", "| ? | decide |"),
                          ("## Listening", "## Workers"), ("## Goal", "## Missing"),
                          ("Audit\nProof: Report", "Parked 2026-03-01: await restart")]:
