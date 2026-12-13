@@ -28,9 +28,9 @@
 # DRAFTS.json: [{"path": "src/a.ts", "line": 42, "side": "RIGHT", "body_file": "d1.md"}],
 # with optional "start_line" and "start_side" for a range. DRY_RUN=1 prints each write
 # instead of sending it. review, approve, and a reply or comment given a SHA send nothing
-# unless the PR's head is still that SHA, and submit unless it's still the review's own; each
-# exits 3 when the head moved while it sent. A reply or comment whose exact body is already
-# there isn't sent again.
+# unless the PR's head is still that SHA, and submit nothing unless it's still the pending
+# review's commit; each exits 3 when the head moved while it sent. A reply or comment whose
+# exact body is already there isn't sent again.
 set -euo pipefail
 
 usage() { grep -v '^# Copy of ' "$0" | sed -n '2,33p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
