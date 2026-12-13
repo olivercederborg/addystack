@@ -81,8 +81,8 @@ Proof: <the unit's evidence>
 Decisions:
 <the project.md decisions this unit needs, one `D<n>. …` line each, ending
 `[assumed]` on any the user didn't make>
-You own this stack: run the user's router flow (autopilot for code), push each layer
-as soon as it builds so checks start on it, and restack it yourself. The coordinator
+You own this stack and its restacks. Follow the user's router. For code, push
+after autopilot step 4 and repeat its final check before handback. The coordinator
 owns every PR watch.
 At a call you can't make, end with it as a decision card and leave it undecided.
 List each lesson a sibling worker should know under `## Learnings` in your report.

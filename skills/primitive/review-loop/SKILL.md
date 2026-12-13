@@ -26,13 +26,12 @@ this run.
 
 **Fewer reviewers when one would repeat work:**
 
-- **When verify-work reviews the same diff**, before or after the loop, round 1 runs
-  only the other provider's reviewer (Codex from Claude, Claude from Codex), since
-  verify-work is this provider's review. When verify-work runs in the author's own
-  context, as in Codex, run both.
-- **Round 2 and later** run only the other provider's reviewer, on the fix commits and
-  the code that calls them. Skip the round when every fix was a local Cleanup or
-  Optional item and the focused checks pass.
+- When a fresh verify-work fork also checks this diff, round 1 runs only the other
+  provider's reviewer (Codex from Claude, Claude from Codex). Otherwise run both.
+- From round 2, only the other provider reviews the changes since the last round
+  and their callers. Omit the round only when every change is a local Cleanup or
+  Optional fix and focused checks pass. Record the rounds actually run and name
+  that exception in the checks.
 
 The cross-provider reviewer is a T3 child task, run per
 [t3-delegation](references/t3-delegation.md). The same-provider reviewer is a native
@@ -80,7 +79,7 @@ follow-up finding with why.
 
 ## 3. Review, verify, merge
 
-1. **Run both reviewers in parallel.**
+1. Run the selected reviewers in parallel.
 2. **Verify each finding** by rerunning its command, running the one an unproven finding
    names, or reading the lines a doc or rule finding quotes at the head. Keep it when the
    output or the lines show what it claims, and drop the rest, including findings with
@@ -158,8 +157,8 @@ Every round counts toward the three, including a "confirmation" round. When a ro
 findings repeat a class an earlier round fixed (new edge cases of the same guess), run
 grounding first: how the library's own tooling solves it, and whether the real input can
 reach the cases. Then recommend that pattern, or list the cases as known limits, before
-offering another round. When the loop stops, push the fixes if the branch is the user's
-own and already pushed; otherwise push per **Approval**.
+offering another round. Leave pushes to the calling workflow. Standalone, push
+fixes on the user's own already pushed branch, otherwise per **Approval**.
 
 **Done when:** every line of growth past the baseline belongs to a fixed finding or was
 cut, and the loop has ended: a round is **Clean**, the user has fixed, deferred, or
@@ -168,14 +167,15 @@ open findings lead the PR description.
 
 ## 6. Record
 
-When the loop ends, run `packet.sh clean`. On a PR, branch, or range, first record its
-result for the branch's current head, against the packet's Base:
+End with `packet.sh clean`. First record a PR, branch or range against the packet's
+Base and final head. A partial pass (such as selected files alone) gets a scope
+report only. Never record it for the whole diff.
 
-`python3 scripts/verdicts.py review <Base> <head> --rounds <N> --rating <R> --reason '<why>'`,
-with the last round's rating, re-banded when a later fix closed the finding it rests on.
+`python3 scripts/verdicts.py review <Base> <head> --rounds <N> --rating <R> --reason '<why>'`
 
-The ready gate (`hooks/ready-gate.py`) marks a PR ready only with a result for its
-current diff. Record `--skip '<reason>'` instead when the user skips the loop, or for a
-fix after the round cap, and name the skip in the PR's checks line.
+Use the last round's rating, re-banded for fixes. For an explicit user skip or
+a change after round three, replace all three flags and their values with
+`--skip '<reason>'`. State the reason and coverage in the PR's checks line.
+A missing reviewer or changed patch alone never authorizes a skip.
 
-**Done when:** `verdicts.py review` printed the result for the PR's current head.
+**Done when:** the result covers the current diff or the report names the gap.

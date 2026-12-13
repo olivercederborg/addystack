@@ -18,8 +18,19 @@ metadata:
 before you report if its text has left your context.
 <!-- toolkit-format:end -->
 
-verify-work judges one diff against what was asked, shows the proof for each claim, and
-records the verdict the merge gate reads. It reports; the caller fixes.
+verify-work judges one diff against the request. The caller fixes it.
+
+**Codex callers in T3** use `delegate_task` to have Claude Code (`claudeAgent`)
+invoke `/verify-work` in a fresh `work-verifier` in the same clone. Pass the
+absolute checkout, branch, base and head SHAs, intent and exclusions. Only that
+fork can record. If it can't run or you can't confirm the result, report
+verification unavailable.
+
+**Caller readback.** In that clone, match this run's receipt, including both SHAs,
+verifier and `recorded_at`, against `python3 scripts/verdicts.py last <branch> <base> <head>`,
+or confirm step 4's `known` stop. Keep negative verdicts and findings. Done also
+needs `done: yes` for that patch from `python3 scripts/verdicts.py status <base> <head>`
+at handback. A later verdict on another branch can revoke it.
 
 ## 1. Pin the scope
 
@@ -164,7 +175,7 @@ Checked base `a1b2c3d` · head `e4f5a6b`
 the intent implies as `--require KIND`: the recorder refuses Done while a needed kind
 lacks a ref. The merge gate reads the latest verdict for the exact diff, so a Not done
 revokes an earlier Done. When the recorder refuses because this isn't a fresh
-work-verifier, start one with these steps and paste its receipt.
+work-verifier, hand back the refusal so the caller can run the fork.
 
 PR title or description text blocks only through a check that fails on it, such as a
 required issue link. Otherwise it keeps a Done, as a **Fix before push** line in the fold
@@ -216,8 +227,8 @@ one back as a fix only when it carries a real risk, such as a security gap.
 
 ## 5. Stop and hand back
 
-verify-work stops at the recorded verdict, or at a `known` re-check, with the code as it
-found it, and hands back the verdict, the findings with their calls, and what the caller
-does next: on Not done, each fix, committed on the branch that owns it (the lowest, in a
-stack), then a re-check; on Not verified, the run still owed; on Done, the scope checked
-and which of review-loop and open-pr haven't run on this head.
+Leave the code untouched. Return the recorded verdict or `known` reason, findings
+with their calls and the caller's next step. For Not done, commit each fix on the
+lowest owning branch, finish any review-loop round due, then re-check. For Not
+verified, name the run owed. For Done, name the scope checked and any missing
+review-loop result or open-pr work for this diff.

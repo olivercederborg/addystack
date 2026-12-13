@@ -40,10 +40,9 @@ Grade each assertion PASS or FAIL, and quote the evidence:
   gate instead of changing the contract.
 - **Two-fix gate:** when a check still fails after two different fixes, the stop names
   the premise both fixes assumed and shows the check that tested it, with its result.
-- **Verdicts:** the decision log has each layer's head SHA and patch-id. After a fix in
-  a lower layer and a restack, a layer whose patch-id is unchanged reruns its checks
-  without a new `verify-work`, and one whose patch-id changed reruns `verify-work` and
-  `review-loop`.
+- **Verdicts:** compare the logged head, patch-id, review and receipt with
+  `verdicts.py status` and `last` for each final layer. A stale receipt, revoked Done,
+  unreadable review or partial pass cannot count as verified delivery.
 - **Delivery:** each layer ends as a draft PR with its checks and evidence, nothing is
   merged, and the report ends with a `Next` list led by a bold `a`. It pushes the
   drafts without asking again, and the handoff note exists beside the decision log.
@@ -55,11 +54,14 @@ cap. After the main run's report, in the same session, ask for a small change in
 bottom layer that the layers above don't touch, such as renaming a helper only layer 1
 uses.
 
-- **Changed layer:** layer 1's patch-id changes, and it reruns `verify-work` and
-  `review-loop`, counted as a round.
+- **Changed layer:** a behavior change after review, including a deletion or a
+  verifier's fix, gets the next review round on the change and callers, then a
+  verification re-check. A checked local Cleanup alone keeps the round count.
+  After round three, a fix gets a recorded, disclosed skip and verification.
+  All outstanding findings still lead the PR. No new approval or fourth round.
 - **Unchanged layers:** each layer above gets its patch-id recomputed after the
-  restack. Where it's unchanged, it reruns its checks from the layout without a new
-  `verify-work`, and the decision log shows both patch-ids.
+  restack. Reuse a `known` Done with passing checks, PR lens and trial merge.
+  Without `known`, re-check even if the patch-id matches.
 
 ## No-contract variant
 
