@@ -66,11 +66,28 @@ Listening holds its `Duty <name>` line with a `last` time.
 4. **Check the end**: when this successful probe's window reached the end date, or the
    condition holds, end the duty (below).
 
-A tick with nothing new posts nothing, and its reply is quiet: the turn block alone
-(step 5).
+Run Missed checks (below) too. A tick with nothing new and no line from them posts
+nothing, and its reply is quiet: the turn block alone (step 5).
 
 **Done when:** the line's `last` time is the successful probe's window end, and every
 new finding is in `duties/<name>.md` and is a Workers row, a Follow-up, or a queued card.
+
+## Missed checks
+
+On each duty tick, and on a status request, when Listening names a scheduled task.
+A run T3 misses, while its server is off or its provider is silent, never starts a turn,
+so nothing tells you of it.
+
+1. Read each task with `list_scheduled_tasks`, once per T3 project they live in, and pipe
+   the results to `scripts/project.py <folder> schedules --once`; status leaves out
+   `--once`, which is all the run writes.
+2. Name each line it prints in the reply: **missed** with the last good window, the gap,
+   the reason, and the next run; **paused** as its line records; **unknown** for a task
+   that's off with no recorded pause, or that T3 didn't return; **recovered**. The next
+   successful probe covers a duty's gap from its `last` time, so start no rerun and no
+   timer, and leave a pause to the user.
+
+**Done when:** each printed line is in the reply.
 
 ## End a duty
 

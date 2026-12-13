@@ -12,7 +12,8 @@ the page.
 2. Show the page with `html_render`, passing the printed page, exactly as printed, as
    `html`, and a `height` of about 160 px per open card plus 300; T3 fits the frame to the
    page. Never pass a path: T3 takes one only from a full-access thread.
-3. End the reply on the queue's top item as step 5 says, or on the missing queue for a
+3. With a scheduled task under Listening, run [duties](duties.md)' Missed checks.
+4. End the reply on the queue's top item as step 5 says, or on the missing queue for a
    project from before the queue.
 
 The run reads `project.md` and live state once and never writes. A read that fails is

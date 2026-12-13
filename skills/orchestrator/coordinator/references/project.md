@@ -33,7 +33,8 @@ when). Its sections:
   `Watches`: each watched PR with its owner. Each recurring check is a `Duty <name>`
   line, `<task id> · <cadence> · <source> · until <end> · last <ISO time>, <n> new`, or
   `none (ended <date>: <reason>)` once it ends. Its findings so far are in
-  `duties/<name>.md` beside `project.md` ([duties](duties.md)).
+  `duties/<name>.md` beside `project.md` ([duties](duties.md)). A scheduled task turned
+  off on purpose keeps its line, with `paused <date>: <reason>` in it.
 
 ## Workers
 
