@@ -30,7 +30,7 @@
 # instead of sending it. review, approve, and a reply or comment given a SHA send nothing
 # unless the PR's head is still that SHA, and submit nothing unless it's still the pending
 # review's commit; each exits 3 when the head moved while it sent. A reply or comment whose
-# exact body is already there isn't sent again.
+# exact body is the newest there, from the viewer, isn't sent again.
 set -euo pipefail
 
 usage() { grep -v '^# Copy of ' "$0" | sed -n '2,33p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -65,17 +65,18 @@ sent_at() {
   exit 3
 }
 
-# The URL of a comment already carrying FILE ($1)'s body, from {body, html_url} lines on
-# stdin; exit 1 when none does. A retried batch then skips what went out the first time.
+# The URL of the newest comment in {login, body, html_url} lines on stdin, oldest first,
+# when the viewer ($1) wrote it with FILE ($2)'s body; exit 1 otherwise. A retried batch
+# then skips what went out the first time, while a repeat after anyone else's comment posts.
 posted() {
   python3 -c '
 import json, sys
-body = open(sys.argv[1]).read().replace("\r\n", "\n").strip()
-for line in filter(str.strip, sys.stdin):
-    comment = json.loads(line)
-    if (comment.get("body") or "").replace("\r\n", "\n").strip() == body:
-        print(comment["html_url"]); sys.exit(0)
-sys.exit(1)' "$1"
+viewer, path = sys.argv[1:]
+lines = [json.loads(line) for line in sys.stdin if line.strip()]
+same = lambda text: text.replace("\r\n", "\n").rstrip()
+if lines and lines[-1]["login"] == viewer and same(lines[-1]["body"] or "") == same(open(path).read()):
+    print(lines[-1]["html_url"]); sys.exit(0)
+sys.exit(1)' "$1" "$2"
 }
 
 # The review body: the draft comments (none without DRAFTS.json), `event` when given, and
@@ -302,8 +303,10 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
     { [ $# = 3 ] || [ $# = 4 ]; } && [[ $2 =~ ^[0-9]+$ ]] || usage
     slug=$(repo)
     # One assignment per line, so a failed read stops before anything is sent.
-    replies=$(gh api --paginate "repos/$slug/pulls/$1/comments" --jq ".[] | select(.in_reply_to_id == $2) | {body, html_url}")
-    if url=$(printf '%s\n' "$replies" | posted "$3"); then
+    viewer=$("$0" viewer)
+    thread=$(gh api --paginate "repos/$slug/pulls/$1/comments" \
+      --jq ".[] | select(.id == $2 or .in_reply_to_id == $2) | {login: .user.login, body, html_url}")
+    if url=$(printf '%s\n' "$thread" | posted "$viewer" "$3"); then
       echo "already posted: $url"; exit 0
     fi
     [ $# = 3 ] || at_head "$1" "$4"
@@ -313,8 +316,9 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
   comment)
     [ $# = 2 ] || [ $# = 3 ] || usage
     slug=$(repo)
-    comments=$(gh api --paginate "repos/$slug/issues/$1/comments" --jq '.[] | {body, html_url}')
-    if url=$(printf '%s\n' "$comments" | posted "$2"); then
+    viewer=$("$0" viewer)
+    comments=$(gh api --paginate "repos/$slug/issues/$1/comments" --jq '.[] | {login: .user.login, body, html_url}')
+    if url=$(printf '%s\n' "$comments" | posted "$viewer" "$2"); then
       echo "already posted: $url"; exit 0
     fi
     [ $# = 2 ] || at_head "$1" "$3"

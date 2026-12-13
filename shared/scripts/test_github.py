@@ -341,6 +341,8 @@ submit = re.fullmatch(r"api --method POST repos/o/r/pulls/7/reviews/(\d+)/events
 discard = re.fullmatch(r"api --method DELETE repos/o/r/pulls/7/reviews/(\d+) --jq .*", a, re.S)
 if a.startswith("repo view"):
     print("o/r")
+elif a.startswith("api graphql") and "viewer" in a:
+    print("reviewer")
 elif a.startswith("pr view 7 --json headRefOid"):
     if s.get("head_fails"):
         log("head failed")
@@ -357,14 +359,16 @@ elif a.startswith("api --paginate repos/o/r/issues/7/comments"):
     out(s["issue_comments"])
 elif reply:
     fails("reply")
-    comment = {"id": 100 + len(s["comments"]), "in_reply_to_id": int(reply[1]), "body": open(reply[2]).read()}
+    comment = {"id": 100 + len(s["comments"]), "in_reply_to_id": int(reply[1]), "body": open(reply[2]).read(),
+               "user": {"login": "reviewer"}}
     comment["html_url"] = f"https://github.com/o/r/pull/7#discussion_r{comment['id']}"
     s["comments"].append(comment)
     log(f"reply to {reply[1]}")
     out(comment)
 elif a.startswith("pr comment 7 --body-file "):
     fails("comment")
-    comment = {"body": open(argv[-1]).read(), "html_url": f"https://github.com/o/r/pull/7#issuecomment-{len(s['issue_comments'])}"}
+    comment = {"body": open(argv[-1]).read(), "user": {"login": "reviewer"},
+               "html_url": f"https://github.com/o/r/pull/7#issuecomment-{len(s['issue_comments'])}"}
     s["issue_comments"].append(comment)
     log("comment")
     print(comment["html_url"])
@@ -517,6 +521,18 @@ class Publish(unittest.TestCase):
                 for thread, body in batch:
                     self.assertEqual(self.run_script("reply", "7", thread, body, head).returncode, 0)
                 self.assertEqual(sorted(c["in_reply_to_id"] for c in self.state()["comments"]), [10, 11, 12])
+
+    def test_a_repeat_after_another_comment_or_from_someone_else_still_posts(self):
+        other = {"id": 50, "in_reply_to_id": 10, "user": {"login": "author"}, "html_url": "u50"}
+        mine = {"id": 40, "in_reply_to_id": 10, "user": {"login": "reviewer"}, "html_url": "u40"}
+        (self.tmp / "indented.md").write_text("    Fixed in abc.\n")
+        for label, thread, body in (("mine, then theirs", [{**mine, "body": "Fixed in abc.\n"}, {**other, "body": "Thanks"}], "r10.md"),
+                                    ("theirs, same body", [{**other, "body": "Fixed in abc.\n"}], "r10.md"),
+                                    ("mine, other indent", [{**mine, "body": "Fixed in abc.\n"}], "indented.md")):
+            with self.subTest(label):
+                self.remote(comments=thread)
+                result = self.run_script("reply", "7", "10", body, "abc")
+                self.assertEqual((result.returncode, self.state()["log"]), (0, ["head abc", "reply to 10", "head abc"]), result.stderr)
 
     def test_a_reply_without_a_sha_never_reads_the_head(self):
         self.remote(head_fails=True)
