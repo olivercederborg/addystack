@@ -192,7 +192,9 @@ class Beta(Fixture, unittest.TestCase):
         self.assertEqual(current.count(f"superseded {before} delivered old proof"), 1)
         self.project("brief", "Wrong worker", "review", "--resume", "copy", code=1)
         self.project("brief", "No hold", "review", "--resume", "review", code=1)
-        self.project("worker", "copy", "--waits", "—", code=1)
+        for wait in ("—", "Hold «until anything»"):
+            failure = self.project("worker", "copy", "--waits", wait, code=1)
+            self.assertIn("brief --resume", failure.stderr)
         for slug, decision in [("review", before), ("review-quality", after[:-1]), ("copy", after)]:
             self.project("outcome", slug, decision, "delivered", "late", code=1)
         self.assertEqual(self.text(), current)
@@ -253,6 +255,32 @@ class Beta(Fixture, unittest.TestCase):
         self.project("brief", "Legal cleared", "review-quality", "--resume", "review-quality")
         self.assertIsNone(wait())
 
+    def test_rebrief_after_a_legacy_wait_edit_keeps_the_hold_until_explicit_release(self):
+        slug = "review-quality"
+        decision = self.project("brief", "Original", slug).stdout.strip()
+        self.project("outcome", slug, decision, "held", "until Finance clears")
+        self.settings.write_text("{}")
+        self.project("worker", slug, "--waits", "design | copy")
+        self.settings.write_text('{"coordinator":{"beta":true}}')
+        data = json.loads(self.project("status", "--json", "--no-live").stdout)
+        self.assertIn("until Finance clears", str(data["decisions"]))
+        self.assertIn("check", data["groups"][0]["units"][0]["outcome"])
+        revised = self.project("brief", "Narrow scope", slug, "review").stdout.strip()
+        self.project("outcome", slug, revised, "delivered", "no release", code=1)
+        self.project("brief", "Finance cleared", slug, "--resume", slug)
+        self.assertIn(r"| design \| copy |", self.text())
+
+    def test_restoring_a_missing_hold_preserves_the_release_guard(self):
+        slug = "review-quality"
+        decision = self.project("brief", "Copy edit", slug).stdout.strip()
+        self.project("outcome", slug, decision, "held", "until legal clears")
+        self.settings.write_text("{}")
+        self.project("worker", slug, "--waits", "—")
+        self.settings.write_text('{"coordinator":{"beta":true}}')
+        self.project("worker", slug, "--waits", "Hold «until legal clears»")
+        self.project("worker", slug, "--waits", "—", code=1)
+        self.project("brief", "Legal cleared", slug, "--resume", slug)
+
     def test_status_surfaces_unknown_and_corrupt_rows_and_refuses_to_guess(self):
         self.project("worker", "review", "--state", "stuck")
         decision = self.project("brief", "Undo", "review-quality").stdout.strip()
@@ -299,6 +327,20 @@ class OpenWork(unittest.TestCase):
                                                 "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"})
         self.assertEqual(result.returncode, code, result.stderr)
         return result.stderr
+
+    def test_hold_cannot_bypass_the_draft_review_check(self):
+        self.worker("fix-picks", "--pr", "acme/kit#183")
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        env = {**os.environ, "ADDYSTACK_STATE": str(self.root), "FAKE": str(self.root),
+               "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"}
+        cmd = [sys.executable, str(SCRIPT), str(self.root)]
+        decision = subprocess.check_output([*cmd, "brief", "Review", "fix-picks"], env=env, text=True).strip()
+        before = (self.root / "project.md").read_bytes()
+        result = subprocess.run([*cmd, "outcome", "fix-picks", decision, "held", "the maintainer's review"],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no reviewer requested", result.stderr)
+        self.assertEqual((self.root / "project.md").read_bytes(), before)
 
     def test_refuses_done_on_a_row_whose_pr_is_open(self):
         before = (self.root / "project.md").read_text()
