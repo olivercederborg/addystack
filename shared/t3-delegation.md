@@ -9,8 +9,8 @@ one.
   together. In Claude Code that is one `ToolSearch` with `select:`. Call
   `orchestrator_capabilities` once per thread, before the first `delegate_task`.
 - Read the `roles` and `reviewers` targets from `<kit>/bin/addystack print-config`
-  (`<kit>`: addystack's folder). When it fails, name its error and read them from
-  `<kit>/addystack.defaults.jsonc`.
+  (`<kit>` is addystack's folder). A missing user config already gives the defaults.
+  If the command fails, report the error and pause delegation until it succeeds.
 - Take each `target` from the Roles or Reviewers table, the calling skill, or, for
   Codex's model, `~/.codex/config.toml`. The effort option is `effort` on
   `claudeAgent` and `reasoningEffort` on `codex`, with values `low`, `medium`, `high`,
