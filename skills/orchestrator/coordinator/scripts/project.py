@@ -1263,23 +1263,31 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
             match = STATE.match(row.get(COLUMNS["state"], ""))
             group = (match.group(1) or "replaced/absorbed") if match else "other"
             unit = _unit(row, origin, repos, bare)
-            if beta:
-                try:
-                    decision, kind, detail = _outcome(row)
-                except ProjectError as error:
-                    kind, unit["outcome"] = "unread", str(error)
-                else:
-                    if kind:
-                        label = f"{kind} · {detail}" if detail else kind
-                        if kind == "held" and not detail and not _hold(row.get("Waits on", ""))[0]:
-                            label = "held · wait changed, check the original restriction"
-                        unit["outcome"] = f"{label} ({decision})"
-                    elif group in ("waiting", "stuck", "unknown", "other"):
-                        kind = "unclassified"
-                counts = data.setdefault("overview", {})
-                if kind:
-                    counts[kind] = counts.get(kind, 0) + 1
             groups.setdefault(group, []).append(unit)
+            if not beta and "Outcome" not in row:
+                continue
+            try:
+                decision, kind, detail = _outcome(row)
+            except ProjectError as error:
+                if not beta:
+                    continue
+                kind, unit["outcome"] = "unread", str(error)
+            else:
+                if kind == "held" and not detail and not _hold(row.get("Waits on", ""))[0]:
+                    detail = "wait changed, check the original restriction"
+                if not beta:
+                    # Keep a displaced restriction visible in the ordinary card after rollback.
+                    if kind == "held" and detail:
+                        unit["waits_on"] = "; ".join(filter(None, (f"held · {detail}", unit["waits_on"])))
+                    continue
+                if kind:
+                    label = f"{kind} · {detail}" if detail else kind
+                    unit["outcome"] = f"{label} ({decision})"
+                elif group in ("waiting", "stuck", "unknown", "other"):
+                    kind = "unclassified"
+            counts = data.setdefault("overview", {})
+            if kind:
+                counts[kind] = counts.get(kind, 0) + 1
         if live:
             _read_live([unit for units in groups.values() for unit in units], origin, repos)
         data["groups"] = [{"state": name, "units": groups[name]}
