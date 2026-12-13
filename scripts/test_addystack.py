@@ -435,9 +435,8 @@ class Roles(Cli):
         result = self.targets(json.dumps(data))
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
-        for key in ("roles.owner", "roles.writer", "reviewers.claude", "reviewers.fallback"):
+        for key in ("roles.project", "roles.owner", "roles.writer", "reviewers.claude", "reviewers.fallback"):
             self.assertIn(f"{key}.options.fastMode: child-fast-mode-off", result.stderr)
-        self.assertNotIn("roles.project", result.stderr)  # configured in place
         for override in ({"hooks": {"disable": ["child-fast-mode-off"]}}, {"hosts": {"claude": False}}):
             result = self.targets(json.dumps({**data, **override}))
             self.assertEqual(result.returncode, 0, result.stderr)

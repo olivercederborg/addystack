@@ -362,8 +362,7 @@ def _merged_targets(layers: List[Layer]) -> Dict[str, Dict[str, Any]]:
 
 
 def _fast_mode_conflicts(layers: List[Layer]) -> Iterator[Issue]:
-    """Both hook presets turn Claude fast mode off on child launches. The project
-    thread sets its own model in place, outside that hook."""
+    """Both hook presets turn Claude fast mode off on agent launches."""
     claude = True
     hooks = {"enable": [], "disable": []}
     for layer in layers:
@@ -373,7 +372,7 @@ def _fast_mode_conflicts(layers: List[Layer]) -> Iterator[Issue]:
         return
     for section, targets in _merged_targets(layers).items():
         for name, target in targets.items():
-            if name == "project" or not target or target["driverKind"] != "claudeAgent":
+            if not target or target["driverKind"] != "claudeAgent":
                 continue
             if target.get("options", {}).get("fastMode", False) is not False:
                 yield Issue(f"{section}.{name}.options.fastMode",
