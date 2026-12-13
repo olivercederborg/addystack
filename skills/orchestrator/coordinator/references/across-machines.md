@@ -12,14 +12,17 @@
   rules) and the `Mode:` line; reply with its link and stop. Otherwise start here.
 - **Moving**: before `t3_thread_handoff`, copy the whole project folder to the other
   machine's `~/.local/state/orchestrate/`, through ssh or a worker there, since it lives
-  outside the checkout. The handoff only proposes the move, so leave Heartbeat on here: a
-  declined or failed move keeps the thread here. Once it lands, point that copy's
-  Coordinator and Checkout lines at the moved thread and its checkout, set Heartbeat
-  `tick`, and watch each Watches PR again, since watches don't cross machines. On a later
-  wake, once that machine's timer has rewritten the copy's `tick.json`, which it does only
-  after a tick of the project goes through, set the old copy's Heartbeat to `none` with
-  `listen` on the old machine, through ssh or a worker there. Its timer already stops by
-  itself once T3 refuses one send as moved.
+  outside the checkout. The handoff only proposes the move, so leave Heartbeat on here:
+  a declined or failed move keeps the thread here. Once it lands, refresh that copy from
+  the old machine's folder where you can reach it, since this thread may have written it
+  while the move was proposed. Point its Coordinator and Checkout lines at the moved
+  thread and its checkout, and set Heartbeat as SKILL.md step 4's tick rule says. Watch
+  each Watches PR again, since watches don't cross machines, and handle each one's
+  reviews and comments since the handoff, which a new watch never reports. Once
+  `project.py <folder> tick` there prints no timer warning and its stderr names no read
+  it couldn't make, set the old copy's Heartbeat to `none` with `listen` on the old
+  machine, through ssh or a worker there. Its timer already stops by itself once T3
+  refuses one send as moved.
 
 ## A worker on the other machine
 
