@@ -37,10 +37,11 @@ when). Its sections:
 
 ## Commitments
 
-Check current Decisions, linked owners' latest work and active tracker commitments
-even without a Workers row. Use Phases to find matching plans and decisions. Search
-archives by topic when the index falls short. Open only matches. The latest decision
-wins. A plan alone proves neither approval nor implementation.
+Check current Decisions and active tracker commitments, even without a Workers row.
+Use Phases to find matching plans and decisions. Search archives by topic if needed.
+Open only matches. Follow thread and PR links in current or archived Workers rows
+to check the owner's latest work. The latest decision wins. A plan alone proves
+neither approval nor implementation.
 
 Pass relevant decisions and sources into the brief. Reuse settled work. For each
 closure candidate, show how it fits the requested scope and why it's obsolete.

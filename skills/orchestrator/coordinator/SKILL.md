@@ -80,7 +80,7 @@ Worker of: t3-thread://<the rest of this thread's link>
 Project: <project>
 Proof: <the unit's evidence>
 Decisions:
-<step 2's relevant decisions, one `D<n>. …` each, ending `[assumed]` unless the user decided>
+<step 2's `D<n>. …` lines with sources, ending `[assumed]` unless the user decided>
 You own this stack: run the user's router flow (autopilot for code), push each layer
 as soon as it builds so checks start on it, and restack it yourself. The coordinator
 owns every PR watch.
