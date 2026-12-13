@@ -107,6 +107,7 @@ The recommended candidate is the reply's shape: one code block with the signatur
 the caller's usage, and the typed call stack as a closing comment, under a first-line
 comment naming what it hides. Each other candidate is one note naming what a caller must
 know. The fold holds their code blocks, written the same way, and the evidence.
+Among screened shapes, recommend the smallest interface that hides the most.
 
 ````markdown
 🟡 **Which shape for the monthly summary? 1 hides the most.**
