@@ -80,7 +80,7 @@ The tick keeps what it last saw in `tick.json` beside `project.md`, and is its o
 ## Phase end
 
 `phase` saves `project.md` byte for byte to `phases/<NN>-<slug>.md` in the project
-folder, so a wake reads only the current phase and the archive holds the rest. It then
+folder. Routine wakes stay on the current phase. It then
 empties Decisions and Learnings, removes each Result section, drops Workers rows in a
 final state (`done`, `dropped`, `replaced by`, `absorbed into`), and writes the new Goal
 or the parked one, keeping Follow-ups. Every other section and line carries over.
