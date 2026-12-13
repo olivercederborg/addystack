@@ -3,7 +3,7 @@ decisions, a Result section, notes under the Workers table, and a learning that 
 into the Listening heading. Each edit changes only its own lines.
 Run: python3 -m unittest discover -s coordinator/scripts"""
 import contextlib, html, io, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import project
 from test_tick import FAKE_GH, FAKE_T3, thread
@@ -539,33 +539,31 @@ NEXT = ["--goal", "Fix what the audit found.", "--proof", "each finding merged"]
 
 
 def iso(seconds_ago):
-    return (datetime.utcnow() - timedelta(seconds=seconds_ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return (datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=seconds_ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def task(ident, enabled=True, status="succeeded", error=None, schedule=None, last=None, next_run=None):
-    """A list_scheduled_tasks task in T3's shape, without its prompt."""
+def task(ident, enabled=True, status="succeeded", schedule=None, next_run=None):
+    """A task as list_scheduled_tasks returns it, which names no last run time or error."""
     return {"scheduledTaskId": f"scheduled-task:{ident}", "title": ident, "enabled": enabled,
-            "schedule": schedule or {"type": "interval", "everyMs": 7200000}, "lastRunStatus": status,
-            "lastRunError": error, "lastRunAt": last, "nextRunAt": next_run}
+            "schedule": schedule or {"type": "interval", "everyMs": 7200000}, "nextRunAt": next_run,
+            "lastRunStatus": status}
 
 
 WEEKLY = {"type": "fixed_time", "timeOfDay": "07:00", "weekdays": [1]}
-OFFLINE = "Missed a scheduled run because the server was not running at that time."
-TIMEOUT = "Claude sent nothing for 10 minutes. The API or a gateway in front of it is not responding."
 
 
 class Schedules(Fixture, unittest.TestCase):
     """A scheduled check that missed, was paused, or can't be read shows on status, and once on
-    resume, from the tasks list_scheduled_tasks returns: T3's CLI reads no scheduled tasks."""
+    a duty tick, from the tasks list_scheduled_tasks returns: T3's CLI reads no scheduled tasks."""
 
     def listen(self, *lines):
         head = self.text().split("## Listening")[0]
         (self.dir / "project.md").write_text(head + "## Listening\n\n- Heartbeat: tick\n"
                                              + "".join(f"{line}\n" for line in lines) + "- Watches: none\n")
 
-    def duty(self, last_ago):
+    def duty(self, last_ago=None, stamp=None):
         return (f"- Duty prs: scheduled-task:prs · every 2 h · acme/app PRs · until the user ends it · "
-                f"last {iso(last_ago)[:19]}Z, 0 new")
+                f"last {stamp or iso(last_ago)[:19] + 'Z'}, 0 new")
 
     def run_schedules(self, *tasks, once=False):
         return self.project("schedules", *(["--once"] if once else []), stdin=json.dumps({"tasks": list(tasks)})).stdout
@@ -573,32 +571,42 @@ class Schedules(Fixture, unittest.TestCase):
     def test_a_duty_whose_runs_fail_before_any_command_is_missed_from_its_last_good_window(self):
         # Dec 9, 2026: six runs in a row failed with the provider silent, so no probe moved `last`.
         self.listen(self.duty(14 * 3600))
-        out = self.run_schedules(task("prs", status="failed", error=TIMEOUT, last=iso(600), next_run=iso(-6600)))
-        self.assertRegex(out, r"^Duty prs: missed, every 2 h · covered through \S+Z, 14 h uncovered · last run failed: "
-                              r"Claude sent nothing for 10 minutes\. .* · next run \S+\n$")
+        out = self.run_schedules(task("prs", status="failed", next_run="2026-12-09T16:20:00.000Z"))
+        self.assertRegex(out, r"^Duty prs: missed, every 2 h · covered through \S+Z, 14 h uncovered · last run failed · "
+                              r"next run 2026-12-09T16:20:00\.000Z\n$")
 
-    def test_a_duty_whose_probe_failed_after_a_good_run_is_missed_by_its_stale_window(self):
-        self.listen(self.duty(5 * 3600))
-        out = self.run_schedules(task("prs", last=iso(600)))
-        self.assertIn("Duty prs: missed, every 2 h · covered through", out)
-        self.assertIn("5 h uncovered · its probe hasn't moved `last`", out)
-        self.listen(self.duty(3 * 3600))  # inside two periods: a run may still be on its way
-        self.assertEqual(self.run_schedules(task("prs", last=iso(600))), "")
+    def test_one_skipped_run_shows_through_the_duty_window_even_after_the_next_run_starts(self):
+        # Review r1: T3 keeps only the latest run, so the run after a miss overwrites its failure.
+        self.listen(self.duty(4 * 3600 - 60))
+        self.assertIn("Duty prs: missed, every 2 h · covered through", self.run_schedules(task("prs")))
+        self.assertIn("4 h uncovered · its probe hasn't moved `last`", self.run_schedules(task("prs")))
+        self.listen(self.duty(2 * 3600 + 600))  # the last run's window, with its probe still out
+        self.assertEqual(self.run_schedules(task("prs")), "")
+
+    def test_a_cursor_with_an_offset_is_the_same_instant_as_with_z(self):
+        moment = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+        for stamp in (moment.strftime("%Y-%m-%dT%H:%M:%SZ"), moment.strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+                      moment.strftime("%Y-%m-%dT%H:%M:%S")):
+            self.listen(self.duty(stamp=stamp))
+            self.assertEqual(self.run_schedules(task("prs")), "", stamp)
 
     def test_a_weekly_check_the_server_was_off_for_is_missed(self):
+        # Dec 7, 2026: T3 recorded "Missed a scheduled run because the server was not running at that time."
+        # list_scheduled_tasks returns only the status, so the line names no reason or run time it lacks.
         self.listen("- Verify audit: scheduled-task:verify (Mon 07:00; standing, keep)")
-        out = self.run_schedules(task("verify", status="failed", error=OFFLINE, schedule=WEEKLY,
-                                      last="2026-11-30T06:02:36.867Z", next_run="2026-12-14T06:00:00.000Z"))
-        self.assertEqual(out, "Verify audit: missed, Mon 07:00 · last start 2026-11-30T06:02:36.867Z · last run failed: "
-                              f"{OFFLINE} · next run 2026-12-14T06:00:00.000Z\n")
+        out = self.run_schedules(task("verify", status="failed", schedule=WEEKLY, next_run="2026-12-14T06:00:00.000Z"))
+        self.assertEqual(out, "Verify audit: missed, Mon 07:00 · last good run unknown · last run failed · next run "
+                              "2026-12-14T06:00:00.000Z\n")
 
     def test_a_pause_its_line_records_is_paused_and_one_it_doesnt_is_unknown(self):
-        self.listen("- Weekly: scheduled-task:weekly (Sun 10:00; paused 2026-11-28 until the audit ends)",
-                    "- Scorecard: scheduled-task:card (Sun 10:00; standing, keep)")
+        self.listen("- Weekly: scheduled-task:weekly (Sun 10:00; paused 2026-11-28: until the audit ends)",
+                    "- Scorecard: scheduled-task:card (Sun 10:00; standing, keep)",
+                    "- Duty paused-prs: scheduled-task:paused-prs · paused PRs · until the user ends it")
         off = dict(enabled=False, schedule={"type": "fixed_time", "timeOfDay": "10:00", "weekdays": [0]})
-        self.assertEqual(self.run_schedules(task("weekly", **off), task("card", **off)),
+        self.assertEqual(self.run_schedules(task("weekly", **off), task("card", **off), task("paused-prs", **off)),
                          "Weekly: paused, as its line records\n"
-                         "Scorecard: unknown: its task is off, and its line records no pause\n")
+                         "Scorecard: unknown: its task is off, and its line records no pause\n"
+                         "Duty paused-prs: unknown: its task is off, and its line records no pause\n")
 
     def test_a_task_t3_doesnt_return_is_unknown_and_an_ended_line_or_a_one_time_task_that_ran_is_skipped(self):
         self.listen("- Other project: scheduled-task:elsewhere (another T3 project)",
@@ -609,12 +617,15 @@ class Schedules(Fixture, unittest.TestCase):
                                                   "read it with its projectId, or it was deleted\n")
 
     def test_once_names_each_outage_and_its_recovery_one_time_and_keeps_the_cursor(self):
-        self.listen(self.duty(5 * 3600))
-        failing = task("prs", status="failed", error=TIMEOUT)
+        self.listen(self.duty(600))
+        failing = task("prs", status="failed")
         self.assertIn("Duty prs: missed", self.run_schedules(failing, once=True))
         self.assertEqual(self.run_schedules(failing, once=True), "")  # the same outage: quiet
         self.assertIn("Duty prs: missed", self.run_schedules(failing))  # status still shows it
-        self.listen(self.duty(600))  # the next good probe moved `last`; schedules never does
+        # Review r1: the next run counts as succeeded once it starts, before its probe moves `last`.
+        self.assertEqual(self.run_schedules(task("prs"), once=True), "")
+        self.assertIn("its probe hasn't moved `last`", self.run_schedules(task("prs")))
+        self.listen(self.duty(60))  # the probe moved `last`; schedules never does
         written = self.text()
         out = self.run_schedules(task("prs"), once=True)
         self.assertRegex(out, r"^Duty prs: recovered, every 2 h, covered through \S+Z\n$")
@@ -623,7 +634,7 @@ class Schedules(Fixture, unittest.TestCase):
 
     def test_status_reads_never_write_and_bad_input_is_refused(self):
         self.listen(self.duty(5 * 3600))
-        self.run_schedules(task("prs", status="failed", error=TIMEOUT))
+        self.run_schedules(task("prs", status="failed"))
         self.assertFalse((self.dir / "schedules.json").exists())
         for stdin in ("", "not json"):
             result = self.project("schedules", code=1, stdin=stdin)
