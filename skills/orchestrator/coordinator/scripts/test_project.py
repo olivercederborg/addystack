@@ -754,6 +754,9 @@ class Wake(Fixture, unittest.TestCase):
         for name, state, suffix in [("report", "done", task), ("open", "running", task),
                                     ("held", "done (draft only)", task), ("other", "done", task + "2")]:
             self.project("worker", name, "--state", state, "--thread", link + suffix, "--last", "Keep local")
+        self.project("worker", "manual", "--state", "done", "--thread", "<t3-thread://v2/e/thread:abc> · task node:abc")
+        self.project("worker", "quoted", "--state", "done", "--thread", link + task,
+                     "--last", f"Relaunch {link}{task} only after signoff")
         view = self.project("wake").stdout
         self.assertIn("1 duplicate task", view)
         self.assertIn(self.text().replace(self.finished, "").replace(f"| report | {link}{task} |",
