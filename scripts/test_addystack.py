@@ -355,6 +355,144 @@ class PrintConfig(Cli):
         self.assertEqual([layer["name"] for layer in layers], ["defaults", "user"])
 
 
+class Roles(Cli):
+    """print-config resolves each role's T3 target from the actual JSONC file."""
+
+    ASTRA = {"driverKind": "codex", "model": "gpt-6.3-astra", "options": {"reasoningEffort": "high"}}
+
+    def targets(self, text=None):
+        if text is None:
+            self.config.unlink()
+        else:
+            self.config.write_text(text)
+        return self.run_cli("print-config")
+
+    def test_without_a_config_each_role_keeps_the_kits_target(self):
+        (self.config.parent / "global.md").unlink()
+        result = self.targets()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        resolved = json.loads(result.stdout)
+        kit = config.load_layers(self.dir / "missing")[0].data
+        self.assertEqual((resolved["roles"], resolved["reviewers"]), (kit["roles"], kit["reviewers"]))
+        self.assertEqual(resolved["layers"], ["defaults"])
+        self.assertEqual(resolved["roles"]["project"],
+                         {"driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}})
+        self.assertEqual(resolved["reviewers"]["codex"]["model"], "gpt-6.1-terra")
+
+    def test_layers_distinguish_a_project_choice_even_when_it_matches_the_default(self):
+        default = config.load_layers(self.dir / "missing")[0].data["roles"]["project"]
+        no_options = {"driverKind": "codex", "model": "gpt-6.3-astra"}
+        cases = [
+            (None, None),  # global.md alone still creates a user layer.
+            (USER, None),
+            (json.dumps({"roles": {"owner": self.ASTRA}}), None),
+            (json.dumps({"reviewers": {"codex": self.ASTRA}}), None),
+            (json.dumps({"roles": {"project": default}}), default),
+            (json.dumps({"roles": {"project": no_options}}), no_options),
+        ]
+        for text, choice in cases:
+            with self.subTest(text=text):
+                result = self.targets(text)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["roles"]["project"], choice or default)
+                layers = json.loads(self.run_cli("print-config", "--layers").stdout)
+                user = next((layer["data"] for layer in layers if layer["name"] == "user"), {})
+                self.assertEqual(user.get("roles", {}).get("project"), choice)
+
+    def test_an_astra_coordinator_leaves_every_other_role_its_own(self):
+        result = self.targets("""{
+  // Project threads on GPT 6.3 Astra; nothing else named.
+  "roles": {
+    "project": { "driverKind": "codex", "model": "gpt-6.3-astra", /* catalog id */ "options": { "reasoningEffort": "high" } }
+  }
+}""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        resolved, kit = json.loads(result.stdout), config.load_layers(self.dir / "missing")[0].data
+        self.assertEqual(resolved["roles"], {**kit["roles"], "project": self.ASTRA})
+        self.assertEqual(resolved["reviewers"], kit["reviewers"])
+
+    def test_reviewers_and_the_sketcher_are_chosen_apart_from_the_coordinator(self):
+        result = self.targets("""{
+  "roles": {
+    "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
+    "owner": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "xhigh" } },
+    "architect": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }
+  },
+  "reviewers": {
+    "codex": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "max" } },
+    "fallback": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }
+  }
+}""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        resolved = json.loads(result.stdout)
+        self.assertEqual(resolved["roles"]["project"], self.ASTRA)
+        self.assertEqual(resolved["roles"]["owner"]["options"], {"effort": "xhigh"})
+        self.assertEqual(resolved["roles"]["writer"]["options"], {"effort": "medium"})
+        self.assertEqual(resolved["roles"]["architect"]["driverKind"], "antigravity")
+        self.assertEqual(resolved["reviewers"]["codex"]["options"], {"reasoningEffort": "max"})
+        self.assertEqual(resolved["reviewers"]["claude"]["model"], "claude-opus-5-5")
+        self.assertEqual(resolved["reviewers"]["fallback"]["model"], "gemini-4-neon")
+
+    def test_bad_role_settings_fail_with_each_key_path(self):
+        result = self.targets("""{
+  "roles": {
+    "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "effort": "high" } },
+    "writer": { "model": "claude-opus-5-5" },
+    "reviewer": { "driverKind": "codex", "model": "gpt-6.3-astra" }
+  },
+  "reviewers": { "claude": { "driverKind": "codex", "model": "gpt-6.3-astra" } }
+}""")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        for line in ("roles.writer.driverKind: missing",
+                     "roles.reviewer: unknown key; expected one of project, owner, writer, hardWriter, architect",
+                     'reviewers.claude.driverKind: must be "claudeAgent"',
+                     "roles.project.options.effort: codex takes reasoningEffort, not effort"):
+            self.assertIn(f"  {line}\n", result.stderr)
+
+    def test_claude_child_fast_mode_conflicts_with_the_default_hook(self):
+        fast = {"driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": {"fastMode": True}}
+        data = {"roles": {"owner": fast, "writer": fast, "project": fast},
+                "reviewers": {"claude": fast, "fallback": fast}}
+        result = self.targets(json.dumps(data))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        for key in ("roles.project", "roles.owner", "roles.writer", "reviewers.claude", "reviewers.fallback"):
+            self.assertIn(f"{key}.options.fastMode: child-fast-mode-off", result.stderr)
+        for override in ({"hooks": {"disable": ["child-fast-mode-off"]}}, {"hosts": {"claude": False}}):
+            result = self.targets(json.dumps({**data, **override}))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["roles"]["writer"], fast)
+        fast["options"]["fastMode"] = "true"
+        self.assertIn("roles.owner.options.fastMode", self.targets(json.dumps(data)).stderr)
+        fast["options"]["fastMode"] = False
+        result = self.targets(json.dumps(data))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_copying_the_example_pins_no_models(self):
+        result = self.targets((KIT / "examples" / "addystack.jsonc").read_text())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        user = json.loads(self.run_cli("print-config", "--layers").stdout)[-1]["data"]
+        self.assertNotIn("roles", user)
+        self.assertFalse(any(user.get("reviewers", {}).values()))
+
+    def test_personal_astra_roles_keep_the_sketcher_reviewers_and_fallback(self):
+        roles = {"project": self.ASTRA, "owner": self.ASTRA,
+                 "writer": {**self.ASTRA, "options": {"reasoningEffort": "medium"}},
+                 "hardWriter": {**self.ASTRA, "options": {"reasoningEffort": "xhigh"}}}
+        fallback = {"driverKind": "antigravity", "model": "gemini-4-neon", "options": {"thought_level": "high"}}
+        result = self.targets(json.dumps({"roles": roles, "reviewers": {"fallback": fallback}}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        resolved, kit = json.loads(result.stdout), config.load_layers(self.dir / "missing")[0].data
+        self.assertEqual(resolved["roles"], {**kit["roles"], **roles})
+        self.assertEqual(resolved["reviewers"], {**kit["reviewers"], "fallback": fallback})
+
+    def test_unparseable_jsonc_names_its_line(self):
+        result = self.targets('{\n  "roles": { "project": { "driverKind": "codex", } \n}')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not valid JSONC at line 2", result.stderr)
+
+
 class Policy(Cli):
     def setUp(self):
         super().setUp()

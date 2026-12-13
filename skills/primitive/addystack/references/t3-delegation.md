@@ -9,11 +9,14 @@ one.
 - Load `orchestrator_capabilities`, `delegate_task`, `task_status`, and `task_cancel`
   together. In Claude Code that is one `ToolSearch` with `select:`. Call
   `orchestrator_capabilities` once per thread, before the first `delegate_task`.
-- Take each `target` from the Roles or Reviewers table, the calling skill, or, for
-  Codex's model, `~/.codex/config.toml`. The effort option is `effort` on
-  `claudeAgent` and `reasoningEffort` on `codex`, with values `low`, `medium`, `high`,
-  `xhigh`, and `max`. A wrong model or option value fails before the child starts, and
-  a wrong option's error lists the valid values.
+- Read the `roles` and `reviewers` targets from `<kit>/bin/addystack print-config`
+  (`<kit>` is addystack's folder). A missing user config already gives the defaults.
+  If the command fails, report the error and pause delegation until it succeeds.
+- Use the Roles and Reviewers tables for the targets they cover. For other tasks,
+  follow the calling skill or, for Codex's model, `~/.codex/config.toml`.
+  Check the model's options in `orchestrator_capabilities`. Effort is `effort` on
+  `claudeAgent` and `reasoningEffort` on `codex`. An unsupported model or option
+  fails before the child starts.
 - After `delegate_task` returns a failure for an optional review, say so. When it was
   the other provider's reviewer, run the Reviewers **Fallback** in its place for the
   rest of the session, or without one, continue without the second model, as the skill
@@ -21,36 +24,61 @@ one.
 
 ## Roles
 
-| Role | `target` | Effort |
-|---|---|---|
-| Project thread: runs a multi-PR project | `claudeAgent`, `claude-opus-5-5` | `high` |
-| PR owner: a project worker or an owner thread | `claudeAgent`, `claude-opus-5-5` | `high` |
-| Writer: a routine layer | `claudeAgent`, `claude-opus-5-5` | `medium` |
-| Writer: a layer marked hard | `claudeAgent`, `claude-opus-5-5` | `xhigh` |
-| Third sketcher: architect | `claudeAgent`, `claude-fable-5-2` | `high` |
+Each role's `target` is its key under `roles`, unless the user names another model for
+the task:
 
-Fable 5.2 sketches architect's third design and writes a layer only when the user
-names it for the task. It has its own weekly allowance, which a thread that runs for
+| Role | `roles` key |
+|---|---|
+| Project thread: runs a multi-PR project | `project` |
+| PR owner: a project worker or an owner thread | `owner` |
+| Writer: a routine layer | `writer` |
+| Writer: a layer marked hard | `hardWriter` |
+| Third sketcher: architect | `architect` |
+
+By default, Fable 5.2 sketches architect's third design and writes a layer only when the
+user names it for the task. It has its own weekly allowance, which a thread that runs for
 hours, such as a project thread, a PR owner, or a reviewer, drains in one evening.
 
 Run a worker, writer, or sketcher through `delegate_task`, even when the model matches
-yours, so the model and effort are set. An owner thread takes its row as
-`modelSelection` on `t3_thread_launch`, and a project thread sets its own with
-`t3_thread_configure`: `{instanceId: "claudeAgent", model: "claude-opus-5-5", options:
-[{id: "effort", value: "high"}]}`. They're required: when the child fails, report its
-layer or sketch as not done, and leave it undone rather than doing it yourself.
-Verifiers keep the models their own skills name.
+yours, so the model and effort are set. Report a failed layer or sketch and leave it
+undone. Verifiers keep the models their own skills name.
+
+For project and owner threads, treat a model the user names as explicit.
+Otherwise, after `print-config` succeeds, read
+`<kit>/bin/addystack print-config --layers`. A role is inherited if the `user`
+layer is missing or omits its key under `data.roles`.
+
+**New thread.** Pass the target as `modelSelection` to `t3_thread_launch`. Keep
+`model` and the `options` object. For `instanceId`, use a `providerInstanceId` from
+the destination's `orchestrator_capabilities` with matching `driverKind`. Check
+provider constraints and skip disabled instances. For an inherited role, prefer
+`claudeAgent` when eligible. Otherwise prefer the parent's instance, then the
+first eligible match. If none matches, report it and stop the launch.
+
+**Starting a project in an existing chat.** Keep a model the user named for
+this thread. Otherwise call `t3_thread_configure` without arguments. Match
+`modelSelection.instanceId` to `providerInstanceId` in `orchestrator_capabilities`
+to get the chat's `driverKind`. Compare the driver, model and only the project
+target's specified options (by `id` and `value`). On a match, continue. On a
+mismatch, stay on the same instance while the turn is active.
+
+- **Inherited project role.** Only if both `instanceId` and `driverKind` are
+  `claudeAgent`, call `t3_thread_configure` with the same `instanceId` and the
+  default project model and options in `modelSelection`. On every other instance,
+  including custom Claude, keep the current selection. Continue without asking.
+- **Explicit `data.roles.project`, even the default.** Name the selection to
+  pick in T3 and wait for the user to switch or keep the current one.
 
 ## Reviewers
 
 A child on the other provider that reviews work, such as a PR, a plan, a transcript, or
-another child's diff, runs on that provider's row, unless its skill names another
-model:
+another child's diff, runs on that provider's row, its key under `reviewers`, unless its
+skill or the user names another model:
 
-| Reviewer | `target` | Effort |
-|---|---|---|
-| Codex | `codex`, `gpt-6.1-terra` | `max` |
-| Claude | `claudeAgent`, `claude-opus-5-5` | `high` |
+| Reviewer | `reviewers` key |
+|---|---|
+| Codex | `codex` |
+| Claude | `claude` |
 
 Give a reviewer `role: "review"`, the title `◎ <PR #N or unit> r<round> · <reviewer
 model>`, such as `◎ #312 r1 · gpt-6.1-terra`, and `timeoutMs: 1800000`, since `max`
@@ -58,12 +86,11 @@ effort can run long. A child that reviews nothing, such as a grader or a sketche
 another role.
 
 **Fallback.** When the other provider's reviewer fails to start, fails, or is cut off
-at a time cap the user or the calling skill set, read `reviewers.fallback` from
-`<kit>/bin/addystack print-config`. To cut one off, `task_cancel` it first: when that
-returns `completed`, use its review and run no fallback. `cancel_requested` sends no
-completion wake, so call `t3_thread_wait` on its `childThreadId`, or on another machine
-on `remoteChild.threadId` with its `environmentId`, until it ends, then settle it the
-same way.
+at a time cap the user or the calling skill set, read `reviewers.fallback`. To cut one
+off, `task_cancel` it first: when that returns `completed`, use its review and run no
+fallback. `cancel_requested` sends no completion wake, so call `t3_thread_wait` on its
+`childThreadId`, or on another machine on `remoteChild.threadId` with its
+`environmentId`, until it ends, then settle it the same way.
 When the setting names a target, run the fallback on it with the same `task`, `role`,
 `interactionMode`, and `timeoutMs`, its model in the title. Label the round or pass
 **fallback: <model>** with the reason, as in **fallback: gemini-4-neon**, Codex cut off

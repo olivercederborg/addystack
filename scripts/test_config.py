@@ -15,6 +15,9 @@ DEFAULTS = config.load_layers(KIT / "missing")[0]
 LOOSE = {"planning": "autonomous", "trust": "merge-on-go", "pushVia": "git", "issues": "none", "lenses": [],
          "verifySkill": None, "decisionsSection": False, "review": None}
 
+ASTRA = {"driverKind": "codex", "model": "gpt-6.3-astra", "options": {"reasoningEffort": "high"}}
+OPUS = {"driverKind": "claudeAgent", "model": "claude-opus-5-5"}
+
 
 def schema_nodes(node):
     """Every schema object inside node, node included."""
@@ -29,12 +32,16 @@ def schema_nodes(node):
 
 
 def leaves(node, path=()):
-    """(path, default) for each schema key with no properties of its own, or whose default
-    is null, outside arrays."""
+    """(path, default) for each schema key with no properties of its own, whose default is
+    null, or whose object is set whole (it has required keys), outside arrays.
+    Draft 7 ignores siblings of a reference."""
     for name, child in node.get("properties", {}).items():
         while "$ref" in child:
-            child = SCHEMA["definitions"][child["$ref"].split("/")[-1]]
-        if "properties" in child and child["default"] is not None:
+            target = SCHEMA
+            for part in child["$ref"].lstrip("#/").split("/"):
+                target = target[part]
+            child = target
+        if "properties" in child and child["default"] is not None and "required" not in child:
             yield from leaves(child, (*path, name))
         else:
             yield (*path, name), child["default"]
@@ -187,6 +194,42 @@ class Validate(unittest.TestCase):
             Issue("reviewers.fallback.options.thought_level", "expected string or boolean, got array"),
         ])
 
+    def test_a_role_takes_a_whole_target(self):
+        self.assertEqual(self.issues({"roles": {"project": {"model": "gpt-6.3-astra"}, "owner": None,
+                                                "planner": ASTRA}}), [
+            Issue("roles.project.driverKind", "missing"),
+            Issue("roles.owner", "expected object, got null"),
+            Issue("roles.planner", "unknown key; expected one of project, owner, writer, hardWriter, architect"),
+        ])
+
+    def test_a_reviewer_row_stays_on_its_provider(self):
+        self.assertEqual(self.issues({"reviewers": {"codex": OPUS, "claude": ASTRA}}), [
+            Issue("reviewers.codex.driverKind", 'must be "codex"'),
+            Issue("reviewers.claude.driverKind", 'must be "claudeAgent"'),
+        ])
+
+    def test_a_target_cant_keep_the_other_providers_effort_key(self):
+        codex = {**ASTRA, "options": {"effort": "high"}}
+        claude = {**OPUS, "options": {"effort": "high", "reasoningEffort": "max", "fastMode": False}}
+        gemini = {"driverKind": "antigravity", "model": "gemini-4-neon", "options": {"effort": "high"}}
+        self.assertEqual(self.issues({"roles": {"project": codex, "owner": claude},
+                                      "reviewers": {"fallback": gemini}}), [
+            Issue("roles.project.options.effort", "codex takes reasoningEffort, not effort"),
+            Issue("roles.owner.options.reasoningEffort", "claudeAgent takes effort, not reasoningEffort"),
+        ])
+
+    def test_a_driver_of_the_wrong_type_reports_instead_of_crashing(self):
+        for driver, kind in ((["codex"], "array"), ({"id": "codex"}, "object"), (None, "null")):
+            with self.subTest(driver=driver):
+                target = {"driverKind": driver, "model": "gpt-6.3-astra", "options": {"effort": "high"}}
+                self.assertEqual(self.issues({"roles": {"owner": target}}),
+                                 [Issue("roles.owner.driverKind", f"expected string, got {kind}")])
+
+    def test_the_fallback_reviewer_is_a_target_or_null(self):
+        self.assertEqual(self.issues({"reviewers": {"fallback": None}}), [])
+        self.assertEqual(self.issues({"reviewers": {"fallback": "gemini-4-neon"}}),
+                         [Issue("reviewers.fallback", "expected object or null, got string")])
+
     def test_a_remote_that_isnt_a_regex_is_an_issue(self):
         [issue] = self.issues({"policy": {"repos": [{"match": {"remote": "[:/]org("}}]}})
         self.assertEqual(issue.path, "policy.repos.0.match.remote")
@@ -252,6 +295,10 @@ class ClaudeHome(Workspace):
 
 
 class KitFiles(unittest.TestCase):
+    def test_role_and_reviewer_completions_match_the_kit_defaults(self):
+        for section in ("roles", "reviewers"):
+            self.assertEqual(SCHEMA["properties"][section]["default"], DEFAULTS.data[section])
+
     def test_the_defaults_file_sets_each_schema_default(self):
         defaults = config.load_layers(KIT / "missing")[0].data
         for path, default in leaves(SCHEMA):
@@ -285,10 +332,32 @@ class Merge(Workspace):
         self.assertEqual(on["coordinator"], {"statusPage": True})
 
     def test_the_fallback_reviewer_defaults_off_and_a_user_names_its_target(self):
-        self.assertEqual(self.merge()["reviewers"], {"fallback": None})
+        self.assertIsNone(self.merge()["reviewers"]["fallback"])
         target = {"driverKind": "antigravity", "model": "gemini-4-neon", "options": {"thought_level": "high"}}
         on = self.merge(Layer("user", self.dir, {"reviewers": {"fallback": target}}))
-        self.assertEqual(on["reviewers"], {"fallback": target})
+        self.assertEqual(on["reviewers"], {**DEFAULTS.data["reviewers"], "fallback": target})
+
+    def test_roles_default_to_the_kits_targets(self):
+        resolved = self.merge()
+        self.assertEqual(resolved["roles"], {
+            "project": {**OPUS, "options": {"effort": "high"}},
+            "owner": {**OPUS, "options": {"effort": "high"}},
+            "writer": {**OPUS, "options": {"effort": "medium"}},
+            "hardWriter": {**OPUS, "options": {"effort": "xhigh"}},
+            "architect": {"driverKind": "claudeAgent", "model": "claude-fable-5-2", "options": {"effort": "high"}},
+        })
+        self.assertEqual(resolved["reviewers"], {
+            "codex": {"driverKind": "codex", "model": "gpt-6.1-terra", "options": {"reasoningEffort": "max"}},
+            "claude": {**OPUS, "options": {"effort": "high"}},
+            "fallback": None,
+        })
+
+    def test_a_role_a_user_sets_replaces_its_whole_target_and_no_other(self):
+        resolved = self.merge(Layer("user", self.dir, {"roles": {"project": ASTRA}}))
+        self.assertEqual(resolved["roles"]["project"], ASTRA)
+        self.assertEqual({name: target for name, target in resolved["roles"].items() if name != "project"},
+                         {name: target for name, target in self.merge()["roles"].items() if name != "project"})
+        self.assertEqual(resolved["reviewers"], self.merge()["reviewers"])
 
     def test_repo_rules_concatenate_in_layer_order(self):
         rule = {"match": {"remote": "x"}, "trust": "gate"}
@@ -366,6 +435,8 @@ class Resolve(Workspace):
         self.assertEqual(resolved["kit"], str(KIT))
         self.assertEqual(resolved["policy"]["defaults"]["pushVia"], "git")
         self.assertEqual(resolved["hooks"]["enable"], [])
+        self.assertEqual(resolved["roles"], DEFAULTS.data["roles"])
+        self.assertEqual(resolved["reviewers"], DEFAULTS.data["reviewers"])
 
 
 class IntegerKeys(unittest.TestCase):

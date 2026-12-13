@@ -12,8 +12,9 @@ what to do instead. A team's rules are `policy.repos` rules in the
 user's config; the repo's own `.agents/addystack.jsonc` holds only `planning`, `trust`,
 and `pushVia`, which it can only make stricter, and `review`, which applies when the
 user's config sets none. Objects deep-merge, a later scalar wins, and arrays replace, except that `policy.repos` concatenates in layer order,
-the hooks `enable`/`disable` lists apply as set operations in layer order, and
-`judgment.principles.exclude` lists are combined. Each relative path (`replies.rules`,
+the hooks `enable`/`disable` lists apply as set operations in layer order,
+`judgment.principles.exclude` lists are combined, and each `roles` or `reviewers` target a
+layer sets replaces the earlier one whole. Each relative path (`replies.rules`,
 `judgment.taste`, `instructions`, a lens file) resolves against its own layer's folder
 and is stored absolute. Every layer is JSONC: `//` and `/* */` comments are stripped
 outside strings before parsing, and each is checked against `schema/v1.json`.
@@ -156,6 +157,7 @@ class Resolved(TypedDict):
     hooks: Dict[str, Any]
     checkQueue: CheckQueue
     coordinator: Dict[str, Any]
+    roles: Dict[str, Any]
     reviewers: Dict[str, Any]
 
 
@@ -326,6 +328,57 @@ def _bad_remotes(data: Any) -> List[Issue]:
     return issues
 
 
+# Each driver's effort option, so a target moved to the other provider can't keep the old key,
+# which delegate_task would refuse only once a child starts.
+_EFFORT = {"codex": "reasoningEffort", "claudeAgent": "effort"}
+_TARGET_SECTIONS = ("roles", "reviewers")
+
+
+def _wrong_effort(data: Any) -> List[Issue]:
+    """An issue for each role or reviewer target whose options use the other driver's
+    effort key."""
+    issues = []
+    for section in _TARGET_SECTIONS:
+        targets = data.get(section) if isinstance(data, dict) else None
+        for name, target in (targets.items() if isinstance(targets, dict) else ()):
+            driver = target.get("driverKind") if isinstance(target, dict) else None
+            # A driver of the wrong type is the schema's issue to report, not a lookup.
+            effort = _EFFORT.get(driver) if isinstance(driver, str) else None
+            options = target.get("options") if effort else None
+            for other in _EFFORT.values():
+                if isinstance(options, dict) and other != effort and other in options:
+                    issues.append(Issue(f"{section}.{name}.options.{other}", f"{driver} takes {effort}, not {other}"))
+    return issues
+
+
+def _merged_targets(layers: List[Layer]) -> Dict[str, Dict[str, Any]]:
+    """The roles and reviewers sections across layers: each target a later layer sets
+    replaces the earlier one whole, so options never mix across providers."""
+    merged: Dict[str, Dict[str, Any]] = {section: {} for section in _TARGET_SECTIONS}
+    for layer in layers:
+        for section in _TARGET_SECTIONS:
+            merged[section].update(layer.data.get(section, {}))
+    return merged
+
+
+def _fast_mode_conflicts(layers: List[Layer]) -> Iterator[Issue]:
+    """Both hook presets turn Claude fast mode off on agent launches."""
+    claude = True
+    hooks = {"enable": [], "disable": []}
+    for layer in layers:
+        claude = layer.data.get("hosts", {}).get("claude", claude)
+        _toggle(hooks, layer.data.get("hooks", {}))
+    if not claude or "child-fast-mode-off" in hooks["disable"]:
+        return
+    for section, targets in _merged_targets(layers).items():
+        for name, target in targets.items():
+            if not target or target["driverKind"] != "claudeAgent":
+                continue
+            if target.get("options", {}).get("fastMode", False) is not False:
+                yield Issue(f"{section}.{name}.options.fastMode",
+                            "child-fast-mode-off overrides this setting in Claude Code. Remove fastMode or set it to false.")
+
+
 def _named_files(data: Any) -> Iterator[Tuple[str, str]]:
     """(dotted key, path) for each file a layer's data names: reply rules, taste,
     instructions, and lens files."""
@@ -380,11 +433,13 @@ def validate(layers: List[Layer]) -> List[Issue]:
     for layer in layers:
         where = "" if layer.name == "user" else f" (in {layer.name})"
         found = [_REMOVED.get(issue.path, issue) for issue in _check(layer.data, schema, [], schema)]
-        found += _bad_remotes(layer.data)
+        found += _bad_remotes(layer.data) + _wrong_effort(layer.data)
         # Only a schema-valid layer's files are looked up, so a wrong type reports once.
         if not found:
             found += _missing_files(layer)
         issues += [Issue(issue.path, issue.message + where) for issue in found]
+    if not issues:
+        issues.extend(_fast_mode_conflicts(layers))
     return issues
 
 
@@ -488,7 +543,6 @@ def merge(layers: List[Layer], kit: Path) -> Resolved:
             "hooks": {key: value for key, value in data.get("hooks", {}).items() if key == "preset"},
             "checkQueue": data.get("checkQueue", {}),
             "coordinator": data.get("coordinator", {}),
-            "reviewers": data.get("reviewers", {}),
         })
         policy = data.get("policy", {})
         defaults = _deep_merge(defaults, _fields(policy.get("defaults", {}), layer.dir))
@@ -515,7 +569,7 @@ def merge(layers: List[Layer], kit: Path) -> Resolved:
         "hooks": {**plain["hooks"], **hooks},
         "checkQueue": plain["checkQueue"],
         "coordinator": plain["coordinator"],
-        "reviewers": plain["reviewers"],
+        **_merged_targets(layers),
     }
 
 

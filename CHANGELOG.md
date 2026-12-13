@@ -5,6 +5,12 @@ you had.
 
 ## Unreleased
 
+- **Pick each agent role's model in your config**: `roles` names the T3 target for the
+  coordinator's project thread, PR owners, writers, and architect's third sketcher, and
+  `reviewers.codex` and `reviewers.claude` name each provider's reviewer, beside
+  `fallback`. Skills read them through `addystack print-config`, so you can run project
+  threads on GPT 6.3 Astra while owners, writers, and reviewers keep their own models.
+  Without a setting, every role keeps today's model. CONFIG.md's Agent roles shows how.
 - **request-human-review and review-decisions removed**: their only users now ask the
   people a PR needs for input with a skill of their own, outside the kit. An installed
   copy stays until you remove it.
