@@ -35,6 +35,17 @@ when). Its sections:
   `none (ended <date>: <reason>)` once it ends. Its findings so far are in
   `duties/<name>.md` beside `project.md` ([duties](duties.md)).
 
+## Commitments
+
+Match the topic to the goal and current Decisions. Check active tracker commitments
+even without a Workers row. Search past phases by topic, read only matching plans
+and decisions, and check linked owners' latest work. Follow the newest decision.
+Distinguish a proposal from approval and an agreed design from a built contract.
+
+Carry the decision and its source into the brief. Reuse settled work. Offer to close
+only obsolete items in scope, ruling out active commitments first. If none qualify,
+say so. A request for an overview gives no permission to close.
+
 ## Workers
 
 - **Thread**: the worker thread's `link`, verbatim, as T3 returns it

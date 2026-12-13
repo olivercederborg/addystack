@@ -44,21 +44,22 @@ thread is pinned under its `◆` title.
 
 ## 2. Plan the units
 
-Split the goal into units: one per PR stack or research question. Give each unit its
-**proof**, the evidence that shows it done (a passing check at a head SHA, a PR state, a
-report's finding). A unit whose proof you can't name stays unstarted until you can.
+Before proposing closure, reopening a design or briefing a unit,
+[check commitments](references/project.md#commitments).
 
-**Pilot** first among units that share one brief, such as five audits or four ports:
-run one of them until the brief is proven, by its report or, for code, its draft PR
-with verify-work Done, not its merge. Fix the brief from what the pilot shows, then
-start its siblings. A unit with a brief of its own waits for no pilot.
+Split the goal into one unit per PR stack or research question. Start each only once
+you can name its **proof**
+(a passing check at a head SHA, a PR state or a report's finding).
 
-A unit waits on another branch only for what it can't build or check on today's base.
-When the overlap is conflicts a re-runnable step regenerates, such as a codemod, build
-now, and make "regenerates on either merge order" part of its proof.
+**Pilot** a shared brief on one unit first. Refine it from the report or, for code,
+the draft PR with verify-work Done. Then start its siblings. Unique briefs need no pilot.
 
-**Done when:** every unit is a row in Workers with its proof, each pilot's siblings are
-`queued` behind it, and every other unit starts in step 3.
+Wait for another branch only if today's base prevents building or checking the unit.
+If rerunning a step (such as a codemod) resolves conflicts, build now and prove it
+works in either merge order.
+
+**Done when:** Workers lists each unit and proof, siblings are `queued` behind their
+pilot and the rest start in step 3.
 
 ## 3. Start workers
 
@@ -79,8 +80,7 @@ Worker of: t3-thread://<the rest of this thread's link>
 Project: <project>
 Proof: <the unit's evidence>
 Decisions:
-<the project.md decisions this unit needs, one `D<n>. …` line each, ending
-`[assumed]` on any the user didn't make>
+<step 2's relevant decisions, one `D<n>. …` each, ending `[assumed]` unless the user decided>
 You own this stack: run the user's router flow (autopilot for code), push each layer
 as soon as it builds so checks start on it, and restack it yourself. The coordinator
 owns every PR watch.
@@ -130,8 +130,8 @@ inputs or one of Parallel by default's three reasons.
 
 - **The user's message**: an answer goes to step 5, a status request to
   [status](references/status.md). A priority, for every project here, goes to
-  `project.py <folder> priority set '<their words>' --match <term>`. Anything else
-  updates the plan.
+  `project.py <folder> priority set '<their words>' --match <term>`. Otherwise update
+  the plan (step 2) for this project across repos unless the user sets another scope.
 - **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into
