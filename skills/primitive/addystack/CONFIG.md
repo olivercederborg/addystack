@@ -91,12 +91,16 @@ in a request still wins for that task. Claude Code's default `child-fast-mode-of
 hook turns off fast mode on agent launches. With that hook enabled, omit
 `fastMode` or set it to false on Claude targets, including project launches.
 
-New project threads use `roles.project` or the kit's default when you omit it.
-If you start a project in an existing chat without setting `roles.project`, the
-coordinator applies the default model and effort on the same provider instance.
-On another provider, the chat keeps its selection. Neither case prompts you.
-If you set `roles.project` explicitly, a mismatch in provider, model or any option
-you specified prompts you to switch in T3 or keep the current selection.
+New project and owner threads use the role's model and options. For a role you
+omit, they prefer the standard `claudeAgent` instance when eligible. A custom
+Claude instance works too.
+
+When you start a project in an existing chat without setting `roles.project`,
+the coordinator applies the default model and effort only on the standard
+`claudeAgent` instance with the matching driver. All other chats, including
+custom Claude, keep their selection. Neither case prompts you.
+If you set `roles.project`, even to the default, a mismatch in driver, model or
+any option you specified prompts you to switch in T3 or keep the current selection.
 
 `reviewers.fallback` reviews when the other provider's reviewer fails to start, fails,
 or is cut off at a time cap you or the skill set, such as

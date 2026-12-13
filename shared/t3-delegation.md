@@ -42,26 +42,30 @@ Run a worker, writer, or sketcher through `delegate_task`, even when the model m
 yours, so the model and effort are set. Report a failed layer or sketch and leave it
 undone. Verifiers keep the models their own skills name.
 
-For a new owner or project thread, pass its role as `modelSelection` to
-`t3_thread_launch`. Keep `model` and the `options` object. For `instanceId`, use the
-`providerInstanceId` of a matching `driverKind` in the destination machine's
-`orchestrator_capabilities`. Check the provider's constraints and skip disabled
-instances. Prefer the parent's instance, then the first eligible match. If none
-matches, report it and stop the launch.
+For project and owner threads, treat a model the user names as explicit.
+Otherwise, after `print-config` succeeds, read
+`<kit>/bin/addystack print-config --layers`. A role is inherited if the `user`
+layer is missing or omits its key under `data.roles`.
 
-When starting a project in an existing chat, honor a model the user named for
-this thread. Otherwise, after `print-config` succeeds, read
-`<kit>/bin/addystack print-config --layers` and call `t3_thread_configure` without
-arguments. Match `modelSelection.instanceId` to `providerInstanceId` in
-`orchestrator_capabilities` to get the chat's `driverKind`. Compare the driver,
-model and only the project target's specified options (by `id` and `value`).
-On a match, continue. For a mismatch, check the `user` layer.
+**New thread.** Pass the target as `modelSelection` to `t3_thread_launch`. Keep
+`model` and the `options` object. For `instanceId`, use a `providerInstanceId` from
+the destination's `orchestrator_capabilities` with matching `driverKind`. Check
+provider constraints and skip disabled instances. For an inherited role, prefer
+`claudeAgent` when eligible. Otherwise prefer the parent's instance, then the
+first eligible match. If none matches, report it and stop the launch.
 
-- **If `data.roles.project` is absent or there is no user layer**, continue without
-  asking. If the drivers match, first call `t3_thread_configure` with the same `instanceId`
-  and the default project model and options in `modelSelection`. Otherwise keep
-  the current selection. T3 blocks instance changes during an active turn.
-- **If the user set a project target**, even the default, name the selection to
+**Starting a project in an existing chat.** Keep a model the user named for
+this thread. Otherwise call `t3_thread_configure` without arguments. Match
+`modelSelection.instanceId` to `providerInstanceId` in `orchestrator_capabilities`
+to get the chat's `driverKind`. Compare the driver, model and only the project
+target's specified options (by `id` and `value`). On a match, continue. On a
+mismatch, stay on the same instance while the turn is active.
+
+- **Inherited project role.** Only if both `instanceId` and `driverKind` are
+  `claudeAgent`, call `t3_thread_configure` with the same `instanceId` and the
+  default project model and options in `modelSelection`. On every other instance,
+  including custom Claude, keep the current selection. Continue without asking.
+- **Explicit `data.roles.project`, even the default.** Name the selection to
   pick in T3 and wait for the user to switch or keep the current one.
 
 ## Reviewers
