@@ -140,9 +140,8 @@ cap, or when a round brings a Decision card, a blocker whose fix changes the des
 repeated class of finding. With autonomy, take a Decision card's recommendation, send a
 design change back through `architect`, log both, and keep going.
 
-1. Apply each fix, at every place its class names, on the branch that owns it, run the
-   focused checks, and commit it as its own atomic commit. When a caller that builds
-   in layers runs this loop, make each fix with `build`.
+1. Fix every instance on the owning branch. Run `build`'s **Check** step on each
+   fix and commit it separately. In a layered build, use `build` for the whole fix.
 2. **Cut first.** Rerun step 2's command. When its baseline grew, read the growth, and
    cut or narrow any added code no fixed finding needs, such as a new helper, option,
    guard, or test for a case the intent doesn't reach. Make each cut as item 1 makes a
