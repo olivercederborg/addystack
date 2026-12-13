@@ -161,6 +161,52 @@ class Project(Fixture, unittest.TestCase):
         self.assertEqual(self.project("queue", "show").stdout, "Nothing waits on the user.\n")
 
 
+class Beta(Fixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        state = unittest.mock.patch.dict(os.environ, {"ADDYSTACK_STATE": str(self.dir)})
+        state.start()
+        self.addCleanup(state.stop)
+        self.settings = self.dir / "resolved.json"
+        self.settings.write_text('{"coordinator":{"beta":true}}')
+
+    def test_feedback_invalidates_just_the_named_work_and_preserves_a_hold(self):
+        self.project("worker", "copy", "--state", "waiting", "--waits", "hold until legal clears")
+        self.project("worker", "access", "--state", "waiting", "--issue", "internal")
+        before = self.project("brief", "Cancel immediately", "review", "review-quality", "copy", "access").stdout.strip()
+        self.project("outcome", "copy", before, "held", "until legal clears")
+        self.project("outcome", "access", before, "delivered", "try /access")
+        self.project("outcome", "review", before, "delivered", "old proof")
+        unchanged = self.text()
+        self.project("brief", "New promise", "review", "missing", code=1)
+        self.assertEqual(self.text(), unchanged)
+
+        after = self.project("brief", "At renewal | allow undo", "review", "review-quality", "copy").stdout.strip()
+        self.assertNotEqual(before, after)
+        current = self.text()
+        self.assertEqual(current.count("At renewal | allow undo"), 1)
+        self.assertIn(f"{after} pending", current)
+        self.assertIn(f"{before} delivered try /access", current)
+        self.assertIn(f"{after} held until legal clears", current)
+        for slug, decision in [("review", before), ("review-quality", after[:-1]), ("copy", after)]:
+            self.project("outcome", slug, decision, "delivered", "late", code=1)
+        self.assertEqual(self.text(), current)
+        self.project("outcome", "review-quality", after, "technical", "probe the expiry boundary")
+        self.project("outcome", "review-quality", after, "delivered", "check A | B")
+        resumed = self.project("brief", "Legal cleared", "copy", "--resume", "copy").stdout.strip()
+        self.project("outcome", "copy", resumed, "delivered", "preview the copy")
+        self.assertIn("hold until legal clears", self.text())  # Waits on is still the coordinator's to reconcile
+        self.project("worker", "copy", "--waits", "—")
+        self.project("outcome", "review", after, "integrated", "heads abc + def, renewal and undo pass")
+
+    def test_only_the_built_boolean_enables_writes(self):
+        initial = self.text()
+        for config in ("{}", "{", '{"coordinator":null}', '{"coordinator":{"beta":1}}', '{"coordinator":{"beta":false}}'):
+            self.settings.write_text(config)
+            self.project("brief", "ask", "review", code=1)
+            self.assertEqual(self.text(), initial)
+
+
 class OpenWork(unittest.TestCase):
     """`worker` writes that hid an open PR from the tick, replayed from a coordinator's
     Dec 1, 2026 commands with names changed: a draft marked done while it waited on a

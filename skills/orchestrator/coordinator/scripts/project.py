@@ -9,6 +9,11 @@ of the file byte for byte and replaces the file atomically.
   project.py DIR worker SLUG [--thread T] [--pr B] [--state S] [--waits W] [--last L] [--issue I]
                                     set a Workers row's columns, adding the row if it's new;
                                     --issue adds the Issue column to a table without it
+  project.py DIR brief TEXT SLUG... [--resume SLUG]
+                                    beta: record a decision and reset the named workers' proof,
+                                    keeping holds except the one explicitly resumed. Prints its ID
+  project.py DIR outcome SLUG ID KIND DETAIL
+                                    beta: record a result against the worker's brief
   project.py DIR listen KEY VALUE   set `- KEY: VALUE` under Listening
   project.py DIR queue add KIND NAME [--from F] [--batch B]
                                     queue an item that waits on the user (KIND: stuck,
@@ -405,10 +410,12 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
     if len(table) < 2:
         raise ProjectError("no Workers table")
     header = _cells(lines[table[0]])
-    if columns.get("issue") is not None and COLUMNS["issue"] not in header:  # a table from before the column
-        for i, ending in zip(table, [f" {COLUMNS['issue']} |", "---|", *["  |"] * (len(table) - 2)]):
-            lines[i] = lines[i].rstrip() + ending
-        header.append(COLUMNS["issue"])
+    names = {**COLUMNS, "outcome": "Outcome"}
+    for key in ("issue", "outcome"):
+        if columns.get(key) is not None and names[key] not in header:
+            for i, ending in zip(table, [f" {names[key]} |", "---|", *["  |"] * (len(table) - 2)]):
+                lines[i] = lines[i].rstrip() + ending
+            header.append(names[key])
     rows = [i for i in table[2:] if (first := _cells(lines[i])[0]) == slug or first.startswith(f"{slug} (")]
     if len(rows) > 1:
         raise ProjectError(f"{len(rows)} Workers rows match {slug!r}")
@@ -419,14 +426,78 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
         raise ProjectError(f"the {slug!r} row has {len(cells)} cells and the header {len(header)}: fix it by hand")
     for key, value in columns.items():
         if value is not None:
-            if COLUMNS[key] not in header:
-                raise ProjectError(f"the Workers table has no {COLUMNS[key]!r} column")
-            cells[header.index(COLUMNS[key])] = value.strip().replace("|", "\\|")
+            if names[key] not in header:
+                raise ProjectError(f"the Workers table has no {names[key]!r} column")
+            cells[header.index(names[key])] = value.strip().replace("|", "\\|")
     if rows:
         lines[rows[0]] = _row(cells)
     else:
         lines.insert(table[-1] + 1, _row(cells))
     return dict(zip(header, cells))
+
+
+OUTCOMES = ("technical", "held", "delivered", "integrated")
+
+
+def _beta() -> bool:
+    """Read the same personal build that rendered the router, including in a standalone skill copy."""
+    state = Path(os.environ.get("ADDYSTACK_STATE", "~/.local/state/addystack")).expanduser()
+    try:
+        return json.loads((state / "resolved.json").read_text())["coordinator"]["beta"] is True
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return False
+
+
+def _outcome(row: dict) -> tuple[str, str, str]:
+    cell = row.get("Outcome", "")
+    if cell in EMPTY:
+        return "", "", ""
+    decision, _, rest = cell.partition(" ")
+    kind, _, detail = rest.partition(" ")
+    if re.fullmatch(r"D[0-9a-f]{12}", decision) and (rest == "pending" or (kind in OUTCOMES and detail)):
+        return decision, kind, detail.replace(r"\|", "|")
+    raise ProjectError(f"unreadable Outcome for {row.get('Worker')}: {cell!r}")
+
+
+def _track(lines: list[str], args: argparse.Namespace) -> str:
+    """One decision shared by the affected rows. A result must echo the ID it was sent."""
+    if not _beta():
+        raise ProjectError("coordinator.beta is off in the personal build")
+    rows, odd = _workers(lines)
+    if odd:
+        raise ProjectError("unreadable Workers rows: fix the table before recording outcomes")
+    if args.command == "brief":
+        from uuid import uuid4
+
+        decision = "D" + uuid4().hex[:12]
+        if args.resume and args.resume not in args.workers:
+            raise ProjectError("--resume must name an affected worker")
+        resumed = f" · resume {args.resume}" if args.resume else ""
+        decide(lines, f"{decision} ({', '.join(args.workers)}){resumed} · {_line('text', args.text)}")
+    else:
+        decision = args.decision
+    for slug in args.workers:
+        matches = [row for row in rows if row.get("Worker", "").split(" (")[0] == slug]
+        if len(matches) != 1:
+            raise ProjectError(f"expected one Workers row for {slug!r}")
+        previous, kind, detail = _outcome(matches[0])
+        if args.command == "brief":
+            if args.resume == slug and kind != "held":
+                raise ProjectError(f"{slug!r} has no recorded hold")
+            if kind == "held" and args.resume != slug:
+                result = f"held {detail}"
+            else:
+                result = "pending"
+        else:
+            if not previous or previous != decision:
+                raise ProjectError(f"missing or stale brief for {slug!r}")
+            if kind == "held":
+                raise ProjectError(f"{slug!r} is on hold. Record the release with brief --resume")
+            result = f"{args.kind} {_line('detail', args.detail)}"
+        if kind in ("delivered", "integrated") or (kind == "held" and args.resume == slug):
+            decide(lines, f"{slug} · superseded {previous} {kind} {detail}")
+        worker(lines, slug, outcome=f"{decision} {result}")
+    return decision
 
 
 # A wait on a review or approval, matched broadly, since the PR's requested reviewers already say
@@ -1495,6 +1566,15 @@ def main(argv: list[str]) -> int:
     row.add_argument("slug")
     for name in COLUMNS:
         row.add_argument(f"--{name}")
+    brief = commands.add_parser("brief", allow_abbrev=False)
+    brief.add_argument("text")
+    brief.add_argument("workers", nargs="+", metavar="SLUG")
+    brief.add_argument("--resume", metavar="SLUG")
+    outcome = commands.add_parser("outcome", allow_abbrev=False)
+    outcome.add_argument("workers", nargs=1, metavar="SLUG")
+    outcome.add_argument("decision")
+    outcome.add_argument("kind", choices=OUTCOMES)
+    outcome.add_argument("detail")
     listening = commands.add_parser("listen")
     listening.add_argument("key")
     listening.add_argument("value")
@@ -1621,6 +1701,11 @@ def main(argv: list[str]) -> int:
             if args.action != "show":
                 _write(path, "\n".join(lines))
             print(printed)
+            return 0
+        if args.command in ("brief", "outcome"):
+            decision = _track(lines, args)
+            _write(path, "\n".join(lines))
+            print(decision)
             return 0
         if args.command in ("decide", "learn"):
             body = sys.stdin.read() if args.text == "-" else args.text
