@@ -45,10 +45,9 @@ thread is pinned under its `◆` title.
 ## 2. Plan the units
 
 Before proposing closure, reopening a design or briefing a unit,
-[check commitments](references/project.md#commitments).
+[check commitments](references/project.md#commitments) by topic.
 
-Split the goal into one unit per PR stack or research question. Start each only once
-you can name its **proof**
+One unit per PR stack or research question. Start none without naming its **proof**
 (a passing check at a head SHA, a PR state or a report's finding).
 
 **Pilot** a shared brief on one unit first. Refine it from the report or, for code,
@@ -131,7 +130,8 @@ inputs or one of Parallel by default's three reasons.
 - **The user's message**: an answer goes to step 5, a status request to
   [status](references/status.md). A priority, for every project here, goes to
   `project.py <folder> priority set '<their words>' --match <term>`. Otherwise update
-  the plan (step 2) for this project across repos unless the user sets another scope.
+  the plan (step 2). Unless the user sets another scope, include only work serving
+  this project's goal, in any repo.
 - **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into

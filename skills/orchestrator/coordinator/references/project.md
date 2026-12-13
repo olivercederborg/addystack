@@ -37,14 +37,15 @@ when). Its sections:
 
 ## Commitments
 
-Match the topic to the goal and current Decisions. Check active tracker commitments
-even without a Workers row. Search past phases by topic, read only matching plans
-and decisions, and check linked owners' latest work. Follow the newest decision.
-Distinguish a proposal from approval and an agreed design from a built contract.
+Check current Decisions, linked owners' latest work and active tracker commitments
+even without a Workers row. Use Phases to find matching plans and decisions. Search
+archives by topic when the index falls short. Open only matches. The latest decision
+wins. A plan alone proves neither approval nor implementation.
 
-Carry the decision and its source into the brief. Reuse settled work. Offer to close
-only obsolete items in scope, ruling out active commitments first. If none qualify,
-say so. A request for an overview gives no permission to close.
+Pass relevant decisions and sources into the brief. Reuse settled work. For each
+closure candidate, show how it fits the requested scope and why it's obsolete.
+Sharing a repo isn't enough. Keep work an active commitment still needs. If none
+qualify, say so. An overview request gives no permission to close.
 
 ## Workers
 
