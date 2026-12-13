@@ -447,16 +447,23 @@ class Roles(Cli):
         result = self.targets(json.dumps(data))
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_the_example_runs_an_astra_trial_with_claude_reviewing(self):
-        self.config.write_text((KIT / "examples" / "addystack.jsonc").read_text())
-        result = self.run_cli("print-config")
+    def test_copying_the_example_pins_no_models(self):
+        result = self.targets((KIT / "examples" / "addystack.jsonc").read_text())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        user = json.loads(self.run_cli("print-config", "--layers").stdout)[-1]["data"]
+        self.assertNotIn("roles", user)
+        self.assertFalse(any(user.get("reviewers", {}).values()))
+
+    def test_personal_astra_roles_keep_the_sketcher_reviewers_and_fallback(self):
+        roles = {"project": self.ASTRA, "owner": self.ASTRA,
+                 "writer": {**self.ASTRA, "options": {"reasoningEffort": "medium"}},
+                 "hardWriter": {**self.ASTRA, "options": {"reasoningEffort": "xhigh"}}}
+        fallback = {"driverKind": "antigravity", "model": "gemini-4-neon", "options": {"thought_level": "high"}}
+        result = self.targets(json.dumps({"roles": roles, "reviewers": {"fallback": fallback}}))
         self.assertEqual(result.returncode, 0, result.stderr)
         resolved, kit = json.loads(result.stdout), config.load_layers(self.dir / "missing")[0].data
-        for role in ("project", "owner", "writer", "hardWriter"):
-            self.assertEqual(resolved["roles"][role]["model"], "gpt-6.3-astra", role)
-        self.assertEqual(resolved["roles"]["writer"]["options"], {"reasoningEffort": "medium"})
-        self.assertEqual(resolved["roles"]["architect"], kit["roles"]["architect"])
-        self.assertEqual(resolved["reviewers"]["claude"], kit["reviewers"]["claude"])
+        self.assertEqual(resolved["roles"], {**kit["roles"], **roles})
+        self.assertEqual(resolved["reviewers"], {**kit["reviewers"], "fallback": fallback})
 
     def test_unparseable_jsonc_names_its_line(self):
         result = self.targets('{\n  "roles": { "project": { "driverKind": "codex", } \n}')

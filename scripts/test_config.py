@@ -435,8 +435,8 @@ class Resolve(Workspace):
         self.assertEqual(resolved["kit"], str(KIT))
         self.assertEqual(resolved["policy"]["defaults"]["pushVia"], "git")
         self.assertEqual(resolved["hooks"]["enable"], [])
-        self.assertEqual(resolved["roles"]["project"], ASTRA)
-        self.assertEqual(resolved["roles"]["architect"], DEFAULTS.data["roles"]["architect"])
+        self.assertEqual(resolved["roles"], DEFAULTS.data["roles"])
+        self.assertEqual(resolved["reviewers"], DEFAULTS.data["reviewers"])
 
 
 class IntegerKeys(unittest.TestCase):

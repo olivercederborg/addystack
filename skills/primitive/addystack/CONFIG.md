@@ -68,18 +68,25 @@ In T3 Code, `roles` names the `delegate_task` target each agent role runs on: `p
 sketcher). `reviewers.codex` gives a Claude session its second opinion, and
 `reviewers.claude` a Codex session's, so the second opinion stays on the other provider
 whichever model runs the session. Each target you set replaces the kit's for that role
-only, and `addystack print-config` shows them all. To run project threads on GPT 6.3
-Astra and leave every other role as it was:
+only, and `addystack print-config` shows them all.
+
+To opt in to GPT 6.3 Astra for project threads, owners and writers, add these roles
+to your `addystack.jsonc`. Keep just the rows you want. Architect and reviewers
+keep their current targets.
 
 ```jsonc
-"roles": {
-  "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } }
+{
+  "roles": {
+    "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
+    "owner": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
+    "writer": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "medium" } },
+    "hardWriter": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "xhigh" } }
+  }
 }
 ```
 
-[`examples/addystack.jsonc`](examples/addystack.jsonc) also moves owners and writers to
-Astra while Claude reviews. Options are the provider's, as `orchestrator_capabilities`
-lists them: `reasoningEffort` for `codex`, `effort` for `claudeAgent`. A model you name
+`orchestrator_capabilities` lists each provider's options. Set `reasoningEffort`
+for `codex` and `effort` for `claudeAgent`. A model you name
 in a request still wins for that task. Claude Code's default `child-fast-mode-off`
 hook turns off fast mode on agent launches. With that hook enabled, omit
 `fastMode` or set it to false on Claude targets, including project launches.

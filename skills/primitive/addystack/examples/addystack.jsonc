@@ -25,20 +25,6 @@
   // macOS: how many busy heavy checks (tsc, eslint, vitest…) all agents run at once.
   "checkQueue": { "enabled": true, "maxChecks": 4, "maxCores": 10 },
 
-  // T3 Code: the target each role runs on; a role you leave out keeps the kit's. This trial
-  // runs project threads, PR owners, and writers on GPT 6.3 Astra. Architect's third sketch
-  // stays on the kit's model, and the Claude reviewer gives Astra's work its second opinion.
-  "roles": {
-    "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
-    "owner": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
-    "writer": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "medium" } },
-    "hardWriter": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "xhigh" } }
-  },
-
-  // T3 Code: each provider's reviewer, the other provider's session's second opinion, and who
-  // reviews when that reviewer fails, or null.
-  "reviewers": {
-    "claude": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
-    "fallback": null
-  }
+  // T3 Code: who reviews when the other provider's reviewer fails, or null.
+  "reviewers": { "fallback": null }
 }
