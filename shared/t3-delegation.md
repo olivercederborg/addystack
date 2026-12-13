@@ -49,10 +49,12 @@ For a new owner or project thread, pass its role as `modelSelection` to
 match. If none matches, report it and stop the launch.
 
 When starting a project in this thread, read `t3_thread_configure` without arguments.
-Compare the project target's driver, model and only its specified options (look up
-each by `id` in the returned list and compare its `value`). On a mismatch, name the
-selection to pick in T3 and wait for the user to resume here with it or explicitly
-keep the current one. Switching providers mid-run can disconnect the active agent.
+Match its `modelSelection.instanceId` to `providerInstanceId` in
+`orchestrator_capabilities` to get `driverKind`. Compare that driver, the model and
+only the project target's specified options (by `id` and `value` in the returned list).
+On a mismatch, name the selection to pick in T3 and wait for the user to resume here
+with it or explicitly keep the current one. Switching providers mid-run can disconnect
+the active agent.
 
 ## Reviewers
 
