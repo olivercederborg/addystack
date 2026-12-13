@@ -53,13 +53,13 @@ at_head() {
 }
 
 # Right after that write: no check closes the gap between the last read and GitHub storing
-# the write, so read the head again, and exit 3 when it moved: what went out needs a re-check
-# against the new head, and resending it would be refused or skipped anyway.
+# the write, so read the head again, and exit 3 when it moved or can't be read: what went
+# out needs a re-check against the head, and resending it would be refused or skipped anyway.
 sent_at() {
   [ "${DRY_RUN:-}" = 1 ] && return 0
   local head
-  if ! head=$("$0" head "$1" 2>/dev/null); then
-    echo "sent; couldn't re-read #$1's head to confirm it's still $2" >&2; return 0
+  if ! head=$("$0" head "$1" 2>/dev/null) || [ -z "$head" ]; then
+    echo "sent at $2, but couldn't re-read #$1's head; re-check what went out against it" >&2; exit 3
   fi
   [ "$head" = "$2" ] && return 0
   echo "sent at $2, but the head is now $head; re-check what went out against it" >&2
@@ -422,7 +422,8 @@ PY
     slug=$(repo)
     review=$(gh api "repos/$slug/pulls/$1/reviews/$2" --jq '"\(.state) \(.commit_id) \(.html_url)"')
     read -r state sha url <<< "$review"
-    if [ "$state" != PENDING ]; then echo "review $2 is already $state: $url"; exit 0; fi
+    # A submit whose response was lost may have gone out: say so, and check it as a send.
+    if [ "$state" != PENDING ]; then echo "review $2 is already $state: $url"; sent_at "$1" "$sha"; exit 0; fi
     if ! (at_head "$1" "$sha"); then
       echo "pending review $2 stays unsent at $sha; re-check its drafts, then post them again" \
         "after github.sh discard $1 $2" >&2

@@ -393,6 +393,8 @@ elif submit:
     fails("submit")
     review(submit[1])["state"] = "COMMENTED"
     log(f"submit review {submit[1]}")
+    # GitHub stored it, but the answer never arrived.
+    fails("submit answer")
     out(review(submit[1]))
 elif discard:
     s["reviews"].remove(review(discard[1]))
@@ -504,6 +506,18 @@ class Publish(unittest.TestCase):
             self.assertEqual((submitted.returncode, submitted.stdout), (0, says), submitted.stderr)
         self.assertEqual([(r["id"], r["state"]) for r in self.state()["reviews"]], [(1, "COMMENTED")])
         self.assertEqual(self.state()["log"].count("submit review 1"), 1)
+
+    def test_a_submit_whose_answer_was_lost_is_checked_and_never_resent(self):
+        self.remote(heads=["abc", "abc", "def"], fail=["submit answer"])
+        self.assertNotEqual(self.run_script("review", "7", "abc", "drafts.json").returncode, 0)
+        result = self.run_script("submit", "7", "1")
+        self.assertEqual((result.returncode, result.stdout),
+                         (3, "review 1 is already COMMENTED: https://github.com/o/r/pull/7#pullrequestreview-1\n"))
+        self.assertIn("sent at abc, but the head is now def", result.stderr)
+        # One submit, and recovery read only the head after it.
+        self.assertEqual(self.state()["log"][-3:], ["submit review 1", "failed submit answer", "head def"])
+        self.remote(head_fails=True)
+        self.assertEqual(self.run_script("submit", "7", "1").returncode, 3)
 
     def test_a_partly_sent_batch_resends_without_duplicates(self):
         batch = [("10", "r10.md"), ("11", "r11.md"), ("12", "r12.md")]

@@ -67,8 +67,8 @@ an unreadable head counts as moved. A reply that claims nothing about the code t
 
 - **Exit 1, `nothing was sent`**: re-check the drafts against the new head, show what
   changed, and send only what hasn't gone out; each earlier write printed its URL.
-- **Exit 3**: it went out at the SHA, but the head moved during the send. Re-check it
-  against the new head; don't resend it.
+- **Exit 3**: it went out at the SHA, but afterwards the head had moved or couldn't be
+  read. Re-check it against the head; don't resend it.
 - **A reply or comment already there**: when the newest comment in its thread, or on the
   PR, is yours with the same body, it prints `already posted: <url>` and sends nothing,
   so a stopped batch can run again whole. A batch is never atomic.
@@ -92,10 +92,11 @@ an unreadable head counts as moved. A reply that claims nothing about the code t
     the PR patch: `changed`, `context only` (the hunk shows them, but the PR didn't write
     them), or `outside the diff`, which fails, since GitHub rejects it with a 422.
   - It creates a pending review and submits it with `event=COMMENT` and no body, so only
-    the inline comments post. If the head moves or the submit fails between the two, the
-    review stays pending, which only you see, and it names its id: `github.sh submit N ID`
-    posts it once while the head is its commit; otherwise re-check the drafts, then
-    `github.sh discard N ID` and post again.
+    the inline comments post, naming the pending review's id in between. When the head
+    moves or the submit fails there, `github.sh submit N ID` posts it once while the head
+    is its commit, or says it already went out, since a failed answer can hide a sent
+    review, and checks the head after it like any send. Otherwise re-check the drafts,
+    then `github.sh discard N ID` and post again. Only you can see a pending review.
   - When a pending review it didn't report creating exists, it fails and lists that
     review. Show it to the user, who decides its fate.
 
