@@ -577,6 +577,16 @@ class Publish(unittest.TestCase):
                     self.assertEqual(len(self.state()[key]), 2)
                     self.assertEqual((retry.returncode, retry.stdout), (code, f"already posted: {sent['html_url']}\n"))
 
+    def test_a_fresh_draft_recognizes_my_last_reply_and_remembers_it_on_retry(self):
+        mine = {"id": 40, "in_reply_to_id": 10, "user": {"login": "reviewer"},
+                "body": "Fixed in abc.", "html_url": "u40"}
+        other = {**mine, "id": 41, "user": {"login": "author"}, "body": "Thanks", "html_url": "u41"}
+        for thread in ([mine], [mine, other]):
+            self.remote(comments=thread)
+            result = self.run_script("reply", "7", "10", "r10.md")
+            self.assertEqual((result.returncode, result.stdout), (0, "already posted: u40\n"), result.stderr)
+            self.assertEqual(self.state()["log"], [])
+
     def test_a_match_without_a_readable_url_stops_the_retry(self):
         args = ("comment", "7", "body.md")
         self.remote(fail=["comment answer"])

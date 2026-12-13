@@ -79,9 +79,9 @@ conversation needs no SHA. Batches aren't atomic.
   Before responding, note the last comment ID there. After an unclear result, check
   newer comments for your text. Hold the retry if you can't tell what landed.
 
-- **Reply to a thread**: `github.sh reply N REPLY_TO reply.md [SHA]`.
+- **Reply to a thread** with `github.sh reply N REPLY_TO reply-1.md [SHA]`.
 - **PR comment**, for a finding with no thread, such as one in a review body. Quote the
-  finding: `github.sh comment N reply.md [SHA]`.
+  finding in `comment-1.md` and run `github.sh comment N comment-1.md [SHA]`.
 - **Resolve a thread**: `github.sh resolve THREAD_ID`.
 - **New review with inline comments**: `github.sh review N HEAD_SHA drafts.json`, where
   `drafts.json` lists `{"path", "line", "body_file"}` per comment, plus `"side"` and
