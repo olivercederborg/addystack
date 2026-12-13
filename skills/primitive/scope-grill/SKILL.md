@@ -55,8 +55,8 @@ Not in scope, so a later run picks it up.
 - **Rounds** have one to three open frontier questions, the one whose options differ
   most in size first. Ask only decisions that need the user's input; don't add a
   question to fill the round.
-- **Check facts** in code, config or tools. Run independent lookups in parallel with
-  sub-agents. Only dependent questions wait.
+- **Decisions are the user's.** Check facts in code, config or tools. Run independent
+  lookups in parallel with sub-agents. Only dependent questions wait.
 
 ## 3. Ask the round
 
