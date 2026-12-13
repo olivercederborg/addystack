@@ -29,11 +29,12 @@
 # with optional "start_line" and "start_side" for a range. DRY_RUN=1 prints each write
 # instead of sending it. review, approve, and a reply or comment given a SHA send nothing
 # unless the PR's head is still that SHA, and submit nothing unless it's still the pending
-# review's commit; each exits 3 when the head moved while it sent. A reply or comment whose
-# exact body the viewer posted there since anyone else commented isn't sent again.
+# review's commit; each exits 3 when the head reads differently, or not at all, after it
+# sent. A reply or comment whose exact body the viewer posted there since anyone else
+# commented isn't sent again.
 set -euo pipefail
 
-usage() { grep -v '^# Copy of ' "$0" | sed -n '2,33p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { grep -v '^# Copy of ' "$0" | sed -n '2,34p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
 repo() { gh repo view --json owner,name --jq '.owner.login + "/" + .name'; }
 send() {
   if [ "${DRY_RUN:-}" = 1 ]; then printf 'DRY_RUN:'; printf ' %q' "$@"; echo; else "$@"; fi
@@ -58,10 +59,10 @@ sent_at() {
   [ "${DRY_RUN:-}" = 1 ] && return 0
   local head
   if ! head=$("$0" head "$1" 2>/dev/null) || [ -z "$head" ]; then
-    echo "sent at $2, but couldn't re-read #$1's head; re-check what went out against it" >&2; exit 3
+    echo "sent after checking $2, but couldn't re-read #$1's head; re-check what went out" >&2; exit 3
   fi
   [ "$head" = "$2" ] && return 0
-  echo "sent at $2, but the head is now $head; re-check what went out against it" >&2
+  echo "sent after checking $2, but the head now reads $head; re-check what went out against it" >&2
   exit 3
 }
 

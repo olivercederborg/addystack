@@ -515,7 +515,7 @@ class Publish(unittest.TestCase):
         result = self.run_script("submit", "7", "1")
         self.assertEqual((result.returncode, result.stdout),
                          (3, "review 1 is already COMMENTED: https://github.com/o/r/pull/7#pullrequestreview-1\n"))
-        self.assertIn("sent at abc, but the head is now def", result.stderr)
+        self.assertIn("sent after checking abc, but the head now reads def", result.stderr)
         # One submit, and recovery read only the head after it.
         self.assertEqual(self.state()["log"][-3:], ["submit review 1", "failed submit answer", "head def"])
         self.remote(head_fails=True)
@@ -576,7 +576,7 @@ class Publish(unittest.TestCase):
         self.remote(heads=["abc", "def"])
         result = self.run_script("approve", "7", "abc")
         self.assertEqual(result.returncode, 3)
-        self.assertIn("sent at abc, but the head is now def; re-check what went out against it", result.stderr)
+        self.assertIn("sent after checking abc, but the head now reads def; re-check what went out against it", result.stderr)
         self.assertEqual(self.run_script("approve", "7", "abc").returncode, 1)
         self.assertEqual([r["state"] for r in self.state()["reviews"]], ["APPROVED"])
 
