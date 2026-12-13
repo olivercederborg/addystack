@@ -42,8 +42,10 @@ hours, such as a project thread, a PR owner, or a reviewer, drains in one evenin
 Run a worker, writer, or sketcher through `delegate_task`, even when the model matches
 yours, so the model and effort are set. An owner thread takes its row as
 `modelSelection` on `t3_thread_launch`, and a project thread sets its own with
-`t3_thread_configure`, with `driverKind` as `instanceId` and the same `options` object:
-`{instanceId: "claudeAgent", model: "claude-opus-5-5", options: {effort: "high"}}`.
+`t3_thread_configure`. For `modelSelection`, keep the target's `model` and `options`
+object. On the destination machine, match `driverKind` in `orchestrator_capabilities`
+and use an enabled provider's `providerInstanceId` as `instanceId`. Prefer the parent's
+instance when eligible, then the first eligible match. Report a missing match.
 They're required: when the child fails, report its layer or sketch as not done, and
 leave it undone rather than doing it yourself. Verifiers keep the models their own
 skills name.
