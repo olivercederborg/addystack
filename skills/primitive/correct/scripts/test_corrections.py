@@ -19,7 +19,8 @@ def build_db(path):
     db = sqlite3.connect(path)
     db.executescript("""
         create table projection_projects (project_id text, title text, workspace_root text);
-        create table orchestration_v2_projection_threads (thread_id text, project_id text, title text);
+        create table orchestration_v2_projection_threads (
+            thread_id text, project_id text, title text, created_at text, payload_json text);
         create table orchestration_v2_projection_messages (
             message_id integer primary key, thread_id text, role text, created_at text, payload_json text);
     """)
@@ -27,11 +28,18 @@ def build_db(path):
         ("p-strict", "strict", "/repos/strict"),
         ("p-skills-1", "skills", "/repos/skills"),
         ("p-skills-2", "skills", "/work/skills"),
+        ("p-moved", "moved", "/repos/moved"),
     ])
-    db.executemany("insert into orchestration_v2_projection_threads values (?, ?, ?)", [
-        ("t-redesign", "p-strict", "Redesign\tsets"),
-        ("t-spacing", "p-strict", "Fix spacing"),
-        ("t-kit", "p-skills-1", "Kit"),
+    native = json.dumps({"historyOrigin": None})
+    moved = json.dumps({"historyOrigin": "v1_import"})
+    db.executemany("insert into orchestration_v2_projection_threads values (?, ?, ?, ?, ?)", [
+        ("t-redesign", "p-strict", "Redesign\tsets", "2026-10-01T08:00:00.000Z", native),
+        ("t-spacing", "p-strict", "Fix spacing", "2026-10-03T10:00:00.000Z", native),
+        ("t-kit", "p-skills-1", "Kit", "2026-10-02T08:00:00.000Z", None),
+        # Moved here at 12:00; its history keeps the other machine's times.
+        ("thread:import:a", "p-moved", "Moved", "2026-12-02T12:00:00.000Z", moved),
+        # A native thread whose message predates it stays the user's.
+        ("t-native-early", "p-moved", "Native", "2026-12-05T12:00:00.000Z", native),
     ])
     db.executemany(
         "insert into orchestration_v2_projection_messages (thread_id, role, created_at, payload_json) values (?, ?, ?, ?)", [
@@ -42,6 +50,14 @@ def build_db(path):
             message("t-spacing", "2026-10-03T10:00:00.000Z", "Spacing again: theme tokens only"),
             message("t-spacing", "2026-10-03T10:05:00.000Z", "rename the branch to fix-sets"),
             message("t-kit", "2026-10-02T08:00:00.000Z", "skills kit message"),
+            message("thread:import:a", "2026-11-20T09:00:00.000Z", "typed on the other machine"),
+            message("thread:import:a", "2026-11-21T09:00:00.000Z", "Reviewer brief: check the diff"),
+            message("thread:import:a", "2026-11-21T09:01:00.000Z", "Done", "agent", "assistant"),
+            message("thread:import:a", "2026-12-02T11:59:59.999Z", "a scheduled prompt, sent just before the move"),
+            message("thread:import:a", "2026-12-02T12:00:00.000Z", "typed here as the thread was created"),
+            message("thread:import:a", "2026-12-03T09:00:00.000Z", "typed here a day later"),
+            message("thread:import:a", "2026-12-03T09:05:00.000Z", "Owner report: done", "agent"),
+            message("t-native-early", "2026-12-05T11:00:00.000Z", "typed before the native thread's time"),
         ])
     db.commit()
     db.close()
@@ -97,12 +113,28 @@ class CorrectionsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("no project", result.stderr)
 
-    def test_projects_count_typed_messages(self):
+    def test_projects_count_typed_messages_apart_from_imported_history(self):
         self.assertEqual(self.rows("projects"), [
-            ["p-skills-1", "skills", "/repos/skills", "1"],
-            ["p-skills-2", "skills", "/work/skills", "0"],
-            ["p-strict", "strict", "/repos/strict", "3"],
+            ["p-moved", "moved", "/repos/moved", "3", "3"],
+            ["p-skills-1", "skills", "/repos/skills", "1", "0"],
+            ["p-skills-2", "skills", "/work/skills", "0", "0"],
+            ["p-strict", "strict", "/repos/strict", "3", "0"],
         ])
+
+    def test_messages_skip_imported_history_and_keep_what_was_typed_here(self):
+        # Nothing from the other machine is matched: every row before the move is unverified.
+        self.assertEqual([row[:2] + row[3:] for row in self.rows("messages", "--project", "moved")], [
+            ["2026-12-02T12:00:00.000Z", "thread:import:a", "typed here as the thread was created"],
+            ["2026-12-03T09:00:00.000Z", "thread:import:a", "typed here a day later"],
+            ["2026-12-05T11:00:00.000Z", "t-native-early", "typed before the native thread's time"],
+        ])
+
+    def test_imported_history_stays_out_of_since_and_grep(self):
+        self.assertEqual(self.rows("messages", "--project", "moved", "--since", "2026-11-01", "--grep", "typed on|brief"), [])
+
+    def test_each_project_count_matches_its_messages(self):
+        for pid, _, _, count, _ in self.rows("projects"):
+            self.assertEqual(len(self.rows("messages", "--project", pid)), int(count), pid)
 
 
 if __name__ == "__main__":

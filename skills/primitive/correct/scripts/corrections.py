@@ -7,6 +7,11 @@ in each field escaped.
   corrections.py [--db PATH] projects
   corrections.py [--db PATH] messages --project TITLE|ID [--since YYYY-MM-DD] [--grep REGEX]
 
+`projects` also counts each project's imported history: the messages a thread moved from
+another machine brought with it. T3 records each of them as the user's, an agent's brief
+or a scheduled prompt included, so they're unverified here and left out of `messages`;
+mine them on the machine they came from.
+
 Imported threads (ids starting `import:`) replay native sessions, where T3 records every
 prompt as the user's, including agent-run ones such as a `codex exec` reviewer's brief.
 Read a row's text before citing it."""
@@ -15,8 +20,14 @@ import argparse, collections, datetime, re, sqlite3, sys
 import t3_child
 import transcripts
 
+# A thread moved from another machine has historyOrigin `v1_import`, and its history keeps
+# each message's original time, before the thread was created here. On Dec 13, 2026, all
+# 292 such rows in one machine's three moved threads matched the source machine's by text
+# and time, and 60 of the 282 that typed() keeps had been sent there by an agent.
+IMPORTED = "(json_extract(t.payload_json, '$.historyOrigin') = 'v1_import' and m.created_at < t.created_at)"
 USER_MESSAGES = (
-    "select m.created_at, m.thread_id, t.title, json_extract(m.payload_json, '$.text'), t.project_id "
+    "select m.created_at, m.thread_id, t.title, json_extract(m.payload_json, '$.text'), t.project_id, "
+    f"coalesce({IMPORTED}, 0) "
     "from orchestration_v2_projection_messages m "
     "join orchestration_v2_projection_threads t on t.thread_id = m.thread_id "
     "where m.role = 'user' and json_extract(m.payload_json, '$.createdBy') = 'user' ")
@@ -49,17 +60,18 @@ def day(value):
 
 
 def typed_rows(rows):
-    for created_at, thread_id, title, text, _ in rows:
-        if isinstance(text, str) and (typed := transcripts.typed(text)):
+    for created_at, thread_id, title, text, _, imported in rows:
+        if not imported and isinstance(text, str) and (typed := transcripts.typed(text)):
             yield created_at, thread_id, title or "", typed
 
 
 def projects(db):
     counts = collections.Counter(
-        pid for _, _, _, text, pid in db.execute(USER_MESSAGES) if isinstance(text, str) and transcripts.typed(text))
+        (pid, bool(imported)) for _, _, _, text, pid, imported in db.execute(USER_MESSAGES)
+        if isinstance(text, str) and transcripts.typed(text))
     for pid, title, root in db.execute(
             "select project_id, title, workspace_root from projection_projects order by title, project_id"):
-        yield pid, title, root, counts[pid]
+        yield pid, title, root, counts[pid, False], counts[pid, True]
 
 
 def messages(db, project, since=None, grep=None):
@@ -75,7 +87,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--db", default=t3_child.STATE_DB, help="T3 state database (default: %(default)s)")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("projects", help="each project's id, title, workspace root, and typed-message count")
+    commands.add_parser("projects", help="each project's id, title, workspace root, typed-message count, "
+                                         "and imported (unverified) message count")
     listing = commands.add_parser("messages", help="one row per typed message: created_at, thread id, thread title, text")
     listing.add_argument("--project", required=True, help="a project title or id")
     listing.add_argument("--since", type=day, help="only messages on or after this date (YYYY-MM-DD)")
