@@ -41,8 +41,9 @@ Use `outcome SLUG ID KIND "detail"` alongside the usual State and Waits on.
 
 - **technical** — name who can act next, what blocks the outcome and the next test.
   Resolve what evidence or an allowed probe settles and send the answer.
-  This replaces queueing technical stalls in steps 4–5. Keep failures with their owner. Stop retrying
-  when the rules require it, even under a new name.
+  This replaces queueing technical stalls in steps 4–5. Keep failures with their
+  owner. At a required stop, show the failed check, what it rules out and one
+  specific proposal for approval. Keep the original test and retry count.
 - **held** — cite the user's restriction and release condition. Keep it in Waits on
   too. Only on evidence of release run `brief "source and change" SLUG --resume SLUG`
   and update the wait. Continue independent work.
@@ -56,14 +57,14 @@ Include worker, link and brief ID in `--from`. Show the consequence for one cust
 evidence and recommendation. Keep the same question with new evidence. If the
 target changes, queue its replacement first. Record the old item with
 `queue done ID --answer "superseded by NEW_ID, no authorization"`. Show the changed
-action in full before accepting a new answer. Silence, text
-matches and old approvals grant nothing.
+action in full before accepting a new answer. Silence, text matches and old
+approvals grant nothing.
 
 ## Status and handback
 
-On a status request follow [status](status.md) read-only. Lead with what to try, what changed or remains
-uncertain, what needs the user and what continues. Keep it to a few lines. Use the
-page's recorded outcomes as history. Check live facts separately. Count only the
+On a status request follow [status](status.md) read-only. In a few lines give
+what to try, what changed or remains uncertain, what needs the user and what
+continues. Distinguish recorded outcomes from live availability. Count only the
 Queue as asks, report missing or unreadable data as unknown and keep step 5's card.
 
 Before reporting success, have an independent verifier start from the original ask
