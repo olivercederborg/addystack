@@ -114,6 +114,7 @@ an unreadable head counts as moved. A reply that claims nothing about the code t
 After an unclear write, read back what landed before retrying, so nothing posts twice.
 For `review` without an event, use the pending review id it printed. For an approval or
 a review with a body, note `github.sh reviewed N`'s id before sending: a newer one
-afterwards is this write. Check each comment's `path`, `start_line`, `line`, `body`, and
-`commit_id` against its draft and the SHA you checked, then read `github.sh head N`: if
-it isn't that SHA, treat the write as exit 3.
+afterwards is this write. Check each comment's `path`, `body`, `original_start_line`,
+`original_line`, and `original_commit_id` against its draft and the SHA you checked:
+GitHub moves `line` and `commit_id` along as the PR changes. Then read `github.sh head N`:
+if it isn't that SHA, treat the write as exit 3.
