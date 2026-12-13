@@ -87,8 +87,9 @@ model>`, such as `◎ #312 r1 · gpt-6.1-terra`. Graders and sketchers take anot
 at a time cap the user or the calling skill set, read `reviewers.fallback`. At the cap,
 first call `task_cancel` with the `taskId`. On `cancel_requested`, wait for the run to
 end with `t3_thread_wait` on `childThreadId` (on another machine, use
-`remoteChild.threadId` and its `environmentId`). If either returns `completed`, take
-the review from that run and skip fallback.
+`remoteChild.threadId` and its `environmentId`). If either returns `completed`, skip
+fallback. Use the review already delivered or read that run's final message with
+`t3_thread_read` without waiting for a wake.
 
 Run a configured fallback with the same `task`, `role` and `interactionMode` and its
 own model in the title. Label the round or pass
