@@ -199,6 +199,35 @@ class Beta(Fixture, unittest.TestCase):
         self.project("worker", "copy", "--waits", "—")
         self.project("outcome", "review", after, "integrated", "heads abc + def, renewal and undo pass")
 
+    def test_in_thread_status_separates_recorded_outcomes_from_the_actual_queue(self):
+        def status():
+            return json.loads(self.project("status", "--json", "--no-live").stdout)
+
+        self.project("worker", "review-quality", "--state", "waiting", "--waits", "not approved, hold?")
+        self.assertIsNone(status()["queue"])
+        self.assertEqual(status()["overview"], {"unclassified": 1})
+        self.project("queue", "import", stdin='<!-- turn {"state":"done","needs":[]} -->')
+        decision = self.project("brief", "Try undo", "review", "review-quality").stdout.strip()
+        self.project("outcome", "review-quality", decision, "held", "until policy changes")
+        self.assertEqual(status()["queue"], [])
+        self.project("queue", "add", "stuck", "Check still fails after the allowed retries")
+        data = status()
+        self.assertEqual(data["overview"], {"pending": 1, "held": 1})
+        self.assertEqual(data["queue"][0]["kind"], "stuck")
+        self.assertIn("until policy changes", data["groups"][0]["units"][0]["outcome"])
+        page = self.project("status", "--html", "--no-live").stdout
+        self.assertIn('"overview":', page)
+        saved = self.text()
+        (self.dir / "project.md").write_text(saved.replace("| 1 | stuck |", "| bad | stuck |"))
+        self.assertIsNone(status()["queue"])
+        self.assertTrue(status()["queue_unread"])
+        (self.dir / "project.md").write_text(saved)
+        self.settings.unlink()
+        self.assertNotIn("overview", status())
+        self.project("worker", "review", "--issue", "app-1")
+        self.assertIn("until policy changes", self.text())
+        self.assertEqual(status()["queue"], data["queue"])
+
     def test_only_the_built_boolean_enables_writes(self):
         initial = self.text()
         for config in ("{}", "{", '{"coordinator":null}', '{"coordinator":{"beta":1}}', '{"coordinator":{"beta":false}}'):

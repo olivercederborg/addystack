@@ -1193,7 +1193,7 @@ def _phase(lines: list[str], data: dict) -> str:
     return "closed" if written and not live else "unknown"
 
 
-def status_data(lines: list[str], *, live: bool = True, line: Priority | None = None) -> dict:
+def status_data(lines: list[str], *, live: bool = True, line: Priority | None = None, beta: bool = False) -> dict:
     """The project's overview as JSON-ready data, read-only. Text stays as project.md holds
     it, unescaped. Groups come in STATUS_ORDER, each Workers row a unit
     with its worker, thread link, State, PRs, Issue, and Waits on. Live fields come from
@@ -1224,7 +1224,21 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
         for row in rows:
             match = STATE.match(row.get(COLUMNS["state"], ""))
             group = (match.group(1) or "replaced/absorbed") if match else "other"
-            groups.setdefault(group, []).append(_unit(row, origin, repos, bare))
+            unit = _unit(row, origin, repos, bare)
+            if beta:
+                try:
+                    decision, kind, detail = _outcome(row)
+                except ProjectError as error:
+                    kind, unit["outcome"] = "unread", str(error)
+                else:
+                    if kind:
+                        unit["outcome"] = f"{kind} · {detail} ({decision})" if detail else f"pending ({decision})"
+                    elif group in ("waiting", "stuck", "unknown", "other"):
+                        kind = "unclassified"
+                counts = data.setdefault("overview", {})
+                if kind:
+                    counts[kind] = counts.get(kind, 0) + 1
+            groups.setdefault(group, []).append(unit)
         if live:
             _read_live([unit for units in groups.values() for unit in units], origin, repos)
         data["groups"] = [{"state": name, "units": groups[name]}
@@ -1304,7 +1318,7 @@ def _shed_long_text(shown: dict) -> None:
     staying in project.md."""
     for group in shown["groups"]:
         for unit in group["units"]:
-            for key in ("state", "waits_on"):
+            for key in ("state", "waits_on", "outcome"):
                 if unit.get(key) and len(unit[key]) > PAGE_CELL:
                     unit[key] = unit[key][:PAGE_CELL - 1].rstrip() + "…"
 
@@ -1684,7 +1698,7 @@ def main(argv: list[str]) -> int:
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
-            data = status_data(lines, live=not args.no_live, line=_held(args.dir))
+            data = status_data(lines, live=not args.no_live, line=_held(args.dir), beta=_beta())
             print(status_html(data) if args.html else json.dumps(data, ensure_ascii=False, indent=2), end="")
             if not args.html:
                 print()
