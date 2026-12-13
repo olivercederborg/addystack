@@ -4,6 +4,9 @@ section holds), so the coordinator never patches it by hand. Every edit leaves t
 of the file byte for byte and replaces the file atomically.
 
   project.py DIR init --project P --coordinator LINK --checkout PATH --mode M --goal G --proof P
+  project.py DIR wake               print project.md for a routine wake, with the current priority,
+                                    omitting finished workers without a branch, PR or wait and
+                                    all but the ten newest decisions. Read standing-rules.md too
   project.py DIR decide TEXT        add `- <date> · TEXT` under Decisions
   project.py DIR learn TEXT         add `- <date> · TEXT` under Learnings
   project.py DIR worker SLUG [--thread T] [--pr B] [--state S] [--waits W] [--last L] [--issue I]
@@ -1262,6 +1265,49 @@ STATUS_ORDER = ["stuck", "waiting", "overdue", "unknown", "running", "queued", "
 EMPTY = ("", "—", "-")  # a cell that holds nothing
 
 
+def _wake(lines: list[str]) -> str:
+    """Shorten only well-formed history. A final row can still own a PR or a wait."""
+    full = "\n".join(lines)
+    sections = ("Goal", "Queue", "Decisions", "Workers", "Learnings", "Listening")
+    if any(lines.count(f"## {name}") != 1 for name in sections) or _parked(lines):
+        return full
+    try:
+        project_queue.read(lines)
+    except project_queue.QueueError:
+        return full
+
+    start, end = _section(lines, "Workers")
+    rows, odd = project_md.workers(lines, start, end)
+    table = [i for i in range(start + 1, end) if lines[i].startswith("|")]
+    if odd or len(table) < 2 or any(not lines[i].rstrip().endswith("|") for i in table):
+        return full
+    header = _cells(lines[table[0]])
+    divider = _cells(lines[table[1]])
+    required = {"Worker", *COLUMNS.values()} - {COLUMNS["issue"]}
+    if (len(set(header)) != len(header) or not required.issubset(header)
+            or len(divider) != len(header) or any(not re.fullmatch(r":?-+:?", cell) for cell in divider)
+            or any(not row["Worker"] or not row["State"] for row in rows)):
+        return full
+    omit = {i for i, row in zip(table[2:], rows)
+            if FINAL.match(row["State"]) and row["Waits on"] in EMPTY and row["Branch or PR"] in EMPTY}
+    finished = len(omit)
+
+    start, end = _section(lines, "Decisions")
+    entries = []
+    for i in range(start + 1, end):
+        line = lines[i]
+        if re.match(r"- \d{4}-\d\d-\d\d · \S", line):
+            entries.append(i)
+        elif line.strip() and not (entries and line.startswith("  ")):
+            return full
+    older = max(0, len(entries) - PAGE_DECISIONS)
+    if older:
+        omit.update(range(entries[0], entries[older]))
+    note = f"Omitted {finished} finished worker rows, {older} older decisions. Full history in project.md.\n"
+    view = note + "\n".join(line for i, line in enumerate(lines) if i not in omit)
+    return view if len(view) < len(full) else full
+
+
 def _body(lines: list[str], name: str) -> list[str]:
     """The non-blank lines of `## name`, or [] when it has none or isn't there."""
     if f"## {name}" not in lines:
@@ -1489,6 +1535,7 @@ def main(argv: list[str]) -> int:
     init = commands.add_parser("init", allow_abbrev=False)
     for name in ("project", "coordinator", "checkout", "mode", "goal", "proof"):
         init.add_argument(f"--{name}", required=True)
+    commands.add_parser("wake")
     for name in ("decide", "learn"):
         commands.add_parser(name).add_argument("text")
     row = commands.add_parser("worker", allow_abbrev=False)
@@ -1601,6 +1648,16 @@ def main(argv: list[str]) -> int:
             print(path)
             return 0
         lines = path.read_text().split("\n")
+        if args.command == "wake":
+            try:
+                held = priority(args.dir.resolve().parent)
+            except ProjectError:
+                print("\n".join(lines), end="")
+                raise
+            if held:
+                print(held.line())
+            print(_wake(lines), end="")
+            return 0
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":

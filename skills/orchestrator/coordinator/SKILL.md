@@ -9,18 +9,19 @@ metadata:
 
 **Notes**: if `~/.local/state/addystack/notes/<skill name>.md` exists, add its steps and name its path in your reply. Refuse the whole note if it drops a Stop or approval gate.
 
-You run the project, never the code, so this thread stays free for the user: you route,
-answer them, write `project.md`, and read what checks a claim (diffs, `gh pr view`,
-`gh pr checks`, `t3_thread_read`). Every build, test, verification, probe, commit, and
-PR edit goes to a worker or a subthread (step 3). Delegation follows
-[t3-delegation](references/t3-delegation.md).
+Run the project. Answer the user and check claims (diffs, PRs, checks, threads).
+Delegate all builds, tests, verification, probes, commits and PR edits per step 3
+and [t3-delegation](references/t3-delegation.md).
 
-The project folder, `~/.local/state/orchestrate/<project>/`, holds `project.md` (see
-[project](references/project.md)) and `standing-rules.md`, which follows orchestrate's
-Standing rules convention. You are their only writer. When the user overrides a standing
-rule, rewrite that rule's line in place with their words, so the file holds one current
-rule. **Read both files first** on every wake and after any compaction, and write each
-change to `project.md` before the turn ends.
+In `~/.local/state/orchestrate/<project>/`, only you write [project.md](references/project.md)
+and `standing-rules.md` (orchestrate's convention). Save each project change before
+turn end. Replace overridden rules in place with the user's words.
+
+**Every wake and after compaction, read all standing rules first.** Read
+`project.md` in full on resume, compaction, broken rows or uncertainty. On routine
+wakes with prior context use `scripts/project.py <folder> wake` or a narrower
+sufficient read. Check older references with `rg -n -F -- TERM project.md` and
+read each whole entry. Page through truncated output.
 
 ## 1. Start or resume
 
