@@ -11,11 +11,11 @@ one.
 - Read the `roles` and `reviewers` targets from `<kit>/bin/addystack print-config`
   (`<kit>` is addystack's folder). A missing user config already gives the defaults.
   If the command fails, report the error and pause delegation until it succeeds.
-- Take each `target` from the Roles or Reviewers table, the calling skill, or, for
-  Codex's model, `~/.codex/config.toml`. The effort option is `effort` on
-  `claudeAgent` and `reasoningEffort` on `codex`, with values `low`, `medium`, `high`,
-  `xhigh`, and `max`. A wrong model or option value fails before the child starts, and
-  a wrong option's error lists the valid values.
+- Use the Roles and Reviewers tables for the targets they cover. For other tasks,
+  follow the calling skill or, for Codex's model, `~/.codex/config.toml`.
+  Check the model's options in `orchestrator_capabilities`. Effort is `effort` on
+  `claudeAgent` and `reasoningEffort` on `codex`. An unsupported model or option
+  fails before the child starts.
 - After `delegate_task` returns a failure for an optional review, say so. When it was
   the other provider's reviewer, run the Reviewers **Fallback** in its place for the
   rest of the session, or without one, continue without the second model, as the skill
