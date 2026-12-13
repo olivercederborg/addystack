@@ -738,8 +738,13 @@ class Wake(Fixture, unittest.TestCase):
         self.assertIn("manual call\n  source: the user: 'hold #24'", view)
 
     def test_an_unclear_project_shows_even_old_history(self):
+        table = self.source.split("## Workers\n")[1].split("## Learnings")[0]
+        duplicate = "\n".join(line + (" Thread |" if line.startswith("| Worker") else " --- |")
+                              if line.startswith("|") else line for line in table.split("\n"))
         for old, new in [("| waiting | approval |", "| waiting |"), ("| State |", "| Status |"),
                          ("| waiting |", "|  |"), ("|---|\n\n| past", "| bad |\n\n| past"),
+                         (table, ""), (table, duplicate), ("| past |", "|  |"),
+                         ("|---|---|\n\n| past", "|---|\n\n| past"), ("- 2026-01-01 · earlier", "- undated note on a pending decision"),
                          ("| done | — | report |", "| done | — | report | extra"),
                          ("  detail\n", "a loose note\n"), ("| 1 | decide |", "| ? | decide |"),
                          ("## Listening", "## Workers"), ("## Goal", "## Missing"),
