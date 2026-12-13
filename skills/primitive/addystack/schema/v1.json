@@ -238,27 +238,62 @@
       "markdownDescription": "The T3 target each agent role runs on. Each role you set replaces that role's whole target and leaves the others as they were.",
       "properties": {
         "project": {
-          "$ref": "#/definitions/target",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["driverKind", "model"],
+          "properties": {
+            "driverKind": { "$ref": "#/definitions/driverKind" },
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
+          },
           "default": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
           "markdownDescription": "The project thread the coordinator skill runs in, such as `{ \"driverKind\": \"codex\", \"model\": \"gpt-6.3-astra\", \"options\": { \"reasoningEffort\": \"high\" } }`."
         },
         "owner": {
-          "$ref": "#/definitions/target",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["driverKind", "model"],
+          "properties": {
+            "driverKind": { "$ref": "#/definitions/driverKind" },
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
+          },
           "default": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
           "markdownDescription": "A PR owner: a coordinator's worker or an owner thread."
         },
         "writer": {
-          "$ref": "#/definitions/target",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["driverKind", "model"],
+          "properties": {
+            "driverKind": { "$ref": "#/definitions/driverKind" },
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
+          },
           "default": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "medium" } },
           "markdownDescription": "autopilot's writer for a routine layer."
         },
         "hardWriter": {
-          "$ref": "#/definitions/target",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["driverKind", "model"],
+          "properties": {
+            "driverKind": { "$ref": "#/definitions/driverKind" },
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
+          },
           "default": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "xhigh" } },
           "markdownDescription": "autopilot's writer for a layer marked hard."
         },
         "architect": {
-          "$ref": "#/definitions/target",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["driverKind", "model"],
+          "properties": {
+            "driverKind": { "$ref": "#/definitions/driverKind" },
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
+          },
           "default": { "driverKind": "claudeAgent", "model": "claude-fable-5-2", "options": { "effort": "high" } },
           "markdownDescription": "architect's third sketcher, which sketches a design apart from the other two."
         }
@@ -280,8 +315,8 @@
           "required": ["driverKind", "model"],
           "properties": {
             "driverKind": { "const": "codex", "default": "codex", "markdownDescription": "Always `codex`, so the Codex row stays the Codex reviewer." },
-            "model": { "$ref": "#/definitions/target/properties/model" },
-            "options": { "$ref": "#/definitions/target/properties/options" }
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
           },
           "default": { "driverKind": "codex", "model": "gpt-6.1-terra", "options": { "reasoningEffort": "max" } },
           "markdownDescription": "The Codex reviewer, which gives a Claude session its second opinion."
@@ -292,8 +327,8 @@
           "required": ["driverKind", "model"],
           "properties": {
             "driverKind": { "const": "claudeAgent", "default": "claudeAgent", "markdownDescription": "Always `claudeAgent`, so the Claude row stays the Claude reviewer." },
-            "model": { "$ref": "#/definitions/target/properties/model" },
-            "options": { "$ref": "#/definitions/target/properties/options" }
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
           },
           "default": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" } },
           "markdownDescription": "The Claude reviewer, which gives a Codex session its second opinion."
@@ -303,9 +338,9 @@
           "additionalProperties": false,
           "required": ["driverKind", "model"],
           "properties": {
-            "driverKind": { "$ref": "#/definitions/target/properties/driverKind" },
-            "model": { "$ref": "#/definitions/target/properties/model" },
-            "options": { "$ref": "#/definitions/target/properties/options" }
+            "driverKind": { "$ref": "#/definitions/driverKind" },
+            "model": { "$ref": "#/definitions/model" },
+            "options": { "$ref": "#/definitions/options" }
           },
           "default": null,
           "markdownDescription": "The T3 `delegate_task` target that reviews in place of the other provider's reviewer when that one fails to start, fails, or is cut off at a time cap, such as `{ \"driverKind\": \"antigravity\", \"model\": \"gemini-4-neon\", \"options\": { \"thought_level\": \"high\" } }`, or `null` to review without it. It never runs beside a reviewer that finished."
@@ -314,32 +349,23 @@
     }
   },
   "definitions": {
-    "target": {
+    "driverKind": {
+      "type": "string",
+      "pattern": "^\\S+$(?!\\n)",
+      "default": "",
+      "markdownDescription": "The T3 provider's driver, such as `codex`, `claudeAgent`, or `antigravity`."
+    },
+    "model": {
+      "type": "string",
+      "pattern": "^\\S+$(?!\\n)",
+      "default": "",
+      "markdownDescription": "The model id, such as `gpt-6.3-astra`."
+    },
+    "options": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["driverKind", "model"],
+      "additionalProperties": { "type": ["string", "boolean"] },
       "default": {},
-      "markdownDescription": "A T3 `delegate_task` target: its driver, its model, and the provider's options.",
-      "properties": {
-        "driverKind": {
-          "type": "string",
-          "pattern": "^\\S+$(?!\\n)",
-          "default": "",
-          "markdownDescription": "The T3 provider's driver, such as `codex`, `claudeAgent`, or `antigravity`."
-        },
-        "model": {
-          "type": "string",
-          "pattern": "^\\S+$(?!\\n)",
-          "default": "",
-          "markdownDescription": "The model id, such as `gpt-6.3-astra`."
-        },
-        "options": {
-          "type": "object",
-          "additionalProperties": { "type": ["string", "boolean"] },
-          "default": {},
-          "markdownDescription": "The provider's options as `delegate_task` takes them in `target.options`: `reasoningEffort` for `codex`, `effort` for `claudeAgent`, or `thought_level` for `antigravity`, such as `{ \"reasoningEffort\": \"high\" }`."
-        }
-      }
+      "markdownDescription": "The provider's options as `delegate_task` takes them in `target.options`: `reasoningEffort` for `codex`, `effort` for `claudeAgent`, or `thought_level` for `antigravity`, such as `{ \"reasoningEffort\": \"high\" }`."
     },
     "planning": {
       "enum": ["gated", "autonomous"],

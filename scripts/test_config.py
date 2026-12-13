@@ -33,14 +33,14 @@ def schema_nodes(node):
 
 def leaves(node, path=()):
     """(path, default) for each schema key with no properties of its own, whose default is
-    null, or whose object is set whole (it has required keys), outside arrays. A key that
-    refers to a definition keeps its own default over the definition's."""
+    null, or whose object is set whole (it has required keys), outside arrays.
+    Draft 7 ignores siblings of a reference."""
     for name, child in node.get("properties", {}).items():
         while "$ref" in child:
             target = SCHEMA
             for part in child["$ref"].lstrip("#/").split("/"):
                 target = target[part]
-            child = {**target, **{key: value for key, value in child.items() if key != "$ref"}}
+            child = target
         if "properties" in child and child["default"] is not None and "required" not in child:
             yield from leaves(child, (*path, name))
         else:
@@ -295,6 +295,10 @@ class ClaudeHome(Workspace):
 
 
 class KitFiles(unittest.TestCase):
+    def test_role_and_reviewer_completions_match_the_kit_defaults(self):
+        for section in ("roles", "reviewers"):
+            self.assertEqual(SCHEMA["properties"][section]["default"], DEFAULTS.data[section])
+
     def test_the_defaults_file_sets_each_schema_default(self):
         defaults = config.load_layers(KIT / "missing")[0].data
         for path, default in leaves(SCHEMA):
