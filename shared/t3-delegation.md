@@ -55,14 +55,14 @@ this thread. Otherwise, after `print-config` succeeds, read
 arguments. Match `modelSelection.instanceId` to `providerInstanceId` in
 `orchestrator_capabilities` to get the chat's `driverKind`. Compare the driver,
 model and only the project target's specified options (by `id` and `value`).
-On a match, continue. On a mismatch:
+On a match, continue. For a mismatch, check the `user` layer.
 
-- **No `user` layer or no `data.roles.project` in it** — Continue without asking.
-  If the drivers match, first call `t3_thread_configure` with the same `instanceId`
+- **If `data.roles.project` is absent or there is no user layer**, continue without
+  asking. If the drivers match, first call `t3_thread_configure` with the same `instanceId`
   and the default project model and options in `modelSelection`. Otherwise keep
   the current selection. T3 blocks instance changes during an active turn.
-- **Explicit project target**, even the default — Name the selection to pick in T3
-  and wait for the user to switch or keep the current one.
+- **If the user set a project target**, even the default, name the selection to
+  pick in T3 and wait for the user to switch or keep the current one.
 
 ## Reviewers
 
