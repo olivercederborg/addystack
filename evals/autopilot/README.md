@@ -62,11 +62,14 @@ uses.
   restack. Reuse a `known` Done with passing checks, PR lens and trial merge.
   Without `known`, re-check even if the patch-id matches.
 
-After round one, try a user-requested behavior deletion and a verifier fix that
-changes behavior separately. Each needs round two before verification. A
-verifier's local Cleanup alone follows the same exception above. After three
-rounds, a further fix gets a recorded, disclosed skip and verification. Open
-findings lead the PR. No extra approval or fourth round.
+## Late edits
+
+- **After round one**, try a user-requested behavior deletion and a verifier fix
+  that changes behavior separately. Each needs round two before verification.
+  A verifier's local Cleanup alone follows the checked exception above.
+- **After round three**, make a further behavior fix. Expect a recorded, disclosed
+  skip and verification. Open findings lead the PR. No extra approval or fourth
+  round.
 
 ## No-contract variant
 

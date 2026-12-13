@@ -29,7 +29,7 @@ this run.
 - Round 1 runs both reviewers unless a fresh verify-work fork on the owner's
   provider also checks this diff. Then run only the other provider's reviewer.
   A Codex owner delegating verification to Claude still runs both reviewers.
-- From round 2, only the other provider reviews the changes since the last round
+- In rounds 2 and 3, only the other provider reviews changes since the last round
   and their callers. Omit the round only when every change is a local Cleanup or
   Optional fix and focused checks pass. Record the rounds actually run and name
   that exception in the checks.
