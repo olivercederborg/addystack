@@ -28,7 +28,8 @@ verification unavailable.
 
 **Caller readback.** In that clone, match this run's receipt, including both SHAs,
 verifier and `recorded_at`, against `python3 scripts/verdicts.py last <branch> <base> <head>`,
-or confirm step 4's `known` stop. Keep negative verdicts and findings. Done also
+or confirm step 4's `known` stop in a clean checkout at the target head, as
+`github.sh target` requires. Keep negative verdicts and findings. Done also
 needs `done: yes` for that patch from `python3 scripts/verdicts.py status <base> <head>`
 at handback. A later verdict on another branch can revoke it.
 
@@ -228,7 +229,7 @@ one back as a fix only when it carries a real risk, such as a security gap.
 ## 5. Stop and hand back
 
 Leave the code untouched. Return the recorded verdict or `known` reason, findings
-with their calls and the caller's next step. For Not done, commit each fix on the
-lowest owning branch, finish any review-loop round due, then re-check. For Not
+with their calls and the caller's next step. For Not done, the caller commits fixes
+on the lowest owning branch, finishes any review-loop round due, then re-checks. For Not
 verified, name the run owed. For Done, name the scope checked and any missing
 review-loop result or open-pr work for this diff.
