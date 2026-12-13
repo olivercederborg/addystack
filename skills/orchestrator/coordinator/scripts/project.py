@@ -424,27 +424,29 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
     cells = _cells(lines[rows[0]]) if rows else [slug] + ["—"] * (len(header) - 1)
     if len(cells) != len(header):  # a hand edit dropped or split a cell: which one is a guess
         raise ProjectError(f"the {slug!r} row has {len(cells)} cells and the header {len(header)}: fix it by hand")
-    prior = ""
     if columns.get("waits") is not None and "Outcome" in header and "outcome" not in columns:
         current = dict(zip(header, cells))
-        if current["Outcome"].partition(" ")[2] == "held":
+        if current["Outcome"].split()[1:2] == ["held"]:
+            decision, _, saved = _outcome(current)
             prior = _hold(current.get("Waits on", ""))[0]
+            replacement = _hold(columns["waits"].strip().replace("|", r"\|"))[0]
+            if prior != replacement:
+                # A regular wait edit while off moves the displaced condition to Outcome.
+                # It stays with the worker through phase changes until restored or released.
+                condition = saved or prior
+                if replacement != condition and _beta():
+                    raise ProjectError(f"{slug!r} is on hold. Keep the hold or record release with brief --resume")
+                columns["outcome"] = f"{decision} held" if replacement == condition else f"{decision} held {condition}"
     for key, value in columns.items():
         if value is not None:
             if names[key] not in header:
                 raise ProjectError(f"the Workers table has no {names[key]!r} column")
             cells[header.index(names[key])] = value.strip().replace("|", "\\|")
-    row = dict(zip(header, cells))
-    changed = prior and prior != _hold(row["Waits on"])[0]
-    if changed and _beta():
-        raise ProjectError(f"{slug!r} is on hold. Keep the hold or record release with brief --resume")
     if rows:
         lines[rows[0]] = _row(cells)
     else:
         lines.insert(table[-1] + 1, _row(cells))
-    if changed:
-        decide(lines, f"{slug} · wait changed while beta off · {row['Outcome']} {prior}")
-    return row
+    return dict(zip(header, cells))
 
 
 OUTCOMES = ("technical", "held", "delivered", "integrated")
@@ -475,9 +477,7 @@ def _outcome(row: dict) -> tuple[str, str, str]:
     decision, _, rest = cell.partition(" ")
     kind, _, detail = rest.partition(" ")
     if re.fullmatch(r"D[0-9a-f]{12}", decision):
-        if rest == "held":
-            return decision, kind, _hold(row.get("Waits on", ""))[0]
-        elif rest == "pending" or (kind in OUTCOMES and kind != "held" and detail):
+        if rest in ("pending", "held") or (kind in OUTCOMES and detail):
             return decision, kind, detail.replace(r"\|", "|")
     raise ProjectError(f"unreadable Outcome for {row.get('Worker')}: {cell!r}")
 
@@ -510,10 +510,11 @@ def _track(lines: list[str], args: argparse.Namespace) -> str:
             if args.resume == slug and kind != "held":
                 raise ProjectError(f"{slug!r} has no recorded hold")
             if kind == "held" and args.resume != slug:
-                worker(lines, slug, outcome=f"{decision} held")
+                worker(lines, slug, outcome=f"{decision} held {detail}".rstrip())
                 continue
-            if kind == "held":
-                waits = _hold(matches[0].get("Waits on", ""))[1] or "—"
+            if kind == "held" and not detail:
+                detail, remaining = _hold(matches[0].get("Waits on", ""))
+                waits = remaining or "—"
             result = "pending"
         else:
             if not previous or previous != decision:
@@ -1269,8 +1270,8 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
                     kind, unit["outcome"] = "unread", str(error)
                 else:
                     if kind:
-                        label = kind if kind in ("held", "pending") else f"{kind} · {detail}"
-                        if kind == "held" and not detail:
+                        label = f"{kind} · {detail}" if detail else kind
+                        if kind == "held" and not detail and not _hold(row.get("Waits on", ""))[0]:
                             label = "held · wait changed, check the original restriction"
                         unit["outcome"] = f"{label} ({decision})"
                     elif group in ("waiting", "stuck", "unknown", "other"):

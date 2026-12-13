@@ -63,10 +63,10 @@ mismatched brief ID but cannot check what a worker actually tested.
 
 Set `beta` to false or remove it, rebuild and reload to turn it off. Existing
 projects keep their decisions, holds, queues and optional Outcome column. The
-ordinary workflow can edit waits. If a hold changes while off, check Decisions
-and the original restriction on return. Restore a missing `Hold «condition»` with
-`worker --waits`, or use `brief --resume` only with evidence of release. Recheck
-delivery evidence. The separate local status page stays unchanged.
+ordinary workflow can edit waits. A displaced hold moves to Outcome and stays
+in force. On return, recheck the original restriction and delivery evidence.
+Use `brief --resume` only with evidence of release. The separate local status
+page stays unchanged.
 
 ## Status page
 

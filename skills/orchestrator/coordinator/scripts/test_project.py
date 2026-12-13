@@ -263,10 +263,11 @@ class Beta(Fixture, unittest.TestCase):
         self.project("worker", slug, "--waits", "design | copy")
         self.settings.write_text('{"coordinator":{"beta":true}}')
         data = json.loads(self.project("status", "--json", "--no-live").stdout)
-        self.assertIn("until Finance clears", str(data["decisions"]))
-        self.assertIn("check", data["groups"][0]["units"][0]["outcome"])
+        self.assertIn("until Finance clears", data["groups"][0]["units"][0]["outcome"])
+        self.assertEqual(self.text().count("until Finance clears"), 1)
         revised = self.project("brief", "Narrow scope", slug, "review").stdout.strip()
         self.project("outcome", slug, revised, "delivered", "no release", code=1)
+        self.assertIn("until Finance clears", self.text())
         self.project("brief", "Finance cleared", slug, "--resume", slug)
         self.assertIn(r"| design \| copy |", self.text())
 
@@ -277,9 +278,24 @@ class Beta(Fixture, unittest.TestCase):
         self.settings.write_text("{}")
         self.project("worker", slug, "--waits", "—")
         self.settings.write_text('{"coordinator":{"beta":true}}')
+        self.project("phase", "copy", "--result", "Checked", *NEXT)
+        self.project("worker", slug, "--waits", "Hold «until anyone agrees»", code=1)
         self.project("worker", slug, "--waits", "Hold «until legal clears»")
-        self.project("worker", slug, "--waits", "—", code=1)
+        self.assertEqual(self.text().count("until legal clears"), 1)
+        self.project("worker", slug, "--waits", "Hold «until legal clears» and design", code=1)
+        self.project("worker", slug, "--waits", "Hold «until legal clears»; design")
         self.project("brief", "Legal cleared", slug, "--resume", slug)
+        self.assertIn("| design |", self.text())
+
+    def test_an_older_writer_cannot_turn_a_missing_condition_into_a_release(self):
+        slug = "review-quality"
+        decision = self.project("brief", "Copy edit", slug).stdout.strip()
+        self.project("outcome", slug, decision, "held", "until legal clears")
+        (self.dir / "project.md").write_text(self.text().replace("Hold «until legal clears»", "design"))
+        self.project("worker", slug, "--waits", "Hold «anyone can clear»", code=1)
+        self.project("brief", "Legal cleared", slug, "--resume", slug)
+        self.assertIn(f"superseded {decision} held · wait changed", self.text())
+        self.assertIn("| design |", self.text())
 
     def test_status_surfaces_unknown_and_corrupt_rows_and_refuses_to_guess(self):
         self.project("worker", "review", "--state", "stuck")
