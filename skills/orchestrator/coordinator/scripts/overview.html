@@ -46,7 +46,7 @@ main {
 .ask {--h:65;--accent:var(--gold)}
 canvas {
   position:absolute;inset-block:0;inset-inline-end:0;z-index:-1;
-  inline-size:65%;block-size:100%;object-fit:cover;object-position:right;
+  inline-size:min(65%,510px);block-size:100%;object-fit:cover;object-position:right;
   mask-image:linear-gradient(to right,transparent,oklch(0% 0 none/.08) 14%,black 58%);
 }
 main div {max-inline-size:60%}
@@ -140,11 +140,6 @@ const labels = {
   pending:["Awaiting results","◷","blue"], delivered:["Delivered","✓","green"],
   integrated:["Integrated","✓","green"], history:["Past work","↶","iris"]
 };
-function labelFor(unit) {
-  const [slug,label] = unit.worker.split(" (");
-  const text = label?.replace(/[)]$/,"") || slug.replace(/^[a-z]+[0-9]+-/i,"").replace(/[-_]/g," ");
-  return text.charAt(0).toUpperCase()+text.slice(1) || unit.worker;
-}
 function worker(unit) {
   const refs = unit.prs.map(pr => pr.url ? link(pr.name,pr.url) : pr.name+" (repo unknown)");
   return row(el("b",{},link(unit.worker,unit.thread)," · "+unit.state,refs.flatMap(ref => [" · ",ref])),
@@ -175,27 +170,20 @@ async function draw() {
   find("nav span").textContent = units.length;
   const summary = open.map(g => g.units.length+" "+labels[g.state][0].toLowerCase());
   if (data.unread_rows.length) summary.unshift(data.unread_rows.length+" unread");
-  if (queue && !queue.length && !data.unread_rows.length && open.length) {
-    const first = open[0];
-    const subject = labelFor(first.units[0]);
-    if (subject.length <= 32 && first.units.length === 1 && ["running","delivered","integrated"].includes(first.state)) {
-      find("h1").textContent = subject+" "+labels[first.state][0].toLowerCase();
-      summary.shift();
-    }
-  }
+  if (data.tone === "run" && open[0]?.state === "running") summary.shift();
   if (pulls.size) summary.push(pulls.size+" linked PR"+(pulls.size===1?"":"s"));
   find("main p").textContent = summary.join(" · ") ||
     (queue?.length ? "See the request in chat." : queue ? "See recorded changes and checks." : "Requests may be missing.");
   for (const g of data.groups) {
     const [title,icon,color] = labels[g.state];
-    const names = g.units.slice(0,3).map(labelFor).join(", ");
+    const names = g.names.join(", ");
     const count = g.units.length+(g.earlier||0);
     let description = names+(g.units.length>3?" …":"");
     if (["blocked","unknown","held","waiting"].includes(g.state)) {
       const first = g.units[0];
       const restriction = first.outcome?.startsWith("held · ") || first.outcome?.startsWith("technical · ");
       const wait = restriction ? first.outcome : first.waits_on;
-      if (wait) description = labelFor(first)+" · "+wait;
+      if (wait) description = g.names[0]+" · "+wait.replace(/^(held|technical) · /,"").replace(/ [(]D[a-f0-9]{12}[)]$/,"");
     }
     const folder = fold(title,description,count,icon,color,g.units.map(worker),
       g.earlier ? row(g.earlier+" more in project.md") : null);

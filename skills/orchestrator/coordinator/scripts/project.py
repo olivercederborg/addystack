@@ -1382,6 +1382,7 @@ def _overview(data: dict, lines: list[str], modified: float | None) -> str:
                     units = group["units"]
                     group["units"] = [u for u in units if u.get("outcome") or u.get("waits_on")]
                     group["earlier"] = len(units) - len(group["units"])
+                    group["names"] = [_label(u) for u in group["units"][:3]]
         raw = json.dumps(history, ensure_ascii=False, separators=(",", ":")).encode()
         shown["packed"] = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
         baked = _baked(page, shown)
@@ -1414,7 +1415,20 @@ def _work(data: dict) -> list[dict]:
             groups.setdefault(state, []).append(unit)
     order = ("blocked", "unknown", "running", "queued", "pending", "waiting", "held",
              "delivered", "integrated", "history")
-    return [{"state": state, "units": groups[state]} for state in order if state in groups]
+    return [{"state": state, "units": groups[state], "names": [_label(u) for u in groups[state][:3]]}
+            for state in order if state in groups]
+
+
+def _label(unit: dict) -> str:
+    slug, _, label = unit["worker"].partition(" (")
+    words = re.sub(r"^[a-z][0-9]+-", "", slug, flags=re.I).replace("-", " ").replace("_", " ")
+    text = label.removesuffix(")") or words
+    return text[:1].upper() + text[1:] or unit["worker"]
+
+
+def _subject(tasks: list[dict], fallback: str) -> str:
+    label = _label(tasks[0]) if len(tasks) == 1 else ""
+    return label if label and len(label) <= 32 else fallback
 
 
 def _headline(data: dict) -> tuple[str, str]:
@@ -1422,25 +1436,25 @@ def _headline(data: dict) -> tuple[str, str]:
         return "ask", "Queue unknown"
     if data["queue"]:
         return "ask", data["queue"][0]["name"]
-    counts = {group["state"]: len(group["units"]) for group in data["groups"]}
-    if data["unread_rows"] or "unknown" in counts:
+    groups = {g["state"]: g["units"] for g in data["groups"]}
+    if data["unread_rows"] or "unknown" in groups:
         return "ask", "Some work is unreadable"
-    if "blocked" in counts:
+    if "blocked" in groups:
         return "ask", "Work is blocked"
-    if "running" in counts:
-        n = counts["running"]
-        return "run", f"{n} task{'s' if n != 1 else ''} in progress"
-    if "queued" in counts or "pending" in counts:
+    if "running" in groups:
+        tasks = groups["running"]
+        return "run", _subject(tasks, f"{len(tasks)} tasks" if len(tasks) > 1 else "1 task") + " in progress"
+    if "queued" in groups or "pending" in groups:
         return "run", "Work is pending"
-    if "held" in counts:
+    if "held" in groups:
         return "ask", "Work on hold"
-    if "waiting" in counts:
+    if "waiting" in groups:
         return "quiet", "Work is waiting"
-    for group in data["groups"]:
-        if group["state"] in ("delivered", "integrated"):
-            return "quiet", "Results " + group["state"]
-        if group["state"] == "history" and any(unit.get("outcome") for unit in group["units"]):
-            return "quiet", "Results recorded"
+    for state in ("delivered", "integrated"):
+        if state in groups:
+            return "quiet", _subject(groups[state], "Results") + " " + state
+    if any(unit.get("outcome") for unit in groups.get("history", [])):
+        return "quiet", "Results recorded"
     return "quiet", "No open work recorded"
 
 
