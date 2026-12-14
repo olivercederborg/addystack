@@ -1406,6 +1406,10 @@ def _work(data: dict) -> list[dict]:
                 state = "blocked"
             elif kind == "held" or _hold(wait)[0]:
                 state = "held"
+            elif state == "waiting" and not kind and re.search(
+                    r"(?:^|←\s*)on hold(?:$| (?:by|until|for)\b)", wait, re.I):
+                # Before Outcome, a wait could name a pause directly or after a PR reference.
+                state = "held"
             elif kind == "pending" and FINAL.match(unit["state"]):
                 state = "pending"
             elif FINAL.match(unit["state"]):

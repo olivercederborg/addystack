@@ -1048,6 +1048,23 @@ class Status(unittest.TestCase):
                 self.assertEqual(groups[expected][0]["waits_on"], "Hold «approval»")
                 self.assertEqual(groups[expected][0]["state"], state)
 
+    def test_map_separates_explicit_legacy_holds_from_other_waits(self):
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        self.write(STATUS.split("| 1 | decide")[0] + """## Workers
+| Worker | State | Waits on |
+|---|---|---|
+| rv2-export | waiting | #12 ← on hold until release |
+| captions | waiting | On hold by the editor |
+| audio | waiting | Check if the edit is on hold |
+| player | waiting | No longer on hold |
+""")
+        data = self.page_data(self.run_project("status", "--html"))
+        groups = {g["state"]: g for g in data["groups"]}
+        self.assertEqual(groups["waiting"]["names"], ["Audio", "Player"])
+        self.assertEqual(groups["held"]["names"], ["Export", "Captions"])
+        self.assertEqual(groups["held"]["units"][0]["waits_on"], "#12 ← on hold until release")
+        self.assertEqual(data["headline"], "Work on hold")
+
     def test_the_headline_identifies_which_count_it_already_gives(self):
         (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
         prefix = STATUS.split("| 1 | decide")[0] + "## Workers\n| Worker | State | Outcome |\n|---|---|---|\n"
