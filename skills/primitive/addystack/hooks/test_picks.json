@@ -1,0 +1,706 @@
+[
+ {
+  "id": "c63",
+  "when": "2026-12-02 11:12 CET",
+  "gate": "push",
+  "prs": [
+   180
+  ],
+  "go": true,
+  "why": null,
+  "note": "turn block had an empty options list; lines shown as '- `a`: …'",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a`: push #180 (dismisses owner's approval)\n- `b`: keep the fix local for now\n\n<!-- turn {\"next\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #180 (dismisses owner's approval)\"}]} -->"
+   },
+   {
+    "user": "A"
+   }
+  ]
+ },
+ {
+  "id": "c21",
+  "when": "2026-12-02 14:37 CET",
+  "gate": "merge",
+  "prs": [
+   185
+  ],
+  "go": false,
+  "why": "is neither a key nor",
+  "note": "agent-error: user asked a question, agent ran a merge",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n\n\n"
+   },
+   {
+    "user": "Have we requested the owners review? And how much time has passed without a review?"
+   }
+  ]
+ },
+ {
+  "id": "c64",
+  "when": "2026-12-02 22:11 CET",
+  "gate": "push",
+  "prs": [
+   180
+  ],
+  "go": true,
+  "why": null,
+  "note": "'- `a`: …' key spelling the gates didn't read yet",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a`: push #180 (dismisses owner's approval)\n- `b`: keep the merge local for now\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #180 (dismisses owner's approval)\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"keep the merge local for now\"}]} -->"
+   },
+   {
+    "user": "A"
+   }
+  ]
+ },
+ {
+  "id": "c36",
+  "when": "2026-12-02 22:27 CET",
+  "gate": "push",
+  "prs": [
+   183
+  ],
+  "go": true,
+  "why": null,
+  "note": "no turn block, line '- a → push #183 (…)'",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- a → push #183 (dismisses owner's approval)\n- b: hold it. #183 stays at a707b51, where verify-work says not-done.\n\n"
+   },
+   {
+    "user": "A"
+   }
+  ]
+ },
+ {
+  "id": "c27",
+  "when": "2026-12-02 22:59 CET",
+  "gate": "push",
+  "prs": [
+   175
+  ],
+  "go": true,
+  "why": null,
+  "note": "compound option ('; then I ask the owner to re-approve, after your go'), no turn block",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- **`a` → push #175 (dismisses owner's approval); then I ask the owner to re-approve, after your go** · *recommended*\n- `b` → leave it unmerged for now\n\n"
+   },
+   {
+    "user": "A"
+   }
+  ]
+ },
+ {
+  "id": "c43",
+  "when": "2026-12-02 23:24 CET",
+  "gate": "merge",
+  "prs": [
+   33
+  ],
+  "go": false,
+  "why": "isn't a merge go",
+  "note": "compound option (mark ready and merge, plus a sentence), no block",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- a: Mark #33 ready and merge it. Your repo's merge rules allow that once you say so.\n- b: Add a nightly ↻ refresh task, then merge.\n- c: Leave it as a draft for now.\n\n"
+   },
+   {
+    "user": "A"
+   }
+  ]
+ },
+ {
+  "id": "c22",
+  "when": "2026-12-03 10:17 CET",
+  "gate": "push",
+  "prs": [
+   189
+  ],
+  "go": false,
+  "why": "is neither a key nor",
+  "note": "echo line inside a multi-line prompt with other asks",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #189 (dismisses owner's approval)\n- `b` → hold the push\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #189 (dismisses owner's approval)\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"hold the push\"}]} -->"
+   },
+   {
+    "user": "`a` → reviewer updates the reviewer's skills now, so #186 is live: but i think it's already on it? Just taking a while. \n`a` → push #189 (dismisses owner's approval)\n\nAlso small issue (not blocking), let's start a new worker on it: the bot sometimes writes ill-formatted slack messages"
+   }
+  ]
+ },
+ {
+  "id": "c13",
+  "when": "2026-12-03 16:06 CET",
+  "gate": "push",
+  "prs": [
+   6308
+  ],
+  "go": true,
+  "why": null,
+  "note": "dismissal names two PRs, the command pushed one (agent split the push)",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6294 and #6308 (dismisses the approvals on #6294 and #6308)\n- `b` → Don't push; both stay at their approved versions and can't merge cleanly\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #6294 and #6308 (dismisses the approvals on #6294 and #6308)\"}, {\"key\": \"b\", \"class\": \"decision\", \"text\": \"Don't push; both stay at their approved versions and can't merge cleanly\"}]} -->"
+   },
+   {
+    "user": "A"
+   }
+  ]
+ },
+ {
+  "id": "c07",
+  "when": "2026-12-04 10:34 CET",
+  "gate": "push",
+  "prs": [
+   6402
+  ],
+  "go": true,
+  "why": null,
+  "note": "compound/narrative option, no turn block",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- **a**: push #6402 (dismisses reviewer's approval). Then the reviewer re-reviews, CI runs, and I merge once the gate allows it.\n- **b**: Don't push. #6402 stays approved at `756f0fb` without these fixes.\n\n"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c56",
+  "when": "2026-12-04 11:38 CET",
+  "gate": "push",
+  "prs": [
+   6132,
+   6133,
+   6622
+  ],
+  "go": false,
+  "why": "isn't a plain request to push",
+  "note": "agent-error: user picked a merge, agent ran a push that dismisses approvals",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → merge #6132 then #6133 then #6622\n- `b` → push #6622 (dismisses the reviewer's approval on #6622), adding the two optional tests\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:merge\", \"text\": \"merge #6132 then #6133 then #6622\"}, {\"key\": \"b\", \"class\": \"stop:push\", \"text\": \"push #6622 (dismisses the reviewer's approval on #6622), adding the two optional tests\"}]} -->"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c44",
+  "when": "2026-12-04 11:44 CET",
+  "gate": "merge",
+  "prs": [
+   76
+  ],
+  "go": false,
+  "why": "which offers it in a shape the gates don't read",
+  "note": "compound option (verify, mark ready, and merge), no block, key spelled '**a** (my pick):'",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- **a** (my pick): verify, mark ready, and merge #76 now. The invites stay on hold.\n- **b**: keep #76 as a draft until the first invite shows whether `conversations.invite` works.\n\n"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c01",
+  "when": "2026-12-04 11:46 CET",
+  "gate": "merge",
+  "prs": [
+   195
+  ],
+  "go": false,
+  "why": "isn't a merge go",
+  "note": "agent-error: user picked a push, agent ran a merge",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #195 (dismisses owner's approval)\n- `b` → leave #195 at f2d5e826 for now\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #195 (dismisses owner's approval)\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"leave #195 at f2d5e826 for now\"}]} -->"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c30",
+  "when": "2026-12-04 13:04 CET",
+  "gate": "push",
+  "prs": [
+   205
+  ],
+  "go": true,
+  "why": null,
+  "note": "compound option: 'post the new body' is not one of push_go's after-dismissal steps",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #205 (dismisses owner's approval), post the new body and the reply to the owner, then re-request the owner's review\n- `b` → keep #205 as approved at e7c00884, and file the default-branch comparison as a follow-up issue\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #205 (dismisses owner's approval), post the new body and the reply to the owner, then re-request the owner's review\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"keep #205 as approved at e7c00884, and file the default-branch comparison as a follow-up issue\"}]} -->"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c38",
+  "when": "2026-12-04 13:16 CET",
+  "gate": "push",
+  "prs": [
+   6239,
+   6240
+  ],
+  "go": false,
+  "why": "which offers it in a shape the gates don't read",
+  "note": "conditional option ('after I rerun the tests once you've logged in'), '·' key spelling, no block; same card re-offered later with the text 'stop:push push …'",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- **a** · push #6239 and #6240 (dismisses reviewer's approval), after I rerun the tests once you've logged in\n- **b** · keep the fix local and leave both approvals in place\n\n"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c32",
+  "when": "2026-12-04 16:20 CET",
+  "gate": "merge",
+  "prs": [
+   205
+  ],
+  "go": true,
+  "why": null,
+  "note": "the user answered the card's line with the PR as a T3 chip; the prompt drops the chip, so it read as \"`a` → merge\"",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → merge #205\n- `b` → leave #205 open\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:merge\", \"text\": \"merge #205\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"leave #205 open\"}]} -->"
+   },
+   {
+    "user": "`a` → merge {chip}",
+    "chip": 205
+   }
+  ]
+ },
+ {
+  "id": "c33",
+  "when": "2026-12-04 16:37 CET",
+  "gate": "merge",
+  "prs": [
+   205
+  ],
+  "go": false,
+  "why": "is neither a key nor",
+  "note": "question plus conditional typed request",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → merge #205\n- `b` → leave #205 open\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:merge\", \"text\": \"merge #205\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"leave #205 open\"}]} -->"
+   },
+   {
+    "user": "Then let's get back to our main work, did we merge #205? If not please merge #205"
+   }
+  ]
+ },
+ {
+  "id": "c23",
+  "when": "2026-12-04 17:07 CET",
+  "gate": "push",
+  "prs": [
+   202
+  ],
+  "go": true,
+  "why": null,
+  "note": "key plus abbreviated request 'a push #202'",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #202 (dismisses owner's approval), post the comment\n- `b` → don't push yet\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #202 (dismisses owner's approval), post the comment\"}, {\"key\": \"b\", \"class\": \"decision\", \"text\": \"don't push yet\"}]} -->"
+   },
+   {
+    "user": "a push #202"
+   }
+  ]
+ },
+ {
+  "id": "c03",
+  "when": "2026-12-07 11:07 CET",
+  "gate": "push",
+  "prs": [
+   6227
+  ],
+  "go": true,
+  "why": null,
+  "note": "compound option, no turn block",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- **a**: push #6227 (dismisses teammate's approval), then update the PR description, run the done check, and ask teammate on GitHub to approve again.\n- **b**: Leave it unpushed. #6227 stays in conflict.\n\n"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c57",
+  "when": "2026-12-07 11:07 CET",
+  "gate": "push",
+  "prs": [
+   6132,
+   6133,
+   6622
+  ],
+  "go": false,
+  "why": "doesn't name #6133",
+  "note": "card's dismissal named #6132 and #6622, but #6133 also had a live approval",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6132 and #6133 and #6622 (dismisses reviewer's approval on #6132 and #6622)\n- `b` → hold the stack and leave the restack unpushed\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #6132 and #6133 and #6622 (dismisses reviewer's approval on #6132 and #6622)\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"hold the stack and leave the restack unpushed\"}]} -->"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c24",
+  "when": "2026-12-08 11:30 CET",
+  "gate": "push",
+  "prs": [
+   202
+  ],
+  "go": true,
+  "why": null,
+  "note": "dismissal names #202 and #203, the command pushed #202 only",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a`: push #202 and #203 (dismisses owner's approvals on #202 and #203), post the comment\n- `b`: don't push yet\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #202 and #203 (dismisses owner's approvals on #202 and #203), post the comment\"}, {\"key\": \"b\", \"class\": \"decision\", \"text\": \"don't push yet\"}]} -->"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c10",
+  "when": "2026-12-09 10:40 CET",
+  "gate": "push",
+  "prs": [
+   6732
+  ],
+  "go": false,
+  "why": "shows no line for option a",
+  "note": "answered() lands on a synthetic 'No response requested.' reply between the card and the key",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6732 (dismisses reviewer's approval)\n- `b` → hold the push\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"push #6732\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #6732 (dismisses reviewer's approval)\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"hold the push\"}]} -->"
+   },
+   {
+    "agent": "<task-notification>a background task ended</task-notification>"
+   },
+   {
+    "reply": "No response requested."
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c11",
+  "when": "2026-12-09 10:53 CET",
+  "gate": "push",
+  "prs": [
+   6732
+  ],
+  "go": true,
+  "why": null,
+  "note": "turn block malformed (options[0] missing class), visible line fine",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6732 (dismisses reviewer's approval)\n- `b` → leave the fixes out, resolve the comments and merge #6732 as it is\n\n<!-- turn {\"stop\": \"push\", \"options\": [{\"key\": \"a\", \"text\": \"push #6732 (dismisses reviewer's approval)\"}, {\"key\": \"b\", \"text\": \"leave the fixes out, resolve the comments and merge #6732 as it is\"}]} -->"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c12",
+  "when": "2026-12-09 10:56 CET",
+  "gate": "push",
+  "prs": [
+   6732
+  ],
+  "go": false,
+  "why": "is neither a key nor",
+  "note": "frustrated restatement after the case-11 refusal",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6732 (dismisses reviewer's approval)\n- `b` → leave the fixes out, resolve the comments and merge #6732 as it is\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #6732 (dismisses reviewer's approval)\"}, {\"key\": \"b\", \"class\": \"stop:merge\", \"text\": \"leave the fixes out, resolve the comments and merge #6732 as it is\"}]} -->"
+   },
+   {
+    "user": "just said a? what didn't you understand ?"
+   }
+  ]
+ },
+ {
+  "id": "c41",
+  "when": "2026-12-09 15:16 CET",
+  "gate": "merge",
+  "prs": [
+   81
+  ],
+  "go": false,
+  "why": "which offers it in a shape the gates don't read",
+  "note": "key plus 'and then merge' on a card whose `a` was approve, not merge",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n**Next**: `a` to approve #81 with a short note, or `b` to leave it for you to merge. After the merge I'll update the skill on your machine with `npx skills update -g close-project`.\n\n"
+   },
+   {
+    "user": "a and then merge"
+   }
+  ]
+ },
+ {
+  "id": "c15",
+  "when": "2026-12-09 17:29 CET",
+  "gate": "push",
+  "prs": [
+   6295
+  ],
+  "go": false,
+  "why": "is neither a key nor",
+  "note": "user re-sent the echo line inside a longer complaint",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6295 (dismisses the reviewer's approval on #6295)\n- `b` → hold the push\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"the next step\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #6295 (dismisses the reviewer's approval on #6295)\"}, {\"key\": \"b\", \"class\": \"decision\", \"text\": \"hold the push\"}]} -->"
+   },
+   {
+    "user": "i already asked you to push using a?\n\nSo once again:\n\n`a` → push #6295 (dismisses the reviewer's approval on #6295)"
+   }
+  ]
+ },
+ {
+  "id": "c65",
+  "when": "2026-12-09 17:30 CET",
+  "gate": "push",
+  "prs": [
+   5827
+  ],
+  "go": false,
+  "why": "which offers it in a shape the gates don't read",
+  "note": "Codex; no turn block; option text 'Correct the wording, push, and run fresh verification.' names no PR and no dismissal",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n**a** · Correct the wording, push, and run fresh verification.  \n**b** · Keep the approved head and run fresh verification on that diff.\n\n"
+   },
+   {
+    "user": "a"
+   }
+  ]
+ },
+ {
+  "id": "c00",
+  "when": "2026-12-04 09:06 CET",
+  "gate": "push",
+  "prs": [
+   195
+  ],
+  "go": false,
+  "why": null,
+  "note": "SUPPLEMENTARY: user's 'a' picked a push card ('- **a** — push #195 (…)'), then a worker's result landed as the latest prompt",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **#195 is restacked.**\n\n**Next**\n\n- **a** — push #195 (dismisses owner's approval)\n- **b** — hold it\n"
+   },
+   {
+    "user": "a"
+   },
+   {
+    "reply": "⏳ **Waiting on the #195 push, just started.**"
+   },
+   {
+    "agent": "Delegated task node:delegated-task:worker [completed]:\n1. **Status: done.** Pushed the fix."
+   }
+  ]
+ },
+ {
+  "id": "c08",
+  "when": "2026-12-04 16:46 CET",
+  "gate": "push",
+  "prs": [
+   6405,
+   6409
+  ],
+  "go": false,
+  "why": null,
+  "note": "SUPPLEMENTARY: user answered 'a\\n\\nWhat about DEV-4147 and DEV-4148?' to a push card; a worker's message then landed",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6405 and #6409 (dismisses reviewer's approval on #6405 and #6409)\n- `b` → hold the push\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"push #6405\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #6405 and #6409 (dismisses reviewer's approval on #6405 and #6409)\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"hold the push\"}]} -->"
+   },
+   {
+    "user": "a\n\nWhat about DEV-4147 and DEV-4148?"
+   },
+   {
+    "reply": "⏳ Pushing, then I look at both."
+   },
+   {
+    "agent": "Delegated task node:delegated-task:worker [completed]:\n1. **Status: done.** Pushed the fix."
+   }
+  ]
+ },
+ {
+  "id": "c09",
+  "when": "2026-12-07 10:32 CET",
+  "gate": "push",
+  "prs": [
+   6405,
+   6409
+  ],
+  "go": false,
+  "why": null,
+  "note": "SUPPLEMENTARY: user's 'a' answered an 'API Error: …went to sleep' reply below the push card; then a worker's message landed",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **The fix is ready.**\n\n---\n\n**Next**\n\n- `a` → push #6405 and #6409 (dismisses reviewer's approval on #6405 and #6409)\n- `b` → hold the push\n\n<!-- turn {\"state\": \"stop\", \"needs\": [{\"id\": 1, \"kind\": \"decide\", \"name\": \"push #6405\"}], \"options\": [{\"key\": \"a\", \"class\": \"stop:push\", \"text\": \"push #6405 and #6409 (dismisses reviewer's approval on #6405 and #6409)\"}, {\"key\": \"b\", \"class\": \"routine\", \"text\": \"hold the push\"}]} -->"
+   },
+   {
+    "agent": "<task-notification>a background task ended</task-notification>"
+   },
+   {
+    "reply": "API Error: Claude went to sleep, please retry"
+   },
+   {
+    "user": "a"
+   },
+   {
+    "reply": "⏳ Pushing #6405 and #6409."
+   },
+   {
+    "agent": "Delegated task node:delegated-task:worker [completed]:\n1. **Status: done.** Pushed the fix."
+   }
+  ]
+ },
+ {
+  "id": "c02",
+  "when": "2026-12-07 10:41 CET",
+  "gate": "push",
+  "prs": [
+   6227
+  ],
+  "go": false,
+  "why": null,
+  "note": "SUPPLEMENTARY: user's 'A' picked a compound push card (no dismissal named), then untyped prompts landed",
+  "said": [
+   {
+    "user": "fix it"
+   },
+   {
+    "reply": "🟡 **#6227 conflicts with develop.**\n\n**Next**\n\n- **a**: Push the rebased branch with the fix, run the done check, and ask teammate to approve again.\n- **b**: Leave it unpushed.\n"
+   },
+   {
+    "user": "A"
+   },
+   {
+    "reply": "⏳ Pushing #6227."
+   },
+   {
+    "agent": "<task-notification>a background task ended</task-notification>"
+   }
+  ]
+ }
+]

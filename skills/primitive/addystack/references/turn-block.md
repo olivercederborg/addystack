@@ -2,17 +2,15 @@
 
 A reply rules file (`replies.rules`) can end every final reply with one turn block: a line
 of JSON in an HTML comment, which T3 hides from the user. `hooks/turn_block.py` parses it,
-`hooks/merge-gate.py`, push-gate, and unwatch-gate read which option a key picked from the
-options alone (`turn_block.options`), so a field they don't read can't void a pick, though the reply must show the picked option's text on that key's line, and tools such as Prefrontal read
-the rest. `hooks/card-check.py` sends a reply back once when a `stop:push` option asks for a push
-that dismisses an approval in words push-gate won't take as a go. It also sends one back
-when a key can't pick its push or merge option: no turn block in a session that has
-written one, a block that lacks the key or gives it to another option, one of another
-class than the push or merge needs, or a text carrying the line's markup, which no gate
-takes as a go, or no Next line that shows the option's text. A T3
-delegated child's reply passes, since no gate reads a key there. `replies.turnBlock` no longer changes anything.
+and tools such as Prefrontal read it. `hooks/merge-gate.py`, push-gate, and unwatch-gate don't:
+a key picks the text of the one Next line the user sees offering it (`turn_block.option_line`),
+so write each option's text there exactly as its block does. `hooks/card-check.py` sends a reply
+back once when a Next line asks for a push that dismisses an approval in words push-gate won't
+take as a go, and when a key can't pick its push or merge line: no line the gates read for that
+key, a second line for it in any shape, or one in a quote, a fold, code, or below raw HTML. A T3 delegated child's
+reply passes, since no gate reads a key there. `replies.turnBlock` no longer changes anything.
 `turn_block.py`'s docstring holds the parser's exact limits: which code blocks and spans
-hide an example block, and which replies' picks count as a merge go.
+hide an example block, and which Next lines a key picks.
 
 ````markdown
 <!-- turn {"state":"stop","needs":[{"id":1,"kind":"decide","name":"which export fixes"}],"options":[{"key":"a","class":"routine","text":"yes: fix the currency column and null dates, one commit each"},{"key":"b","class":"routine","text":"no: fix only the currency column"}]} -->
@@ -79,12 +77,14 @@ addystack adds the two-option cap and each option's class.
   - `stop:push`: a force-push to a shared branch, or a push to a branch someone else
     owns or one that would dismiss an approval. A push that would dismiss one opens with
     the push, names each PR (or none, for a lone approval) there or in the dismissal
-    ("dismisses the reviewer's approvals on #6179 and #6213"), then only steps such as
-    replying, in at most 200 characters, with no refusal, condition, or question, as in
-    "push #6119 (dismisses the reviewer's approval), post the reply". push-gate allows that
-    push on a pick of such an option, the same request typed, or the push typed without its
-    dismissal, naming each PR, right after a reply that shows such an option, so a push folded into a
-    `stop:post` option or "don't push #6119 yet, it would dismiss the approval" is denied.
+    ("dismisses the reviewer's approvals on #6179 and #6213"), in at most 200 characters, with
+    no refusal, condition, or question, then any later steps, each opening on "then" or a step
+    verb such as post, reply, or resolve, with no other push, as in "push #6119 (dismisses the
+    reviewer's approval), then post the reply". push-gate allows that push on a key whose
+    Next line says it, the same request typed, or the push typed without its dismissal,
+    naming each PR, right after a reply with such a line, so "push #6119, after I rerun the
+    tests (dismisses the approval)" or "don't push #6119 yet, it would dismiss the approval"
+    is denied.
   - `stop:post`: a message to a person.
   - `stop:prod`: a production write or a migration on shared data.
   - `stop:credential`: a missing credential, account, or secret.

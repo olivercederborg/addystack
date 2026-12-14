@@ -1,5 +1,6 @@
-"""The user's latest prompt in a hook's session, and the reply it answers, for the gates
-that take a go from it: merge-gate.py and push-gate.py. Only the user's own latest
+"""The user's latest prompt in a hook's session, the reply it answers, and the option line a
+key picks from it (picked_text), for the gates that take a go from it: merge-gate.py,
+push-gate.py, and unwatch-gate.py. Only the user's own latest
 prompt counts. A T3 delegated child never has one, and in T3 a state database it can't
 read, or a session no T3 thread owns, gives none, since only T3's database tells another
 agent's message from the user's (transcripts.py). Each gate's `--dry-run` builds its hook
@@ -78,19 +79,53 @@ def answered(found):
         return None
 
 
-def pick(reply, prompt, chips=None):
-    """(key, option, read): the key the user's prompt answers with (turn_block.prompt_key) or
-    None, the option of reply it picks (turn_block.picked) or None, and the text it was read
-    from. A bare key reads as typed, PR chips dropped, so "a [chip]" stays the key "a". Any
-    other prompt reads with every chip in it (chips, transcripts.Exchange.chips), so "`a` →
-    merge [chip #205]" echoes "merge #205", and "`a` → merge #12 [chip #13]" echoes nothing. A
-    prompt with a chip and a separator after its key (→, :, ), or >) is an echo, never a bare
-    key, so "`a` → [chip #13]" and "`a`→ [chip #13]", bare keys once their chip drops, pick
-    nothing."""
-    bare = turn_block.PICK.fullmatch(prompt) and not (chips and re.search(r"[→:)>]", prompt))
+# A bare key: exactly one, which "option" may lead ("Option A"), in marks a reply writes it in
+# (`a`, **a**, "a"), and a full stop, but no question mark: "a?" is a question, not a pick.
+PICK = re.compile(r"\s*(?:option\s+)?[`*\"“”']*([abc])[`*\"“”']*[.!]?\s*", re.I)
+# A key, then the start of its option's line, as "a push #202" or "`a` → merge #205", its list
+# marker and the line's markup optional, on one line.
+STARTS = re.compile(r"\s*(?:[-+*][ \t]+)?(?:option\s+)?[`*\"“”']*([abc])[`*\"“”']*(?:[ \t]*(?:→|->|:|\))[ \t]*|[ \t]+)"
+                    r"(?P<start>[^\n]*?)(?:\*\*)?(?: · \*recommended\*)?\s*", re.I)
+
+
+def folded(text):
+    """text as a key's start compares it: ’ as ', each run of spaces as one, in any case."""
+    return " ".join(text.replace("’", "'").split()).casefold()
+
+
+def picked_text(found):
+    """(text, why): the text of the option line the user's latest prompt in found
+    (exchanges) picks from the reply it answers (answered, turn_block.option_line), or None
+    and why it picks nothing; (None, None) when the prompt is no key at all. A pick is a bare
+    key (PICK), or a key and the start of its option's line, which ends on a whole word
+    (STARTS): "a push #202" picks "push #202 (dismisses …), post the comment", and "a push
+    #20" or "a, skip 3" picks nothing. A bare key reads as typed, PR chips dropped, so "a
+    [chip]" stays the key "a". Any other prompt reads with each chip as its #N, or as an
+    unread chip (transcripts.Exchange.chips), so "`a` → merge [chip #205]" starts "merge
+    #205", and "`a` → merge [chip #13]" doesn't. A prompt with a chip and a separator after
+    its key (→, :, ), or >) is never a bare key, so "`a` → [chip #13]", a bare key once its
+    chip drops, picks nothing."""
+    prompt = found[-1].prompt if found else ""
+    chips = found[-1].chips if found else None
+    bare = PICK.fullmatch(prompt) and not (chips and re.search(r"[→:)>]", prompt))
     read = prompt if bare else chips or prompt
-    key = turn_block.prompt_key(read)
-    return key, turn_block.picked(reply, read) if key else None, read
+    pick = PICK.fullmatch(read) or STARTS.fullmatch(read)
+    if not pick:
+        return None, None
+    key, start = pick.group(1).lower(), folded(pick.groupdict().get("start") or "")
+    reply = answered(found)
+    if reply is None:
+        return None, ("no reply of yours came before it, or one with only its turn block offered options the card "
+                      "above it doesn't")
+    text, why = turn_block.option_line(reply, key)
+    if text is None:
+        return None, f"your reply before it {why}"
+    shown = folded(text)
+    splits_a_word = bool(re.match(r"\w\w", start[-1:] + shown[len(start):][:1]))  # "push #20" of "push #202"
+    if start and not (shown.startswith(start) and not splits_a_word):
+        return None, (f'it adds "{start}" to the key, which isn\'t the start of option {key}\'s line, "{text}": '
+                      f"send `{key}` alone")
+    return text, None
 
 
 def said(prompt):
@@ -108,27 +143,3 @@ def shows_none(exchange):
     if reply is None or turn_block.quiet(reply):
         return True
     return not exchange.ended and not turn_block.block_starts(turn_block.lines_ended(reply))
-
-
-def letter_miss(reply, key, subject="your reply before it", prompt=None):
-    """Why the key picks no option of the reply, which subject names; prompt, when given, is
-    the user's, which may echo an option's line (turn_block.echoes)."""
-    if reply is None:
-        return ("no reply of yours came before it, or one with only its turn block offered options the card "
-                "above it doesn't")
-    try:
-        offered = turn_block.options(reply)
-    except turn_block.Malformed as error:
-        return f"{subject} has no valid turn block ({error})"
-    option = next((option for option in offered if option.key == key), None)
-    if option is None:
-        return f"{subject} offers no option {key}"
-    if not turn_block.shows(reply, option):
-        return (f'{subject} doesn\'t show option {key}\'s text "{option.text}" on its own line, as '
-                f'"- `{key}` → {option.text}", where the user sees it: offer it again that way')
-    if prompt is not None and not turn_block.PICK.fullmatch(prompt) and not turn_block.echoes(prompt, option):
-        return (f'it repeats option {key}\'s key, but not its line: an echo picks only with the option\'s exact text, '
-                f'"{option.text}", and nothing more')
-    return ("the gate can't be sure your reply's turn block was hidden: it has raw HTML that can hide it, "
-            "such as an open <title>, a comment, or a line that starts an HTML block and has no blank line after it, "
-            "or a fence line it can't place")
