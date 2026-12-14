@@ -191,8 +191,11 @@ Resolve defaults:
   and leave it for the reviewer.
 - **Answered but open**: the same defaults, with no new reply.
 
-Re-fetch each thread right before posting, and show any new reply first. After
-posting, confirm the reply is visible.
+Re-fetch each thread right before posting and show any new reply first. Keep one file
+per reply and reuse it for [retries](references/github.md#writes). For claims about code,
+give `scripts/github.sh reply N ID FILE SHA` the full SHA you checked, even when
+`Fixed in` shows it short. A changed head stops the send. Re-check against the new
+head. After posting, confirm the reply is visible.
 
 **Done when:** every item has its reply posted and visible and its thread in the
 agreed state, or the blocker is named.

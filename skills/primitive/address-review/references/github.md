@@ -60,9 +60,28 @@ whose required jobs were skipped.
 
 ## Writes
 
-- **Reply to a thread**: `github.sh reply N REPLY_TO reply.md`.
+Give reviews, approvals and replies or comments about code (`Fixed in` included) the
+full SHA you checked. Each checks the head immediately before sending. Ordinary
+conversation needs no SHA. Batches aren't atomic.
+
+- **Exit 1 with `nothing was sent`** means the head moved or couldn't be read. Re-check
+  drafts, show what changed and send only what's missing.
+- **Exit 3** means the write went out but the next head read differed or failed.
+  The head may have moved before GitHub stored the write. Re-check without resending.
+- **Replies and PR comments** each need their own scratch file. Keep its hidden
+  `.github-*.after` record alongside it. Retry with the same file and account. The script finds
+  your text at that target after the saved ID, even across intervening comments. It
+  prints `already posted: <url>` and checks the head as after sending. If the record is
+  lost, verify manually first. To repeat after someone else comments, use a new filename.
+- **Through T3**, read `headSha` with `pull_request_read` immediately before and after each
+  code-dependent `pull_request_respond` or `pull_request_review`. Send only at the checked
+  SHA, pass it as `expectedHeadSha` to `pull_request_review` and apply the same exit rules.
+  Before responding, note the last comment ID there. After an unclear result, check
+  newer comments for your text. Hold the retry if you can't tell what landed.
+
+- **Reply to a thread** with `github.sh reply N REPLY_TO reply-1.md [SHA]`.
 - **PR comment**, for a finding with no thread, such as one in a review body. Quote the
-  finding: `github.sh comment N reply.md`.
+  finding in `comment-1.md` and run `github.sh comment N comment-1.md [SHA]`.
 - **Resolve a thread**: `github.sh resolve THREAD_ID`.
 - **New review with inline comments**: `github.sh review N HEAD_SHA drafts.json`, where
   `drafts.json` lists `{"path", "line", "body_file"}` per comment, plus `"side"` and
@@ -75,16 +94,25 @@ whose required jobs were skipped.
   - It first runs `github.sh anchors N drafts.json`, which labels each draft's lines from
     the PR patch: `changed`, `context only` (the hunk shows them, but the PR didn't write
     them), or `outside the diff`, which fails, since GitHub rejects it with a 422.
-  - It creates a pending review and submits it with `event=COMMENT` and no body, so only
-    the inline comments post.
-  - When a pending review already exists, it fails and lists that review. Show it to the
-    user, who decides its fate.
+  - It creates a pending review, prints its id, and submits it with `event=COMMENT` and
+    no body, so only the inline comments post. If the head moves or the submit fails in
+    between, `github.sh submit N ID` posts it once while the head is its commit, or
+    reports it already went out (a failed answer can hide a sent review). Otherwise
+    re-check the drafts, `github.sh discard N ID`, and post again. Only you can see a
+    pending review.
+  - When a pending review it didn't report creating exists, it fails and lists that
+    review. Show it to the user, who decides its fate.
 
 - **Approve**: `github.sh approve N HEAD_SHA [drafts.json]` approves the head, with any
-  inline comments in the same review. It fails when the head moved from `HEAD_SHA`, and
-  runs `anchors` on the drafts first, like `review`.
+  inline comments in the same review. It runs `anchors` on the drafts first, like
+  `review`.
 
 ## Verify: `github.sh landed N REVIEW_ID`
 
 After an unclear write, read back what landed before retrying, so nothing posts twice.
-Check each comment's `path`, `start_line`, and `line` against its draft.
+For `review` without an event, use the pending review id it printed. For an approval or
+a review with a body, note `github.sh reviewed N`'s id before sending: a newer one
+afterwards is this write. Check each comment's `path`, `body`, `original_start_line`,
+`original_line`, and `original_commit_id` against its draft and the SHA you checked:
+GitHub moves `line` and `commit_id` along as the PR changes. Then read `github.sh head N`:
+if it isn't that SHA, treat the write as exit 3.

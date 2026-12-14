@@ -8,14 +8,16 @@
 #   github.sh head N                      the PR's head commit SHA
 #   github.sh target [N]                  the diff the merge gate checks, its verdict, and the branch's last one
 #   github.sh target --branch B [--parent P]  the same for a branch with no PR, against P or the default branch
-#   github.sh reply N COMMENT_ID FILE     reply to a thread (its first comment's replyTo id)
-#   github.sh comment N FILE              a PR comment
+#   github.sh reply N COMMENT_ID FILE [SHA]  reply to a thread (its first comment's replyTo id)
+#   github.sh comment N FILE [SHA]        a PR comment
 #   github.sh request N LOGIN...          request each login's review of the PR
 #   github.sh resolve THREAD_ID           resolve a review thread
 #   github.sh anchors N DRAFTS.json       label each draft's lines changed, context only, or outside the diff
 #   github.sh review N SHA DRAFTS.json [EVENT BODY]  post inline comments as one review; EVENT is
 #                                         COMMENT or REQUEST_CHANGES, with BODY as the review's body
 #   github.sh approve N SHA [DRAFTS.json [BODY]]  approve the head, with any inline comments and a body
+#   github.sh submit N REVIEW_ID          post a pending review this script created, at its own commit
+#   github.sh discard N REVIEW_ID         delete a pending review, which nobody else sees
 #   github.sh dismiss N REVIEW_ID FILE    dismiss a review, with FILE as the message
 #   github.sh viewer                      the login gh posts as, such as an App's <slug>[bot]
 #   github.sh reviewed N [LOGIN]          the viewer's, or LOGIN's, latest review but a bare thread reply:
@@ -25,13 +27,79 @@
 #
 # DRAFTS.json: [{"path": "src/a.ts", "line": 42, "side": "RIGHT", "body_file": "d1.md"}],
 # with optional "start_line" and "start_side" for a range. DRY_RUN=1 prints each write
-# instead of sending it.
+# instead of sending it. review, approve, and a reply or comment given a SHA send nothing
+# unless the PR's head is still that SHA, and submit nothing unless it's still the pending
+# review's commit; each exits 3 when the head reads differently, or not at all, after it
+# sent. Keep each reply or comment in its own draft file with its hidden retry record.
+# Retry with the same file. Use a new file to repeat a message after someone else comments.
 set -euo pipefail
 
-usage() { grep -v '^# Copy of ' "$0" | sed -n '2,28p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { grep -v '^# Copy of ' "$0" | sed -n '2,34p' | sed 's/^# \{0,1\}//' >&2; exit 2; }
 repo() { gh repo view --json owner,name --jq '.owner.login + "/" + .name'; }
 send() {
   if [ "${DRY_RUN:-}" = 1 ]; then printf 'DRY_RUN:'; printf ' %q' "$@"; echo; else "$@"; fi
+}
+
+# Right before a write that rests on code reviewed at $2: exit 1, sending nothing, unless
+# PR $1's head is still $2. A head it can't read counts as moved.
+at_head() {
+  local head
+  if ! head=$("$0" head "$1") || [ -z "$head" ]; then
+    echo "couldn't read #$1's head, so nothing was sent" >&2; exit 1
+  fi
+  if [ "$head" != "$2" ]; then
+    echo "the head moved from $2 to $head, so nothing was sent; re-check against it first" >&2; exit 1
+  fi
+}
+
+# Right after that write: no check closes the gap between the last read and GitHub storing
+# the write, so read the head again, and exit 3 when it moved or can't be read: what went
+# out needs a re-check against the head, and resending it would be refused or skipped anyway.
+sent_at() {
+  [ "${DRY_RUN:-}" = 1 ] && return 0
+  local head
+  if ! head=$("$0" head "$1" 2>/dev/null) || [ -z "$head" ]; then
+    echo "sent after checking $2, but couldn't re-read #$1's head; re-check what went out" >&2; exit 3
+  fi
+  [ "$head" = "$2" ] && return 0
+  echo "sent after checking $2, but the head now reads $head; re-check what went out against it" >&2
+  exit 3
+}
+
+# Both comment lists arrive in ascending ID order. A fresh draft looks back to the
+# last other author. On retry, keep looking past later comments to the saved ID.
+posted() {
+  python3 -c '
+import hashlib, json, os, sys
+from pathlib import Path
+viewer, target, file = sys.argv[1:]
+draft = Path(file)
+same = lambda text: (text or "").replace("\r\n", "\n").rstrip()
+body = same(draft.read_text())
+key = hashlib.sha256(json.dumps([draft.name, viewer, target, body]).encode()).hexdigest()
+record = draft.with_name(f".github-{key}.after")
+comments = [json.loads(line) for line in sys.stdin if line.strip()]
+
+try:
+    after = int(record.read_text())
+except FileNotFoundError:
+    after = comments[-1]["id"] if comments else 0
+    for c in reversed(comments):
+        if c["login"] != viewer:
+            break
+        if same(c["body"]) == body:
+            # Include an existing match on later retries of this draft too.
+            after = c["id"] - 1
+            break
+    if os.environ.get("DRY_RUN") != "1":
+        with record.open("x") as f:
+            print(after, file=f)
+for c in comments:
+    if c["id"] > after and c["login"] == viewer and same(c["body"]) == body:
+        if not c["html_url"]:
+            sys.exit("matching comment has no URL. Check what landed before retrying")
+        print(c["html_url"])
+        break' "$@"
 }
 
 # The review body: the draft comments (none without DRAFTS.json), `event` when given, and
@@ -254,13 +322,35 @@ query($owner:String!,$repo:String!,$expression:String!){repository(owner:$owner,
       python3 "$verdicts" last "$branch"
     fi
     ;;
-  reply)
-    [ $# = 3 ] || usage
-    send gh api --method POST "repos/$(repo)/pulls/$1/comments/$2/replies" -F body=@"$3" --jq .html_url
-    ;;
-  comment)
-    [ $# = 2 ] || usage
-    send gh pr comment "$1" --body-file "$2"
+  reply|comment)
+    [ $# -ge 2 ] || usage
+    pr=$1; shift
+    if [ "$cmd" = reply ]; then
+      { [ $# = 2 ] || [ $# = 3 ]; } && [[ $1 =~ ^[0-9]+$ ]] || usage
+      slug=$(repo)
+      list="repos/$slug/pulls/$pr/comments"
+      target="$list/$1/replies"
+      filter="select(.id == $1 or .in_reply_to_id == $1)"
+      shift
+      write=(gh api --method POST "$target" -F body=@"$1" --jq .html_url)
+    else
+      [ $# = 1 ] || [ $# = 2 ] || usage
+      slug=$(repo)
+      list="repos/$slug/issues/$pr/comments"
+      target=$list
+      filter=.
+      write=(gh pr comment "$pr" --body-file "$1")
+    fi
+    viewer=$("$0" viewer)
+    comments=$(gh api --paginate "$list" --jq ".[] | $filter | {id, login: .user.login, body, html_url}")
+    url=$(printf '%s\n' "$comments" | posted "$viewer" "$target" "$1")
+    if [ -n "$url" ]; then
+      echo "already posted: $url"
+    else
+      [ $# = 1 ] || at_head "$pr" "$2"
+      send "${write[@]}"
+    fi
+    [ $# = 1 ] || sent_at "$pr" "$2"
     ;;
   request)
     [ $# -ge 2 ] || usage
@@ -327,13 +417,16 @@ PY
     # post leaves no pending review to block the next one.
     if [ $# = 5 ]; then
       review_payload "$2" "$3" "$event" "$5" > "$payload"
+      at_head "$1" "$2"
       if [ "${DRY_RUN:-}" = 1 ]; then
         echo "DRY_RUN: post a review on $slug#$1 with event=$event and the body in $5:"; cat "$payload"; echo; exit 0
       fi
       gh api --method POST "repos/$slug/pulls/$1/reviews" --input "$payload" --jq .html_url
+      sent_at "$1" "$2"
       exit
     fi
     review_payload "$2" "$3" > "$payload"
+    at_head "$1" "$2"
     if [ "${DRY_RUN:-}" = 1 ]; then
       echo "DRY_RUN: create a pending review on $slug#$1, then submit it with event=COMMENT:"
       cat "$payload"; echo; exit 0
@@ -342,27 +435,45 @@ PY
     # body posts only the inline comments.
     if ! id=$(gh api --method POST "repos/$slug/pulls/$1/reviews" --input "$payload" --jq .id); then
       echo "creating the review failed; an existing pending review blocks a new one:" >&2
-      gh api "repos/$slug/pulls/$1/reviews" --jq '.[] | select(.state == "PENDING") | {id, user: .user.login}' >&2
-      echo "show it to the user, who decides what happens to it" >&2
+      gh api --paginate "repos/$slug/pulls/$1/reviews" --jq '.[] | select(.state == "PENDING") | {id, user: .user.login, commit_id}' >&2
+      echo "submit or discard one this script reported creating; show any other to the user, who decides" >&2
+      exit 1
+    fi
+    echo "pending review $id holds the drafts unsent" >&2
+    # The head can move between the two writes; then the review stays pending for a re-check.
+    "$0" submit "$1" "$id"
+    ;;
+  submit)
+    [ $# = 2 ] && [[ $2 =~ ^[0-9]+$ ]] || usage
+    slug=$(repo)
+    review=$(gh api "repos/$slug/pulls/$1/reviews/$2" --jq '"\(.state) \(.commit_id) \(.html_url)"')
+    read -r state sha url <<< "$review"
+    # A submit whose response was lost may have gone out: say so, and check it as a send.
+    if [ "$state" != PENDING ]; then echo "review $2 is already $state: $url"; sent_at "$1" "$sha"; exit 0; fi
+    if ! (at_head "$1" "$sha"); then
+      echo "pending review $2 stays unsent at $sha; re-check its drafts, then post them again" \
+        "after github.sh discard $1 $2" >&2
       exit 1
     fi
     # Submitting with COMMENT and no body posts only the inline comments.
-    gh api --method POST "repos/$slug/pulls/$1/reviews/$id/events" -f event=COMMENT --jq .html_url
+    send gh api --method POST "repos/$slug/pulls/$1/reviews/$2/events" -f event=COMMENT --jq .html_url
+    sent_at "$1" "$sha"
+    ;;
+  discard)
+    [ $# = 2 ] && [[ $2 =~ ^[0-9]+$ ]] || usage
+    send gh api --method DELETE "repos/$(repo)/pulls/$1/reviews/$2" --jq .state
     ;;
   approve)
     [ $# -ge 2 ] && [ $# -le 4 ] || usage
-    head=$("$0" head "$1")
-    if [ "$head" != "$2" ]; then
-      echo "the head moved from $2 to $head; re-check the review against it before approving" >&2
-      exit 1
-    fi
     [ -z "${3:-}" ] || "$0" anchors "$1" "$3"
     slug=$(repo); payload=$(mktemp)
     review_payload "$2" "${3:-}" APPROVE "${4:-}" > "$payload"
+    at_head "$1" "$2"
     if [ "${DRY_RUN:-}" = 1 ]; then
       echo "DRY_RUN: approve $slug#$1 at $2:"; cat "$payload"; echo; exit 0
     fi
     gh api --method POST "repos/$slug/pulls/$1/reviews" --input "$payload" --jq .html_url
+    sent_at "$1" "$2"
     ;;
   dismiss)
     [ $# = 3 ] || usage
@@ -405,7 +516,7 @@ if reviews:
     [ $# = 2 ] || usage
     # The review's own comments endpoint returns line: null; the PR's comments carry the anchor.
     gh api --paginate "repos/$(repo)/pulls/$1/comments" \
-      --jq ".[] | select(.pull_request_review_id == $2) | {path, start_line, line, original_line, side, commit_id, html_url}"
+      --jq ".[] | select(.pull_request_review_id == $2) | {path, start_line, line, side, commit_id, original_start_line, original_line, original_commit_id, body, html_url}"
     ;;
   *) usage ;;
 esac

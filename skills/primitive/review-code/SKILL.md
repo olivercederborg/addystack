@@ -180,10 +180,11 @@ approves is what posts.
 
 ## 5. Post
 
-- Re-check the PR head first. If it moved, re-verify the drafts against the new code
-  and show what changed.
-- Post the new inline comments together as one review, and replies to existing threads
-  separately. The recommended step approves, with `github.sh approve N SHA [drafts.json]`,
+- Post at the SHA you reviewed: the new inline comments together as one review, and
+  replies separately with `github.sh reply N ID FILE SHA`. Reuse each reply's own file
+  for [retries](references/github.md#writes). A changed head stops the send. Re-check
+  drafts against the new code, show changes and post only what's missing.
+  The recommended step approves, with `github.sh approve N SHA [drafts.json]`,
   only when no kept finding holds the approval; otherwise it posts the drafts with `github.sh review
   N SHA drafts.json` (event `COMMENT`, no body) and waits for the push. Approve only on
   the user's pick, and name
