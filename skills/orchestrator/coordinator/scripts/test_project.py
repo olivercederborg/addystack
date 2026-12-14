@@ -1048,6 +1048,47 @@ class Status(unittest.TestCase):
                 self.assertEqual(groups[expected][0]["waits_on"], "Hold «approval»")
                 self.assertEqual(groups[expected][0]["state"], state)
 
+    def test_map_only_projects_one_explicit_dependency(self):
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        prefix = STATUS.split("| 1 | decide")[0] + """## Workers
+| Worker | Branch or PR | State | Waits on |
+|---|---|---|---|
+"""
+        for state, wait, expected in [
+            ("waiting", "acme/audio#8 ← sandbox tests", "sandbox tests"),
+            ("running", "acme/audio#8 ← acme/tools#9 (since 10:00)", "acme/tools#9"),
+            ("waiting", "waiting for tests", None),
+            ("waiting", "acme/audio#8 ← none", None),
+            ("waiting", "release ← tests", None),
+            ("waiting", "acme/video#8 ← tests", None),
+            ("waiting", "acme/audio#8 ← release at 14:00", "release at 14:00"),
+            ("waiting", "acme/audio#8 ← tests; acme/audio#8 ← review", None),
+            ("waiting", "acme/audio#8 ← on hold until release", None),
+            ("unknown", "acme/audio#8 ← sandbox tests", None),
+        ]:
+            with self.subTest(state=state, wait=wait):
+                self.write(prefix + f"| voice | acme/audio#8 | {state} | {wait} |")
+                group = self.page_data(self.run_project("status", "--html"))["groups"][0]
+                self.assertEqual(group.get("dependency"), expected)
+                self.assertEqual(group["units"][0]["waits_on"], wait)
+
+    def test_shared_wait_needs_the_same_reason_on_every_row(self):
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        prefix = STATUS.split("| 1 | decide")[0] + """## Workers
+| Worker | Branch or PR | State | Waits on |
+|---|---|---|---|
+| voice | acme/audio#8 | waiting | Captions delivered |
+"""
+        for wait in ("captions delivered", "Check audio", "—"):
+            with self.subTest(wait=wait):
+                self.write(prefix + f"| mix | acme/audio#9 | waiting | {wait} |")
+                data = self.page_data(self.run_project("status", "--html"))
+                group = data["groups"][0]
+                self.assertEqual(group.get("shared_wait"), "Captions delivered" if wait == "captions delivered" else None)
+                self.assertEqual(group["state"], "waiting")
+                self.assertEqual(data["queue"], [])
+                self.assertNotIn("dependency", group)
+
     def test_map_separates_explicit_legacy_holds_from_other_waits(self):
         (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
         self.write(STATUS.split("| 1 | decide")[0] + """## Workers

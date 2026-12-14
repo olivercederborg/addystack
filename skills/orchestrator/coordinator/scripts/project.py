@@ -1419,8 +1419,30 @@ def _work(data: dict) -> list[dict]:
             groups.setdefault(state, []).append(unit)
     order = ("blocked", "unknown", "running", "queued", "pending", "waiting", "held",
              "delivered", "integrated", "history")
-    return [{"state": state, "units": groups[state], "names": [_label(u) for u in groups[state][:3]]}
-            for state in order if state in groups]
+    result = []
+    for state in order:
+        if state not in groups:
+            continue
+        units = groups[state]
+        group = {"state": state, "units": units, "names": [_label(u) for u in units[:3]]}
+        wait = units[0].get("waits_on", "")
+        if state == "waiting" and len(units) > 1 and wait and all(
+                u.get("waits_on", "").casefold() == wait.casefold() for u in units[1:]):
+            group["shared_wait"] = wait
+        # A free-text wait describes the current state. Only the recorded PR ← blocker
+        # form gives a single worker a definite dependency to plot.
+        if state in ("waiting", "running") and len(units) == 1 and ";" not in wait and wait.count("←") == 1:
+            entries = _waits(wait, "")
+            refs: set[str] = set()
+            for pr in units[0]["prs"]:
+                _pr_refs(pr["name"], "", refs)
+                if pr["url"]:
+                    _pr_refs(pr["url"], "", refs)
+            if len(entries) == 1 and entries[0].pull in refs:
+                blocker = wait.partition("←")[2].strip()
+                group["dependency"] = re.sub(r"\s*\(since [^()]+\)$", "", blocker, flags=re.I)
+        result.append(group)
+    return result
 
 
 def _label(unit: dict) -> str:
