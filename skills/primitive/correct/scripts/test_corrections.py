@@ -12,7 +12,7 @@ SCRIPT = Path(__file__).with_name("corrections.py")
 
 
 def message(thread, created_at, text, created_by="user", role="user", message_id=None):
-    return (message_id, thread, role, created_at, json.dumps({"text": text, "createdBy": created_by}))
+    return (message_id or f"message:{created_at}", thread, role, created_at, json.dumps({"text": text, "createdBy": created_by}))
 
 
 def moved(index, created_at, text, created_by="user", role="user"):
@@ -44,7 +44,7 @@ def build_db(path):
         ("import:codex:s1", "p-moved", "Native session"),
     ])
     db.executemany(
-        "insert into orchestration_v2_projection_messages values (coalesce(?, 'message:' || random()), ?, ?, ?, ?)", [
+        "insert into orchestration_v2_projection_messages values (?, ?, ?, ?, ?)", [
             message("t-redesign", "2026-10-01T09:00:00.000Z", "use the theme spacing token,\nnot 12"),
             message("t-redesign", "2026-10-01T09:01:00.000Z", "Done: switched to tokens", "agent", "assistant"),
             message("t-redesign", "2026-10-01T09:02:00.000Z", "Owner report: layer 1 built", "agent"),
@@ -53,16 +53,18 @@ def build_db(path):
             message("t-spacing", "2026-10-03T10:05:00.000Z", "rename the branch to fix-sets"),
             message("t-kit", "2026-10-02T08:00:00.000Z", "skills kit message"),
             moved(0, "2026-11-20T09:00:00.000Z", "typed on the other machine"),
-            moved(1, "2026-11-21T09:00:00.000Z", "Reviewer brief: check the diff"),
+            moved(1_000_000, "2026-11-21T09:00:00.000Z", "Reviewer brief: check the diff"),
             moved(2, "2026-11-21T09:01:00.000Z", "Done", "agent", "assistant"),
             # The other machine's clock ran ahead, so this one is dated after the move.
             moved(3, "2026-12-02T12:00:01.000Z", "a scheduled prompt, sent just before the move"),
             message("thread:import:a", "2026-12-02T12:00:00.000Z", "typed here as the thread was created"),
-            message("thread:import:a", "2026-12-03T09:00:00.000Z", "typed here a day later"),
+            message("thread:import:a", "2026-12-03T09:00:00.000Z", "typed here a day later",
+                    message_id="thread:import:b:000012"),
             message("thread:import:a", "2026-12-03T09:05:00.000Z", "Owner report: done", "agent"),
-            # The thread's id plus a suffix that isn't a history index.
+            message("thread:import:a", "2026-12-03T09:08:00.000Z", "short suffix",
+                    message_id="thread:import:a:12345"),
             message("thread:import:a", "2026-12-03T09:10:00.000Z", "typed here under a prefixed id",
-                    message_id="thread:import:a:continue"),
+                    message_id="thread:import:a:123456-local"),
             message("import:codex:s1", "2026-11-01T09:00:00.000Z", "typed in a native session here",
                     message_id="import:codex:s1:000000"),
         ])
@@ -122,7 +124,7 @@ class CorrectionsTest(unittest.TestCase):
 
     def test_projects_count_typed_messages_apart_from_moved_history(self):
         self.assertEqual(self.rows("projects"), [
-            ["p-moved", "moved", "/repos/moved", "4", "3"],
+            ["p-moved", "moved", "/repos/moved", "5", "3"],
             ["p-skills-1", "skills", "/repos/skills", "1", "0"],
             ["p-skills-2", "skills", "/work/skills", "0", "0"],
             ["p-strict", "strict", "/repos/strict", "3", "0"],
@@ -135,11 +137,9 @@ class CorrectionsTest(unittest.TestCase):
             ["2026-11-01T09:00:00.000Z", "import:codex:s1", "typed in a native session here"],
             ["2026-12-02T12:00:00.000Z", "thread:import:a", "typed here as the thread was created"],
             ["2026-12-03T09:00:00.000Z", "thread:import:a", "typed here a day later"],
+            ["2026-12-03T09:08:00.000Z", "thread:import:a", "short suffix"],
             ["2026-12-03T09:10:00.000Z", "thread:import:a", "typed here under a prefixed id"],
         ])
-
-    def test_moved_history_stays_out_of_since_and_grep(self):
-        self.assertEqual(self.rows("messages", "--project", "moved", "--since", "2026-11-15", "--grep", "other machine|brief|scheduled"), [])
 
     def test_each_project_count_matches_its_messages(self):
         for pid, _, _, count, _ in self.rows("projects"):

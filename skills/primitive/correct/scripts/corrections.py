@@ -28,8 +28,10 @@ import transcripts
 # user-role rows dated Nov 29 23:00 to Dec 13 13:22 UTC in one machine's three moved
 # threads matched the source machine's by text and time, and 60 of the 282 that typed()
 # keeps had been sent there by an agent.
-MOVED = ("(m.thread_id like 'thread:import:%' and substr(m.message_id, 1, length(m.thread_id) + 1) = m.thread_id || ':' "
-            "and substr(m.message_id, length(m.thread_id) + 2) glob '[0-9][0-9][0-9][0-9][0-9][0-9]*')")
+MOVED = ("(m.thread_id like 'thread:import:%' "
+         "and substr(m.message_id, 1, length(m.thread_id) + 1) = m.thread_id || ':' "
+         "and length(substr(m.message_id, length(m.thread_id) + 2)) >= 6 "
+         "and substr(m.message_id, length(m.thread_id) + 2) not glob '*[^0-9]*')")
 USER_MESSAGES = (
     "select m.created_at, m.thread_id, t.title, json_extract(m.payload_json, '$.text'), t.project_id, "
     f"{MOVED} "
