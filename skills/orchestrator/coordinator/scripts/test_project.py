@@ -1030,6 +1030,23 @@ class Status(unittest.TestCase):
         self.assertIn("check failed", groups["blocked"][0]["outcome"])
         self.assertEqual(groups["pending"][0]["worker"], "sync")
 
+    def test_a_hold_never_masks_a_problem_while_other_work_runs(self):
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        prefix = STATUS.split("| 1 | decide")[0] + ("## Workers\n| Worker | State | Waits on | Outcome |\n"
+                                                  "|---|---|---|---|\n| audio | running | — | — |\n")
+        for state, outcome, expected in [
+            ("stuck", "held", "blocked"), ("overdue", "held", "blocked"),
+            ("unknown", "held", "unknown"), ("waiting", "broken", "unknown"),
+            ("waiting", "technical failed", "blocked"), ("waiting", "held", "held"),
+        ]:
+            with self.subTest(state=state, outcome=outcome):
+                self.write(prefix + f"| text | {state} | Hold «approval» | D123456789abc {outcome} |")
+                data = self.page_data(self.run_project("status", "--html"))
+                self.assertEqual(data["tone"], "run" if expected == "held" else "ask")
+                groups = {g["state"]: g["units"] for g in data["groups"]}
+                self.assertEqual(groups[expected][0]["waits_on"], "Hold «approval»")
+                self.assertEqual(groups[expected][0]["state"], state)
+
     def test_overview_distinguishes_empty_missing_and_unread_records(self):
         (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
         empty = STATUS.split("| 1 | decide")[0] + "## Workers\n| Worker | State |\n|---|---|\n"

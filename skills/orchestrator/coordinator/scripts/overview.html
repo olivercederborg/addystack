@@ -191,7 +191,7 @@ async function draw() {
     const names = g.units.slice(0,3).map(labelFor).join(", ");
     const count = g.units.length+(g.earlier||0);
     let description = names+(g.units.length>3?" …":"");
-    if (["blocked","held","waiting"].includes(g.state)) {
+    if (["blocked","unknown","held","waiting"].includes(g.state)) {
       const first = g.units[0];
       const restriction = first.outcome?.startsWith("held · ") || first.outcome?.startsWith("technical · ");
       const wait = restriction ? first.outcome : first.waits_on;

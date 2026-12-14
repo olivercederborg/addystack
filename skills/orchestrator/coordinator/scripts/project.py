@@ -1396,12 +1396,12 @@ def _work(data: dict) -> list[dict]:
             state = group["state"]
             kind = unit.get("outcome", "").partition(" ")[0]
             wait = unit.get("waits_on", "")
-            if kind == "held" or _hold(wait)[0]:
-                state = "held"
-            elif kind == "unreadable" or state in ("unknown", "other"):
+            if kind == "unreadable" or state in ("unknown", "other"):
                 state = "unknown"
             elif kind == "technical" or state in ("stuck", "overdue"):
                 state = "blocked"
+            elif kind == "held" or _hold(wait)[0]:
+                state = "held"
             elif kind == "pending" and FINAL.match(unit["state"]):
                 state = "pending"
             elif FINAL.match(unit["state"]):
