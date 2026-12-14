@@ -10,15 +10,18 @@ the page.
    hidden `status-data` element holds the data the page draws; the data's `queue` gives
    the top item the reply ends on.
 2. Show the page with `html_render`, passing the printed page, exactly as printed, as
-   `html`, and a `height` of about 160 px per open card plus 300; T3 fits the frame to the
+   `html`, and a `height` near 500 for the map or 300 + 160 per open card. T3 fits the frame to the
    page. Never pass a path: T3 takes one only from a full-access thread.
 3. End the reply on the queue's top item as step 5 says, or on the missing queue for a
    project from before the queue.
 
-The run reads `project.md` and live state once and never writes. A read that fails is
-named on stderr, with the CLI's reason. `status --json` prints only the data.
+In the personal beta, both routes map recorded work from `project.md`. Each line
+opens in place with its waits, evidence and links. Only the queue asks for an answer.
+Project record shows the goal, phases and recent decisions. The date marks the file's
+last edit. For current threads, PRs and checks, run `status --json` on request.
+Both commands are read-only. Report failed reads from stderr.
 
-## What the page shows
+## The ordinary page (live by default)
 
 - **Header**: the project's name and the first line of its Goal.
 - **Needs you**: the Queue's items in order, the top one marked. With no Queue section,
@@ -60,17 +63,14 @@ a PR's `read`, `title`, `state`, `draft`, and `checks` are live; each thread and
 once, in parallel. `--no-live` skips `t3` and `gh`, so none of those are there; it still
 reads the checkout's origin from git to resolve `#N`.
 
-## The page
+## Rendering
 
-`scripts/status.html` is the page's one template. `status --html` replaces its
-`<script type="application/json" id="status-data">` block with a hidden element holding
-the data's JSON, HTML-escaped with each backslash as `&#92;`, so no text can end it and
-nothing in it changes when a thread passes the page as `html`. It drops the template's
-comments, indents, and blank lines, and keeps the 10 newest Decisions lines, so the page
-stays small enough to pass whole. The page's `draw(data)` renders it, setting every text
-through `textContent`. Only `https:`, `http:`, and `t3-thread:` links become links, and a
-thread link opens as T3's hosted link, `https://app.t3.codes/threads/<machine>/<thread>`,
-since T3 opens only http(s) links from a page. Baked, the page loads nothing from the
-network; served with the block's `null` left in, as `status_server.py` serves it, it polls
-`/overview.json` and draws each project's card with the same `draw`
-([status page](status-page.md)). It uses T3's theme variables, so it follows the thread's theme.
+Both templates share the safe link and text helpers in `scripts/status.html`.
+The inline page embeds HTML-escaped JSON in the hidden `status-data` element,
+encoding backslashes as `&#92;`. The beta's `scripts/overview.html` can carry
+compressed history to fit the page budget. Its queue stays plain. Both keep the
+10 latest decisions, use T3's theme and load nothing over the network. Thread links
+open through `https://app.t3.codes/threads/<machine>/<thread>`.
+
+The separate [local page](status-page.md) serves `status.html` with its data block
+left null and polls `/overview.json`.
