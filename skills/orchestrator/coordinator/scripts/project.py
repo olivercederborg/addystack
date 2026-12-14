@@ -1210,6 +1210,13 @@ def _seen(path: Path) -> tuple[dict, dict, dict]:
     return found[0], lower(found[1]), lower(found[2])
 
 
+def _workers_unread(lines: list[str], required: set[str]) -> bool:
+    """A phase needs only states. Inline work also needs names."""
+    table = [line for line in _body(lines, "Workers") if line.startswith("|")]
+    return (len(table) < 2 or not required.issubset(_cells(table[0]))
+            or not re.match(r"\|\s*:?-", table[1]))
+
+
 def _phase(lines: list[str], data: dict) -> str:
     """snapshot's phase. Closed needs a `## Result` with text and a Workers table it can read,
     present, whose rows are all FINAL; a Result beside a live or unread row, an empty Result, or a
@@ -1221,9 +1228,7 @@ def _phase(lines: list[str], data: dict) -> str:
     if not headings:
         return "parked" if _parked(lines) else "active"
     written = all(any(text.strip() for text in lines[i + 1:_end(lines, i)]) for i in headings)
-    table = [] if "## Workers" not in lines else [
-        text for text in lines[slice(*_section(lines, "Workers"))] if text.startswith("|")]
-    unread = len(table) < 2 or COLUMNS["state"] not in _cells(table[0]) or not re.match(r"\|\s*:?-", table[1])
+    unread = _workers_unread(lines, {COLUMNS["state"]})
     live = unread or data["unread_rows"] or any(not FINAL.match(unit["state"])
                                                 for group in data["groups"] for unit in group["units"])
     if _parked(lines):
@@ -1355,9 +1360,7 @@ def _overview(data: dict, lines: list[str], modified: float | None) -> str:
     _, shared, _ = STATUS_PAGE.read_text().split("// shared links")
     page = _compact(page.replace("// shared links", shared))
     shown = _page_data(data)
-    table = [line for line in _body(lines, "Workers") if line.startswith("|")]
-    if (len(table) < 2 or not {"Worker", "State"} <= set(_cells(table[0]))
-            or not re.match(r"\|\s*:?-", table[1])):
+    if _workers_unread(lines, {"Worker", COLUMNS["state"]}):
         shown["unread_rows"] = [*shown["unread_rows"], "Missing or unreadable Workers table"]
     shown["modified"] = modified
     shown["groups"] = _work(shown)
