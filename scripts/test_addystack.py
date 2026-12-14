@@ -92,6 +92,35 @@ class Cli(unittest.TestCase):
 
 
 class Build(Cli):
+    def test_only_a_personal_beta_build_routes_both_hosts_to_the_extra_steps(self):
+        def build():
+            result = self.run_cli("build")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [(self.state / "router.md").read_text(), self.codex.read_text()]
+
+        original = build()
+        self.config.write_text('{"coordinator":{"beta":true}}')
+        for host in build():
+            route = host.split("- **Project**", 1)[1].split("\n- ", 1)[0]
+            self.assertIn("→ coordinator", route)
+            self.assertIn("references/beta.md", route)
+            self.assertIn("once per context", route)
+        self.assertIn(f"@{self.state}/router.md", self.claude.read_text().splitlines())
+        self.config.write_text('{"coordinator":{"beta":"true"}}')
+        failed = self.run_cli("build")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("coordinator.beta", failed.stderr)
+        self.config.write_text(USER.replace('"identity":', '"coordinator": {"beta": false}, "identity":'))
+        self.assertEqual(build(), original)
+        self.config.unlink()
+        for host in build():
+            self.assertNotIn("references/beta.md", host)
+
+        repo = self.repo()
+        (repo / ".agents").mkdir()
+        (repo / ".agents/addystack.jsonc").write_text('{"coordinator":{"beta":true}}')
+        self.assertIn("repo-file-invalid", json.loads(self.run_cli("policy", "--repo", str(repo)).stdout)["matched"])
+
     def test_writes_each_built_file_then_check_passes(self):
         self.assertEqual(self.run_cli("build").returncode, 0)
         for path in self.built():

@@ -12,7 +12,7 @@ below. If nothing matches, use the skill whose description fits, or
 none.
 
 - **Project** (start, resume, or run a multi-PR project from one coordinator thread;
-  any message or wake in a coordinator thread) → coordinator
+  any message or wake in a coordinator thread) → coordinator{{beta}}
 - **PR watch woke** (a `watch_pull_request` wake on {{user}}'s own PR) → babysit
 - **Repeated correction** (an agent repeats a mistake {{user}} already corrected, "you
   did X again", "make this impossible") → correct

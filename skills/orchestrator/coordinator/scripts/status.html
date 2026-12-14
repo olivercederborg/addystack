@@ -170,6 +170,7 @@ function unit(worker, group) {
     "thread_status" in worker ? el("span", { class: "pill tone-muted" }, `thread ${worker.thread_status}`) : null,
     worker.state.trim() === group ? null : el("span", { class: "muted" }, rich(worker.state)));
   const meta = el("div", { class: "meta" }, worker.prs.map(pr),
+    /* beta */ worker.outcome ? el("div", {}, rich(worker.outcome)) : null,
     worker.issue == null ? null : el("div", {}, el("span", { class: "muted" }, "issue "), rich(worker.issue)),
     worker.waits_on == null ? null : el("div", {}, el("span", { class: "muted" }, "waits on "), rich(worker.waits_on)),
     worker.prs_left_out ? el("div", { class: "muted" }, `${worker.prs_left_out} PRs left out to keep the page small`) : null);
@@ -187,6 +188,9 @@ function draw(data, root = document.getElementById("status")) {
   const parts = [el("header", {}, el("h1", {}, data.project === null ? "?" : data.project),
                     data.goal === null ? null : el("p", { class: "goal" }, rich(data.goal))),
                  needsYou(data)];
+  /* beta */ if (data.overview && Object.keys(data.overview).length)
+  /* beta */   parts[0].append(el("div", { class: "meta" },
+  /* beta */     "Recorded · " + Object.entries(data.overview).map(([kind, n]) => n + " " + kind).join(" · ")));
   for (const group of data.groups) {
     const dot = el("span", { class: `dot tone-${TONE[group.state] || "muted"}` });
     const attrs = { class: "group", "data-group": group.state, ...(OPEN.has(group.state) ? { open: "" } : {}) };

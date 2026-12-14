@@ -17,7 +17,7 @@ Your settings live in `~/.config/addystack/`, which you can keep in your dotfile
 
 ## Applying an edit
 
-Run `addystack build`. If you changed `hosts`, `hooks`, `replies`, or `coordinator`, run
+Run `addystack build`. If you changed `hosts`, `hooks`, `replies`, or `coordinator.statusPage`, run
 `addystack install` instead, since those decide what install sets up.
 
 The build overwrites `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, so keep your own
@@ -51,6 +51,22 @@ one that still waits after 15 minutes is killed, and the agent is told why. Test
 (vitest, jest) count but are never held, since a stop fails their timeouts, so they can
 pass the cap, and type checks and lints wait behind them. `"checkQueue": { "enabled": false }` turns it off. A change
 applies after `addystack build`, without restarting the guard.
+
+## Personal coordinator beta
+
+Set `"coordinator": { "beta": true }` in your own `addystack.jsonc`, keeping any
+`statusPage` setting. Run `addystack build` on each machine where you want it and
+reload host instructions. Use the same coordinator thread. Its in-thread status
+shows recorded outcomes alongside the queue. The coordinator identifies affected
+workers, passes on feedback and checks the combined result. The CLI rejects a
+mismatched brief ID but cannot check what a worker actually tested.
+
+Set `beta` to false or remove it, rebuild and reload to turn it off. Existing
+projects keep their decisions, holds, queues and optional Outcome column. The
+ordinary workflow can edit waits. A displaced hold moves to Outcome and stays
+in force. On return, recheck the original restriction and delivery evidence.
+Use `brief --resume` only with evidence of release. The separate local status
+page also shows displaced holds alongside current waits, even with the beta off.
 
 ## Status page
 

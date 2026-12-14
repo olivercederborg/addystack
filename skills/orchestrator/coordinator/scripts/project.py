@@ -9,6 +9,11 @@ of the file byte for byte and replaces the file atomically.
   project.py DIR worker SLUG [--thread T] [--pr B] [--state S] [--waits W] [--last L] [--issue I]
                                     set a Workers row's columns, adding the row if it's new;
                                     --issue adds the Issue column to a table without it
+  project.py DIR brief TEXT SLUG... [--resume SLUG]
+                                    beta: record a decision and reset the named workers' proof,
+                                    keeping holds except the one explicitly resumed. Prints its ID
+  project.py DIR outcome SLUG ID KIND DETAIL
+                                    beta: record a result against the worker's brief
   project.py DIR listen KEY VALUE   set `- KEY: VALUE` under Listening
   project.py DIR queue add KIND NAME [--from F] [--batch B]
                                     queue an item that waits on the user (KIND: stuck,
@@ -405,10 +410,12 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
     if len(table) < 2:
         raise ProjectError("no Workers table")
     header = _cells(lines[table[0]])
-    if columns.get("issue") is not None and COLUMNS["issue"] not in header:  # a table from before the column
-        for i, ending in zip(table, [f" {COLUMNS['issue']} |", "---|", *["  |"] * (len(table) - 2)]):
-            lines[i] = lines[i].rstrip() + ending
-        header.append(COLUMNS["issue"])
+    names = {**COLUMNS, "outcome": "Outcome"}
+    for key in ("issue", "outcome"):
+        if columns.get(key) is not None and names[key] not in header:
+            for i, ending in zip(table, [f" {names[key]} |", "---|", *["  |"] * (len(table) - 2)]):
+                lines[i] = lines[i].rstrip() + ending
+            header.append(names[key])
     rows = [i for i in table[2:] if (first := _cells(lines[i])[0]) == slug or first.startswith(f"{slug} (")]
     if len(rows) > 1:
         raise ProjectError(f"{len(rows)} Workers rows match {slug!r}")
@@ -417,16 +424,118 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]
     cells = _cells(lines[rows[0]]) if rows else [slug] + ["—"] * (len(header) - 1)
     if len(cells) != len(header):  # a hand edit dropped or split a cell: which one is a guess
         raise ProjectError(f"the {slug!r} row has {len(cells)} cells and the header {len(header)}: fix it by hand")
+    if columns.get("waits") is not None and "Outcome" in header and "outcome" not in columns:
+        current = dict(zip(header, cells))
+        if current["Outcome"].split()[1:2] == ["held"]:
+            decision, _, saved = _outcome(current)
+            prior = _hold(current.get("Waits on", ""))[0]
+            replacement = _hold(columns["waits"].strip().replace("|", r"\|"))[0]
+            if prior != replacement:
+                # A regular wait edit while off moves the displaced condition to Outcome.
+                # It stays with the worker through phase changes until restored or released.
+                condition = saved or prior
+                if replacement != condition and _beta():
+                    raise ProjectError(f"{slug!r} is on hold. Keep the hold or record release with brief --resume")
+                columns["outcome"] = f"{decision} held" if replacement == condition else f"{decision} held {condition}"
     for key, value in columns.items():
         if value is not None:
-            if COLUMNS[key] not in header:
-                raise ProjectError(f"the Workers table has no {COLUMNS[key]!r} column")
-            cells[header.index(COLUMNS[key])] = value.strip().replace("|", "\\|")
+            if names[key] not in header:
+                raise ProjectError(f"the Workers table has no {names[key]!r} column")
+            cells[header.index(names[key])] = value.strip().replace("|", "\\|")
     if rows:
         lines[rows[0]] = _row(cells)
     else:
         lines.insert(table[-1] + 1, _row(cells))
     return dict(zip(header, cells))
+
+
+OUTCOMES = ("technical", "held", "delivered", "integrated")
+
+
+def _beta() -> bool:
+    """Read the same personal build that rendered the router, including in a standalone skill copy."""
+    state = Path(os.environ.get("ADDYSTACK_STATE", "~/.local/state/addystack")).expanduser()
+    try:
+        return json.loads((state / "resolved.json").read_text())["coordinator"]["beta"] is True
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return False
+
+
+def _hold(wait: str) -> tuple[str, str]:
+    """The condition and remaining waits. An ordinary edit can replace the whole wait while off."""
+    wait = wait.replace(r"\|", "|")
+    detail, end, other = wait.removeprefix("Hold «").partition("»")
+    if wait.startswith("Hold «") and detail and end and (not other or other.startswith("; ")):
+        return detail, other.removeprefix("; ")
+    return "", wait
+
+
+def _outcome(row: dict) -> tuple[str, str, str]:
+    cell = row.get("Outcome", "")
+    if cell in EMPTY:
+        return "", "", ""
+    decision, _, rest = cell.partition(" ")
+    kind, _, detail = rest.partition(" ")
+    if re.fullmatch(r"D[0-9a-f]{12}", decision):
+        if rest in ("pending", "held") or (kind in OUTCOMES and detail):
+            return decision, kind, detail.replace(r"\|", "|")
+    raise ProjectError(f"unreadable Outcome for {row.get('Worker')}: {cell!r}")
+
+
+def _track(lines: list[str], args: argparse.Namespace) -> str:
+    """One decision shared by the affected rows. A result must echo the ID it was sent."""
+    if not _beta():
+        raise ProjectError("coordinator.beta is off in the personal build")
+    rows, odd = _workers(lines)
+    if odd:
+        raise ProjectError("unreadable Workers rows: fix the table before recording outcomes")
+    workers = dict.fromkeys(args.workers)
+    if args.command == "brief":
+        from uuid import uuid4
+
+        decision = "D" + uuid4().hex[:12]
+        if args.resume and args.resume not in workers:
+            raise ProjectError("--resume must name an affected worker")
+        resumed = f" · resume {args.resume}" if args.resume else ""
+        decide(lines, f"{decision} ({', '.join(workers)}){resumed} · {_line('text', args.text)}")
+    else:
+        decision = args.decision
+    for slug in workers:
+        matches = [row for row in rows if row.get("Worker", "").split(" (")[0] == slug]
+        if len(matches) != 1:
+            raise ProjectError(f"expected one Workers row for {slug!r}")
+        previous, kind, detail = _outcome(matches[0])
+        waits = None
+        if args.command == "brief":
+            if args.resume == slug and kind != "held":
+                raise ProjectError(f"{slug!r} has no recorded hold")
+            if kind == "held" and args.resume != slug:
+                worker(lines, slug, outcome=f"{decision} held {detail}".rstrip())
+                continue
+            if kind == "held" and not detail:
+                detail, remaining = _hold(matches[0].get("Waits on", ""))
+                waits = remaining or "—"
+            result = "pending"
+        else:
+            if not previous or previous != decision:
+                raise ProjectError(f"missing or stale brief for {slug!r}")
+            if kind == "held":
+                raise ProjectError(f"{slug!r} is on hold. Record the release with brief --resume")
+            text = _line("detail", args.detail)
+            if args.kind == "held":
+                if "»" in text:
+                    raise ProjectError("hold text cannot contain »")
+                current = matches[0].get("Waits on", "").replace(r"\|", "|")
+                waits = f"Hold «{text}»" + (f"; {current}" if current not in EMPTY and current != text else "")
+                result = "held"
+            else:
+                result = f"{args.kind} {text}"
+        if kind in OUTCOMES:
+            decide(lines, f"{slug} · superseded {previous} {kind} {detail or '· wait changed'}")
+        row = worker(lines, slug, outcome=f"{decision} {result}", waits=waits)
+        if waits is not None:
+            open_work(lines, slug, row)
+    return decision
 
 
 # A wait on a review or approval, matched broadly, since the PR's requested reviewers already say
@@ -1122,7 +1231,7 @@ def _phase(lines: list[str], data: dict) -> str:
     return "closed" if written and not live else "unknown"
 
 
-def status_data(lines: list[str], *, live: bool = True, line: Priority | None = None) -> dict:
+def status_data(lines: list[str], *, live: bool = True, line: Priority | None = None, beta: bool = False) -> dict:
     """The project's overview as JSON-ready data, read-only. Text stays as project.md holds
     it, unescaped. Groups come in STATUS_ORDER, each Workers row a unit
     with its worker, thread link, State, PRs, Issue, and Waits on. Live fields come from
@@ -1153,7 +1262,32 @@ def status_data(lines: list[str], *, live: bool = True, line: Priority | None = 
         for row in rows:
             match = STATE.match(row.get(COLUMNS["state"], ""))
             group = (match.group(1) or "replaced/absorbed") if match else "other"
-            groups.setdefault(group, []).append(_unit(row, origin, repos, bare))
+            unit = _unit(row, origin, repos, bare)
+            groups.setdefault(group, []).append(unit)
+            if not beta and "Outcome" not in row:
+                continue
+            try:
+                decision, kind, detail = _outcome(row)
+            except ProjectError as error:
+                if not beta:
+                    continue
+                kind, unit["outcome"] = "unread", str(error)
+            else:
+                if kind == "held" and not detail and not _hold(row.get("Waits on", ""))[0]:
+                    detail = "wait changed, check the original restriction"
+                if not beta:
+                    # Keep a displaced restriction visible in the ordinary card after rollback.
+                    if kind == "held" and detail:
+                        unit["waits_on"] = "; ".join(filter(None, (f"held · {detail}", unit["waits_on"])))
+                    continue
+                if kind:
+                    label = f"{kind} · {detail}" if detail else kind
+                    unit["outcome"] = f"{label} ({decision})"
+                elif group in ("waiting", "stuck", "unknown", "other"):
+                    kind = "unclassified"
+            counts = data.setdefault("overview", {})
+            if kind:
+                counts[kind] = counts.get(kind, 0) + 1
         if live:
             _read_live([unit for units in groups.values() for unit in units], origin, repos)
         data["groups"] = [{"state": name, "units": groups[name]}
@@ -1183,8 +1317,10 @@ def status_html(data: dict) -> str:
     if page.count(STATUS_DATA) != 1:
         raise ValueError(f"{STATUS_PAGE} must hold the status-data block exactly once")
     page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
+    # Even unused JS can push an ordinary page past PAGE_BUDGET and hide whole groups.
+    omit = ("//",) if "overview" in data else ("//", "/* beta */")
     page = "\n".join(kept for kept in (line.strip() for line in page.split("\n"))
-                     if kept and not kept.startswith("//")) + "\n"
+                     if kept and not kept.startswith(omit)) + "\n"
     entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
     for line in data["decisions"]:
         if line.startswith("- ") or not entries:
@@ -1233,7 +1369,7 @@ def _shed_long_text(shown: dict) -> None:
     staying in project.md."""
     for group in shown["groups"]:
         for unit in group["units"]:
-            for key in ("state", "waits_on"):
+            for key in ("state", "waits_on", "outcome"):
                 if unit.get(key) and len(unit[key]) > PAGE_CELL:
                     unit[key] = unit[key][:PAGE_CELL - 1].rstrip() + "…"
 
@@ -1495,6 +1631,15 @@ def main(argv: list[str]) -> int:
     row.add_argument("slug")
     for name in COLUMNS:
         row.add_argument(f"--{name}")
+    brief = commands.add_parser("brief", allow_abbrev=False)
+    brief.add_argument("text")
+    brief.add_argument("workers", nargs="+", metavar="SLUG")
+    brief.add_argument("--resume", metavar="SLUG")
+    outcome = commands.add_parser("outcome", allow_abbrev=False)
+    outcome.add_argument("workers", nargs=1, metavar="SLUG")
+    outcome.add_argument("decision")
+    outcome.add_argument("kind", choices=OUTCOMES)
+    outcome.add_argument("detail")
     listening = commands.add_parser("listen")
     listening.add_argument("key")
     listening.add_argument("value")
@@ -1604,7 +1749,7 @@ def main(argv: list[str]) -> int:
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
-            data = status_data(lines, live=not args.no_live, line=_held(args.dir))
+            data = status_data(lines, live=not args.no_live, line=_held(args.dir), beta=_beta())
             print(status_html(data) if args.html else json.dumps(data, ensure_ascii=False, indent=2), end="")
             if not args.html:
                 print()
@@ -1621,6 +1766,11 @@ def main(argv: list[str]) -> int:
             if args.action != "show":
                 _write(path, "\n".join(lines))
             print(printed)
+            return 0
+        if args.command in ("brief", "outcome"):
+            decision = _track(lines, args)
+            _write(path, "\n".join(lines))
+            print(decision)
             return 0
         if args.command in ("decide", "learn"):
             body = sys.stdin.read() if args.text == "-" else args.text
