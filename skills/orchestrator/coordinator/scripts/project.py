@@ -46,10 +46,10 @@ of the file byte for byte and replaces the file atomically.
                                     names go first, until WHEN (default a day); `priority
                                     clear` ends it, `priority show` prints it
   project.py DIR status --json|--html [--no-live] [--thread ID | --this-thread]
-                                    the project's overview (references/status.md), reading thread,
-                                    PR, and check state live: --json prints status_data's data;
-                                    --html prints scripts/status.html with that data in it, ready
-                                    to pass to html_render as `html`; --no-live skips t3 and gh.
+                                    the project's overview (references/status.md) as data or a page
+                                    for html_render. Reads live threads, PRs and checks except
+                                    with --no-live or the personal beta's recorded --html.
+                                    Use --json for live detail in either mode.
                                     With --thread, DIR is the orchestrate folder, and the project
                                     is the one whose Coordinator line links thread ID;
                                     --this-thread takes T3's T3CODE_THREAD_ID, as the
@@ -1316,20 +1316,8 @@ def status_html(data: dict) -> str:
     page = STATUS_PAGE.read_text()
     if page.count(STATUS_DATA) != 1:
         raise ValueError(f"{STATUS_PAGE} must hold the status-data block exactly once")
-    page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
-    # Even unused JS can push an ordinary page past PAGE_BUDGET and hide whole groups.
-    omit = ("//",) if "overview" in data else ("//", "/* beta */")
-    page = "\n".join(kept for kept in (line.strip() for line in page.split("\n"))
-                     if kept and not kept.startswith(omit)) + "\n"
-    entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
-    for line in data["decisions"]:
-        if line.startswith("- ") or not entries:
-            entries.append(line)
-        else:
-            entries[-1] += "\n" + line
-    shown = {**data, "decisions": entries[-PAGE_DECISIONS:],
-             "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
-             "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
+    page = _compact(page)
+    shown = _page_data(data)
     # Past the budget, the page sheds what matters least, saying what it left out: finished
     # units' PRs, then finished units, then decisions, then open units' PRs, then long cells.
     for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions, _shed_open_prs, _shed_long_text):
@@ -1342,6 +1330,115 @@ def status_html(data: dict) -> str:
         print(f"status: the page is {len(baked):,} characters, over {PAGE_BUDGET:,} even with finished units "
               "and decisions, and every card's PRs, left out", file=sys.stderr)
     return baked
+
+
+def _compact(page: str) -> str:
+    page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
+    return "\n".join(line for line in map(str.strip, page.splitlines()) if line and not line.startswith("//")) + "\n"
+
+
+def _page_data(data: dict) -> dict:
+    entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
+    for line in data["decisions"]:
+        if line.startswith("- ") or not entries:
+            entries.append(line)
+        else:
+            entries[-1] += "\n" + line
+    return {**data, "decisions": entries[-PAGE_DECISIONS:],
+            "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
+            "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
+
+
+def _overview(data: dict, lines: list[str], modified: float | None) -> str:
+    """The beta's inline page. The queue stays plain for the coordinator's closing card."""
+    page = STATUS_PAGE.with_name("overview.html").read_text()
+    _, shared, _ = STATUS_PAGE.read_text().split("// shared links")
+    page = _compact(page.replace("// shared links", shared))
+    shown = _page_data(data)
+    table = [line for line in _body(lines, "Workers") if line.startswith("|")]
+    if (len(table) < 2 or not {"Worker", "State"} <= set(_cells(table[0]))
+            or not re.match(r"\|\s*:?-", table[1])):
+        shown["unread_rows"] = [*shown["unread_rows"], "Missing or unreadable Workers table"]
+    shown["modified"] = modified
+    shown["groups"] = _work(shown)
+    shown["tone"], shown["headline"] = _headline(shown)
+    baked = _baked(page, shown)
+    if len(baked) <= PAGE_BUDGET:
+        return baked
+
+    # A long history can dwarf the page. Pack it before shedding any rows. Even a final
+    # state can carry a displaced hold, an unresolved wait, or proof for the current brief.
+    import base64
+    import gzip
+
+    history = {key: shown.pop(key) for key in ("groups", "decisions", "phases")}
+    for compact in (False, True):
+        if compact:
+            for group in history["groups"]:
+                if group["state"] == "history":
+                    units = group["units"]
+                    group["units"] = [u for u in units if u.get("outcome") or u.get("waits_on")]
+                    group["earlier"] = len(units) - len(group["units"])
+        raw = json.dumps(history, ensure_ascii=False, separators=(",", ":")).encode()
+        shown["packed"] = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
+        baked = _baked(page, shown)
+        if len(baked) <= PAGE_BUDGET:
+            return baked
+    print(f"status: {len(baked):,} characters, over {PAGE_BUDGET:,}. Kept the queue and work intact.", file=sys.stderr)
+    return baked
+
+
+def _work(data: dict) -> list[dict]:
+    """Group by what can happen next. A recorded hold or failure can outlive a worker."""
+    groups: dict[str, list] = {}
+    for group in data["groups"]:
+        for unit in group["units"]:
+            state = group["state"]
+            kind = unit.get("outcome", "").partition(" ")[0]
+            wait = unit.get("waits_on", "")
+            if kind == "held" or _hold(wait)[0]:
+                state = "held"
+            elif kind == "unreadable" or state in ("unknown", "other"):
+                state = "unknown"
+            elif kind == "technical" or state in ("stuck", "overdue"):
+                state = "blocked"
+            elif kind == "pending" and FINAL.match(unit["state"]):
+                state = "pending"
+            elif FINAL.match(unit["state"]):
+                state = "history"
+            elif kind in ("delivered", "integrated") and state == "waiting":
+                state = kind
+            groups.setdefault(state, []).append(unit)
+    order = ("blocked", "unknown", "running", "queued", "pending", "waiting", "held",
+             "delivered", "integrated", "history")
+    return [{"state": state, "units": groups[state]} for state in order if state in groups]
+
+
+def _headline(data: dict) -> tuple[str, str]:
+    if data["queue"] is None:
+        return "ask", "Queue unknown"
+    if data["queue"]:
+        return "ask", data["queue"][0]["name"]
+    counts = {group["state"]: len(group["units"]) for group in data["groups"]}
+    if data["unread_rows"] or "unknown" in counts:
+        return "ask", "Some work is unreadable"
+    if "blocked" in counts:
+        return "ask", "Work is blocked"
+    if "running" in counts:
+        n = counts["running"]
+        return "run", f"{n} task{'s' if n != 1 else ''} in progress"
+    if "queued" in counts or "pending" in counts:
+        return "run", "Work is pending"
+    if "held" in counts:
+        return "ask", "Work on hold"
+    if "waiting" in counts:
+        return "quiet", "Work is waiting"
+    for group in data["groups"]:
+        if group["state"] in ("delivered", "integrated"):
+            return "quiet", "Results " + group["state"]
+        if group["state"] == "history" and any(unit.get("outcome") for unit in group["units"]):
+            return "quiet", "Results recorded"
+    return "quiet", "No open work recorded"
 
 
 def _shed_finished_prs(shown: dict) -> None:
@@ -1749,7 +1846,12 @@ def main(argv: list[str]) -> int:
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
-            data = status_data(lines, live=not args.no_live, line=_held(args.dir), beta=_beta())
+            beta = _beta()
+            inline = beta and args.html
+            data = status_data(lines, live=not (args.no_live or inline), line=_held(args.dir), beta=beta)
+            if inline:
+                print(_overview(data, lines, _mtime(path)), end="")
+                return 0
             print(status_html(data) if args.html else json.dumps(data, ensure_ascii=False, indent=2), end="")
             if not args.html:
                 print()

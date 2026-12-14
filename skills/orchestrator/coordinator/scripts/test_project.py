@@ -225,8 +225,8 @@ class Beta(Fixture, unittest.TestCase):
         self.assertEqual(data["groups"][0]["units"][0]["outcome"], f"held ({decision})")
         page = self.project("status", "--html", "--no-live").stdout
         self.assertIn('"overview":', page)
-        self.assertIn("rich(worker.outcome)", page)
-        self.assertIn('"Recorded · " + Object.entries(data.overview)', page)
+        self.assertIn("until policy changes", page)
+        self.assertIn('"headline":"Check still fails after the allowed retries"', page)
         saved = self.text()
         (self.dir / "project.md").write_text(saved.replace("| 1 | stuck |", "| bad | stuck |"))
         self.assertIsNone(status()["queue"])
@@ -881,6 +881,9 @@ class Status(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(subprocess.run, ["rm", "-rf", str(self.root)])
+        state = unittest.mock.patch.dict(os.environ, {"ADDYSTACK_STATE": str(self.root)})
+        state.start()
+        self.addCleanup(state.stop)
         self.fake, self.dir = self.root / "fake", self.root / "orchestrate" / "export"
         (self.fake / "bin").mkdir(parents=True)
         (self.fake / "userdata").mkdir()
@@ -982,6 +985,68 @@ class Status(unittest.TestCase):
         opener = '<div id="status-data" hidden>'
         self.assertEqual(page.count(opener), 1)
         return json.loads(html.unescape(page.split(opener)[1].split("</div>")[0]))
+
+    def test_beta_reads_the_record_once_in_either_host_and_keeps_live_json(self):
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        self.write(**{"| 1 | decide": "| 2 | stuck | Fix the export | coordinator | 2026-11-21 |\n| 1 | decide"})
+        before = (self.dir / "project.md").read_bytes()
+        page = self.run_project("status", "--html")
+        with unittest.mock.patch.dict(os.environ, {"T3CODE_THREAD_ID": "lead"}):
+            self.assertEqual(self.page_data(page), self.page_data(self.run_project_in(
+                self.dir.parent, "status", "--html", "--this-thread")))
+        self.assertEqual(self.calls("t3") + self.calls("gh"), [])
+        self.assertNotIn("fetch(", page)
+        data = self.page_data(page)
+        self.assertEqual(data["headline"], "Fix the export")
+        self.assertEqual(data["tone"], "ask")
+        self.assertEqual(data["unread_rows"], ["odd"])
+        self.assertEqual(data["queue"], self.status()["queue"])
+        self.assertTrue(self.calls("t3") and self.calls("gh"))
+        self.assertEqual((self.dir / "project.md").read_bytes(), before)
+
+    def test_overview_keeps_unfinished_outcomes_even_on_final_rows_under_pressure(self):
+        import base64
+        import gzip
+
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        rows = [f"| audio-{i} | <t3-thread://v2/env/t{i}> | acme/audio#{i} | running | — | — | — |"
+                for i in range(1, 120)]
+        rows.extend(["| text | — | — | done | policy | — | D123456789abc held until a new review |",
+                     "| video | — | — | done | — | — | D123456789abc technical check failed |",
+                     "| sync | — | — | done | — | — | D123456789abc pending |"])
+        header = "| Worker | Thread | Branch or PR | State | Waits on | Last side effect | Outcome |"
+        self.write(STATUS.split("## Workers")[0] + "## Workers\n" + header + "\n|---|---|---|---|---|---|---|\n"
+                   + "\n".join(rows))
+        page = self.run_project("status", "--html", "--no-live")
+        self.assertLessEqual(len(page), project.PAGE_BUDGET)
+        data = self.page_data(page)
+        self.assertEqual(data["queue"], self.status("--no-live")["queue"])
+        self.assertEqual(data["headline"], data["queue"][0]["name"])
+        packed = json.loads(gzip.decompress(base64.b64decode(data["packed"])))
+        groups = {g["state"]: g["units"] for g in packed["groups"]}
+        self.assertEqual(len(groups["running"]), 119)
+        self.assertIn("until a new review", groups["held"][0]["outcome"])
+        self.assertEqual(groups["held"][0]["waits_on"], "policy")
+        self.assertIn("check failed", groups["blocked"][0]["outcome"])
+        self.assertEqual(groups["pending"][0]["worker"], "sync")
+
+    def test_overview_distinguishes_empty_missing_and_unread_records(self):
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        empty = STATUS.split("| 1 | decide")[0] + "## Workers\n| Worker | State |\n|---|---|\n"
+        for text, tone, headline in [
+            (empty, "quiet", "No open work recorded"),
+            (empty.replace("## Queue", "## Archive"), "ask", "Queue unknown"),
+            (empty.replace("Kind", "Old"), "ask", "Queue unknown"),
+            (empty.split("## Workers")[0], "ask", "Some work is unreadable"),
+            (empty + "| voice | running |", "run", "1 task in progress"),
+            (empty + "| voice | stuck |", "ask", "Work is blocked"),
+            (empty + "| voice | waiting |", "quiet", "Work is waiting"),
+            (empty + "| voice | undocumented |", "ask", "Some work is unreadable"),
+        ]:
+            with self.subTest(headline=headline):
+                self.write(text)
+                data = self.page_data(self.run_project("status", "--html"))
+                self.assertEqual((data["tone"], data["headline"]), (tone, headline))
 
     def test_html_prints_the_page_with_the_data_json_prints_reading_live_state_once(self):
         alone = self.status()

@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Project overview</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --ink:var(--foreground,CanvasText);
+  --paper:var(--background,Canvas);
+  --soft:color-mix(in oklch,var(--ink) 70%,var(--paper));
+  --rule:color-mix(in oklch,var(--ink) 22%,var(--paper));
+  --green:light-dark(oklch(41% .1 165),oklch(83% .12 167));
+  --blue:light-dark(oklch(44% .15 249),oklch(81% .11 239));
+  --gold:light-dark(oklch(45% .13 52),oklch(84% .14 72));
+  --iris:light-dark(oklch(49% .18 294),oklch(78% .13 294));
+  color:var(--ink);
+  font:14px/1.45 var(--font-sans,system-ui,sans-serif);
+  overflow-wrap:break-word;
+}
+* {box-sizing:border-box;min-inline-size:0}
+body,h1,p {margin:0}
+button,summary,a {cursor:pointer;color:inherit;touch-action:manipulation}
+button {border:0;background:none;padding:0;font:inherit;font-weight:570}
+a {color:var(--blue);text-underline-offset:3px}
+:is(button,summary,a):focus-visible {outline:2px solid var(--blue);outline-offset:1px}
+:is(button,summary,a):active {opacity:.65}
+@media (hover:hover) and (pointer:fine) {
+  summary:hover,button:hover,a:hover {background:color-mix(in oklch,var(--ink) 7%,transparent)}
+}
+header,nav,summary,footer {display:flex;align-items:center;gap:10px}
+header {padding-block:6px 17px;font-size:15px;letter-spacing:-.02em}
+svg {color:var(--iris);block-size:1.9cap;flex:none}
+small,footer,article p {color:var(--soft);font-size:12.5px}
+time,summary>small {margin-inline-start:auto;flex:none;font-variant-numeric:tabular-nums}
+main {
+  --h:166;--accent:var(--green);
+  position:relative;isolation:isolate;overflow:clip;
+  border-radius:calc(var(--radius,11px) + 7px);
+  padding:clamp(17px,8px + 2.5vw,26px);
+  background:light-dark(oklch(96% .023 var(--h)),oklch(23% .029 var(--h)));
+  box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--accent) 22%,transparent);
+}
+.run {--h:264;--accent:var(--blue)}
+.ask {--h:65;--accent:var(--gold)}
+canvas {
+  position:absolute;inset-block:0;inset-inline-end:0;z-index:-1;
+  inline-size:65%;block-size:100%;object-fit:cover;object-position:right;
+  mask-image:linear-gradient(to right,transparent,oklch(0% 0 none/.08) 14%,black 58%);
+}
+main div {max-inline-size:60%}
+main b {color:var(--accent);font-size:12px}
+main b::before {content:"✓";margin-inline-end:6px}
+.ask b::before {content:"◇"}
+.run b::before {content:"◷"}
+time::before {content:"Updated ";color:var(--soft);font-size:12px}
+h1 {font-size:clamp(23px,15px + 2.3vw,32px);line-height:1.12;letter-spacing:-.045em;
+    font-weight:650;text-wrap:balance;margin-block:8px 6px}
+main p {font-size:13px;text-wrap:pretty}
+main button {
+  margin-block-start:17px;padding-inline:12px;min-block-size:36px;font-size:12.5px;
+  border-radius:9px;border:1px solid var(--rule);background:color-mix(in oklch,var(--paper) 50%,transparent);
+}
+nav {margin-block-start:10px;border-block-end:1px solid var(--rule);gap:clamp(13px,3vw,22px)}
+nav button {min-block-size:44px;font-size:13px;color:var(--soft);border-block-end:2px solid transparent}
+nav button:focus-visible {outline-offset:-3px}
+[aria-pressed=true] {border-color:currentColor;color:var(--ink)}
+nav span,i {background:color-mix(in oklch,currentColor 14%,transparent);border-radius:5px}
+nav span {font-size:12px;padding:1px 5px}
+summary {list-style:none;padding-block:10px;min-block-size:62px;border-radius:7px}
+summary::-webkit-details-marker {display:none}
+summary::after {content:"⌄";color:var(--soft)}
+[open]>summary::after {rotate:180deg}
+summary small {display:block}
+summary span small {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:clip}
+i {font:600 17px system-ui;display:grid;place-items:center;flex:none;inline-size:2em;block-size:2em;border-radius:10px}
+details+details,article+article,footer {border-block-start:1px solid var(--rule)}
+article,section>p {padding-block:10px;font-size:13px}
+article p {white-space:pre-wrap;margin-block-start:3px}
+details article {margin-inline-start:44px}
+footer {justify-content:space-between;font-size:12px;flex-wrap:wrap}
+footer summary {min-block-size:36px}
+@media(max-width:540px) {
+  main div {max-inline-size:76%}
+  time::before {content:""}
+  time {flex:0 1 auto;min-inline-size:8em;text-align:end}
+  main p {max-inline-size:23ch}
+  canvas {inline-size:96%;mask-image:linear-gradient(103deg,transparent 28%,oklch(0% 0 none/.09) 57%,black 92%)}
+  details article {margin-inline-start:4px}
+  header>small {display:none}
+  header {font-size:14px}
+  i {font-size:15px}
+}
+</style>
+<body>
+<script type="application/json" id="status-data">null</script>
+<header>
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 1 23 7 12 13 1 7Z"/><path d="M1 12l3-2 8 4 8-4 3 2-11 6Z" opacity=".72"/>
+    <path d="M1 17l3-2 8 4 8-4 3 2-11 6Z" opacity=".46"/>
+  </svg>
+  <small>Addystack　/</small><strong></strong><time></time>
+</header>
+<main><canvas aria-hidden="true" width="1080" height="440"></canvas>
+  <div><b></b><h1></h1><p></p><button></button></div>
+</main>
+<nav aria-label="Project details">
+  <button>Open work <span></span></button><button>Changes</button><button>Checks</button>
+</nav>
+<section></section><section hidden></section><section hidden></section>
+<footer><details><summary>Project details</summary></details>Recorded · live checks skipped</footer>
+<script>
+"use strict";
+// shared links
+const find = selector => document.querySelector(selector);
+const data = JSON.parse(find("#status-data").textContent);
+const [work,changes,checks] = document.querySelectorAll("section");
+const tabs = [...document.querySelectorAll("nav button")];
+function select(index) {
+  tabs.forEach((tab,i) => {
+    tab.setAttribute("aria-pressed",i === index);
+    [work,changes,checks][i].hidden = i !== index;
+  });
+}
+tabs.forEach((tab,i) => tab.onclick = () => select(i));
+select(0);
+
+function row(title,...lines) {
+  return el("article",{},title,lines.filter(Boolean).map(line => el("p",{},rich(line))));
+}
+function fold(title,subtitle,count,icon,color,...rows) {
+  return el("details",{},el("summary",{},
+    el("i",{"aria-hidden":true,style:"color:var(--"+color+")"},icon),
+    el("span",{},el("b",{},title),el("small",{},subtitle)),el("small",{},count)),...rows);
+}
+const labels = {
+  held:["On hold","Ⅱ","gold"], blocked:["Blocked","!","gold"], unknown:["Status unknown","?","gold"],
+  waiting:["Waiting","◷","iris"], running:["In progress","◴","blue"], queued:["Up next","→","iris"],
+  pending:["Awaiting results","◷","blue"], delivered:["Delivered","✓","green"],
+  integrated:["Integrated","✓","green"], history:["Past work","↶","iris"]
+};
+function labelFor(unit) {
+  const [slug,label] = unit.worker.split(" (");
+  const text = label?.replace(/[)]$/,"") || slug.replace(/^[a-z]+[0-9]+-/i,"").replace(/[-_]/g," ");
+  return text.charAt(0).toUpperCase()+text.slice(1) || unit.worker;
+}
+function worker(unit) {
+  const refs = unit.prs.map(pr => pr.url ? link(pr.name,pr.url) : pr.name+" (repo unknown)");
+  return row(el("b",{},link(unit.worker,unit.thread)," · "+unit.state,refs.flatMap(ref => [" · ",ref])),
+    unit.waits_on,unit.outcome,unit.issue);
+}
+async function draw() {
+  const {queue,modified} = data;
+  find("strong").textContent = data.project || "Project";
+  find("time").title = "Project file last modified";
+  find("time").append(el("small",{},modified ? new Date(modified*1000).toLocaleString("en-GB",
+    {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZoneName:"short"}) : "Date unknown"));
+  find("main").className = data.tone;
+  find("h1").textContent = data.headline;
+  find("main b").textContent = !queue ? "Queue unavailable" : queue.length ?
+    "Needs you · "+queue.length+" waiting" : "No requests queued";
+  if (!queue) work.append(row("Requests unknown",data.queue_unread || "No Queue recorded."));
+  else if (queue.length) work.append(fold("Needs you","Reply in chat · first up #"+queue[0].id,queue.length,"?","gold",
+    queue.map(q => row(el("b",{},"#"+q.id+" · "+q.kind+" · ",rich(q.name)),q.source,q.since,q.batch))));
+  if (data.unread_rows.length) work.append(row("Unread workers",...data.unread_rows));
+  if (data.packed) {
+    const bytes = Uint8Array.from(atob(data.packed),c => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    Object.assign(data,await new Response(stream).json());
+  }
+  const open = data.groups.filter(g => g.state !== "history");
+  const units = open.flatMap(g => g.units);
+  const pulls = new Set(units.flatMap(u => u.prs.map(p => p.url)).filter(Boolean));
+  find("nav span").textContent = units.length;
+  const summary = open.map(g => g.units.length+" "+labels[g.state][0].toLowerCase());
+  if (data.unread_rows.length) summary.unshift(data.unread_rows.length+" unread");
+  if (queue && !queue.length && !data.unread_rows.length && open.length) {
+    const first = open[0];
+    const subject = labelFor(first.units[0]);
+    if (subject.length <= 32 && first.units.length === 1 && ["running","delivered","integrated"].includes(first.state)) {
+      find("h1").textContent = subject+" "+labels[first.state][0].toLowerCase();
+      summary.shift();
+    }
+  }
+  if (pulls.size) summary.push(pulls.size+" linked PR"+(pulls.size===1?"":"s"));
+  find("main p").textContent = summary.join(" · ") ||
+    (queue?.length ? "See the request in chat." : queue ? "See recorded changes and checks." : "Requests may be missing.");
+  for (const g of data.groups) {
+    const [title,icon,color] = labels[g.state];
+    const names = g.units.slice(0,3).map(labelFor).join(", ");
+    const count = g.units.length+(g.earlier||0);
+    let description = names+(g.units.length>3?" …":"");
+    if (["blocked","held","waiting"].includes(g.state)) {
+      const first = g.units[0];
+      const restriction = first.outcome?.startsWith("held · ") || first.outcome?.startsWith("technical · ");
+      const wait = restriction ? first.outcome : first.waits_on;
+      if (wait) description = labelFor(first)+" · "+wait;
+    }
+    const folder = fold(title,description,count,icon,color,g.units.map(worker),
+      g.earlier ? row(g.earlier+" more in project.md") : null);
+    (g.state==="history"?changes:work).append(folder);
+    for (const unit of g.units) {
+      if (unit.outcome || ["blocked","unknown","held"].includes(g.state)) checks.append(worker(unit));
+    }
+  }
+  if (!work.children.length) work.append(row("No open tasks recorded"));
+  if (data.decisions.length) changes.prepend(el("div",{},data.decisions.slice().reverse().map(d =>
+    row(rich(d.replace(/^- /,""))))));
+  changes.append(row(data.decisions_earlier ? data.decisions_earlier+" earlier decisions in project.md" :
+    data.decisions.length ? "Latest recorded decisions first" : "No decisions recorded"));
+  checks.prepend(row("Recorded outcomes",checks.children.length ? "" : "No outcomes recorded."));
+  checks.append(row("Live checks skipped","Use status --json for current threads, PRs and checks."));
+  find("footer details").append(row(data.project,data.goal,...data.phases));
+  const button = find("main button");
+  const target = work.querySelector("details");
+  button.textContent = queue?.length ? "View requests　›" : target ? "Show details　›" : "See changes　›";
+  button.onclick = () => {
+    select(target ? 0 : 1);
+    if (target) target.open = true;
+    (target?.firstChild || tabs[1]).focus();
+  };
+}
+draw().catch(() => work.append(row("Details unreadable. Check status --json.")));
+
+// Draw only the selected landscape. Two samples per pixel keep the ridges sharp.
+function landscape() {
+  const palettes = {
+    quiet:"569998 badbc2 ffecb4 fff4c6 b0c8ab 7aa798 4b8c81 2a6a67 175456 103d43 072c34 91bcae 327478",
+    run:"353e90 92b3e8 f8ced6 fef1e3 c1badc 909bcc 717dba 565993 3f4783 29305c 151d40 92b1dd 383e78",
+    ask:"b27174 fcbb87 ffdf94 fff2c5 f8ba82 dd9470 b67462 915960 663f55 452c46 2c223c f0b185 974f59"
+  };
+  const colors = palettes[data.tone].split(" ").map(rgb => "#"+rgb);
+  const ctx = find("canvas").getContext("2d");
+  ctx.setTransform(2,0,0,2,0,0);
+  let seed = 71;
+  const rand = () => (seed = seed*16807%2147483647)/2147483647;
+  const mobile = matchMedia("(max-width:540px)").matches;
+  const sun = mobile ? 436 : 383;
+  function paint(color) { ctx.fillStyle = colors[color] }
+  function band(y,h,a,b,c) {
+    const gradient = ctx.createLinearGradient(0,y,0,y+h);
+    gradient.addColorStop(0,colors[a]);
+    gradient.addColorStop(.58,colors[b]);
+    gradient.addColorStop(1,colors[c]);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0,y,540,h);
+  }
+  function ridge(color,trees,base,points) {
+    paint(color);
+    ctx.beginPath();
+    ctx.moveTo(points[0],base);
+    for (let i=0;i<points.length-2;i+=2) {
+      const [x,y,u,v] = points.slice(i);
+      for (let k=x;k<u;k+=2) {
+        const z = y+(v-y)*(k-x)/(u-x)+Math.sin(k/5)*.8+Math.sin(k/1.9)*.5+rand()*1.75;
+        ctx.lineTo(k,z);
+        if (trees && rand()>.23) {
+          ctx.lineTo(k+1,z-trees*(.14+.86*rand()));
+          ctx.lineTo(k+2,z);
+        }
+      }
+    }
+    ctx.lineTo(points.at(-2),base);
+    ctx.fill();
+  }
+  band(0,149,matchMedia("(prefers-color-scheme:dark)").matches?8:0,1,2);
+  paint(3);
+  ctx.shadowColor = colors[3];
+  ctx.shadowBlur = 90;
+  ctx.beginPath();
+  ctx.arc(sun,85,28,0,Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  for (let j=0;j<37;j++) {
+    ctx.globalAlpha = .09+.18*rand();
+    ctx.fillRect(rand()*540,18+rand()*84,6+rand()*80,1);
+  }
+  ctx.globalAlpha = 1;
+  ridge(4,0,149,[0,38,144,65,234,48,289,83,304,75,353,100,379,106,396,99,416,103,450,81,487,66,540,52]);
+  ridge(5,0,149,[0,74,190,53,230,79,255,73,308,101,346,107,376,122,420,126,540,115]);
+  ridge(6,3,149,[194,139,302,119,321,121,371,110,411,112,452,92,474,91,502,76,540,64]);
+  ridge(7,3,148,[0,42,115,60,171,97,208,82,257,113,298,118,388,145]);
+  ridge(8,5,149,[357,148,405,131,432,129,465,110,495,104,540,73]);
+  band(147,73,11,12,9);
+  for (let j=0;j<320;j++) {
+    paint(rand()>.44?1:7);
+    ctx.globalAlpha = .3*rand();
+    ctx.fillRect(rand()*540,148+rand()*68,rand()*24+1,.65);
+  }
+  paint(3);
+  for (let k=0;k<81;k++) {
+    ctx.globalAlpha = .14+rand()*.68;
+    ctx.fillRect(sun+(rand()-.5)*(48-k*.24),147+rand()*48,1+rand()*16,.85);
+  }
+  ctx.globalAlpha = 1;
+  ridge(8,5,161,[0,115,182,132,234,129,309,153,337,159]);
+  ridge(9,9,169,[413,168,462,155,478,144,521,132,540,124]);
+  ridge(9,9,193,[0,78,118,126,157,117,234,161,269,174,302,187,322,192]);
+  ridge(10,6,224,[0,115,172,136,222,184,325,209,395,217,465,185,491,176,540,153]);
+  const pine = new Path2D("M-1 0v-14h-17l10-17h-7l10-18h-6l7-15h-4l8-36 8 36H4l8 15H6l10 18H9l10 17H2V0z");
+  function tree(x,y,h) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(h/100,h/100);
+    ctx.fill(pine);
+    ctx.restore();
+  }
+  for (let n=0;n<28;n++) {
+    const x = 456+rand()*96;
+    tree(x,207-(x-456)*.38,(x-445)*(.05+.56*rand()));
+  }
+  tree(507,183,74);
+  tree(488,190,43);
+  tree(532,175,84);
+  ctx.translate(sun-383,0);
+  ctx.fill(new Path2D("M348 172h23l-4 3h-15Z"));
+  paint(3);
+  ctx.fill(new Path2D("M359 150v20h-9ZM361 155l8 15h-8Z"));
+  ctx.strokeStyle = colors[9];
+  ctx.lineWidth = 1.45;
+  ctx.stroke(new Path2D("M419 54q6-1 8 3 2-6 7-7m8 15q3-1 6 1 1-3 5-4m-54-24q4 0 6 2 2-4 5-5"));
+}
+landscape();
+</script>
+</body>
+</html>
