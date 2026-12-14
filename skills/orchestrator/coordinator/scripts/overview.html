@@ -3,313 +3,275 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Project overview</title>
+<title>Project map</title>
 <style>
 :root {
   color-scheme:light dark;
-  --ink:var(--foreground,CanvasText);
   --paper:var(--background,Canvas);
-  --soft:color-mix(in oklch,var(--ink) 70%,var(--paper));
-  --rule:color-mix(in oklch,var(--ink) 22%,var(--paper));
-  --green:light-dark(oklch(41% .1 165),oklch(83% .12 167));
-  --blue:light-dark(oklch(44% .15 249),oklch(81% .11 239));
-  --gold:light-dark(oklch(45% .13 52),oklch(84% .14 72));
-  --iris:light-dark(oklch(49% .18 294),oklch(78% .13 294));
+  --ink:var(--foreground,CanvasText);
+  --gray:color-mix(in oklch,var(--ink) 70%,var(--paper));
+  --rule:color-mix(in oklch,var(--ink) 19%,var(--paper));
+  --jade:light-dark(oklch(44% .11 166),oklch(82% .142 168));
+  --blue:light-dark(oklch(51% .219 263),oklch(76% .135 254));
+  --plum:light-dark(oklch(51% .176 301),oklch(79% .127 298));
+  --ochre:light-dark(oklch(48% .13 48),oklch(80% .144 65));
+  font:15px/1.48 var(--font-sans,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif);
   color:var(--ink);
-  font:14px/1.45 var(--font-sans,system-ui,sans-serif);
-  overflow-wrap:break-word;
+  overflow-wrap:anywhere;
+  -webkit-font-smoothing:antialiased;
 }
-* {box-sizing:border-box;min-inline-size:0}
-body,h1,p {margin:0}
-button,summary,a {cursor:pointer;color:inherit;touch-action:manipulation}
-button {border:0;background:none;padding:0;font:inherit;font-weight:570}
-a {color:var(--blue);text-underline-offset:3px}
-:is(button,summary,a):focus-visible {outline:2px solid var(--blue);outline-offset:1px}
-:is(button,summary,a):active {opacity:.65}
+* { box-sizing:border-box; min-inline-size:0 }
+body,figure,p { margin:0 }
+body { container-type:inline-size }
+header,header span,summary { display:flex; align-items:center }
+header,#record summary { justify-content:space-between; gap:12px; font-size:clamp(12px,2vw,13px) }
+header { padding-block-start:8px; font-weight:600; letter-spacing:-.02em }
+header span { gap:8px }
+header svg { inline-size:26px; flex:none }
+#attention { color:var(--jade); text-align:end }
+.ask #attention { color:var(--ochre) }
+h1 {
+  font:400 clamp(1.95rem,1rem + 4.3vw,3.15rem)/1.04 "Iowan Old Style",Baskerville,"Times New Roman",serif;
+  letter-spacing:-.047em;
+  display:-webkit-box;
+  -webkit-line-clamp:4;
+  -webkit-box-orient:vertical;
+  overflow:clip;
+  text-wrap:balance;
+  margin-block:22px 9px;
+}
+p { color:var(--gray); letter-spacing:-.012em; text-wrap:pretty }
+figure {
+  --start:clamp(7rem,21cqi,10rem);
+  --now:44%;
+  position:relative;
+  isolation:isolate;
+  margin-block:21px 8px;
+  padding-block-start:25px;
+}
+figure:before,figure:after { content:""; position:absolute; z-index:-1 }
+figure:before {
+  inset-block:21px 12px;
+  inset-inline-start:var(--now);
+  inline-size:1px;
+  background:repeating-linear-gradient(var(--rule) 0 3px,transparent 3px 7px);
+}
+figure:after {
+  inset-block:10px 0;
+  inset-inline:var(--start) 0;
+  background-image:radial-gradient(var(--rule) .65px,transparent .78px);
+  background-size:14px 14px;
+  opacity:.37;
+  mask-image:linear-gradient(to right,transparent,black 16%,black 84%,transparent);
+}
+figcaption {
+  position:absolute;
+  inset-block-start:0;
+  inset-inline-start:var(--now);
+  translate:-50% 0;
+  font:550 10.5px/1.2 var(--font-mono,ui-monospace,Menlo,monospace);
+  letter-spacing:.1em;
+  color:var(--gray);
+}
+summary,button,a { cursor:pointer; touch-action:manipulation }
+summary { min-block-size:44px; list-style:none }
+summary::-webkit-details-marker { display:none }
+figure summary {
+  position:relative;
+  min-block-size:61px;
+  padding-block:6px;
+  font-size:clamp(.84rem,.72rem + .46vw,.965rem);
+  letter-spacing:-.015em;
+  font-weight:590;
+}
+summary:after { content:"+"; margin-inline-start:auto; color:var(--gray); font:16px monospace }
+[open] summary:after { content:"−" }
+[open] summary,.askline .stage b { color:var(--c) }
+.name,.stage span { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:clip }
+.name { inline-size:var(--start); padding-inline-end:7px; flex:none }
+.strands { inline-size:calc(var(--now) - var(--start)); block-size:49px; flex:none; color:var(--c) }
+.dot {
+  position:absolute;
+  inset-inline-start:var(--now);
+  translate:-50% 0;
+  display:grid;
+  place-items:center;
+  inline-size:20px;
+  block-size:20px;
+  border-radius:50%;
+  font:700 14px/1 sans-serif;
+  color:var(--paper);
+  background:var(--c);
+  box-shadow:0 0 0 4px var(--paper);
+}
+.running .dot {
+  border:4px solid var(--paper);
+  box-shadow:0 0 0 2px var(--c),0 0 0 7px color-mix(in oklch,var(--c) 12%,transparent);
+}
+.stage { display:flex; align-items:baseline; gap:7px; padding-inline:22px 6px }
+.stage b { font-weight:570; flex:none; max-inline-size:100% }
+.stage span { color:var(--gray); font-weight:430 }
+section { position:relative; background:var(--paper); padding-block:5px 12px; font-size:14px }
+article { padding-block:6px; white-space:pre-line }
+a { color:var(--c); text-underline-offset:.2em }
+button {
+  float:inline-end;
+  background:none;
+  color:var(--gray);
+  border:0;
+  font:22px/1 sans-serif;
+  inline-size:44px;
+  block-size:44px;
+}
+#record { --c:var(--plum) }
+#record summary { color:var(--gray); font-size:12px }
+#record summary:after { margin-inline-start:0 }
+time { flex:1 }
+:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+:is(summary,button,a):active { opacity:.68 }
 @media (hover:hover) and (pointer:fine) {
-  summary:hover,button:hover,a:hover {background:color-mix(in oklch,var(--ink) 7%,transparent)}
+  :is(summary,button,a):hover { color:var(--c,var(--blue)) }
 }
-header,nav,summary,footer {display:flex;align-items:center;gap:10px}
-header {padding-block:6px 17px;font-size:15px;letter-spacing:-.02em}
-svg {color:var(--iris);block-size:1.9cap;flex:none}
-small,footer,article p {color:var(--soft);font-size:12.5px}
-time,summary>small {margin-inline-start:auto;flex:none;font-variant-numeric:tabular-nums}
-main {
-  --h:166;--accent:var(--green);
-  position:relative;isolation:isolate;overflow:clip;
-  border-radius:calc(var(--radius,11px) + 7px);
-  padding:clamp(17px,8px + 2.5vw,26px);
-  background:light-dark(oklch(96% .023 var(--h)),oklch(23% .029 var(--h)));
-  box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--accent) 22%,transparent);
-}
-.run {--h:264;--accent:var(--blue)}
-.ask {--h:65;--accent:var(--gold)}
-canvas {
-  position:absolute;inset-block:0;inset-inline-end:0;z-index:-1;
-  inline-size:min(65%,510px);block-size:100%;object-fit:cover;object-position:right;
-  mask-image:linear-gradient(to right,transparent,oklch(0% 0 none/.08) 14%,black 58%);
-}
-main div {max-inline-size:60%}
-main b {color:var(--accent);font-size:12px}
-main b::before {content:"✓";margin-inline-end:6px}
-.ask b::before {content:"◇"}
-.run b::before {content:"◷"}
-time::before {content:"Updated ";color:var(--soft);font-size:12px}
-h1 {font-size:clamp(23px,15px + 2.3vw,32px);line-height:1.12;letter-spacing:-.045em;
-    font-weight:650;text-wrap:balance;margin-block:8px 6px}
-main p {font-size:13px;text-wrap:pretty}
-main button {
-  margin-block-start:17px;padding-inline:12px;min-block-size:36px;font-size:12.5px;
-  border-radius:9px;border:1px solid var(--rule);background:color-mix(in oklch,var(--paper) 50%,transparent);
-}
-nav {margin-block-start:10px;border-block-end:1px solid var(--rule);gap:clamp(13px,3vw,22px)}
-nav button {min-block-size:44px;font-size:13px;color:var(--soft);border-block-end:2px solid transparent}
-nav button:focus-visible {outline-offset:-3px}
-[aria-pressed=true] {border-color:currentColor;color:var(--ink)}
-nav span,i {background:color-mix(in oklch,currentColor 14%,transparent);border-radius:5px}
-nav span {font-size:12px;padding:1px 5px}
-summary {list-style:none;padding-block:10px;min-block-size:62px;border-radius:7px}
-summary::-webkit-details-marker {display:none}
-summary::after {content:"⌄";color:var(--soft)}
-[open]>summary::after {rotate:180deg}
-summary small {display:block}
-summary span small {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:clip}
-i {font:600 17px system-ui;display:grid;place-items:center;flex:none;inline-size:2em;block-size:2em;border-radius:10px}
-details+details,article+article,footer {border-block-start:1px solid var(--rule)}
-article,section>p {padding-block:10px;font-size:13px}
-article p {white-space:pre-wrap;margin-block-start:3px}
-details article {margin-inline-start:44px}
-footer {justify-content:space-between;font-size:12px;flex-wrap:wrap}
-footer summary {min-block-size:36px}
-@media(max-width:540px) {
-  main div {max-inline-size:76%}
-  time::before {content:""}
-  time {flex:0 1 auto;min-inline-size:8em;text-align:end}
-  main p {max-inline-size:23ch}
-  canvas {inline-size:96%;mask-image:linear-gradient(103deg,transparent 28%,oklch(0% 0 none/.09) 57%,black 92%)}
-  details article {margin-inline-start:4px}
-  header>small {display:none}
-  header {font-size:14px}
-  i {font-size:15px}
+@container(max-width:520px) {
+  figure { --start:25% }
+  header svg { inline-size:21px }
+  .stage { display:grid; gap:0; line-height:1.35; padding-inline-start:18px }
+  .stage span { font-size:12px }
 }
 </style>
 <body>
 <script type="application/json" id="status-data">null</script>
 <header>
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M12 1 23 7 12 13 1 7Z"/><path d="M1 12l3-2 8 4 8-4 3 2-11 6Z" opacity=".72"/>
-    <path d="M1 17l3-2 8 4 8-4 3 2-11 6Z" opacity=".46"/>
-  </svg>
-  <small>Addystack　/</small><strong></strong><time></time>
+  <span><svg viewBox="0 0 30 20" fill="none" stroke-width="2.7" stroke-linecap="round" aria-hidden="true">
+    <path d="M2 3h7c6 0 6 7 12 7h7" stroke="var(--blue)"/>
+    <path d="M2 17h7c6 0 6-7 12-7h7" stroke="var(--jade)"/>
+    <path d="M2 10h26" stroke="var(--plum)"/>
+  </svg><strong></strong></span>
+  <span id="attention"></span>
 </header>
-<main><canvas aria-hidden="true" width="1080" height="440"></canvas>
-  <div><b></b><h1></h1><p></p><button></button></div>
-</main>
-<nav aria-label="Project details">
-  <button>Open work <span></span></button><button>Changes</button><button>Checks</button>
-</nav>
-<section></section><section hidden></section><section hidden></section>
-<footer><details><summary>Project details</summary></details>Recorded · live checks skipped</footer>
+<h1></h1>
+<p></p>
+<figure aria-label="Project map" hidden><figcaption>NOW</figcaption></figure>
+<details id="record" name="map">
+  <summary><time></time>Project record</summary>
+</details>
 <script>
 "use strict";
 // shared links
 const find = selector => document.querySelector(selector);
 const data = JSON.parse(find("#status-data").textContent);
-const [work,changes,checks] = document.querySelectorAll("section");
-const tabs = [...document.querySelectorAll("nav button")];
-function select(index) {
-  tabs.forEach((tab,i) => {
-    tab.setAttribute("aria-pressed",i === index);
-    [work,changes,checks][i].hidden = i !== index;
-  });
-}
-tabs.forEach((tab,i) => tab.onclick = () => select(i));
-select(0);
+const map = find("figure");
+const labels = {
+  held:["On hold","Ⅱ","ochre"], blocked:["Blocked","!","ochre"], unknown:["Unknown","?","ochre"],
+  waiting:["Waiting","…","plum"], running:["In progress","","blue"], queued:["Queued","→","blue"],
+  pending:["Awaiting results","…","blue"], delivered:["Delivered","✓","jade"],
+  integrated:["Integrated","✓","jade"], history:["Past work","↶","plum"]
+};
 
 function row(title,...lines) {
   return el("article",{},title,lines.filter(Boolean).map(line => el("p",{},rich(line))));
 }
-function fold(title,subtitle,count,icon,color,...rows) {
-  return el("details",{},el("summary",{},
-    el("i",{"aria-hidden":true,style:"color:var(--"+color+")"},icon),
-    el("span",{},el("b",{},title),el("small",{},subtitle)),el("small",{},count)),...rows);
-}
-const labels = {
-  held:["On hold","Ⅱ","gold"], blocked:["Blocked","!","gold"], unknown:["Status unknown","?","gold"],
-  waiting:["Waiting","◷","iris"], running:["In progress","◴","blue"], queued:["Up next","→","iris"],
-  pending:["Awaiting results","◷","blue"], delivered:["Delivered","✓","green"],
-  integrated:["Integrated","✓","green"], history:["Past work","↶","iris"]
-};
 function worker(unit) {
   const refs = unit.prs.map(pr => pr.url ? link(pr.name,pr.url) : pr.name+" (repo unknown)");
   return row(el("b",{},link(unit.worker,unit.thread)," · "+unit.state,refs.flatMap(ref => [" · ",ref])),
     unit.waits_on,unit.outcome,unit.issue);
 }
+function closeLine(line) {
+  line.open = false;
+  line.querySelector("summary").focus();
+}
+document.addEventListener("keydown",event => {
+  const line = find("details[open]");
+  if (line && event.key === "Escape") closeLine(line);
+});
+
+function strands(count) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns,"svg");
+  svg.setAttribute("class","strands");
+  svg.setAttribute("viewBox","0 0 100 64");
+  svg.setAttribute("preserveAspectRatio","none");
+  svg.setAttribute("aria-hidden","true");
+  // A single band for large groups. The label always gives the actual count.
+  const n = count > 8 ? 1 : count;
+  for (let i=0;i<n;i++) {
+    const y = n===1 ? 32 : 32 + (i-(n-1)/2)*Math.min(25,52/(n-1));
+    const path = document.createElementNS(ns,"path");
+    path.setAttribute("d","M0 "+y+" H14 C52 "+y+" 50 32 88 32 H100");
+    path.setAttribute("fill","none");
+    path.setAttribute("stroke","currentColor");
+    path.setAttribute("stroke-width",count>8?6:count>3?2:3.5);
+    path.setAttribute("opacity",n>3 ? .5+.45*i/(n-1) : .9);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function line(name,count,[state,icon,color],note,rows) {
+  const close = el("button",{"aria-label":"Close details"},"×");
+  const marker = el("span",{class:"dot","aria-hidden":true},icon);
+  const title = el("summary",{},el("span",{class:"name"},name),strands(count),marker,
+    el("span",{class:"stage"},el("b",{},state),note && el("span",{},note)));
+  const item = el("details",{name:"map",style:"--c:var(--"+color+")"},title,el("section",{},close,rows));
+  if (!icon) item.className = "running";
+  if (color==="ochre") item.className = "askline";
+  close.onclick = () => closeLine(item);
+  map.append(item);
+  map.hidden = false;
+}
+
 async function draw() {
-  const {queue,modified} = data;
+  const {queue,modified,headline} = data;
+  document.body.className = data.tone;
   find("strong").textContent = data.project || "Project";
+  find("#attention").textContent = !queue ? "Queue unknown" : queue.length ?
+    queue.length+" waiting for you" : (data.tone==="ask" ? "No requests queued" : "✓ No requests queued");
+  const at = headline.lastIndexOf(" ")+1;
+  find("h1").append(headline.slice(0,at),el("em",{},headline.slice(at)));
   find("time").title = "Project file last modified";
-  find("time").append(el("small",{},modified ? new Date(modified*1000).toLocaleString("en-GB",
-    {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZoneName:"short"}) : "Date unknown"));
-  find("main").className = data.tone;
-  find("h1").textContent = data.headline;
-  find("main b").textContent = !queue ? "Queue unavailable" : queue.length ?
-    "Needs you · "+queue.length+" waiting" : "No requests queued";
-  if (!queue) work.append(row("Requests unknown",data.queue_unread || "No Queue recorded."));
-  else if (queue.length) work.append(fold("Needs you","Reply in chat · first up #"+queue[0].id,queue.length,"?","gold",
-    queue.map(q => row(el("b",{},"#"+q.id+" · "+q.kind+" · ",rich(q.name)),q.source,q.since,q.batch))));
-  if (data.unread_rows.length) work.append(row("Unread workers",...data.unread_rows));
+  find("time").textContent = (modified != null ? "Edited "+new Date(modified*1000).toLocaleString("en-GB",
+    {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "Date unknown")+" · Live checks skipped";
+  if (!queue) line("Requests",1,labels.unknown,"Check the queue",[row(data.queue_unread || "No Queue recorded.")]);
+  else if (queue.length) line("Requests",queue.length,["Reply in chat","?","ochre"],"#"+queue[0].id+" first",
+    queue.map(q => row(el("b",{},"#"+q.id+" · "+q.kind+" · ",rich(q.name)),q.source,q.since,q.batch)));
+  if (data.unread_rows.length) line("Workers",data.unread_rows.length,labels.unknown,data.unread_rows.length+" unread",
+    data.unread_rows.map(name => row(name)));
+  const record = find("#record");
+  record.append(row(data.project,data.goal),row("Live checks skipped","Use status --json for current threads, PRs and checks."));
   if (data.packed) {
     const bytes = Uint8Array.from(atob(data.packed),c => c.charCodeAt(0));
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
     Object.assign(data,await new Response(stream).json());
   }
   const open = data.groups.filter(g => g.state !== "history");
-  const units = open.flatMap(g => g.units);
-  const pulls = new Set(units.flatMap(u => u.prs.map(p => p.url)).filter(Boolean));
-  find("nav span").textContent = units.length;
+  const pulls = new Set(open.flatMap(g => g.units.flatMap(u => u.prs.map(p => p.url))).filter(Boolean));
   const summary = open.filter(g => g.state !== data.featured)
     .map(g => g.units.length+" "+labels[g.state][0].toLowerCase());
-  if (data.unread_rows.length) summary.unshift(data.unread_rows.length+" unread");
+  if (queue?.length) summary.unshift("Reply to #"+queue[0].id+" in chat");
+  if (!queue) summary.unshift("Requests may be missing");
+  if (data.unread_rows.length) summary.push("Unread worker records");
   if (pulls.size) summary.push(pulls.size+" linked PR"+(pulls.size===1?"":"s"));
-  find("main p").textContent = summary.join(" · ") ||
-    (queue?.length ? "See the request in chat." : queue ? "See recorded changes and checks." : "Requests may be missing.");
+  find("body>p").textContent = summary.join(" · ") ||
+    (open.length ? "Select a line for details." : "See the project record for details.");
   for (const g of data.groups) {
-    const [title,icon,color] = labels[g.state];
-    const names = g.names.join(", ");
     const count = g.units.length+(g.earlier||0);
-    let description = names+(g.units.length>3?" …":"");
-    if (["blocked","unknown","held","waiting"].includes(g.state)) {
-      const first = g.units[0];
-      const restriction = first.outcome?.startsWith("held · ") || first.outcome?.startsWith("technical · ");
-      const wait = restriction ? first.outcome : first.waits_on;
-      if (wait) description = g.names[0]+" · "+wait.replace(/^(held|technical) · /,"").replace(/ [(]D[a-f0-9]{12}[)]$/,"");
-    }
-    const folder = fold(title,description,count,icon,color,g.units.map(worker),
-      g.earlier ? row(g.earlier+" more in project.md") : null);
-    (g.state==="history"?changes:work).append(folder);
-    for (const unit of g.units) {
-      if (unit.outcome || ["blocked","unknown","held"].includes(g.state)) checks.append(worker(unit));
-    }
-  }
-  if (!work.children.length) work.append(row("No open tasks recorded"));
-  if (data.decisions.length) changes.prepend(el("div",{},data.decisions.slice().reverse().map(d =>
-    row(rich(d.replace(/^- /,""))))));
-  changes.append(row(data.decisions_earlier ? data.decisions_earlier+" earlier decisions in project.md" :
-    data.decisions.length ? "Latest recorded decisions first" : "No decisions recorded"));
-  checks.prepend(row("Recorded outcomes",checks.children.length ? "" : "No outcomes recorded."));
-  checks.append(row("Live checks skipped","Use status --json for current threads, PRs and checks."));
-  find("footer details").append(row(data.project,data.goal,...data.phases));
-  const button = find("main button");
-  const target = work.querySelector("details");
-  button.textContent = queue?.length ? "View requests　›" : target ? "Show details　›" : "See changes　›";
-  button.onclick = () => {
-    select(target ? 0 : 1);
-    if (target) target.open = true;
-    (target?.firstChild || tabs[1]).focus();
-  };
-}
-draw().catch(() => work.append(row("Details unreadable. Check status --json.")));
-
-// Draw only the selected landscape. Two samples per pixel keep the ridges sharp.
-function landscape() {
-  const palettes = {
-    quiet:"569998 badbc2 ffecb4 fff4c6 b0c8ab 7aa798 4b8c81 2a6a67 175456 103d43 072c34 91bcae 327478",
-    run:"353e90 92b3e8 f8ced6 fef1e3 c1badc 909bcc 717dba 565993 3f4783 29305c 151d40 92b1dd 383e78",
-    ask:"b27174 fcbb87 ffdf94 fff2c5 f8ba82 dd9470 b67462 915960 663f55 452c46 2c223c f0b185 974f59"
-  };
-  const colors = palettes[data.tone].split(" ").map(rgb => "#"+rgb);
-  const ctx = find("canvas").getContext("2d");
-  ctx.setTransform(2,0,0,2,0,0);
-  let seed = 71;
-  const rand = () => (seed = seed*16807%2147483647)/2147483647;
-  const mobile = matchMedia("(max-width:540px)").matches;
-  const sun = mobile ? 436 : 383;
-  function paint(color) { ctx.fillStyle = colors[color] }
-  function band(y,h,a,b,c) {
-    const gradient = ctx.createLinearGradient(0,y,0,y+h);
-    gradient.addColorStop(0,colors[a]);
-    gradient.addColorStop(.58,colors[b]);
-    gradient.addColorStop(1,colors[c]);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0,y,540,h);
-  }
-  function ridge(color,trees,base,points) {
-    paint(color);
-    ctx.beginPath();
-    ctx.moveTo(points[0],base);
-    for (let i=0;i<points.length-2;i+=2) {
-      const [x,y,u,v] = points.slice(i);
-      for (let k=x;k<u;k+=2) {
-        const z = y+(v-y)*(k-x)/(u-x)+Math.sin(k/5)*.8+Math.sin(k/1.9)*.5+rand()*1.75;
-        ctx.lineTo(k,z);
-        if (trees && rand()>.23) {
-          ctx.lineTo(k+1,z-trees*(.14+.86*rand()));
-          ctx.lineTo(k+2,z);
-        }
+    const first = g.units[0];
+    const name = count===1 && first ? g.names[0] : count+(count===1?" task":" tasks");
+    let note = count>1 && g.state!=="history" ? g.names.join(", ")+(count>3?" …":"") : "";
+    if (first && (["blocked","unknown","held"].includes(g.state) || (count===1 && first.waits_on))) {
+      const restriction = /^(held|technical) · /.test(first.outcome) ? first.outcome : first.waits_on;
+      if (restriction) {
+        const text = restriction.replace(/^(held|technical) · /,"").replace(/ [(]D[a-f0-9]{12}[)]$/,"");
+        note = count>1 ? g.names[0]+" · "+text : text;
       }
     }
-    ctx.lineTo(points.at(-2),base);
-    ctx.fill();
+    line(name,count,labels[g.state],note,[...g.units.map(worker),g.earlier ? row(g.earlier+" more in project.md") : null]);
   }
-  band(0,149,matchMedia("(prefers-color-scheme:dark)").matches?8:0,1,2);
-  paint(3);
-  ctx.shadowColor = colors[3];
-  ctx.shadowBlur = 90;
-  ctx.beginPath();
-  ctx.arc(sun,85,28,0,Math.PI*2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  for (let j=0;j<37;j++) {
-    ctx.globalAlpha = .09+.18*rand();
-    ctx.fillRect(rand()*540,18+rand()*84,6+rand()*80,1);
-  }
-  ctx.globalAlpha = 1;
-  ridge(4,0,149,[0,38,144,65,234,48,289,83,304,75,353,100,379,106,396,99,416,103,450,81,487,66,540,52]);
-  ridge(5,0,149,[0,74,190,53,230,79,255,73,308,101,346,107,376,122,420,126,540,115]);
-  ridge(6,3,149,[194,139,302,119,321,121,371,110,411,112,452,92,474,91,502,76,540,64]);
-  ridge(7,3,148,[0,42,115,60,171,97,208,82,257,113,298,118,388,145]);
-  ridge(8,5,149,[357,148,405,131,432,129,465,110,495,104,540,73]);
-  band(147,73,11,12,9);
-  for (let j=0;j<320;j++) {
-    paint(rand()>.44?1:7);
-    ctx.globalAlpha = .3*rand();
-    ctx.fillRect(rand()*540,148+rand()*68,rand()*24+1,.65);
-  }
-  paint(3);
-  for (let k=0;k<81;k++) {
-    ctx.globalAlpha = .14+rand()*.68;
-    ctx.fillRect(sun+(rand()-.5)*(48-k*.24),147+rand()*48,1+rand()*16,.85);
-  }
-  ctx.globalAlpha = 1;
-  ridge(8,5,161,[0,115,182,132,234,129,309,153,337,159]);
-  ridge(9,9,169,[413,168,462,155,478,144,521,132,540,124]);
-  ridge(9,9,193,[0,78,118,126,157,117,234,161,269,174,302,187,322,192]);
-  ridge(10,6,224,[0,115,172,136,222,184,325,209,395,217,465,185,491,176,540,153]);
-  const pine = new Path2D("M-1 0v-14h-17l10-17h-7l10-18h-6l7-15h-4l8-36 8 36H4l8 15H6l10 18H9l10 17H2V0z");
-  function tree(x,y,h) {
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.scale(h/100,h/100);
-    ctx.fill(pine);
-    ctx.restore();
-  }
-  for (let n=0;n<28;n++) {
-    const x = 456+rand()*96;
-    tree(x,207-(x-456)*.38,(x-445)*(.05+.56*rand()));
-  }
-  tree(507,183,74);
-  tree(488,190,43);
-  tree(532,175,84);
-  ctx.translate(sun-383,0);
-  ctx.fill(new Path2D("M348 172h23l-4 3h-15Z"));
-  paint(3);
-  ctx.fill(new Path2D("M359 150v20h-9ZM361 155l8 15h-8Z"));
-  ctx.strokeStyle = colors[9];
-  ctx.lineWidth = 1.45;
-  ctx.stroke(new Path2D("M419 54q6-1 8 3 2-6 7-7m8 15q3-1 6 1 1-3 5-4m-54-24q4 0 6 2 2-4 5-5"));
+  if (data.phases.length) record.append(row("Phases",...data.phases));
+  if (data.decisions.length) record.append(row("Recent decisions",...data.decisions.slice().reverse()));
+  if (data.decisions_earlier) record.append(row(data.decisions_earlier+" earlier decisions in project.md"));
 }
-landscape();
+draw().catch(() => { find("body>p").textContent = "Details unreadable. Check status --json."; });
 </script>
 </body>
 </html>
