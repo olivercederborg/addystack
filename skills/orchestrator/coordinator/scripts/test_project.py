@@ -1056,6 +1056,7 @@ class Status(unittest.TestCase):
             (empty.replace("Kind", "Old"), "ask", "Queue unknown"),
             (empty.split("## Workers")[0], "ask", "Some work is unreadable"),
             (empty + "| voice | running |", "run", "Voice in progress"),
+            (empty + "| job23-audio-mix | running |", "run", "Audio mix in progress"),
             (empty + "| w1-test (Playback) | running |", "run", "Playback in progress"),
             (empty + "| voice | running |\n| web | running |", "run", "2 tasks in progress"),
             (empty + "| voice | stuck |", "ask", "Work is blocked"),

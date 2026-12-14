@@ -1421,7 +1421,7 @@ def _work(data: dict) -> list[dict]:
 
 def _label(unit: dict) -> str:
     slug, _, label = unit["worker"].partition(" (")
-    words = re.sub(r"^[a-z][0-9]+-", "", slug, flags=re.I).replace("-", " ").replace("_", " ")
+    words = re.sub(r"^[a-z]+[0-9]+-", "", slug, flags=re.I).replace("-", " ").replace("_", " ")
     text = label.removesuffix(")") or words
     return text[:1].upper() + text[1:] or unit["worker"]
 
