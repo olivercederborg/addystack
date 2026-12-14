@@ -454,8 +454,9 @@ def runs_on(lines, at):
         return False
     if not ENDS_ITEM.match(lines[at + 1]):
         return True
-    indent = lambda line: len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
-    return indent(next((line for line in lines[at + 1:] if line.strip()), "")) > indent(lines[at])
+    # Only spaces and tabs count as blank or as indentation (CommonMark §2.1).
+    indent = lambda line: len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(" "))
+    return indent(next((line for line in lines[at + 1:] if line.strip(" \t")), "")) > indent(lines[at])
 
 
 def offers(reply):
