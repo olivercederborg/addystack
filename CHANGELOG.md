@@ -5,6 +5,12 @@ you had.
 
 ## Unreleased
 
+- **A coordinator forwards a review wake as a babysit run**: on a PR watch wake, the
+  coordinator sent the PR's owner its own steps, such as "push your fixes, then re-run
+  verify-work", and the owner followed them instead of loading babysit. On #209 that
+  pushed before verify-work, which then found a bug after the reviewer approved. The
+  coordinator now sends the wake's text and one line, `Run the babysit skill on this
+  wake.`, so babysit's own order, verifying before the push, decides the run.
 - **Pick each agent role's model in your config**: `roles` names the T3 target for the
   coordinator's project thread, PR owners, writers, and architect's third sketcher, and
   `reviewers.codex` and `reviewers.claude` name each provider's reviewer, beside
