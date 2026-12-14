@@ -44,6 +44,7 @@ p { color:var(--gray); letter-spacing:-.012em; text-wrap:pretty }
 figure {
   --start:clamp(7rem,21cqi,10rem);
   --now:44%;
+  --next:78%;
   position:relative;
   isolation:isolate;
   margin-block:21px 8px;
@@ -64,7 +65,7 @@ figure:after {
   opacity:.37;
   mask-image:linear-gradient(to right,transparent,black 16%,black 84%,transparent);
 }
-figcaption {
+figcaption span {
   position:absolute;
   inset-block-start:0;
   inset-inline-start:var(--now);
@@ -72,6 +73,41 @@ figcaption {
   font:550 10.5px/1.2 var(--font-mono,ui-monospace,Menlo,monospace);
   letter-spacing:.1em;
   color:var(--gray);
+}
+figcaption .next { inset-inline-start:var(--next) }
+.route {
+  position:absolute;
+  inset-inline:var(--now) calc(100% - var(--next));
+  border-block-start:2px dashed color-mix(in oklch,var(--ink) 40%,var(--paper));
+}
+.route:after {
+  content:"";
+  position:absolute;
+  inset-inline-start:100%;
+  translate:-50% -55%;
+  inline-size:14px;
+  block-size:14px;
+  border-radius:50%;
+  border:2px solid var(--gray);
+  background:var(--paper);
+}
+summary:has(.route) { margin-block-end:26px }
+.route b,.route span {
+  position:absolute;
+  inset-block-start:15px;
+  translate:-50% 0;
+  inline-size:96%;
+  text-align:center;
+  line-height:1.2;
+}
+.route b { color:var(--c) }
+.route span {
+  inset-inline-start:100%;
+  color:var(--gray);
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:clip;
 }
 summary,button,a { cursor:pointer; touch-action:manipulation }
 summary { min-block-size:44px; list-style:none }
@@ -151,7 +187,7 @@ time { flex:1 }
 </header>
 <h1></h1>
 <p></p>
-<figure aria-label="Project map" hidden><figcaption>NOW</figcaption></figure>
+<figure aria-label="Project map" hidden><figcaption><span>NOW</span></figcaption></figure>
 <details id="record" name="map">
   <summary><time></time>Project record</summary>
 </details>
@@ -207,17 +243,25 @@ function strands(count) {
   return svg;
 }
 
-function line(name,count,[state,icon,color],note,rows) {
+function line(name,count,[state,icon,color],note,rows,next) {
   const close = el("button",{"aria-label":"Close details"},"×");
   const marker = el("span",{class:"dot","aria-hidden":true},icon);
-  const title = el("summary",{},el("span",{class:"name"},name),strands(count),marker,
-    el("span",{class:"stage"},el("b",{},state),note && el("span",{},note)));
+  if (next && !find(".next")) find("figcaption").append(el("span",{class:"next"},"NEXT"));
+  const stage = el("span",{class:next ? "route" : "stage"},el("b",{},state),
+    next || note ? el("span",{},next || note) : null);
+  const title = el("summary",{},el("span",{class:"name"},name),strands(count),stage,marker);
   const item = el("details",{name:"map",style:"--c:var(--"+color+")"},title,el("section",{},close,rows));
   if (!icon) item.className = "running";
   if (color==="ochre") item.className = "askline";
   close.onclick = () => closeLine(item);
   map.append(item);
   map.hidden = false;
+}
+
+function sharedPRs(g) {
+  if (!g.shared_wait) return false;
+  const urls = g.units.map(u => u.prs.length===1 && u.prs[0].url);
+  return urls.every(Boolean) && new Set(urls).size===g.units.length;
 }
 
 async function draw() {
@@ -232,8 +276,8 @@ async function draw() {
   find("time").textContent = (modified != null ? "Edited "+new Date(modified*1000).toLocaleString("en-GB",
     {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "Date unknown")+" · Live checks skipped";
   if (!queue) line("Requests",1,labels.unknown,"Check the queue",[row(data.queue_unread || "No Queue recorded.")]);
-  else if (queue.length) line("Requests",queue.length,["Reply in chat","?","ochre"],"#"+queue[0].id+" first",
-    queue.map(q => row(el("b",{},"#"+q.id+" · "+q.kind+" · ",rich(q.name)),q.source,q.since,q.batch)));
+  else if (queue.length) line("Requests",queue.length,["#"+queue[0].id+" first","?","ochre"],"",
+    queue.map(q => row(el("b",{},"#"+q.id+" · "+q.kind+" · ",rich(q.name)),q.source,q.since,q.batch)),"Reply in chat");
   if (data.unread_rows.length) line("Workers",data.unread_rows.length,labels.unknown,data.unread_rows.length+" unread",
     data.unread_rows.map(name => row(name)));
   const record = find("#record");
@@ -246,7 +290,7 @@ async function draw() {
   const open = data.groups.filter(g => g.state !== "history");
   const pulls = new Set(open.flatMap(g => g.units.flatMap(u => u.prs.map(p => p.url))).filter(Boolean));
   const summary = open.filter(g => g.state !== data.featured)
-    .map(g => g.units.length+" "+labels[g.state][0].toLowerCase());
+    .map(g => g.units.length+(sharedPRs(g) ? " PRs " : " ")+labels[g.state][0].toLowerCase());
   if (queue?.length) summary.unshift("Reply to #"+queue[0].id+" in chat");
   if (!queue) summary.unshift("Requests may be missing");
   if (data.unread_rows.length) summary.push("Unread worker records");
@@ -256,8 +300,12 @@ async function draw() {
   for (const g of data.groups) {
     const count = g.units.length+(g.earlier||0);
     const first = g.units[0];
-    const name = count===1 && first ? g.names[0] : count+(count===1?" task":" tasks");
+    let name = count===1 && first ? g.names[0] : count+(count===1?" task":" tasks");
     let note = count>1 && g.state!=="history" ? g.names.join(", ")+(count>3?" …":"") : "";
+    if (g.shared_wait) {
+      note = g.shared_wait;
+      if (sharedPRs(g)) name = count+" PRs";
+    }
     if (first && (["blocked","unknown","held"].includes(g.state) || (count===1 && first.waits_on))) {
       const restriction = /^(held|technical) · /.test(first.outcome) ? first.outcome : first.waits_on;
       if (restriction) {
@@ -265,7 +313,9 @@ async function draw() {
         note = count>1 ? g.names[0]+" · "+text : text;
       }
     }
-    line(name,count,labels[g.state],note,[...g.units.map(worker),g.earlier ? row(g.earlier+" more in project.md") : null]);
+    const rows = g.units.map(worker);
+    if (g.earlier) rows.push(row(g.earlier+" more in project.md"));
+    line(name,count,labels[g.state],note,rows,g.dependency);
   }
   if (data.phases.length) record.append(row("Phases",...data.phases));
   if (data.decisions.length) record.append(row("Recent decisions",...data.decisions.slice().reverse()));
