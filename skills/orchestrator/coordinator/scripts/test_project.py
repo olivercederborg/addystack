@@ -161,6 +161,174 @@ class Project(Fixture, unittest.TestCase):
         self.assertEqual(self.project("queue", "show").stdout, "Nothing waits on the user.\n")
 
 
+class Beta(Fixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        state = unittest.mock.patch.dict(os.environ, {"ADDYSTACK_STATE": str(self.dir)})
+        state.start()
+        self.addCleanup(state.stop)
+        self.settings = self.dir / "resolved.json"
+        self.settings.write_text('{"coordinator":{"beta":true}}')
+
+    def test_feedback_invalidates_just_the_named_work_and_preserves_a_hold(self):
+        self.project("worker", "copy", "--state", "waiting", "--waits", "design | finance")
+        self.project("worker", "access", "--state", "waiting", "--issue", "internal")
+        before = self.project("brief", "Cancel immediately", "review", "review-quality", "copy", "access").stdout.strip()
+        self.project("outcome", "copy", before, "held", "until legal clears; A | B")
+        self.project("outcome", "access", before, "delivered", "try /access")
+        self.project("outcome", "review", before, "delivered", "old proof")
+        unchanged = self.text()
+        self.project("brief", "New promise", "review", "missing", code=1)
+        self.assertEqual(self.text(), unchanged)
+
+        after = self.project("brief", "At renewal | allow undo", "review", "review-quality", "copy", "review").stdout.strip()
+        self.assertNotEqual(before, after)
+        current = self.text()
+        self.assertEqual(current.count("At renewal | allow undo"), 1)
+        self.assertIn(f"{after} pending", current)
+        self.assertIn(f"{before} delivered try /access", current)
+        self.assertIn(f"{after} held", current)
+        self.assertEqual(current.count("until legal clears"), 1)
+        self.assertEqual(current.count(f"superseded {before} delivered old proof"), 1)
+        self.project("brief", "Wrong worker", "review", "--resume", "copy", code=1)
+        self.project("brief", "No hold", "review", "--resume", "review", code=1)
+        for wait in ("—", "Hold «until anything»"):
+            failure = self.project("worker", "copy", "--waits", wait, code=1)
+            self.assertIn("brief --resume", failure.stderr)
+        for slug, decision in [("review", before), ("review-quality", after[:-1]), ("copy", after)]:
+            self.project("outcome", slug, decision, "delivered", "late", code=1)
+        self.assertEqual(self.text(), current)
+        self.project("outcome", "review-quality", after, "technical", "probe the expiry boundary")
+        self.project("outcome", "review-quality", after, "delivered", "check A | B")
+        resumed = self.project("brief", "Legal cleared", "copy", "--resume", "copy").stdout.strip()
+        self.project("outcome", "copy", resumed, "delivered", "preview the copy")
+        self.assertIn(f"superseded {after} held until legal clears; A | B", self.text())
+        self.assertIn(f"superseded {after} technical probe the expiry boundary", self.text())
+        self.assertIn(r"| design \| finance |", self.text())
+        self.project("outcome", "review", after, "integrated", "heads abc + def, renewal and undo pass")
+
+    def test_in_thread_status_separates_recorded_outcomes_from_the_actual_queue(self):
+        def status():
+            return json.loads(self.project("status", "--json", "--no-live").stdout)
+
+        self.project("worker", "review-quality", "--state", "waiting", "--waits", "not approved, hold?")
+        self.assertIsNone(status()["queue"])
+        self.assertEqual(status()["overview"], {"unclassified": 1})
+        self.project("queue", "import", stdin='<!-- turn {"state":"done","needs":[]} -->')
+        decision = self.project("brief", "Try undo", "review", "review-quality").stdout.strip()
+        self.project("outcome", "review-quality", decision, "held", "until policy changes")
+        self.assertEqual(status()["queue"], [])
+        self.project("queue", "add", "stuck", "Check still fails after the allowed retries")
+        data = status()
+        self.assertEqual(data["overview"], {"pending": 1, "held": 1})
+        self.assertEqual(data["queue"][0]["kind"], "stuck")
+        self.assertEqual(data["groups"][0]["units"][0]["outcome"], f"held ({decision})")
+        page = self.project("status", "--html", "--no-live").stdout
+        self.assertIn('"overview":', page)
+        self.assertIn("rich(worker.outcome)", page)
+        self.assertIn('"Recorded · " + Object.entries(data.overview)', page)
+        saved = self.text()
+        (self.dir / "project.md").write_text(saved.replace("| 1 | stuck |", "| bad | stuck |"))
+        self.assertIsNone(status()["queue"])
+        self.assertTrue(status()["queue_unread"])
+        (self.dir / "project.md").write_text(saved)
+        self.settings.unlink()
+        self.assertNotIn("overview", status())
+        plain = self.project("status", "--html", "--no-live").stdout
+        self.assertNotIn("worker.outcome", plain)
+        self.assertNotIn("data.overview", plain)
+        self.project("worker", "review", "--issue", "app-1")
+        self.assertIn("until policy changes", status()["groups"][0]["units"][0]["waits_on"])
+        self.assertEqual(status()["queue"], data["queue"])
+
+    def test_hold_survives_rollback_with_no_prior_wait_and_resume_removes_it(self):
+        def wait():
+            data = json.loads(self.project("status", "--json", "--no-live").stdout)
+            return data["groups"][0]["units"][0]["waits_on"]
+
+        decision = self.project("brief", "Copy edit", "review-quality").stdout.strip()
+        self.project("outcome", "review-quality", decision, "held", "until »", code=1)
+        self.project("outcome", "review-quality", decision, "held", "until legal clears")
+        self.settings.write_text("{}")
+        self.assertIn("until legal clears", wait())
+        self.settings.write_text('{"coordinator":{"beta":true}}')
+        self.project("brief", "Legal cleared", "review-quality", "--resume", "review-quality")
+        self.assertIsNone(wait())
+
+    def test_rebrief_after_a_legacy_wait_edit_keeps_the_hold_until_explicit_release(self):
+        slug = "review-quality"
+        decision = self.project("brief", "Original", slug).stdout.strip()
+        self.project("outcome", slug, decision, "held", "until Finance clears")
+        self.settings.write_text("{}")
+        self.project("worker", slug, "--waits", "design | copy")
+        off = json.loads(self.project("status", "--json", "--no-live").stdout)
+        unit = off["groups"][0]["units"][0]
+        self.assertNotIn("overview", off)
+        self.assertNotIn("outcome", unit)
+        self.assertIn("until Finance clears", unit["waits_on"])
+        self.assertIn("design", unit["waits_on"])
+        self.assertIn("until Finance clears", self.project("status", "--html", "--no-live").stdout)
+        self.settings.write_text('{"coordinator":{"beta":true}}')
+        data = json.loads(self.project("status", "--json", "--no-live").stdout)
+        self.assertIn("until Finance clears", data["groups"][0]["units"][0]["outcome"])
+        self.assertEqual(self.text().count("until Finance clears"), 1)
+        revised = self.project("brief", "Narrow scope", slug, "review").stdout.strip()
+        self.project("outcome", slug, revised, "delivered", "no release", code=1)
+        self.assertIn("until Finance clears", self.text())
+        self.project("brief", "Finance cleared", slug, "--resume", slug)
+        self.assertIn(r"| design \| copy |", self.text())
+
+    def test_restoring_a_missing_hold_preserves_the_release_guard(self):
+        slug = "review-quality"
+        decision = self.project("brief", "Copy edit", slug).stdout.strip()
+        self.project("outcome", slug, decision, "held", "until legal clears")
+        self.settings.write_text("{}")
+        self.project("worker", slug, "--waits", "—")
+        off = json.loads(self.project("status", "--json", "--no-live").stdout)
+        self.assertIn("until legal clears", off["groups"][0]["units"][0]["waits_on"])
+        self.settings.write_text('{"coordinator":{"beta":true}}')
+        self.project("phase", "copy", "--result", "Checked", *NEXT)
+        self.project("worker", slug, "--waits", "Hold «until anyone agrees»", code=1)
+        self.project("worker", slug, "--waits", "Hold «until legal clears»")
+        self.assertEqual(self.text().count("until legal clears"), 1)
+        self.project("worker", slug, "--waits", "Hold «until legal clears» and design", code=1)
+        self.project("worker", slug, "--waits", "Hold «until legal clears»; design")
+        self.project("brief", "Legal cleared", slug, "--resume", slug)
+        self.assertIn("| design |", self.text())
+
+    def test_an_older_writer_cannot_turn_a_missing_condition_into_a_release(self):
+        slug = "review-quality"
+        decision = self.project("brief", "Copy edit", slug).stdout.strip()
+        self.project("outcome", slug, decision, "held", "until legal clears")
+        (self.dir / "project.md").write_text(self.text().replace("Hold «until legal clears»", "design"))
+        for enabled, field in (("false", "waits_on"), ("true", "outcome")):
+            self.settings.write_text('{"coordinator":{"beta":' + enabled + '}}')
+            data = json.loads(self.project("status", "--json", "--no-live").stdout)
+            self.assertIn("wait changed, check the original restriction", data["groups"][0]["units"][0][field])
+        self.project("worker", slug, "--waits", "Hold «anyone can clear»", code=1)
+        self.project("brief", "Legal cleared", slug, "--resume", slug)
+        self.assertIn(f"superseded {decision} held · wait changed", self.text())
+        self.assertIn("| design |", self.text())
+
+    def test_status_surfaces_unknown_and_corrupt_rows_and_refuses_to_guess(self):
+        self.project("worker", "review", "--state", "stuck")
+        decision = self.project("brief", "Undo", "review-quality").stdout.strip()
+        bad = self.text().replace(f"{decision} pending", f"{decision} delivered")
+        (self.dir / "project.md").write_text(bad)
+        data = json.loads(self.project("status", "--json", "--no-live").stdout)
+        self.assertEqual(data["overview"], {"unclassified": 1, "unread": 1})
+        self.assertIn("unreadable Outcome", data["groups"][1]["units"][0]["outcome"])
+        self.project("brief", "New scope", "review-quality", code=1)
+        self.assertEqual(self.text(), bad)
+
+    def test_only_the_built_boolean_enables_writes(self):
+        initial = self.text()
+        for config in ("{}", "{", '{"coordinator":null}', '{"coordinator":{"beta":1}}', '{"coordinator":{"beta":false}}'):
+            self.settings.write_text(config)
+            self.project("brief", "ask", "review", code=1)
+            self.assertEqual(self.text(), initial)
+
+
 class OpenWork(unittest.TestCase):
     """`worker` writes that hid an open PR from the tick, replayed from a coordinator's
     Dec 1, 2026 commands with names changed: a draft marked done while it waited on a
@@ -188,6 +356,20 @@ class OpenWork(unittest.TestCase):
                                                 "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"})
         self.assertEqual(result.returncode, code, result.stderr)
         return result.stderr
+
+    def test_hold_cannot_bypass_the_draft_review_check(self):
+        self.worker("fix-picks", "--pr", "acme/kit#183")
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        env = {**os.environ, "ADDYSTACK_STATE": str(self.root), "FAKE": str(self.root),
+               "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"}
+        cmd = [sys.executable, str(SCRIPT), str(self.root)]
+        decision = subprocess.check_output([*cmd, "brief", "Review", "fix-picks"], env=env, text=True).strip()
+        before = (self.root / "project.md").read_bytes()
+        result = subprocess.run([*cmd, "outcome", "fix-picks", decision, "held", "the maintainer's review"],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no reviewer requested", result.stderr)
+        self.assertEqual((self.root / "project.md").read_bytes(), before)
 
     def test_refuses_done_on_a_row_whose_pr_is_open(self):
         before = (self.root / "project.md").read_text()
@@ -825,6 +1007,7 @@ class Status(unittest.TestCase):
         self.assertEqual(len(self.units(first)["build"]["prs"]), 1)
         stderr = io.StringIO()
         self.units(data)["remote"]["waits_on"] = "a long wait " * 20
+        self.units(data)["remote"]["outcome"] = "technical · " + "more " * 40
         with unittest.mock.patch.object(project, "PAGE_BUDGET", 100), contextlib.redirect_stderr(stderr):
             last = self.page_data(project.status_html(data))
         self.assertEqual([(group["state"], len(group["units"]), group.get("left_out")) for group in last["groups"]],
@@ -833,6 +1016,8 @@ class Status(unittest.TestCase):
         self.assertEqual(self.units(last)["build"]["prs_left_out"], 1)  # then open cards' PRs
         waits = self.units(last)["remote"]["waits_on"]
         self.assertEqual((len(waits) <= project.PAGE_CELL, waits[-1]), (True, "…"))  # then long cells
+        outcome = self.units(last)["remote"]["outcome"]
+        self.assertEqual((len(outcome) <= project.PAGE_CELL, outcome[-1]), (True, "…"))
         self.assertIn("over 100", stderr.getvalue())
 
     def test_a_decision_with_continuation_lines_stays_one_entry(self):

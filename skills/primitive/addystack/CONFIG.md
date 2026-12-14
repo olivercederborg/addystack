@@ -17,7 +17,7 @@ Your settings live in `~/.config/addystack/`, which you can keep in your dotfile
 
 ## Applying an edit
 
-Run `addystack build`. If you changed `hosts`, `hooks`, `replies`, or `coordinator`, run
+Run `addystack build`. If you changed `hosts`, `hooks`, `replies`, or `coordinator.statusPage`, run
 `addystack install` instead, since those decide what install sets up.
 
 The build overwrites `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, so keep your own
@@ -52,6 +52,22 @@ one that still waits after 15 minutes is killed, and the agent is told why. Test
 pass the cap, and type checks and lints wait behind them. `"checkQueue": { "enabled": false }` turns it off. A change
 applies after `addystack build`, without restarting the guard.
 
+## Personal coordinator beta
+
+Set `"coordinator": { "beta": true }` in your own `addystack.jsonc`, keeping any
+`statusPage` setting. Run `addystack build` on each machine where you want it and
+reload host instructions. Use the same coordinator thread. Its in-thread status
+shows recorded outcomes alongside the queue. The coordinator identifies affected
+workers, passes on feedback and checks the combined result. The CLI rejects a
+mismatched brief ID but cannot check what a worker actually tested.
+
+Set `beta` to false or remove it, rebuild and reload to turn it off. Existing
+projects keep their decisions, holds, queues and optional Outcome column. The
+ordinary workflow can edit waits. A displaced hold moves to Outcome and stays
+in force. On return, recheck the original restriction and delivery evidence.
+Use `brief --resume` only with evidence of release. The separate local status
+page also shows displaced holds alongside current waits, even with the beta off.
+
 ## Status page
 
 On macOS, `"coordinator": { "statusPage": true }` keeps a page of every coordinator
@@ -60,13 +76,51 @@ in T3 Code. `addystack install` starts it as a launchd agent, and stops it once 
 setting is off. `addystack doctor` checks that it answers. The coordinator skill's
 `references/status-page.md` describes the page.
 
-## Fallback reviewer
+## Agent roles
 
-In T3 Code, review-loop, review-code, and the other skills that ask the other provider's
-model for a second opinion can run a fallback reviewer when that reviewer fails to start,
-fails, or is cut off at a time cap you or the skill set. Name its `delegate_task` target,
-such as
-`"reviewers": { "fallback": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } } }`.
+In T3 Code, `roles` names the `delegate_task` target each agent role runs on: `project`
+(the coordinator's project thread), `owner` (a PR owner), `writer` and `hardWriter`
+(autopilot's writers for routine and hard layers), and `architect` (architect's third
+sketcher). `reviewers.codex` gives a Claude session its second opinion, and
+`reviewers.claude` a Codex session's, so the second opinion stays on the other provider
+whichever model runs the session. Each target you set replaces the kit's for that role
+only, and `addystack print-config` shows them all.
+
+To opt in to GPT 6.3 Astra for project threads, owners and writers, add these roles
+to your `addystack.jsonc`. Keep just the rows you want. Architect and reviewers
+keep their current targets.
+
+```jsonc
+{
+  "roles": {
+    "project": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
+    "owner": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "high" } },
+    "writer": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "medium" } },
+    "hardWriter": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "xhigh" } }
+  }
+}
+```
+
+`orchestrator_capabilities` lists each provider's options. Set `reasoningEffort`
+for `codex` and `effort` for `claudeAgent`. A model you name
+in a request still wins for that task. Claude Code's default `child-fast-mode-off`
+hook turns off fast mode on agent launches. With that hook enabled, omit
+`fastMode` or set it to false on Claude targets, including project launches.
+
+New project and owner threads use the role's model and options. For a role you
+omit, they prefer the standard `claudeAgent` instance when eligible. A custom
+Claude instance works too.
+
+When you start a project in an existing chat without setting `roles.project`,
+the coordinator applies the default model and effort only on the standard
+`claudeAgent` instance with the matching driver. All other chats, including
+custom Claude, keep their selection. Neither case prompts you.
+If you set `roles.project`, even to the default, a mismatch in driver, model or
+any option you specified prompts you to switch in T3 or keep the current selection.
+
+`reviewers.fallback` reviews when the other provider's reviewer fails to start, fails,
+or is cut off at a time cap you or the skill set, such as
+`{ "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }`.
 It's `null` by default, and the round then goes on with one reviewer. The fallback never
 runs beside a reviewer that finished.
 

@@ -5,6 +5,12 @@ you had.
 
 ## Unreleased
 
+- **Pick each agent role's model in your config**: `roles` names the T3 target for the
+  coordinator's project thread, PR owners, writers, and architect's third sketcher, and
+  `reviewers.codex` and `reviewers.claude` name each provider's reviewer, beside
+  `fallback`. Skills read them through `addystack print-config`, so you can run project
+  threads on GPT 6.3 Astra while owners, writers, and reviewers keep their own models.
+  Without a setting, every role keeps today's model. CONFIG.md's Agent roles shows how.
 - **A key picks the line the user sees, not the hidden turn block**: merge-gate,
   push-gate, and unwatch-gate took a key as a go only when the reply's turn block listed
   that option, in the right class, with the text its Next line showed, and when no raw HTML
