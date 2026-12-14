@@ -10,15 +10,16 @@ the page.
    hidden `status-data` element holds the data the page draws; the data's `queue` gives
    the top item the reply ends on.
 2. Show the page with `html_render`, passing the printed page, exactly as printed, as
-   `html`, and a `height` of about 160 px per open card plus 300; T3 fits the frame to the
-   page. Never pass a path: T3 takes one only from a full-access thread.
+   `html`, and a `height` of about 500 px for the map or 160 px per open card plus 300
+   for the ordinary page. T3 fits the frame to the page. Only full-access threads
+   can pass paths.
 3. End the reply on the queue's top item as step 5 says, or on the missing queue for a
    project from before the queue.
 
-With the personal beta, both routes show recorded work from `project.md`. The date
-marks the file's last edit. Open work groups tasks and requests, Changes shows recent
-decisions and past work, and Checks shows recorded outcomes. Only the queue counts
-as requests. For current threads, PRs and checks, run `status --json` on request.
+In the personal beta, both routes map recorded work from `project.md`. Each line
+opens in place with its waits, evidence and links. Only the queue asks for an answer.
+Project record shows the goal, phases and recent decisions. The date marks the file's
+last edit. For current threads, PRs and checks, run `status --json` on request.
 Both commands are read-only. Report failed reads from stderr.
 
 ## The ordinary page (live by default)
