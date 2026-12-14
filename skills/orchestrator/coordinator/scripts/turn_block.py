@@ -425,10 +425,11 @@ OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
 # container: "- a. merge #12", "**Next**: `a` merge #12", "| `a` → merge #12 |", or a nested
 # or quoted item. The gates count each one outside fenced code, so a second line for a key in
 # another shape refuses the pick instead of passing as nothing: they detect loosely and accept
-# only the one OFFER line the user surely sees.
-KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]| →))"
-KEYED = re.compile(rf"[ \t>|]*(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
-                   r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>\S.*?)(?:\*\*)?(?: · \*recommended\*)?[ \t|]*", re.I)
+# only the one OFFER line the user surely sees. Count duplicate keys even after invisible
+# prefixes (as in UNSEEN) or with Unicode spaces between the marker, key and text.
+KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]|\s+→))"
+KEYED = re.compile(rf"[\s\u200b-\u200d\u2060\ufeff>|]*(?:(?:[-+*]|\d{{1,9}}[.)])\s+)?(?:\*\*Next\*\*:?\s*)?{KEY}"
+                   r"(?:\s*(?:→|:))?\s+(?P<text>\S.*?)(?:\*\*)?(?: · \*recommended\*)?[ \t|]*", re.I)
 # A line that may end the item above it: blank, another list item, a comment or fence, or a
 # heading. Any other line right below a key line runs on as its text (CommonMark §5.2's lazy
 # continuation), as "once CI passes" under "- `a` → merge #12" does.

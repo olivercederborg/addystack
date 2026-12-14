@@ -7286,6 +7286,8 @@ class TurnBlock(unittest.TestCase):
         line = "- `a` → merge #12\n"
         for other in ["- a. do not merge #12", "a) inspect the checks", "**Next**: `a` merge #13", "- **a**. merge #13",
                       "| `a` → do not merge |\n|---|", "<details open><summary>x</summary>\n\n- a: do not merge\n\n</details>",
+                      "\u00a0- `a` → only after CI passes", "\u200b`a` → hold", "- `a`\u00a0→ hold",
+                      "-\u2003a\u00a0→ hold", "**Next**:\u00a0`a` →\u2003hold",
                       "- x\n\n    - a: hold", "> - `a` → merge #13", "[^1]: note\n\n    - a: hold"]:
             with self.subTest(other=other):
                 for reply in (f"{other}\n\n{line}", f"{line}\n{other}\n"):
