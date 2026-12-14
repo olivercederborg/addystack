@@ -35,6 +35,19 @@ when). Its sections:
   `none (ended <date>: <reason>)` once it ends. Its findings so far are in
   `duties/<name>.md` beside `project.md` ([duties](duties.md)).
 
+## Commitments
+
+Check current Decisions and active tracker commitments, even without a Workers row.
+Use Phases to find matching plans and decisions. Search archives by topic if needed.
+Open only matches. Follow thread and PR links in current or archived Workers rows
+to check the owner's latest work. The latest decision wins. A plan alone proves
+neither approval nor implementation.
+
+Pass relevant decisions and sources into the brief. Reuse settled work. For each
+closure candidate, show how it fits the requested scope and why it's obsolete.
+Sharing a repo isn't enough. Keep work an active commitment still needs. If none
+qualify, say so. An overview request gives no permission to close.
+
 ## Workers
 
 - **Thread**: the worker thread's `link`, verbatim, as T3 returns it
@@ -68,7 +81,7 @@ The tick keeps what it last saw in `tick.json` beside `project.md`, and is its o
 ## Phase end
 
 `phase` saves `project.md` byte for byte to `phases/<NN>-<slug>.md` in the project
-folder, so a wake reads only the current phase and the archive holds the rest. It then
+folder. Routine wakes stay on the current phase. It then
 empties Decisions and Learnings, removes each Result section, drops Workers rows in a
 final state (`done`, `dropped`, `replaced by`, `absorbed into`), and writes the new Goal
 or the parked one, keeping Follow-ups. Every other section and line carries over.

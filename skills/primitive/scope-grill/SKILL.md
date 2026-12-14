@@ -55,9 +55,8 @@ Not in scope, so a later run picks it up.
 - **Rounds** have one to three open frontier questions, the one whose options differ
   most in size first. Ask only decisions that need the user's input; don't add a
   question to fill the round.
-- **Facts are yours; decisions are the user's.** Look up what the code, config, or
-  tools can answer, with parallel sub-agents when two or more lookups are independent.
-  While a lookup runs, only the questions that depend on it wait.
+- **Decisions are the user's.** Check facts in code, config or tools. Run independent
+  lookups in parallel with sub-agents. Only dependent questions wait.
 
 ## 3. Ask the round
 
@@ -145,9 +144,10 @@ fold, give each option:
     public API.
 - **ADR conflicts**: flag any option that contradicts an existing ADR.
 
-- **The recommendation** is the option that best meets the must-haves at the **Bar**.
-  Ground it with [grounding](references/grounding.md), with its evidence lines in
-  the fold. Also ground a losing option when its idiom decides the question.
+- **Recommend** what best meets the must-haves at the **Bar**. Before proposing custom
+  work, check built-ins and siblings on the target version. Put the gap in the fold
+  with [grounding](references/grounding.md) evidence for the pick and any losing
+  option whose idiom decides it.
 - **"Becomes worth it when"**: the goal's right shape wins, with what it adds, unless
   slim-scope says it waits. Any other losing wider option names the signal that would
   justify it later, and moves to **Not in scope**. Every narrower option that

@@ -72,9 +72,10 @@ function signatures with bodies left out, and a typed call stack of how the modu
 each other, with the type at each hop where it carries information. Prefer the shape that hides the most behind the smallest interface.
 ```
 
-Before presenting, ground every signature with [grounding](references/grounding.md)
-against the version it will compile on (the target branch's lockfile, read from a
-checkout with it installed), the repo's conventions, and the framework's idioms. Then screen every candidate for these red flags,
+Before presenting, use [grounding](references/grounding.md) to check every signature
+against the target branch's locked versions in an installed checkout, repo conventions
+and framework idioms. Recommend custom work only for a gap you can show in the
+closest built-in and sibling on those versions. Screen every candidate for these red flags,
 revising or dropping one that has them. Assume the next contributor is an agent that sees
 only the files it opened, copies the nearest example, and takes the shortest path that
 compiles. Prefer the shape where a change that looks right from one file is right for
@@ -106,7 +107,7 @@ The recommended candidate is the reply's shape: one code block with the signatur
 the caller's usage, and the typed call stack as a closing comment, under a first-line
 comment naming what it hides. Each other candidate is one note naming what a caller must
 know. The fold holds their code blocks, written the same way, and the evidence.
-Recommend the shape that hides the most behind the smallest interface.
+Among screened shapes, recommend the smallest interface that hides the most.
 
 ````markdown
 🟡 **Which shape for the monthly summary? 1 hides the most.**

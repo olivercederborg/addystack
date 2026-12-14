@@ -44,21 +44,24 @@ thread is pinned under its `◆` title.
 
 ## 2. Plan the units
 
-Split the goal into units: one per PR stack or research question. Give each unit its
-**proof**, the evidence that shows it done (a passing check at a head SHA, a PR state, a
-report's finding). A unit whose proof you can't name stays unstarted until you can.
+Stay within the project's goal across repos unless the user explicitly changes scope.
+Before proposing closure, reopening a design or briefing a unit,
+[check commitments](references/project.md#commitments) by topic.
+Cite each decision's source in the brief.
 
-**Pilot** first among units that share one brief, such as five audits or four ports:
-run one of them until the brief is proven, by its report or, for code, its draft PR
-with verify-work Done, not its merge. Fix the brief from what the pilot shows, then
-start its siblings. A unit with a brief of its own waits for no pilot.
+One unit per PR stack or research question. Start none without naming its **proof**
+(a passing check at a head SHA, a PR state or a report's finding).
 
-A unit waits on another branch only for what it can't build or check on today's base.
-When the overlap is conflicts a re-runnable step regenerates, such as a codemod, build
-now, and make "regenerates on either merge order" part of its proof.
+**Pilot** a shared brief on one unit. Refine it at the report or, for code, the draft
+PR with verify-work Done, without waiting for merge. Then start siblings. A unique
+brief skips the pilot.
 
-**Done when:** every unit is a row in Workers with its proof, each pilot's siblings are
-`queued` behind it, and every other unit starts in step 3.
+Wait for another branch only if today's base prevents building or checking the unit.
+If rerunning a step (like a codemod) resolves conflicts, build now and include both
+merge orders in the unit's proof.
+
+**Done when:** Workers lists each unit and proof, siblings are `queued` behind their
+pilot and the rest start in step 3.
 
 ## 3. Start workers
 
