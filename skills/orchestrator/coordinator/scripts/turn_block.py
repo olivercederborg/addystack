@@ -126,7 +126,7 @@ def scan(lines):
     for line in lines:
         if fence:
             marks.append(True)
-            sure = sure and not line[:indent].strip()
+            sure = sure and not line[:indent].strip(" \t")
             if re.match(rf" {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*$", line):
                 fence = None
             continue
@@ -472,7 +472,7 @@ def offers(reply):
         return None
     found, hidden, html = [], False, False
     for at, (line, fenced, seen) in enumerate(zip(lines, in_fence(lines), shown_lines(lines))):
-        html = not fenced and bool(line.strip()) and (html or bool(HTML_BLOCK.match(line)))
+        html = not fenced and bool(line.strip(" \t")) and (html or bool(HTML_BLOCK.match(line)))
         hidden = hidden or not fenced and hides(line, raw=html)
         offer = None if fenced else OFFER.fullmatch(line)
         keyed = offer or (None if fenced else KEYED.fullmatch(line))

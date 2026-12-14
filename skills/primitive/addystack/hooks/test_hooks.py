@@ -7148,6 +7148,9 @@ class TurnBlock(unittest.TestCase):
         ]:
             with self.subTest(reply=reply):
                 self.assertEqual(turn_block.option_line(reply, "a"), ("merge #12 and #13", None))
+        # A no-break space at the margin ends the list item and exposes the second a.
+        reply = "- `a` → merge #12\n\n- notes\n  ```\n\u00a0\n  - `a` → only after CI passes\n"
+        self.assertIsNone(turn_block.option_line(reply, "a")[0])
         # The renderer drops one byte-order mark at the very start, so its fence line opens a
         # code block that holds the block; a mark anywhere else stays text.
         for reply in [f"\ufeff```markdown\n{valid}", f"\ufeff~~~\n{valid}"]:
@@ -7261,7 +7264,7 @@ class TurnBlock(unittest.TestCase):
         line = "- `a` → merge #12 and #13\n"
         for above in ["Run `Vec<T>` and ``a <b> c``.", "<sub>`AGENT` x</sub><br>", "See <https://x/pull/12>.",
                       "<details><summary>x</summary>\n\nmore\n\n</details>", "<details open><summary>x</summary>\n\n</details>",
-                      "a < b and 3 <4", "Done."]:
+                      "a < b and 3 <4", "Done.", "<b>\n \t\n`<!--`"]:
             with self.subTest(above=above):
                 self.assertEqual(turn_block.option_line(f"{above}\n\n{line}", "a"), ("merge #12 and #13", None))
         for above in ["<!-- note -->", "<!--", "<div>", "<span hidden>x</span>", "<title>", "<script>", '<p class="x">',
@@ -7269,7 +7272,7 @@ class TurnBlock(unittest.TestCase):
                       # review-loop r1 on #209: a backtick an escape or a link may leave unpaired.
                       "Use \\`<template>`", "See [x](/u) and `<template>`",
                       # review-loop r3: backticks inside a raw HTML block are no code span.
-                      "<details>\n`<template>`\n</details>"]:
+                      "<details>\n`<template>`\n</details>", "<b>\n\u00a0\n`<!--`"]:
             with self.subTest(above=above):
                 text, why = turn_block.option_line(f"{above}\n\n{line}", "a")
                 self.assertIsNone(text)
