@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Project map</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --paper:var(--background,Canvas);
+  --ink:var(--foreground,CanvasText);
+  --gray:color-mix(in oklch,var(--ink) 70%,var(--paper));
+  --rule:color-mix(in oklch,var(--ink) 19%,var(--paper));
+  --jade:light-dark(oklch(44% .11 166),oklch(82% .142 168));
+  --blue:light-dark(oklch(51% .219 263),oklch(76% .135 254));
+  --plum:light-dark(oklch(51% .176 301),oklch(79% .127 298));
+  --ochre:light-dark(oklch(48% .13 48),oklch(80% .144 65));
+  font:15px/1.48 var(--font-sans,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif);
+  color:var(--ink);
+  overflow-wrap:anywhere;
+  -webkit-font-smoothing:antialiased;
+}
+* { box-sizing:border-box; min-inline-size:0 }
+body,figure,p { margin:0 }
+body { container-type:inline-size }
+header,header span,summary { display:flex; align-items:center }
+header,#record summary { justify-content:space-between; gap:12px; font-size:clamp(12px,2vw,13px) }
+header { padding-block-start:8px; font-weight:600; letter-spacing:-.02em }
+header span { gap:8px }
+header svg { inline-size:26px; flex:none }
+#attention { color:var(--jade); text-align:end }
+.ask #attention { color:var(--ochre) }
+h1 {
+  font:400 clamp(1.95rem,1rem + 4.3vw,3.15rem)/1.04 "Iowan Old Style",Baskerville,"Times New Roman",serif;
+  letter-spacing:-.047em;
+  display:-webkit-box;
+  -webkit-line-clamp:4;
+  -webkit-box-orient:vertical;
+  overflow:clip;
+  text-wrap:balance;
+  margin-block:22px 9px;
+}
+p { color:var(--gray); letter-spacing:-.012em; text-wrap:pretty }
+figure {
+  --start:clamp(7rem,21cqi,10rem);
+  --now:44%;
+  --next:78%;
+  position:relative;
+  isolation:isolate;
+  margin-block:21px 8px;
+  padding-block-start:25px;
+}
+figure:before,figure:after { content:""; position:absolute; z-index:-1 }
+figure:before {
+  inset-block:21px 12px;
+  inset-inline-start:var(--now);
+  inline-size:1px;
+  background:repeating-linear-gradient(var(--rule) 0 3px,transparent 3px 7px);
+}
+figure:after {
+  inset-block:10px 0;
+  inset-inline:var(--start) 0;
+  background-image:radial-gradient(var(--rule) .65px,transparent .78px);
+  background-size:14px 14px;
+  opacity:.37;
+  mask-image:linear-gradient(to right,transparent,black 16%,black 84%,transparent);
+}
+figcaption span {
+  position:absolute;
+  inset-block-start:0;
+  inset-inline-start:var(--now);
+  translate:-50% 0;
+  font:550 10.5px/1.2 var(--font-mono,ui-monospace,Menlo,monospace);
+  letter-spacing:.1em;
+  color:var(--gray);
+}
+figcaption .next { inset-inline-start:var(--next) }
+.route {
+  position:absolute;
+  inset-inline:var(--now) calc(100% - var(--next));
+  border-block-start:2px dashed color-mix(in oklch,var(--ink) 40%,var(--paper));
+}
+.route:after {
+  content:"";
+  position:absolute;
+  inset-inline-start:100%;
+  translate:-50% -55%;
+  inline-size:14px;
+  block-size:14px;
+  border-radius:50%;
+  border:2px solid var(--gray);
+  background:var(--paper);
+}
+summary:has(.route) { margin-block-end:26px }
+.route b,.route span {
+  position:absolute;
+  inset-block-start:15px;
+  translate:-50% 0;
+  inline-size:96%;
+  text-align:center;
+  line-height:1.2;
+}
+.route b { color:var(--c) }
+.route span {
+  inset-inline-start:100%;
+  color:var(--gray);
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:clip;
+}
+summary,button,a { cursor:pointer; touch-action:manipulation }
+summary { min-block-size:44px; list-style:none }
+summary::-webkit-details-marker { display:none }
+figure summary {
+  position:relative;
+  min-block-size:61px;
+  padding-block:6px;
+  font-size:clamp(.84rem,.72rem + .46vw,.965rem);
+  letter-spacing:-.015em;
+  font-weight:590;
+}
+summary:after { content:"+"; margin-inline-start:auto; color:var(--gray); font:16px monospace }
+[open] summary:after { content:"−" }
+[open] summary,.askline .stage b { color:var(--c) }
+.name,.stage span { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:clip }
+.name { inline-size:var(--start); padding-inline-end:7px; flex:none }
+.strands { inline-size:calc(var(--now) - var(--start)); block-size:49px; flex:none; color:var(--c) }
+.dot {
+  position:absolute;
+  inset-inline-start:var(--now);
+  translate:-50% 0;
+  display:grid;
+  place-items:center;
+  inline-size:20px;
+  block-size:20px;
+  border-radius:50%;
+  font:700 14px/1 sans-serif;
+  color:var(--paper);
+  background:var(--c);
+  box-shadow:0 0 0 4px var(--paper);
+}
+.running .dot {
+  border:4px solid var(--paper);
+  box-shadow:0 0 0 2px var(--c),0 0 0 7px color-mix(in oklch,var(--c) 12%,transparent);
+}
+.stage { display:flex; align-items:baseline; gap:7px; padding-inline:22px 6px }
+.stage b { font-weight:570; flex:none; max-inline-size:100% }
+.stage span { color:var(--gray); font-weight:430 }
+section { position:relative; background:var(--paper); padding-block:5px 12px; font-size:14px }
+article { padding-block:6px; white-space:pre-line }
+a { color:var(--c); text-underline-offset:.2em }
+button {
+  float:inline-end;
+  background:none;
+  color:var(--gray);
+  border:0;
+  font:22px/1 sans-serif;
+  inline-size:44px;
+  block-size:44px;
+}
+#record { --c:var(--plum) }
+#record summary { color:var(--gray); font-size:12px }
+#record summary:after { margin-inline-start:0 }
+time { flex:1 }
+:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+:is(summary,button,a):active { opacity:.68 }
+@media (hover:hover) and (pointer:fine) {
+  :is(summary,button,a):hover { color:var(--c,var(--blue)) }
+}
+@container(max-width:520px) {
+  figure { --start:25% }
+  header svg { inline-size:21px }
+  .stage { display:grid; gap:0; line-height:1.35; padding-inline-start:18px }
+  .stage span { font-size:12px }
+}
+</style>
+<body>
+<script type="application/json" id="status-data">null</script>
+<header>
+  <span><svg viewBox="0 0 30 20" fill="none" stroke-width="2.7" stroke-linecap="round" aria-hidden="true">
+    <path d="M2 3h7c6 0 6 7 12 7h7" stroke="var(--blue)"/>
+    <path d="M2 17h7c6 0 6-7 12-7h7" stroke="var(--jade)"/>
+    <path d="M2 10h26" stroke="var(--plum)"/>
+  </svg><strong></strong></span>
+  <span id="attention"></span>
+</header>
+<h1></h1>
+<p></p>
+<figure aria-label="Project map" hidden><figcaption><span>NOW</span></figcaption></figure>
+<details id="record" name="map">
+  <summary><time></time>Project record</summary>
+</details>
+<script>
+"use strict";
+// shared links
+const find = selector => document.querySelector(selector);
+const data = JSON.parse(find("#status-data").textContent);
+const map = find("figure");
+const labels = {
+  held:["On hold","Ⅱ","ochre"], blocked:["Blocked","!","ochre"], unknown:["Unknown","?","ochre"],
+  waiting:["Waiting","…","plum"], running:["In progress","","blue"], queued:["Queued","→","blue"],
+  pending:["Awaiting results","…","blue"], delivered:["Delivered","✓","jade"],
+  integrated:["Integrated","✓","jade"], history:["Past work","↶","plum"]
+};
+
+function row(title,...lines) {
+  return el("article",{},title,lines.filter(Boolean).map(line => el("p",{},rich(line))));
+}
+function worker(unit) {
+  const refs = unit.prs.map(pr => pr.url ? link(pr.name,pr.url) : pr.name+" (repo unknown)");
+  return row(el("b",{},link(unit.worker,unit.thread)," · "+unit.state,refs.flatMap(ref => [" · ",ref])),
+    unit.waits_on,unit.outcome,unit.issue);
+}
+function closeLine(line) {
+  line.open = false;
+  line.querySelector("summary").focus();
+}
+document.addEventListener("keydown",event => {
+  const line = find("details[open]");
+  if (line && event.key === "Escape") closeLine(line);
+});
+
+function strands(count) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns,"svg");
+  svg.setAttribute("class","strands");
+  svg.setAttribute("viewBox","0 0 100 64");
+  svg.setAttribute("preserveAspectRatio","none");
+  svg.setAttribute("aria-hidden","true");
+  // A single band for large groups. The label always gives the actual count.
+  const n = count > 8 ? 1 : count;
+  for (let i=0;i<n;i++) {
+    const y = n===1 ? 32 : 32 + (i-(n-1)/2)*Math.min(25,52/(n-1));
+    const path = document.createElementNS(ns,"path");
+    path.setAttribute("d","M0 "+y+" H14 C52 "+y+" 50 32 88 32 H100");
+    path.setAttribute("fill","none");
+    path.setAttribute("stroke","currentColor");
+    path.setAttribute("stroke-width",count>8?6:count>3?2:3.5);
+    path.setAttribute("opacity",n>3 ? .5+.45*i/(n-1) : .9);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function line(name,count,[state,icon,color],note,rows,next) {
+  const close = el("button",{"aria-label":"Close details"},"×");
+  const marker = el("span",{class:"dot","aria-hidden":true},icon);
+  if (next && !find(".next")) find("figcaption").append(el("span",{class:"next"},"NEXT"));
+  const stage = el("span",{class:next ? "route" : "stage"},el("b",{},state),
+    next || note ? el("span",{},next || note) : null);
+  const title = el("summary",{},el("span",{class:"name"},name),strands(count),stage,marker);
+  const item = el("details",{name:"map",style:"--c:var(--"+color+")"},title,el("section",{},close,rows));
+  if (!icon) item.className = "running";
+  if (color==="ochre") item.className = "askline";
+  close.onclick = () => closeLine(item);
+  map.append(item);
+  map.hidden = false;
+}
+
+function sharedPRs(g) {
+  if (!g.shared_wait) return false;
+  const urls = g.units.map(u => u.prs.length===1 && u.prs[0].url);
+  return urls.every(Boolean) && new Set(urls).size===g.units.length;
+}
+
+async function draw() {
+  const {queue,modified,headline} = data;
+  document.body.className = data.tone;
+  find("strong").textContent = data.project || "Project";
+  find("#attention").textContent = !queue ? "Queue unknown" : queue.length ?
+    queue.length+" waiting for you" : (data.tone==="ask" ? "No requests queued" : "✓ No requests queued");
+  const at = headline.lastIndexOf(" ")+1;
+  find("h1").append(headline.slice(0,at),el("em",{},headline.slice(at)));
+  find("time").title = "Project file last modified";
+  find("time").textContent = (modified != null ? "Edited "+new Date(modified*1000).toLocaleString("en-GB",
+    {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "Date unknown")+" · Live checks skipped";
+  if (!queue) line("Requests",1,labels.unknown,"Check the queue",[row(data.queue_unread || "No Queue recorded.")]);
+  else if (queue.length) line("Requests",queue.length,["#"+queue[0].id+" first","?","ochre"],"",
+    queue.map(q => row(el("b",{},"#"+q.id+" · "+q.kind+" · ",rich(q.name)),q.source,q.since,q.batch)),"Reply in chat");
+  if (data.unread_rows.length) line("Workers",data.unread_rows.length,labels.unknown,data.unread_rows.length+" unread",
+    data.unread_rows.map(name => row(name)));
+  const record = find("#record");
+  record.append(row(data.project,data.goal),row("Live checks skipped","Use status --json for current threads, PRs and checks."));
+  if (data.packed) {
+    const bytes = Uint8Array.from(atob(data.packed),c => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    Object.assign(data,await new Response(stream).json());
+  }
+  const open = data.groups.filter(g => g.state !== "history");
+  const pulls = new Set(open.flatMap(g => g.units.flatMap(u => u.prs.map(p => p.url))).filter(Boolean));
+  const summary = open.filter(g => g.state !== data.featured)
+    .map(g => g.units.length+(sharedPRs(g) ? " PRs " : " ")+labels[g.state][0].toLowerCase());
+  if (queue?.length) summary.unshift("Reply to #"+queue[0].id+" in chat");
+  if (!queue) summary.unshift("Requests may be missing");
+  if (data.unread_rows.length) summary.push("Unread worker records");
+  if (pulls.size) summary.push(pulls.size+" linked PR"+(pulls.size===1?"":"s"));
+  find("body>p").textContent = summary.join(" · ") ||
+    (open.length ? "Select a line for details." : "See the project record for details.");
+  for (const g of data.groups) {
+    const count = g.units.length+(g.earlier||0);
+    const first = g.units[0];
+    let name = count===1 && first ? g.names[0] : count+(count===1?" task":" tasks");
+    let note = count>1 && g.state!=="history" ? g.names.join(", ")+(count>3?" …":"") : "";
+    if (g.shared_wait) {
+      note = g.shared_wait;
+      if (sharedPRs(g)) name = count+" PRs";
+    }
+    if (first && (["blocked","unknown","held"].includes(g.state) || (count===1 && first.waits_on))) {
+      const restriction = /^(held|technical) · /.test(first.outcome) ? first.outcome : first.waits_on;
+      if (restriction) {
+        const text = restriction.replace(/^(held|technical) · /,"").replace(/ [(]D[a-f0-9]{12}[)]$/,"");
+        note = count>1 ? g.names[0]+" · "+text : text;
+      }
+    }
+    const rows = g.units.map(worker);
+    if (g.earlier) rows.push(row(g.earlier+" more in project.md"));
+    line(name,count,labels[g.state],note,rows,g.dependency);
+  }
+  if (data.phases.length) record.append(row("Phases",...data.phases));
+  if (data.decisions.length) record.append(row("Recent decisions",...data.decisions.slice().reverse()));
+  if (data.decisions_earlier) record.append(row(data.decisions_earlier+" earlier decisions in project.md"));
+}
+draw().catch(() => { find("body>p").textContent = "Details unreadable. Check status --json."; });
+</script>
+</body>
+</html>

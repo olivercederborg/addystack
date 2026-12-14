@@ -46,10 +46,10 @@ of the file byte for byte and replaces the file atomically.
                                     names go first, until WHEN (default a day); `priority
                                     clear` ends it, `priority show` prints it
   project.py DIR status --json|--html [--no-live] [--thread ID | --this-thread]
-                                    the project's overview (references/status.md), reading thread,
-                                    PR, and check state live: --json prints status_data's data;
-                                    --html prints scripts/status.html with that data in it, ready
-                                    to pass to html_render as `html`; --no-live skips t3 and gh.
+                                    the project's overview (references/status.md) as data or a page
+                                    for html_render. Reads live threads, PRs and checks except
+                                    with --no-live or the personal beta's recorded --html.
+                                    Use --json for live detail in either mode.
                                     With --thread, DIR is the orchestrate folder, and the project
                                     is the one whose Coordinator line links thread ID;
                                     --this-thread takes T3's T3CODE_THREAD_ID, as the
@@ -1210,6 +1210,13 @@ def _seen(path: Path) -> tuple[dict, dict, dict]:
     return found[0], lower(found[1]), lower(found[2])
 
 
+def _workers_unread(lines: list[str], required: set[str]) -> bool:
+    """A phase needs only states. Inline work also needs names."""
+    table = [line for line in _body(lines, "Workers") if line.startswith("|")]
+    return (len(table) < 2 or not required.issubset(_cells(table[0]))
+            or not re.match(r"\|\s*:?-", table[1]))
+
+
 def _phase(lines: list[str], data: dict) -> str:
     """snapshot's phase. Closed needs a `## Result` with text and a Workers table it can read,
     present, whose rows are all FINAL; a Result beside a live or unread row, an empty Result, or a
@@ -1221,9 +1228,7 @@ def _phase(lines: list[str], data: dict) -> str:
     if not headings:
         return "parked" if _parked(lines) else "active"
     written = all(any(text.strip() for text in lines[i + 1:_end(lines, i)]) for i in headings)
-    table = [] if "## Workers" not in lines else [
-        text for text in lines[slice(*_section(lines, "Workers"))] if text.startswith("|")]
-    unread = len(table) < 2 or COLUMNS["state"] not in _cells(table[0]) or not re.match(r"\|\s*:?-", table[1])
+    unread = _workers_unread(lines, {COLUMNS["state"]})
     live = unread or data["unread_rows"] or any(not FINAL.match(unit["state"])
                                                 for group in data["groups"] for unit in group["units"])
     if _parked(lines):
@@ -1316,20 +1321,8 @@ def status_html(data: dict) -> str:
     page = STATUS_PAGE.read_text()
     if page.count(STATUS_DATA) != 1:
         raise ValueError(f"{STATUS_PAGE} must hold the status-data block exactly once")
-    page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
-    # Even unused JS can push an ordinary page past PAGE_BUDGET and hide whole groups.
-    omit = ("//",) if "overview" in data else ("//", "/* beta */")
-    page = "\n".join(kept for kept in (line.strip() for line in page.split("\n"))
-                     if kept and not kept.startswith(omit)) + "\n"
-    entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
-    for line in data["decisions"]:
-        if line.startswith("- ") or not entries:
-            entries.append(line)
-        else:
-            entries[-1] += "\n" + line
-    shown = {**data, "decisions": entries[-PAGE_DECISIONS:],
-             "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
-             "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
+    page = _compact(page)
+    shown = _page_data(data)
     # Past the budget, the page sheds what matters least, saying what it left out: finished
     # units' PRs, then finished units, then decisions, then open units' PRs, then long cells.
     for shed in (_shed_finished_prs, _shed_finished_units, _shed_decisions, _shed_open_prs, _shed_long_text):
@@ -1342,6 +1335,156 @@ def status_html(data: dict) -> str:
         print(f"status: the page is {len(baked):,} characters, over {PAGE_BUDGET:,} even with finished units "
               "and decisions, and every card's PRs, left out", file=sys.stderr)
     return baked
+
+
+def _compact(page: str) -> str:
+    page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
+    return "\n".join(line for line in map(str.strip, page.splitlines()) if line and not line.startswith("//")) + "\n"
+
+
+def _page_data(data: dict) -> dict:
+    entries: list[str] = []  # a decision and its indented continuation lines, as decide writes it
+    for line in data["decisions"]:
+        if line.startswith("- ") or not entries:
+            entries.append(line)
+        else:
+            entries[-1] += "\n" + line
+    return {**data, "decisions": entries[-PAGE_DECISIONS:],
+            "decisions_earlier": max(0, len(entries) - PAGE_DECISIONS),
+            "groups": [{**group, "units": [_lean(unit) for unit in group["units"]]} for group in data["groups"]]}
+
+
+def _overview(data: dict, lines: list[str], modified: float | None) -> str:
+    """The beta's inline page. The queue stays plain for the coordinator's closing card."""
+    page = STATUS_PAGE.with_name("overview.html").read_text()
+    _, shared, _ = STATUS_PAGE.read_text().split("// shared links")
+    page = _compact(page.replace("// shared links", shared))
+    shown = _page_data(data)
+    if _workers_unread(lines, {"Worker", COLUMNS["state"]}):
+        shown["unread_rows"] = [*shown["unread_rows"], "Missing or unreadable Workers table"]
+    shown["modified"] = modified
+    shown["groups"] = _work(shown)
+    shown["tone"], shown["headline"], shown["featured"] = _headline(shown)
+    baked = _baked(page, shown)
+    if len(baked) <= PAGE_BUDGET:
+        return baked
+
+    # A long history can dwarf the page. Pack it before shedding any rows. Even a final
+    # state can carry a displaced hold, an unresolved wait, or proof for the current brief.
+    import base64
+    import gzip
+
+    history = {key: shown.pop(key) for key in ("groups", "decisions", "phases")}
+    for compact in (False, True):
+        if compact:
+            for group in history["groups"]:
+                if group["state"] == "history":
+                    units = group["units"]
+                    group["units"] = [u for u in units if u.get("outcome") or u.get("waits_on")]
+                    group["earlier"] = len(units) - len(group["units"])
+                    group["names"] = [_label(u) for u in group["units"][:3]]
+        raw = json.dumps(history, ensure_ascii=False, separators=(",", ":")).encode()
+        shown["packed"] = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
+        baked = _baked(page, shown)
+        if len(baked) <= PAGE_BUDGET:
+            return baked
+    print(f"status: {len(baked):,} characters, over {PAGE_BUDGET:,}. Kept the queue and work intact.", file=sys.stderr)
+    return baked
+
+
+def _work(data: dict) -> list[dict]:
+    """Group by what can happen next. A recorded hold or failure can outlive a worker."""
+    groups: dict[str, list] = {}
+    for group in data["groups"]:
+        for unit in group["units"]:
+            state = group["state"]
+            kind = unit.get("outcome", "").partition(" ")[0]
+            wait = unit.get("waits_on", "")
+            if kind == "unreadable" or state in ("unknown", "other"):
+                state = "unknown"
+            elif kind == "technical" or state in ("stuck", "overdue"):
+                state = "blocked"
+            elif kind == "held" or _hold(wait)[0]:
+                state = "held"
+            elif state == "waiting" and not kind and re.search(
+                    r"(?:^|←\s*)on hold(?:$| (?:by|until|for)\b)", wait, re.I):
+                # Before Outcome, a wait could name a pause directly or after a PR reference.
+                state = "held"
+            elif kind == "pending" and FINAL.match(unit["state"]):
+                state = "pending"
+            elif FINAL.match(unit["state"]):
+                state = "history"
+            elif kind in ("delivered", "integrated") and state == "waiting":
+                state = kind
+            groups.setdefault(state, []).append(unit)
+    order = ("blocked", "unknown", "running", "queued", "pending", "waiting", "held",
+             "delivered", "integrated", "history")
+    result = []
+    for state in order:
+        if state not in groups:
+            continue
+        units = groups[state]
+        group = {"state": state, "units": units, "names": [_label(u) for u in units[:3]]}
+        wait = units[0].get("waits_on", "")
+        if state == "waiting" and len(units) > 1 and wait and all(
+                u.get("waits_on", "").casefold() == wait.casefold() for u in units[1:]):
+            group["shared_wait"] = wait
+        # A free-text wait describes the current state. Only the recorded PR ← blocker
+        # form gives a single worker a definite dependency to plot.
+        if state in ("waiting", "running") and len(units) == 1 and ";" not in wait and wait.count("←") == 1:
+            entries = _waits(wait, "")
+            refs: set[str] = set()
+            for pr in units[0]["prs"]:
+                _pr_refs(pr["name"], "", refs)
+                if pr["url"]:
+                    _pr_refs(pr["url"], "", refs)
+            if len(entries) == 1 and entries[0].pull in refs:
+                blocker = wait.partition("←")[2].strip()
+                group["dependency"] = re.sub(r"\s*\(since [^()]+\)$", "", blocker, flags=re.I)
+        result.append(group)
+    return result
+
+
+def _label(unit: dict) -> str:
+    slug, _, label = unit["worker"].partition(" (")
+    words = re.sub(r"^[a-z]+[0-9]+-", "", slug, flags=re.I).replace("-", " ").replace("_", " ")
+    text = label.removesuffix(")") or words
+    return text[:1].upper() + text[1:] or unit["worker"]
+
+
+def _subject(tasks: list[dict], fallback: str) -> str:
+    label = _label(tasks[0]) if len(tasks) == 1 else ""
+    return label if label and len(label) <= 32 else fallback
+
+
+def _headline(data: dict) -> tuple[str, str, str | None]:
+    """The tone, title and any group whose count the title already conveys."""
+    if data["queue"] is None:
+        return "ask", "Queue unknown", None
+    if data["queue"]:
+        return "ask", data["queue"][0]["name"], None
+    groups = {g["state"]: g["units"] for g in data["groups"]}
+    if data["unread_rows"] or "unknown" in groups:
+        return "ask", "Some work is unreadable", None
+    if "blocked" in groups:
+        return "ask", "Work is blocked", None
+    if "running" in groups:
+        tasks = groups["running"]
+        subject = _subject(tasks, f"{len(tasks)} tasks" if len(tasks) > 1 else "1 task")
+        return "run", subject + " in progress", "running"
+    if "queued" in groups or "pending" in groups:
+        return "run", "Work is pending", None
+    if "held" in groups:
+        return "ask", "Work on hold", None
+    if "waiting" in groups:
+        return "quiet", "Work is waiting", None
+    for state in ("delivered", "integrated"):
+        if state in groups:
+            tasks = groups[state]
+            return "quiet", _subject(tasks, "Results") + " " + state, state if len(tasks) == 1 else None
+    if any(unit.get("outcome") for unit in groups.get("history", [])):
+        return "quiet", "Results recorded", None
+    return "quiet", "No open work recorded", None
 
 
 def _shed_finished_prs(shown: dict) -> None:
@@ -1749,7 +1892,12 @@ def main(argv: list[str]) -> int:
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
-            data = status_data(lines, live=not args.no_live, line=_held(args.dir), beta=_beta())
+            beta = _beta()
+            inline = beta and args.html
+            data = status_data(lines, live=not (args.no_live or inline), line=_held(args.dir), beta=beta)
+            if inline:
+                print(_overview(data, lines, _mtime(path)), end="")
+                return 0
             print(status_html(data) if args.html else json.dumps(data, ensure_ascii=False, indent=2), end="")
             if not args.html:
                 print()
