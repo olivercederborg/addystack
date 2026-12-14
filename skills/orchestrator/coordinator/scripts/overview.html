@@ -168,9 +168,9 @@ async function draw() {
   const units = open.flatMap(g => g.units);
   const pulls = new Set(units.flatMap(u => u.prs.map(p => p.url)).filter(Boolean));
   find("nav span").textContent = units.length;
-  const summary = open.map(g => g.units.length+" "+labels[g.state][0].toLowerCase());
+  const summary = open.filter(g => g.state !== data.featured)
+    .map(g => g.units.length+" "+labels[g.state][0].toLowerCase());
   if (data.unread_rows.length) summary.unshift(data.unread_rows.length+" unread");
-  if (data.tone === "run" && open[0]?.state === "running") summary.shift();
   if (pulls.size) summary.push(pulls.size+" linked PR"+(pulls.size===1?"":"s"));
   find("main p").textContent = summary.join(" · ") ||
     (queue?.length ? "See the request in chat." : queue ? "See recorded changes and checks." : "Requests may be missing.");

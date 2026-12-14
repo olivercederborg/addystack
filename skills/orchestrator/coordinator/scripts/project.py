@@ -1364,7 +1364,7 @@ def _overview(data: dict, lines: list[str], modified: float | None) -> str:
         shown["unread_rows"] = [*shown["unread_rows"], "Missing or unreadable Workers table"]
     shown["modified"] = modified
     shown["groups"] = _work(shown)
-    shown["tone"], shown["headline"] = _headline(shown)
+    shown["tone"], shown["headline"], shown["featured"] = _headline(shown)
     baked = _baked(page, shown)
     if len(baked) <= PAGE_BUDGET:
         return baked
@@ -1431,31 +1431,34 @@ def _subject(tasks: list[dict], fallback: str) -> str:
     return label if label and len(label) <= 32 else fallback
 
 
-def _headline(data: dict) -> tuple[str, str]:
+def _headline(data: dict) -> tuple[str, str, str | None]:
+    """The tone, title and any group whose count the title already conveys."""
     if data["queue"] is None:
-        return "ask", "Queue unknown"
+        return "ask", "Queue unknown", None
     if data["queue"]:
-        return "ask", data["queue"][0]["name"]
+        return "ask", data["queue"][0]["name"], None
     groups = {g["state"]: g["units"] for g in data["groups"]}
     if data["unread_rows"] or "unknown" in groups:
-        return "ask", "Some work is unreadable"
+        return "ask", "Some work is unreadable", None
     if "blocked" in groups:
-        return "ask", "Work is blocked"
+        return "ask", "Work is blocked", None
     if "running" in groups:
         tasks = groups["running"]
-        return "run", _subject(tasks, f"{len(tasks)} tasks" if len(tasks) > 1 else "1 task") + " in progress"
+        subject = _subject(tasks, f"{len(tasks)} tasks" if len(tasks) > 1 else "1 task")
+        return "run", subject + " in progress", "running"
     if "queued" in groups or "pending" in groups:
-        return "run", "Work is pending"
+        return "run", "Work is pending", None
     if "held" in groups:
-        return "ask", "Work on hold"
+        return "ask", "Work on hold", None
     if "waiting" in groups:
-        return "quiet", "Work is waiting"
+        return "quiet", "Work is waiting", None
     for state in ("delivered", "integrated"):
         if state in groups:
-            return "quiet", _subject(groups[state], "Results") + " " + state
+            tasks = groups[state]
+            return "quiet", _subject(tasks, "Results") + " " + state, state if len(tasks) == 1 else None
     if any(unit.get("outcome") for unit in groups.get("history", [])):
-        return "quiet", "Results recorded"
-    return "quiet", "No open work recorded"
+        return "quiet", "Results recorded", None
+    return "quiet", "No open work recorded", None
 
 
 def _shed_finished_prs(shown: dict) -> None:

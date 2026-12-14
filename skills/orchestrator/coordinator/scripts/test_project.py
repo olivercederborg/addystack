@@ -1047,6 +1047,18 @@ class Status(unittest.TestCase):
                 self.assertEqual(groups[expected][0]["waits_on"], "Hold «approval»")
                 self.assertEqual(groups[expected][0]["state"], state)
 
+    def test_the_headline_identifies_which_count_it_already_gives(self):
+        (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
+        prefix = STATUS.split("| 1 | decide")[0] + "## Workers\n| Worker | State | Outcome |\n|---|---|---|\n"
+        for state in ("delivered", "integrated"):
+            row = f"| voice | waiting | D123456789abc {state} checked on mobile |"
+            self.write(prefix + row)
+            data = self.page_data(self.run_project("status", "--html"))
+            self.assertEqual((data["headline"], data["featured"]), (f"Voice {state}", state))
+            self.write(prefix + row + "\n" + row.replace("voice", "text"))
+            data = self.page_data(self.run_project("status", "--html"))
+            self.assertEqual((data["headline"], data["featured"]), (f"Results {state}", None))
+
     def test_overview_distinguishes_empty_missing_and_unread_records(self):
         (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
         empty = STATUS.split("| 1 | decide")[0] + "## Workers\n| Worker | State |\n|---|---|\n"
