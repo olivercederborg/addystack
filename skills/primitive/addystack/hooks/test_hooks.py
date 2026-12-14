@@ -7288,6 +7288,8 @@ class TurnBlock(unittest.TestCase):
                       "| `a` → do not merge |\n|---|", "<details open><summary>x</summary>\n\n- a: do not merge\n\n</details>",
                       "\u00a0- `a` → only after CI passes", "\u200b`a` → hold", "- `a`\u00a0→ hold",
                       "-\u2003a\u00a0→ hold", "**Next**:\u00a0`a` →\u2003hold",
+                      "- `a`\u2003do not merge", "- \u200b`a` → hold",
+                      *(f"\u00a0{prefix}`a` → hold" for prefix in "\u00ad\u200e\u2800\u3164"),
                       "- x\n\n    - a: hold", "> - `a` → merge #13", "[^1]: note\n\n    - a: hold"]:
             with self.subTest(other=other):
                 for reply in (f"{other}\n\n{line}", f"{line}\n{other}\n"):
