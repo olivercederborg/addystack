@@ -1022,6 +1022,7 @@ class Status(unittest.TestCase):
         data = self.page_data(page)
         self.assertEqual(data["queue"], self.status("--no-live")["queue"])
         self.assertEqual(data["headline"], data["queue"][0]["name"])
+        self.assertIsNone(data["featured"])
         packed = json.loads(gzip.decompress(base64.b64decode(data["packed"])))
         groups = {g["state"]: g["units"] for g in packed["groups"]}
         self.assertEqual(len(groups["running"]), 119)
@@ -1062,23 +1063,27 @@ class Status(unittest.TestCase):
     def test_overview_distinguishes_empty_missing_and_unread_records(self):
         (self.root / "resolved.json").write_text('{"coordinator":{"beta":true}}')
         empty = STATUS.split("| 1 | decide")[0] + "## Workers\n| Worker | State |\n|---|---|\n"
-        for text, tone, headline in [
-            (empty, "quiet", "No open work recorded"),
-            (empty.replace("## Queue", "## Archive"), "ask", "Queue unknown"),
-            (empty.replace("Kind", "Old"), "ask", "Queue unknown"),
-            (empty.split("## Workers")[0], "ask", "Some work is unreadable"),
-            (empty + "| voice | running |", "run", "Voice in progress"),
-            (empty + "| job23-audio-mix | running |", "run", "Audio mix in progress"),
-            (empty + "| w1-test (Playback) | running |", "run", "Playback in progress"),
-            (empty + "| voice | running |\n| web | running |", "run", "2 tasks in progress"),
-            (empty + "| voice | stuck |", "ask", "Work is blocked"),
-            (empty + "| voice | waiting |", "quiet", "Work is waiting"),
-            (empty + "| voice | undocumented |", "ask", "Some work is unreadable"),
+        outcomes = STATUS.split("| 1 | decide")[0] + "## Workers\n| Worker | State | Outcome |\n|---|---|---|\n"
+        for text, tone, headline, featured in [
+            (empty, "quiet", "No open work recorded", None),
+            (empty.replace("## Queue", "## Archive"), "ask", "Queue unknown", None),
+            (empty.replace("Kind", "Old"), "ask", "Queue unknown", None),
+            (empty.split("## Workers")[0], "ask", "Some work is unreadable", None),
+            (empty + "| voice | running |", "run", "Voice in progress", "running"),
+            (empty + "| job23-audio-mix | running |", "run", "Audio mix in progress", "running"),
+            (empty + "| w1-test (Playback) | running |", "run", "Playback in progress", "running"),
+            (empty + "| voice | running |\n| web | running |", "run", "2 tasks in progress", "running"),
+            (empty + "| voice | stuck |", "ask", "Work is blocked", None),
+            (empty + "| voice | waiting |", "quiet", "Work is waiting", None),
+            (empty + "| voice | undocumented |", "ask", "Some work is unreadable", None),
+            (empty + "| voice | queued |", "run", "Work is pending", None),
+            (outcomes + "| voice | waiting | D123456789abc held |", "ask", "Work on hold", None),
+            (outcomes + "| voice | done | D123456789abc delivered proof |", "quiet", "Results recorded", None),
         ]:
             with self.subTest(headline=headline):
                 self.write(text)
                 data = self.page_data(self.run_project("status", "--html"))
-                self.assertEqual((data["tone"], data["headline"]), (tone, headline))
+                self.assertEqual((data["tone"], data["headline"], data["featured"]), (tone, headline, featured))
 
     def test_html_prints_the_page_with_the_data_json_prints_reading_live_state_once(self):
         alone = self.status()
