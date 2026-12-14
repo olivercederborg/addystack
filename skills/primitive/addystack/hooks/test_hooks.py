@@ -7299,6 +7299,17 @@ class TurnBlock(unittest.TestCase):
         self.assertIn("a shape the gates don't read", turn_block.option_line("-     a: merge #12\n", "a")[1])
         self.assertIsNone(turn_block.option_line("-  `a` → merge #12\n", "a")[0])
 
+    def test_option_line_counts_a_second_key_after_default_ignorable_characters(self):
+        # Unicode 18 DerivedCoreProperties.txt, Default_Ignorable_Code_Point.
+        points = [0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x17b4, 0x17b5, *range(0x180b, 0x1810),
+                  *range(0x200b, 0x2010), *range(0x202a, 0x202f), *range(0x2060, 0x2070), 0x3164,
+                  *range(0xfe00, 0xfe10), 0xfeff, 0xffa0, *range(0xfff0, 0xfff9), *range(0x1bca0, 0x1bca4),
+                  *range(0x1d173, 0x1d17b), *range(0xe0000, 0xe1000)]
+        for point in points:
+            for space in ("", "\u00a0"):
+                reply = f"- `a` → merge #12\n\n{space}{chr(point)}`a` → only after CI passes"
+                self.assertIn("2 lines", turn_block.option_line(reply, "a")[1] or "", ascii(reply))
+
     def test_option_line_reads_only_an_item_that_ends_on_its_line(self):
         # review-loop r2 on #209: "  once CI passes" under "- `a` → merge #12" is the same item.
         line = "- `a` → merge #12"

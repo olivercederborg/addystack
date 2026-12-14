@@ -425,9 +425,12 @@ OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
 # container: "- a. merge #12", "**Next**: `a` merge #12", "| `a` → merge #12 |", or a nested
 # or quoted item. The gates count each one outside fenced code, so a second line for a key in
 # another shape refuses the pick instead of passing as nothing: they detect loosely and accept
-# only the one OFFER line the user surely sees. A duplicate key can follow spaces, zero-width
-# marks, a soft hyphen, a braille blank or a Hangul filler, even after the list marker.
-_KEY_SPACE = r"\s\u00ad\u200b-\u200e\u2060\u2800\u3164\ufeff"
+# only the one OFFER line the user surely sees.
+# Count a second key even after whitespace, a braille blank or default-ignorable characters.
+# Unicode 18 DerivedCoreProperties.txt, Default_Ignorable_Code_Point (not in Python's re).
+_KEY_SPACE = (r"\s\u2800\u00ad\u034f\u061c\u115f-\u1160\u17b4-\u17b5\u180b-\u180f\u200b-\u200f"
+              r"\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8"
+              r"\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff")
 KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]|\s+→))"
 KEYED = re.compile(rf"[{_KEY_SPACE}>|]*(?:(?:[-+*]|\d{{1,9}}[.)])[{_KEY_SPACE}]+)?"
                    rf"(?:\*\*Next\*\*:?[{_KEY_SPACE}]*)?{KEY}"
