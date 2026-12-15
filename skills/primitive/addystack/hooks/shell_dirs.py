@@ -170,11 +170,11 @@ GH_VALUED = {"-R", "--repo", "-t", "--title", "-b", "--body", "-F", "--body-file
                for what in ("assignee", "label", "project", "reviewer"))}
 
 
-def gh_options(args):
+def gh_options(args, valued=GH_VALUED):
     """gh's flags in args as (name, value) pairs, value None for a bare switch, and its
     positional arguments, read as gh's pflag does: `-df` is `-d -f`, `-Bmain` and `-dB main`
-    give -B its value, a valued flag takes the next word even when it starts with -, and `--`
-    ends the flags."""
+    give -B its value, a valued flag (one of valued) takes the next word even when it starts
+    with -, and `--` ends the flags."""
     pairs, positional, at = [], [], 0
     while at < len(args):
         arg, at = args[at], at + 1
@@ -182,7 +182,7 @@ def gh_options(args):
             return pairs, positional + args[at:]
         if arg.startswith("--"):
             name, equals, value = arg.partition("=")
-            if not equals and name in GH_VALUED and at < len(args):
+            if not equals and name in valued and at < len(args):
                 value, at, equals = args[at], at + 1, True
             pairs.append((name, value if equals else None))
         elif arg.startswith("-") and len(arg) > 1:
@@ -192,7 +192,7 @@ def gh_options(args):
                 if letters.startswith("="):
                     pairs.append((name, letters[1:]))
                     break
-                if name in GH_VALUED:
+                if name in valued:
                     if not letters and at < len(args):
                         letters, at = args[at], at + 1
                     pairs.append((name, letters))

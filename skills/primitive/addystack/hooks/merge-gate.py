@@ -13,11 +13,14 @@ unless
 - the PR's base branch gained no commits since the PR branched that touch files the PR
   changes: its checks and verdict ran against the older base, GitHub can't require
   up-to-date branches here, and owner threads build and merge PRs in parallel,
-- a merge that names a repo (`-R`, T3's `repository`) runs from a checkout of that repo,
+- the repo the merge lands in, the one it names (`-R` in any form gh reads, T3's
+  `repository`) or else gh's default there, is the origin of the checkout it runs from,
   whose policy and verdicts the checks read,
-- for a T3 merge, it names its PR by number, and its `expectedHeadSha` is that PR's head,
-  as read for the checks above, since T3 merges only that head; one with no number,
-  `stack: true`, or an `environmentId`, another machine, is denied,
+- for a T3 merge, it names its PR by number and its repository, and its `expectedHeadSha`
+  is that PR's head, as read for the checks above, since T3 merges only that head; one with
+  no number or repository (T3 then picks its thread's PR or its project's repo, which the
+  gate can't tie to the checkout), `stack: true`, or an `environmentId`, another machine,
+  is denied,
 - in a checkout whose policy names a review App (resolved.py), the PR's head is approved
   by that App or by a person who can push to the repo, neither has an active request for
   changes, every person whose review was requested approved since their latest request
@@ -59,6 +62,7 @@ that would merge."""
 import json, os, re, subprocess, sys
 
 import merge_call
+from shell_dirs import origin, same_repo
 
 DRY_RUN = sys.argv[1:2] == ["--dry-run"]
 # T3 Code's pull_request_merge tool, which its own manifest row runs with --t3.
@@ -301,19 +305,21 @@ try:
 
     owner, name = run("gh", "repo", "view", *([repo] if repo else []), "--json", "owner,name",
                       "--jq", '"\\(.owner.login) \\(.name)"').split()
-    # A named repo must be the checkout's own, on the same host (-R can name one on another
-    # host), since the policy and verdicts below are the checkout's. Outside any checkout,
-    # git below fails and says so.
-    if repo and (borrowed or checkout(cwd)):
-        url = lambda *named: subprocess.run(["gh", "repo", "view", *named, "--json", "url", "--jq", ".url"], cwd=cwd,
-                                            capture_output=True, text=True, timeout=40,
-                                            env={k: v for k, v in os.environ.items() if k != "GH_REPO"}).stdout.strip()
-        clone = url()
-        if not clone or clone.lower() != url(repo).lower():
-            how = ("from a session whose working folder is one" if merge.head is not None
-                   else f"from one, as `cd <checkout of {owner}/{name}> && {merge.line}`")
-            deny(f"this merge runs outside a checkout of {owner}/{name}, so the gate can't read its verdicts: run "
-                 f"it {how}", WHERE)
+    # The repo the merge lands in, the one it names or else gh's default here (which can be
+    # another remote, or GH_REPO's), must be the checkout's origin, on the same host, since
+    # the policy (resolved.py), verdicts, and fetches below are the checkout's. Outside any
+    # checkout, git below fails and says so.
+    if borrowed or checkout(cwd):
+        lands = run("gh", "repo", "view", *([repo] if repo else []), "--json", "url", "--jq", ".url").strip()
+        if not same_repo(origin(cwd), lands):
+            if repo:
+                how = ("from a session whose working folder is one" if merge.head is not None
+                       else f"from one, as `cd <checkout of {owner}/{name}> && {merge.line}`")
+                deny(f"this merge runs outside a checkout of {owner}/{name}, so the gate can't read its verdicts: "
+                     f"run it {how}", WHERE)
+            deny(f"`{merge.line}` merges in {owner}/{name}, gh's default repo here, but this checkout's origin is "
+                 "another repo, whose policy and verdicts the gate would read: merge from a checkout of "
+                 f"{owner}/{name}, or point gh at origin's repo with `gh repo set-default`", WHERE)
     prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state baseRefName baseRefOid headRefOid "
                    "potentialMergeCommit { oid } stack { number } "
                    "reviewRequests { totalCount } "

@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional
 
-from shell_dirs import HEREDOC, MERGE, NOT_A_MERGE, QUOTED, Walk
+from shell_dirs import HEREDOC, MERGE, NOT_A_MERGE, QUOTED, Walk, gh_options
 
 # pr: one PR. stack: `gh stack merge`, read from the checkout's stack.
 Kind = Literal["pr", "stack"]
@@ -94,24 +94,18 @@ def from_command(command: str, cwd: str) -> Optional[Merge]:
 
 
 def _arguments(args: List[str]) -> "tuple[Optional[str], Optional[str]]":
-    """The repo `-R` names and the first positional argument, the PR, from gh's merge args."""
-    repo, positional, skip = None, [], False
-    for i, arg in enumerate(args):
-        if skip:
-            skip = False
-        elif arg in ("-R", "--repo"):
-            repo, skip = (args[i + 1] if i + 1 < len(args) else None), True
-        elif arg in VALUE_FLAGS:
-            skip = True
-        elif not arg.startswith("-"):
-            positional.append(arg)
-    return repo, (positional[0] if positional else None)
+    """The repo the last `-R` names, in any form gh reads (`-R x`, `-Rx`, `--repo x`,
+    `--repo=x`), and the first positional argument, the PR, from gh's merge args."""
+    flags, positional = gh_options(args, VALUE_FLAGS)
+    repo = next((value for name, value in reversed(flags) if name in ("-R", "--repo")), None)
+    return repo or None, (positional[0] if positional else None)
 
 
 def from_t3(tool_input: Any, cwd: str) -> Merge:
     """The merge T3's `pull_request_merge` asks for; Refused for an input the gate can't
     check here: another machine's `environmentId`, no `number` (T3 then merges the PR its
-    thread links, which the gate can't read), `stack: true` (T3 reads the lower layers' heads
+    thread links, which the gate can't read), no `repository` (T3 then merges in its
+    project's repo, which the gate can't tie to the checkout), `stack: true` (T3 reads the lower layers' heads
     after the gate passes, so one pushed in between would merge unchecked), no
     `expectedHeadSha`, or a key this module doesn't know. T3 merges only the head the SHA
     names, so the gate's checks hold for what it merges once merge-gate.py finds that SHA is
@@ -142,15 +136,19 @@ def from_t3(tool_input: Any, cwd: str) -> Merge:
         raise Refused("pull_request_merge needs expectedHeadSha, the PR's head SHA from pull_request_read, so the "
                       "gate checks the head T3 merges")
     repo = tool_input.get("repository")
-    if repo is not None and not REPO.fullmatch(repo):
+    if repo is None:
+        raise Refused("pull_request_merge names no repository, so T3 merges in its project's repo, which the gate "
+                      "can't tie to this checkout: pass repository, this checkout's origin as owner/repo")
+    if not REPO.fullmatch(repo):
         raise Refused(f"pull_request_merge's repository {repo!r} isn't [host/]owner/repo")
     method = tool_input.get("method")
     if method is not None and method not in T3_METHODS:
         raise Refused(f"pull_request_merge's method {method!r} isn't one of {', '.join(sorted(T3_METHODS))}")
     number = tool_input["number"]
-    # Bound as BOUND binds a Bash line: a PR by number, in this checkout's repo.
-    return Merge(kind="pr", target=str(number), repo=repo, cwd=cwd, bound=repo is None, head=head.lower(),
-                 line=f"pull_request_merge (number: {number}{f', repository: {repo}' if repo else ''})")
+    # Bound as BOUND binds a Bash line: a PR by number, in this checkout's repo, since
+    # merge-gate.py denies a repository that isn't the checkout's origin.
+    return Merge(kind="pr", target=str(number), repo=repo, cwd=cwd, bound=True, head=head.lower(),
+                 line=f"pull_request_merge (number: {number}, repository: {repo})")
 
 
 def pins(expected: str, head: str) -> bool:

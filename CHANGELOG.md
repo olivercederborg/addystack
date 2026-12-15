@@ -15,13 +15,15 @@ you had.
 - **merge-gate checks T3's merge tool too**: an agent in T3 Code could merge with
   `pull_request_merge`, which no hook read, so an unverified PR merged without a check. It
   now runs merge-gate's checks on the PR it names by number, and passes only when its
-  `expectedHeadSha` is the head the checks read. One with no number, with `stack: true`
-  (T3 reads the lower layers' heads after the gate passes), or naming `environmentId`,
-  another machine, is denied: merge a stack layer by layer from the bottom, or with `gh
-  stack merge`. A merge that names a repo, by `-R` or `repository`, now runs only from a
-  checkout of that repo, whose policy and verdicts the gate reads. The new hook
-  row comes last, so Codex keeps trusting the hooks above it; trust the new one in
-  Codex's `/hooks`, which `addystack doctor` names until you do.
+  `expectedHeadSha` is the head the checks read. One with no number or no `repository`,
+  with `stack: true` (T3 reads the lower layers' heads after the gate passes), or naming
+  `environmentId`, another machine, is denied: merge a stack layer by layer from the
+  bottom, or with `gh stack merge`. Every merge, by `gh` or T3, now passes only when the
+  repo it lands in, the one it names (`-R` in any form gh reads, such as `-Rowner/repo` or
+  `--repo=owner/repo`, or `repository`) or else gh's default there, is the origin of the
+  checkout it runs from, whose policy and verdicts the gate reads. The new hook row comes
+  after every other hook, so Codex keeps trusting the ones before it, yours included; trust
+  the new one in Codex's `/hooks`, which `addystack doctor` names until you do.
 - **The merge gates can't be turned off by config, and doctor says when they can't run**:
   `hooks.disable` no longer removes `merge-gate`, `verdict-stamp`, `ready-gate`, or
   `push-gate`, the hooks that stop an unverified merge, ready, or push; `addystack doctor`
