@@ -576,6 +576,14 @@ def merge(layers: List[Layer], kit: Path) -> Resolved:
 REPO_FIELDS = ("planning", "trust", "pushVia")
 
 
+@dataclass(frozen=True)
+class RepoPolicy:
+    """A repo policy file's keys this kit knows, checked, and the top-level keys it
+    doesn't, in file order, which it ignores."""
+    fields: Dict[str, Any]
+    unknown: Tuple[str, ...]
+
+
 def load_repo_policy(path: Path) -> Dict[str, Any]:
     """A repo's `.agents/addystack.jsonc`, parsed and checked against schema/v1.json's
     `repoPolicy`: only REPO_FIELDS and `review`. Raises Invalid with every

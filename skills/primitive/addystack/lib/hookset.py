@@ -197,6 +197,12 @@ def guard_wanted(resolved: Resolved) -> bool:
     return _chosen(entry, resolved) and applies(entry, host_profile()) and host_profile() != "sandbox"
 
 
+def ignored_disables(resolved: Resolved) -> List[str]:
+    """The ids in hooks.disable that a manifest row locks, in the config's order: selection
+    keeps those hooks whatever the config says."""
+    raise NotImplementedError
+
+
 def drift(resolved: Resolved, runtime: Runtime, path: Optional[Path] = None) -> List[str]:
     """One line per difference between the selected hooks and the addystack hooks the
     host's settings file holds. Hooks addystack didn't install aren't compared."""
