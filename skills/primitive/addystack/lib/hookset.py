@@ -141,12 +141,16 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
     key and every hook addystack didn't install, in order.
 
     owned(event, command) says which installed hooks are addystack's: each is removed, and a
-    group left empty goes. Each event's selected groups take the place of its first removed
-    hook, so a hook keeps its position across installs, since Codex trusts by position; an
-    event with none removed gets them after its other groups."""
+    group left empty goes. Codex trusts a hook by its group's position, so every group keeps
+    its place across installs: each event's selected groups fill, in order, the places of the
+    groups that held only addystack's hooks, and the rest go after all its other groups, so
+    a group added in an update never moves one the user put after addystack's. With no such
+    place, they go where its first removed hook was, or, with none removed, after its other
+    groups."""
     rendered = render(entries)
     current = document.get("hooks")
     merged: Dict[str, Any] = {}
+    slot = object()  # where a group of only addystack's hooks was
     for event, groups in (current.items() if isinstance(current, dict) else ()):
         if not isinstance(groups, list):
             merged[event] = groups
@@ -164,9 +168,17 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
                 place = len(kept)
             if theirs:
                 kept.append({**group, "hooks": theirs})
+            elif hooks:
+                kept.append(slot)
         ours = rendered.pop(event, [])
-        at = len(kept) if place is None else place
-        kept[at:at] = ours
+        slots = [i for i, group in enumerate(kept) if group is slot]
+        if slots:
+            fill = iter(ours)
+            kept = [next(fill, slot) if group is slot else group for group in kept]
+            kept = [group for group in kept if group is not slot] + list(fill)
+        else:
+            at = len(kept) if place is None else place
+            kept[at:at] = ours
         if kept:
             merged[event] = kept
     merged.update(rendered)

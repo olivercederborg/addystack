@@ -263,6 +263,18 @@ class Merge(unittest.TestCase):
         self.assertEqual(merged["hooks"]["Stop"], [first, {"hooks": [self.hook("/kit/a.py"), self.hook("/kit/b.py")]},
                                                    last])
 
+    def test_a_group_an_update_adds_goes_after_a_users_group_that_followed_the_kits(self):
+        # Codex review round 2: the T3 merge row moved a user's hook down a group, and Codex
+        # keys trust by position, so that hook went untrusted.
+        mine = {"matcher": "Bash", "hooks": [self.hook("~/mine.sh")]}
+        old = {"matcher": "Bash", "hooks": [self.hook("/kit/a.py")]}
+        merged = self.merge({"hooks": {"PreToolUse": [old, mine]}},
+                            [self.entry("a", "PreToolUse", "Bash"), self.entry("b", "PreToolUse", "mcp__x")])
+        self.assertEqual(merged["hooks"]["PreToolUse"],
+                         [old, mine, {"matcher": "mcp__x", "hooks": [self.hook("/kit/b.py")]}])
+        self.assertEqual(self.merge(merged, [self.entry("a", "PreToolUse", "Bash")])["hooks"]["PreToolUse"],
+                         [old, mine])
+
     def test_merging_twice_changes_nothing(self):
         once = self.merge({"hooks": {"Stop": [{"hooks": [self.hook("~/mine.sh")]}]}}, [self.entry("a")])
         self.assertEqual(self.merge(once, [self.entry("a")]), once)
