@@ -11,9 +11,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from shell_dirs import HEREDOC, MERGE, NOT_A_MERGE, QUOTED, Walk
 
-# pr: one PR. stack: `gh stack merge`, read from the checkout's stack. layers: T3's
-# `stack: true`, the PR and each open layer below it in GitHub's stack.
-Kind = Literal["pr", "stack", "layers"]
+# pr: one PR. stack: `gh stack merge`, read from the checkout's stack.
+Kind = Literal["pr", "stack"]
 
 
 @dataclass(frozen=True)
@@ -111,9 +110,12 @@ def _arguments(args: List[str]) -> "tuple[Optional[str], Optional[str]]":
 
 def from_t3(tool_input: Any, cwd: str) -> Merge:
     """The merge T3's `pull_request_merge` asks for; Refused for an input the gate can't
-    check here, such as another machine's `environmentId`, no `expectedHeadSha`, or a key
-    this module doesn't know. T3 merges only the head the SHA names, so the gate's checks
-    hold for what it merges once merge-gate.py finds that SHA is the head it checked."""
+    check here: another machine's `environmentId`, no `number` (T3 then merges the PR its
+    thread links, which the gate can't read), `stack: true` (T3 reads the lower layers' heads
+    after the gate passes, so one pushed in between would merge unchecked), no
+    `expectedHeadSha`, or a key this module doesn't know. T3 merges only the head the SHA
+    names, so the gate's checks hold for what it merges once merge-gate.py finds that SHA is
+    the head it checked."""
     if not isinstance(tool_input, dict):
         raise Refused("pull_request_merge's input isn't an object the gate can read")
     unknown = sorted(key for key in tool_input if key not in T3_KEYS)
@@ -128,6 +130,13 @@ def from_t3(tool_input: Any, cwd: str) -> Merge:
         raise Refused("pull_request_merge names environmentId, another machine, whose checkout and verdicts the gate "
                       "can't read from here: merge from a session on that machine, or leave environmentId out to "
                       "merge from this one")
+    if tool_input.get("number") is None:
+        raise Refused("pull_request_merge names no number, so T3 merges the PR its thread links, which the gate "
+                      "can't read: pass the PR's number")
+    if tool_input.get("stack"):
+        raise Refused("pull_request_merge with stack: true pins only the top PR's head, and T3 reads the lower "
+                      "layers' heads after the gate passes, so a layer pushed in between would merge unchecked: merge "
+                      "each layer from the bottom with its own number and expectedHeadSha, or run `gh stack merge`")
     head = tool_input.get("expectedHeadSha")
     if not head or not SHA.fullmatch(head):
         raise Refused("pull_request_merge needs expectedHeadSha, the PR's head SHA from pull_request_read, so the "
@@ -138,15 +147,10 @@ def from_t3(tool_input: Any, cwd: str) -> Merge:
     method = tool_input.get("method")
     if method is not None and method not in T3_METHODS:
         raise Refused(f"pull_request_merge's method {method!r} isn't one of {', '.join(sorted(T3_METHODS))}")
-    number = tool_input.get("number")
-    stack = bool(tool_input.get("stack"))
-    target = str(number) if number is not None else None
-    parts = [f"number: {number}" if number is not None else "the branch's PR", *(["stack: true"] if stack else []),
-             *([f"repository: {repo}"] if repo else [])]
+    number = tool_input["number"]
     # Bound as BOUND binds a Bash line: a PR by number, in this checkout's repo.
-    bound = number is not None and repo is None and not os.environ.get("GH_REPO")
-    return Merge(kind="layers" if stack else "pr", target=target, repo=repo, cwd=cwd, bound=bound, head=head.lower(),
-                 line=f"pull_request_merge ({', '.join(parts)})")
+    return Merge(kind="pr", target=str(number), repo=repo, cwd=cwd, bound=repo is None, head=head.lower(),
+                 line=f"pull_request_merge (number: {number}{f', repository: {repo}' if repo else ''})")
 
 
 def pins(expected: str, head: str) -> bool:

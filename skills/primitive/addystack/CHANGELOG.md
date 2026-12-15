@@ -15,9 +15,12 @@ you had.
   one, or closing one. Repos without such a doc are unaffected.
 - **merge-gate checks T3's merge tool too**: an agent in T3 Code could merge with
   `pull_request_merge`, which no hook read, so an unverified PR merged without a check. It
-  now runs merge-gate's checks on the PR it names, or its branch's, and each open layer
-  below it with `stack: true`, and passes only when its `expectedHeadSha` is the head the
-  checks read. One that names `environmentId`, another machine, is denied. The new hook
+  now runs merge-gate's checks on the PR it names by number, and passes only when its
+  `expectedHeadSha` is the head the checks read. One with no number, with `stack: true`
+  (T3 reads the lower layers' heads after the gate passes), or naming `environmentId`,
+  another machine, is denied: merge a stack layer by layer from the bottom, or with `gh
+  stack merge`. A merge that names a repo, by `-R` or `repository`, now runs only from a
+  checkout of that repo, whose policy and verdicts the gate reads. The new hook
   row comes last, so Codex keeps trusting the hooks above it; trust the new one in
   Codex's `/hooks`, which `addystack doctor` names until you do.
 - **The merge gates can't be turned off by config, and doctor says when they can't run**:

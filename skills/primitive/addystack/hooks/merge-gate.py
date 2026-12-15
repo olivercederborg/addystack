@@ -13,9 +13,11 @@ unless
 - the PR's base branch gained no commits since the PR branched that touch files the PR
   changes: its checks and verdict ran against the older base, GitHub can't require
   up-to-date branches here, and owner threads build and merge PRs in parallel,
-- for a T3 merge, its `expectedHeadSha` is the head of the PR it names, as read for the
-  checks above, since T3 merges only that head, and it names no `environmentId`, another
-  machine whose checkout and verdicts the gate can't read,
+- a merge that names a repo (`-R`, T3's `repository`) runs from a checkout of that repo,
+  whose policy and verdicts the checks read,
+- for a T3 merge, it names its PR by number, and its `expectedHeadSha` is that PR's head,
+  as read for the checks above, since T3 merges only that head; one with no number,
+  `stack: true`, or an `environmentId`, another machine, is denied,
 - in a checkout whose policy names a review App (resolved.py), the PR's head is approved
   by that App or by a person who can push to the repo, neither has an active request for
   changes, every person whose review was requested approved since their latest request
@@ -94,6 +96,9 @@ def where(target):
 try:
     tool_input = payload.get("tool_input")
     if T3:
+        # T3 merges in its project's repo whatever GH_REPO says, so the gate's gh reads the
+        # checkout's repo too.
+        os.environ.pop("GH_REPO", None)
         merge = merge_call.from_t3(tool_input, session)
     else:
         merge = merge_call.from_command((tool_input or {}).get("command", ""), session)
@@ -262,13 +267,10 @@ def github_stack(n, whole=False):
 
 numbers, top = None, None
 try:
-    if kind in ("pr", "layers"):
-        # The PR the call names, or its branch's; T3's stack: true merges the open layers below it too.
+    if kind == "pr":
         top = int(run("gh", "pr", "view", *([target] if target else []), *repo_args,
                       "--json", "number", "--jq", ".number"))
-        numbers = [top] if kind == "pr" else github_stack(top)
-        if not numbers:
-            deny(f"#{top}'s stack has no open PRs to check", WHERE)
+        numbers = [top]
     else:
         try:
             stack = json.loads(run("gh", "stack", "view", "--json"))
@@ -299,14 +301,19 @@ try:
 
     owner, name = run("gh", "repo", "view", *([repo] if repo else []), "--json", "owner,name",
                       "--jq", '"\\(.owner.login) \\(.name)"').split()
-    if borrowed:  # the same repo on the same host: -R can name one on another host
+    # A named repo must be the checkout's own, on the same host (-R can name one on another
+    # host), since the policy and verdicts below are the checkout's. Outside any checkout,
+    # git below fails and says so.
+    if repo and (borrowed or checkout(cwd)):
         url = lambda *named: subprocess.run(["gh", "repo", "view", *named, "--json", "url", "--jq", ".url"], cwd=cwd,
                                             capture_output=True, text=True, timeout=40,
                                             env={k: v for k, v in os.environ.items() if k != "GH_REPO"}).stdout.strip()
         clone = url()
         if not clone or clone.lower() != url(repo).lower():
+            how = ("from a session whose working folder is one" if merge.head is not None
+                   else f"from one, as `cd <checkout of {owner}/{name}> && {merge.line}`")
             deny(f"this merge runs outside a checkout of {owner}/{name}, so the gate can't read its verdicts: run "
-                 f"it from one, as `cd <checkout of {owner}/{name}> && {merge.line}`", WHERE)
+                 f"it {how}", WHERE)
     prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state baseRefName baseRefOid headRefOid "
                    "potentialMergeCommit { oid } stack { number } "
                    "reviewRequests { totalCount } "
@@ -397,10 +404,8 @@ for n in numbers:
 # T3 merges only the head expectedHeadSha names, so the checks above hold for its merge only
 # when that's the head they read.
 if merge.head is not None:
-    pinned = data[f"p{top}"] if top in numbers else None
-    if pinned is None:
-        reasons.append(f"#{top} isn't open, so there's no head the gate checked for T3 to merge")
-    elif not merge_call.pins(merge.head, pinned["headRefOid"]):
+    pinned = data[f"p{top}"]
+    if not merge_call.pins(merge.head, pinned["headRefOid"]):
         reasons.append(f"expectedHeadSha {merge.head[:8]} isn't #{top}'s head {pinned['headRefOid'][:8]}, which the "
                        "gate checked: read the PR again with pull_request_read and pass its headSha")
 if go is not None and DRY_RUN:

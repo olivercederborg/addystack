@@ -3963,7 +3963,6 @@ class MergeGateT3(unittest.TestCase):
         for pinned in [head, head[:7], head.upper()]:
             with self.subTest(pinned=pinned):
                 self.assertIsNone(self.t3(number=12, expectedHeadSha=pinned, method="squash"))
-        self.assertIsNone(self.t3(expectedHeadSha=head))  # the branch's PR
         # auto: true is gh pr merge --auto, which the gate passes on the head it checks now.
         self.assertIsNone(self.t3(number=12, expectedHeadSha=head, auto=True))
 
@@ -3986,6 +3985,10 @@ class MergeGateT3(unittest.TestCase):
         self.verify(12)
         head = self.pr(12)
         cases = [({"number": 12, "expectedHeadSha": head, "environmentId": "buildbox"}, "names environmentId"),
+                 # Review r1: T3 merges the PR its thread links, which the gate can't read.
+                 ({"expectedHeadSha": head}, "names no number"),
+                 # Review r1: T3 reads the lower layers' heads after the gate passes.
+                 ({"number": 12, "expectedHeadSha": head, "stack": True}, "with stack: true pins only the top PR's head"),
                  ({"number": 12}, "needs expectedHeadSha"), ({"number": 12, "expectedHeadSha": "abc"}, "needs expectedHeadSha"),
                  ({"number": 12, "expectedHeadSha": head, "deleteBranch": True}, "deleteBranch, which the gate doesn't know"),
                  ({"number": "12", "expectedHeadSha": head}, "number isn't a int"),
@@ -3997,21 +4000,17 @@ class MergeGateT3(unittest.TestCase):
             with self.subTest(tool_input=tool_input):
                 self.assertIn(reason, self.t3(**tool_input))
 
-    def test_stack_true_checks_each_open_layer_below_the_pr(self):
-        def stack(*entries):
-            self.scenario(prs={12: "SUCCESS", 13: "SUCCESS"}, pr=13)
-            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-            data["repository"]["stackOf"] = {"stack": {"entries": {"nodes": [
-                {"position": at, "pullRequest": {"number": n, "state": state}} for at, n, state in entries]}}}
-            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
-        stack((0, 11, "MERGED"), (1, 12, "OPEN"), (2, 13, "OPEN"))
-        self.verify(13)
-        self.assertIn("#12 has no Done verdict", self.t3(number=13, stack=True, expectedHeadSha=self.pr(13)))
-        self.assertIsNone(self.t3(number=13, expectedHeadSha=self.pr(13)))  # without stack, #13 alone
+    def test_a_named_repository_must_be_the_checkouts(self):
+        # Review r1: the policy and verdicts the gate reads are the checkout's, so a merge in
+        # another repo, by T3's repository or by -R, is denied from here.
+        self.scenario()
         self.verify(12)
-        self.assertIsNone(self.t3(number=13, stack=True, expectedHeadSha=self.pr(13)))
-        stack((1, 12, "OPEN"), (2, 13, "MERGED"))  # the PR T3 merges isn't open, so no head was checked for it
-        self.assertIn("#13 isn't open", self.t3(number=13, stack=True, expectedHeadSha=self.pr(13)))
+        self.assertIsNone(self.t3(number=12, repository="o/r", expectedHeadSha=self.pr(12)))
+        self.scenario(clone="https://github.com/x/y")
+        for reason in [self.t3(number=12, repository="o/r", expectedHeadSha=self.pr(12)),
+                       MergeGate.reason(self, "gh pr merge 12 -R o/r")]:
+            self.assertIn("this merge runs outside a checkout of o/r", reason)
+        self.assertIsNone(self.t3(number=12, expectedHeadSha=self.pr(12)))  # no repository: the checkout's own
 
     def test_a_gate_repo_merges_without_the_go_only_a_pr_it_names_here(self):
         self.trust("gate")
@@ -4019,9 +4018,7 @@ class MergeGateT3(unittest.TestCase):
         self.verify(12)
         head = self.pr(12)
         self.assertIsNone(self.t3(number=12, expectedHeadSha=head))
-        for tool_input in [{"number": 12, "repository": "o/r"}, {}]:
-            with self.subTest(tool_input=tool_input):
-                self.assertIn("asks for the merge", self.t3(expectedHeadSha=head, **tool_input))
+        self.assertIn("asks for the merge", self.t3(number=12, repository="o/r", expectedHeadSha=head))
         self.assertIsNone(self.t3(said=["merge #12"], repository="o/r", number=12, expectedHeadSha=head))
 
     def test_a_t3_merge_outside_a_checkout_is_denied(self):
