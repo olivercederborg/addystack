@@ -15,13 +15,15 @@ you had.
 - **merge-gate checks T3's merge tool too**: an agent in T3 Code could merge with
   `pull_request_merge`, which no hook read, so an unverified PR merged without a check. It
   now runs merge-gate's checks on the PR it names by number, and passes only when its
-  `expectedHeadSha` is the head the checks read. One with no number or no `repository`,
+  `expectedHeadSha` is the full head SHA the checks read. One with no number or no `repository`,
   with `stack: true` (T3 reads the lower layers' heads after the gate passes), or naming
   `environmentId`, another machine, is denied: merge a stack layer by layer from the
   bottom, or with `gh stack merge`. Every merge, by `gh` or T3, now passes only when the
   repo it lands in, the one it names (`-R` in any form gh reads, such as `-Rowner/repo` or
-  `--repo=owner/repo`, or `repository`) or else gh's default there, is the origin of the
-  checkout it runs from, whose policy and verdicts the gate reads. The new hook row comes
+  `--repo=owner/repo`, a PR's URL, or `repository`) or else gh's default there, is the
+  origin of the checkout it runs from, whose policy and verdicts the gate reads; one after
+  the command sets `GH_REPO` is denied, as is any merge whose checks take over 45 s, before
+  Codex's timeout would let it through. The new hook row comes
   after every other hook, so Codex keeps trusting the ones before it, yours included; trust
   the new one in Codex's `/hooks`, which `addystack doctor` names until you do.
 - **The merge gates can't be turned off by config, and doctor says when they can't run**:

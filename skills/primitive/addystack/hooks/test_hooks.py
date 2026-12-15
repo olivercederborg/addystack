@@ -3596,9 +3596,8 @@ class MergeGate(unittest.TestCase):
         self.scenario(prs={12: None})
         self.verify(12)
         for command in ["gh pr merge 12 -R o/r", "gh pr merge --repo=o/r 12", "gh pr merge -Ro/r 12",
-                        "gh pr merge 12 -sRo/r",
-                        "GH_REPO=o/other gh pr merge 12",
-                        "gh pr merge https://github.com/o/other/pull/12", "gh pr merge feature", "gh pr merge",
+                        "gh pr merge 12 -sRo/r", "gh pr merge https://github.com/o/r/pull/12", "gh pr merge feature",
+                        "gh pr merge",
                         "( cd . ) && gh pr merge 12",
                         "false || cd . && gh pr merge 12", "cd . | cat && gh pr merge 12", "cd . ; gh pr merge 12",
                         "cd . && cd . && gh pr merge 12", "pushd . && gh pr merge 12", "echo cd . && gh pr merge 12"]:
@@ -3610,9 +3609,14 @@ class MergeGate(unittest.TestCase):
         # Review r2: gh reads -Rx and --repo=x as -R x, so each names o/other, whose PR the
         # checks here would never read: denied even with the go.
         for command in ["gh pr merge 12 -R o/other", "gh pr merge --repo=o/other 12", "gh pr merge -Ro/other 12",
-                        "gh pr merge 12 -sRo/other"]:
+                        "gh pr merge 12 -sRo/other", "gh pr merge https://github.com/o/other/pull/12"]:
             with self.subTest(command=command):
                 self.assertIn("this merge runs outside a checkout of", self.reason(command, said=("merge it",)))
+        # Review r3: gh takes GH_REPO set in the command, which the gate doesn't follow.
+        for command in ["GH_REPO=o/other gh pr merge 12", "export GH_REPO=o/other; gh pr merge 12",
+                        "env GH_REPO=o/other gh pr merge 12", 'echo "${GH_REPO:=o/other}" && gh pr merge 12']:
+            with self.subTest(command=command):
+                self.assertIn("sets GH_REPO before its merge", self.reason(command, said=("merge it",)))
 
     def test_a_gate_repo_still_needs_a_fresh_done_and_passing_checks(self):
         self.trust("gate")
@@ -3989,9 +3993,11 @@ class MergeGateT3(unittest.TestCase):
         self.scenario()
         self.verify(12)
         head = self.pr(12)
-        for pinned in [head, head[:7], head.upper()]:
+        for pinned in [head, head.upper()]:
             with self.subTest(pinned=pinned):
                 self.assertIsNone(self.t3(number=12, expectedHeadSha=pinned, method="squash"))
+        # Review r3: T3 expands a prefix to whatever head then starts with it.
+        self.assertIn("the PR's full head SHA", self.t3(number=12, expectedHeadSha=head[:7]))
         # auto: true is gh pr merge --auto, which the gate passes on the head it checks now.
         self.assertIsNone(self.t3(number=12, expectedHeadSha=head, auto=True))
 
@@ -4004,10 +4010,8 @@ class MergeGateT3(unittest.TestCase):
     def test_another_head_than_the_one_checked_is_denied(self):
         self.scenario()
         self.verify(12)
-        for pinned in [self.main, self.main[:7]]:
-            with self.subTest(pinned=pinned):
-                self.assertIn(f"expectedHeadSha {pinned[:8].lower()} isn't #12's head {self.pr(12)[:8]}",
-                              self.t3(number=12, expectedHeadSha=pinned))
+        self.assertIn(f"expectedHeadSha {self.main[:8]} isn't #12's head {self.pr(12)[:8]}",
+                      self.t3(number=12, expectedHeadSha=self.main))
 
     def test_an_input_the_gate_cant_check_here_is_denied(self):
         self.scenario()
@@ -4056,6 +4060,20 @@ class MergeGateT3(unittest.TestCase):
         self.verify(12)
         self.assertIsNone(self.t3(number=12, expectedHeadSha=self.pr(12)))
 
+    def test_a_slow_check_denies_before_the_hook_times_out(self):
+        # Review r3: two slow gh calls ran past the hook's 60 s, and Codex lets a timed-out hook through.
+        self.scenario()
+        self.verify(12)
+        head = self.pr(12)
+        slow = os.path.join(self.dir, "slow")
+        os.makedirs(slow)
+        pathlib.Path(slow, "gh").write_text("#!/bin/sh\nsleep 5\n")
+        os.chmod(os.path.join(slow, "gh"), 0o755)
+        self.env.update(PATH=f"{slow}:{self.env['PATH']}", MERGE_GATE_SECONDS="1")
+        started = time.monotonic()
+        self.assertIn("its checks didn't finish in 1 s", self.t3(number=12, expectedHeadSha=head))
+        self.assertLess(time.monotonic() - started, 4)
+
     def test_a_t3_merge_outside_a_checkout_is_denied(self):
         self.scenario(broken=True)
         self.assertIn("couldn't check the merge", self.t3(number=12, expectedHeadSha=self.pr(12)))
@@ -4082,11 +4100,11 @@ class MergeCall(unittest.TestCase):
                 found = merge_call.from_command(command, "/")
                 self.assertEqual((found.target, found.repo), ("12", "o/r"))
 
-    def test_pins_a_full_sha_or_a_prefix_of_seven_or_more(self):
+    def test_pins_only_the_full_sha(self):
         import merge_call
         head = "0123456789abcdef0123456789abcdef01234567"
-        self.assertEqual([merge_call.pins(pin, head) for pin in (head, head[:7], head[:6], head.upper(), "f" * 40)],
-                         [True, True, False, True, False])
+        self.assertEqual([merge_call.pins(pin, head) for pin in (head, head[:7], head[:39], head.upper(), "f" * 40)],
+                         [True, False, False, True, False])
 
 
 class MergeGo(unittest.TestCase):

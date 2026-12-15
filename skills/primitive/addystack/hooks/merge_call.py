@@ -58,8 +58,11 @@ VALUE_FLAGS = {"-R", "--repo", "-b", "--body", "-F", "--body-file", "-t", "--sub
 T3_KEYS: Dict[str, type] = {"expectedHeadSha": str, "number": int, "repository": str, "stack": bool, "auto": bool,
                             "method": str, "environmentId": str}
 T3_METHODS = {"merge", "squash", "rebase", "fast-forward"}
-SHA = re.compile(r"[0-9a-fA-F]{7,40}")
+# A full commit SHA: T3 expands a shorter one to whatever head then has that prefix.
+SHA = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")
 REPO = re.compile(r"(?:[\w.-]+/)?[\w.-]+/[\w.-]+")
+# A PR's URL, which names its own repo whatever -R or gh's default says.
+PR_URL = re.compile(r"https?://([^/\s]+)/([\w.-]+/[\w.-]+)/pull/(\d+)/?")
 
 
 def from_command(command: str, cwd: str) -> Optional[Merge]:
@@ -76,6 +79,14 @@ def from_command(command: str, cwd: str) -> Optional[Merge]:
     kind, args = match.group(1), match.group(2).split()
     repo, target = _arguments(args)
     line = match.group(0).strip()
+    url = PR_URL.fullmatch(target or "")
+    if url:
+        repo, target = f"{url.group(1)}/{url.group(2)}", url.group(3)
+    # gh takes GH_REPO, set in the command or exported before the merge, over gh's default,
+    # and the gate doesn't follow the shell's variables, so it can't tell which repo that is.
+    if re.search(r"\bGH_REPO\b", code[:match.end()]) or re.search(r"\$\{GH_REPO:?=", command):
+        raise Refused(f"this command sets GH_REPO before its merge, which the gate doesn't follow, so it can't tell "
+                      f"which repo `{line}` merges in: name the repo with -R instead")
     # The checks read one merge, so a second would merge on the first one's go and verdict.
     if len(merges) > 1:
         raise Refused(f"this command runs {len(merges)} merges and the gate checks one: run each merge as its own "
@@ -133,8 +144,8 @@ def from_t3(tool_input: Any, cwd: str) -> Merge:
                       "each layer from the bottom with its own number and expectedHeadSha, or run `gh stack merge`")
     head = tool_input.get("expectedHeadSha")
     if not head or not SHA.fullmatch(head):
-        raise Refused("pull_request_merge needs expectedHeadSha, the PR's head SHA from pull_request_read, so the "
-                      "gate checks the head T3 merges")
+        raise Refused("pull_request_merge needs expectedHeadSha, the PR's full head SHA from pull_request_read, so "
+                      "the gate checks the head T3 merges")
     repo = tool_input.get("repository")
     if repo is None:
         raise Refused("pull_request_merge names no repository, so T3 merges in its project's repo, which the gate "
@@ -152,5 +163,6 @@ def from_t3(tool_input: Any, cwd: str) -> Merge:
 
 
 def pins(expected: str, head: str) -> bool:
-    """Whether a pinned SHA names head: equal, or a prefix of 7 or more hex digits."""
-    return bool(SHA.fullmatch(expected)) and head.lower().startswith(expected.lower())
+    """Whether a pinned SHA is head, in full: T3 would expand a prefix to whatever head then
+    has it."""
+    return bool(SHA.fullmatch(expected)) and head.lower() == expected.lower()

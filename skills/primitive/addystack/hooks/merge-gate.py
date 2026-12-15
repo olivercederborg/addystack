@@ -13,11 +13,13 @@ unless
 - the PR's base branch gained no commits since the PR branched that touch files the PR
   changes: its checks and verdict ran against the older base, GitHub can't require
   up-to-date branches here, and owner threads build and merge PRs in parallel,
-- the repo the merge lands in, the one it names (`-R` in any form gh reads, T3's
-  `repository`) or else gh's default there, is the origin of the checkout it runs from,
-  whose policy and verdicts the checks read,
+- the repo the merge lands in, the one it names (`-R` in any form gh reads, a PR's URL,
+  T3's `repository`) or else gh's default there, is the origin of the checkout it runs
+  from, whose policy and verdicts the checks read; a command that sets GH_REPO before its
+  merge is denied, since the gate doesn't follow the shell's variables,
 - for a T3 merge, it names its PR by number and its repository, and its `expectedHeadSha`
-  is that PR's head, as read for the checks above, since T3 merges only that head; one with
+  is that PR's full head SHA, as read for the checks above, since T3 merges only that head
+  (and would expand a shorter one to whatever head then starts with it); one with
   no number or repository (T3 then picks its thread's PR or its project's repo, which the
   gate can't tie to the checkout), `stack: true`, or an `environmentId`, another machine,
   is denied,
@@ -43,13 +45,16 @@ count; a denial says what a key picked and why it isn't a go. Messages another t
 are dropped (transcripts.py); in T3, a state database it can't read, or a session no T3
 thread owns, gives no go.
 The user merging from their own terminal isn't affected. Fails closed: when a check can't
-run, the merge is denied. Codex runs it too, but a crash or timeout there lets the merge
-through, since Codex has no `onFailure: "block"`. Known limits: merges through `gh api`
-or a push to the base branch, `gh` run by its path, a command that runs only inside
-quotes or a heredoc, one merge a tool such as `xargs` repeats, and in Codex a merge
-reached only through `workdir`, which is checked against the session's cwd. An auto-merge,
-`gh pr merge --auto` or T3's `auto: true`, passes on the head checked now, and GitHub may
-merge a later push that no check saw.
+run, or the checks take over 45 s (MERGE_GATE_SECONDS), the merge is denied. Codex runs it
+too, but a crash or timeout there lets the merge through, since Codex has no
+`onFailure: "block"`. Known limits: merges through `gh api` or a push to the base branch,
+`gh` run by its path, a command that runs only inside quotes or a heredoc, one merge a tool
+such as `xargs` repeats, in Codex a merge reached only through `workdir`, which is checked
+against the session's cwd, and a T3 merge from a session that left its thread's checkout
+for a clone of a same-named repo on another host, since T3 resolves `repository` on its
+project's host, which the gate can't read. An auto-merge, `gh pr merge --auto` or T3's
+`auto: true`, passes on the head checked now, and GitHub may merge a later push that no
+check saw.
 
 merge_call.py reads either caller's input into one Merge, and every check reads only that.
 A T3 merge needs a checkout here as its session's cwd, as a Bash merge does.
@@ -59,7 +64,7 @@ checks from the current directory and prints the PRs it resolves, then each reas
 `would pass` (exit 1 or 0). It reads the latest prompt from this session's transcript
 (CLAUDE_CODE_SESSION_ID in Claude Code, CODEX_THREAD_ID in Codex), so ask it in the turn
 that would merge."""
-import json, os, re, subprocess, sys
+import json, os, re, signal, subprocess, sys
 
 import merge_call
 from shell_dirs import origin, same_repo
@@ -95,6 +100,13 @@ def where(target):
     """The hint for a merge the gate can't place in its checkout: the locator to run."""
     return (f"`{STACK_SH} where {'#' + target if target and target.isdigit() else '<branch|#PR>'}`, run in a "
             "checkout of the repo, prints the checkout to merge from and the merge line to run there")
+
+# Under the manifest's 60 s, so a slow check denies in time: Codex lets a hook that times out
+# through. The handler denies itself, since helpers below that fail closed catch Exception.
+SECONDS = int(os.environ.get("MERGE_GATE_SECONDS", "45"))
+signal.signal(signal.SIGALRM, lambda *_: deny(f"its checks didn't finish in {SECONDS} s, so it couldn't check the "
+                                               "merge: try again"))
+signal.alarm(SECONDS)
 
 # Every check below reads this one Merge, whichever tool asked for it.
 try:
