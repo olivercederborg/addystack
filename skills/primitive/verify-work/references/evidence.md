@@ -15,8 +15,9 @@ done, as its kind's **Show** line says.
 Capture each changed state, and every screen or route the claim covers, not only the
 changed ones: "the redesign is complete" covers the whole app. Web at desktop (1440px)
 and 390px. Mobile at device size, through the Xcode MCP or a simulator. Light and dark
-when the app has both. Drive it with the project's `verify-<app>` skill (the repo policy's
-`verifySkill`) or `capture-ui-artifacts`.
+when the app has both. Drive it with the repo policy's `verifySkill`
+(`<kit>/bin/addystack policy --repo <checkout>`) when it names one, and with
+`capture-ui-artifacts` only when it's `null`.
 
 Show: every capture as a Markdown image labeled with its size, `![390px](path)`. Many
 captures go in the reply's one fold, under a bold label per route or state.
