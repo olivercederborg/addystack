@@ -21,7 +21,15 @@ class Doctor(Home):
         return lines[index], fix
 
     def only_stubs_on_path(self):
-        self.env["PATH"] = os.pathsep.join([str(self.stubs), "/usr/bin", "/bin"])
+        """PATH holds the stubs and links to the system commands doctor runs, and nothing else:
+        a system folder such as /usr/bin can hold a real gh, claude, or codex a test hides."""
+        tools = self.home / "tools"
+        tools.mkdir(exist_ok=True)
+        for name in ("python3", "git", "zsh"):
+            found = shutil.which(name)
+            if found and not (tools / name).exists():
+                (tools / name).symlink_to(found)
+        self.env["PATH"] = os.pathsep.join([str(self.stubs), str(tools)])
 
 
 class Hosts(Doctor):
