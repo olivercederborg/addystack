@@ -119,7 +119,10 @@ class Build(Cli):
         repo = self.repo()
         (repo / ".agents").mkdir()
         (repo / ".agents/addystack.jsonc").write_text('{"coordinator":{"beta":true}}')
-        self.assertIn("repo-file-invalid", json.loads(self.run_cli("policy", "--repo", str(repo)).stdout)["matched"])
+        # A repo file can't turn the beta on: the key is ignored, with a warning.
+        policy = json.loads(self.run_cli("policy", "--repo", str(repo)).stdout)
+        self.assertEqual(policy["matched"], ["repo-file"])
+        self.assertIn("`coordinator`", policy["warnings"][0])
 
     def test_writes_each_built_file_then_check_passes(self):
         self.assertEqual(self.run_cli("build").returncode, 0)
@@ -577,11 +580,25 @@ class Policy(Cli):
     def test_explain_names_an_invalid_repo_files_issue(self):
         path = self.repo("https://github.com/sam/skills.git")
         (path / ".agents").mkdir()
-        (path / ".agents" / "addystack.jsonc").write_text('{ "issues": "linear" }')
+        (path / ".agents" / "addystack.jsonc").write_text('{ "trust": "maybe" }')
         policy = self.policy(path, "--explain")
         self.assertEqual((policy["trust"], policy["matched"]), ("draft", ["unresolved", "repo-file-invalid"]))
-        self.assertIn("issues: unknown key", policy["explain"]["repoFile"]["issues"][0])
+        self.assertIn("trust: \"maybe\" is not one of", policy["explain"]["repoFile"]["issues"][0])
         self.assertIn("policy file", policy["explain"]["unresolved"])
+
+    def test_a_repo_files_unknown_key_is_ignored_with_a_warning(self):
+        path = self.repo("https://github.com/sam/skills.git")
+        (path / ".agents").mkdir()
+        (path / ".agents" / "addystack.jsonc").write_text('{ "trust": "draft", "laterKey": 1, "verifySkill": "verify-app" }')
+        result = self.run_cli("policy", "--repo", str(path), "--explain")
+        policy = json.loads(result.stdout)
+        self.assertEqual((policy["trust"], policy["verifySkill"], policy["matched"]),
+                         ("draft", "verify-app", ["repo-file"]))
+        self.assertEqual(policy["explain"]["repoFile"]["set"], {"trust": "draft", "verifySkill": "verify-app"})
+        self.assertEqual(policy["explain"]["repoFile"]["ignored"], ["laterKey"])
+        [warning] = policy["warnings"]
+        self.assertIn("`laterKey`", warning)
+        self.assertIn(warning, result.stderr)
 
     def test_without_a_build_it_warns_and_gives_the_kit_defaults(self):
         (self.state / "resolved.json").unlink()

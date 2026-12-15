@@ -179,8 +179,7 @@ class RepoFile(Fixture):
         self.assertEqual(self.fields(path / "sub", "planning"), ("gated", ("repo-file",)))
 
     def test_an_invalid_file_gives_unresolved(self):
-        for text in ["{not json", "[]", '{ "issues": "linear" }', '{ "trust": "maybe" }',
-                     '{ "lenses": ["x"], "planning": "gated" }']:
+        for text in ["{not json", "[]", '"gated"', '{ "trust": "maybe" }', '{ "planning": "gated", "pushVia": 1 }']:
             with self.subTest(text=text):
                 path = self.with_file(text, origin="git@github.com:sam/skills.git")
                 self.assertEqual(self.fields(path, *FIELDS),
@@ -279,6 +278,42 @@ class RepoFile(Fixture):
                 path = self.with_file(text, origin="git@github.com:sam/skills.git")
                 self.assertEqual(self.fields(path, "review", "trust"),
                                  (None, "draft", ("unresolved", "repo-file-invalid")))
+
+    def test_a_key_the_kit_doesnt_take_is_ignored_with_a_warning(self):
+        # A later kit's key, or a user-only one, leaves the rest of the file in force.
+        for text in ['{ "trust": "draft", "laterKey": { "x": 1 } }', '{ "issues": "linear", "trust": "draft" }',
+                     '{ "lenses": ["x"], "trust": "draft" }']:
+            with self.subTest(text=text):
+                path = self.with_file(text, origin="git@github.com:sam/skills.git")
+                policy = resolved.policy(path)
+                self.assertEqual((policy.trust, policy.issues, policy.lenses, policy.matched),
+                                 ("draft", "none", (), ("repo-file",)))
+                [warning] = policy.warnings
+                self.assertIn("doesn't take in a repo file", warning)
+
+    def test_a_known_keys_bad_value_still_gives_unresolved_beside_an_unknown_key(self):
+        path = self.with_file('{ "laterKey": 1, "trust": "maybe" }', origin="git@github.com:sam/skills.git")
+        policy = resolved.policy(path)
+        self.assertEqual((policy.trust, policy.matched, policy.warnings),
+                         ("draft", ("unresolved", "repo-file-invalid"), ()))
+
+    def test_the_repo_files_verify_skill_wins_over_the_users(self):
+        # acme-team's rule sets verify-team; the repo's own value wins, null included.
+        cases = [('{ "verifySkill": "verify-app" }', "git@github.com:acme-team/app.git", "verify-app"),
+                 ('{ "verifySkill": "verify-app" }', "git@github.com:sam/skills.git", "verify-app"),
+                 ('{ "verifySkill": null }', "git@github.com:acme-team/app.git", None),
+                 ('{ "trust": "draft" }', "git@github.com:acme-team/app.git", "verify-team")]
+        for text, origin, skill in cases:
+            with self.subTest(text=text, origin=origin):
+                path = self.with_file(text, origin=origin)
+                self.assertEqual(resolved.policy(path).verifySkill, skill)
+
+    def test_a_verify_skill_that_isnt_a_skill_name_gives_unresolved(self):
+        for text in ['{ "verifySkill": "x; touch pwned" }', '{ "verifySkill": "../x" }', '{ "verifySkill": "" }',
+                     '{ "verifySkill": "ok\\n" }', '{ "verifySkill": 1 }']:
+            with self.subTest(text=text):
+                path = self.with_file(text, origin="git@github.com:sam/skills.git")
+                self.assertEqual(self.fields(path, "trust"), ("draft", ("unresolved", "repo-file-invalid")))
 
     def test_without_a_file_the_policy_is_the_users(self):
         path = self.repo(origin="git@github.com:sam/skills.git")

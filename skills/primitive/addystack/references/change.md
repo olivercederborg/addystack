@@ -15,8 +15,8 @@ One setting, such as "make agents stop before merging in `~/code/acme`".
   `pushVia` picks `git` or `gh-stack`.
 - **Today's value.** Run `<kit>/bin/addystack policy --repo <path> --explain`: the
   fields in force and the rule each came from. A repo's own `.agents/addystack.jsonc`
-  can only make a field stricter, so a looser value the user asks for can't beat it;
-  say so.
+  can only make `planning`, `trust`, or `pushVia` stricter, so a looser value the user
+  asks for can't beat it, and its `verifySkill` wins over the user's; say so.
 - **An existing rule** whose `match` is the same: edit that rule rather than add a
   second.
 

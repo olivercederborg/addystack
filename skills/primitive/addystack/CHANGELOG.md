@@ -13,6 +13,16 @@ you had.
   instructions now say to read and follow the repo's issue-tracker doc, such as
   `docs/agents/issue-tracker.md`, before creating an issue, starting to plan or build
   one, or closing one. Repos without such a doc are unaffected.
+- **A repo names its own verify skill, and a key it sets that the kit doesn't take no
+  longer throws out its file**: a repo's `.agents/addystack.jsonc` can set `verifySkill`,
+  such as `"verify-app"`, which wins over the user's for that repo, so verify-work's UI
+  evidence step drives every teammate's app with that skill and falls back to
+  `capture-ui-artifacts` only when it's `null`. A top-level key the kit doesn't take
+  there, such as one a later kit adds, is ignored and named in `warnings` from
+  `addystack policy`; before, the whole file was dropped and the checkout got the strictest
+  policy, its review App gone with it. A known key with a bad value still fails closed.
+  Kits from before this release still reject `verifySkill`, so a team updates every
+  machine before its repo file sets it.
 - **A coordinator forwards a review wake as a babysit run**: on a PR watch wake, the
   coordinator sent the PR's owner its own steps, such as "push your fixes, then re-run
   verify-work", and the owner followed them instead of loading babysit. On #209 that

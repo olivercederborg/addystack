@@ -18,14 +18,18 @@ or unreadable resolved.json, or one with a field of the wrong type or value, giv
 kit's defaults, and `addystack doctor` fails.
 
 A repo can commit its own policy in `.agents/addystack.jsonc` at its top level, read at
-call time and checked against schema/v1.json's `repoPolicy`. It holds only `planning`,
-`trust`, and `pushVia`, which it can only make stricter: each takes the stricter of the
+call time and checked against schema/v1.json's `repoPolicy`. Its `planning`, `trust`, and
+`pushVia` can only make the policy stricter: each takes the stricter of the
 repo's value and the user's, by the order policy.unresolved uses, so a cloned repo can't
 grant itself merging. It may also name the repo's review App in `review`, which applies
 when the user's config names none and no matching rule sets `review`, so a rule's
-`"review": null` turns the repo's App off. A file that applied adds `repo-file` to `matched`. One
-that can't be read, isn't JSONC, or fails the schema gives the checkout
-policy.unresolved, with `repo-file-invalid` in `matched`.
+`"review": null` turns the repo's App off. Its `verifySkill`, when the file sets the key,
+wins over the user's, `null` included, since the repo knows its own app. A file that
+applied adds `repo-file` to `matched`. A top-level key the file sets that this kit doesn't
+take is ignored, and `warnings` names it, so a key a later kit adds leaves the rest of the
+file in force on this one. A file that can't be read, isn't a JSONC object, or holds a
+known key with a bad value gives the checkout policy.unresolved, with `repo-file-invalid`
+in `matched`.
 
 A rule's `remote` is searched in the origin URL, so it never matches a repo with no
 remotes, while its `path` glob still can. Git runs with LC_ALL=C and no network access.
@@ -73,7 +77,9 @@ class Policy:
     """How agents work in one checkout. `matched` names the rules that set it, such as
     `user#0`, then `repo-file` when the repo's own policy file applied; or
     it holds `unresolved` when the remote couldn't be read, and `unresolved` and
-    `repo-file-invalid` when the repo's file couldn't be used."""
+    `repo-file-invalid` when the repo's file couldn't be used. `warnings` holds a sentence
+    for whoever reads the policy, such as a repo file key this kit ignored; no hook acts on
+    it."""
     planning: Planning
     trust: Trust
     pushVia: PushVia
@@ -83,6 +89,7 @@ class Policy:
     decisionsSection: bool
     review: Optional[Review]
     matched: tuple[str, ...]
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -284,9 +291,9 @@ def _user_policy(table: Dict[str, Any], checkout: str | PathLike[str], top: Opti
 
 
 def _with_repo_file(policy: Policy, top: Optional[str], unresolved: Policy, keep_review: bool) -> Policy:
-    """policy with each field the repo's own file sets made the stricter of the two, and
-    the file's review App when policy has none and keep_review is false, or unresolved
-    when the file is there but can't be used."""
+    """policy with each field of REPO_FIELDS the repo's own file sets made the stricter of
+    the two, its verifySkill when it sets one, and the file's review App when policy has none
+    and keep_review is false, or unresolved when the file is there but can't be used."""
     if top is None:
         return policy
     path = Path(top) / REPO_FILE
@@ -308,11 +315,16 @@ def _with_repo_file(policy: Policy, top: Optional[str], unresolved: Policy, keep
         repo = config.load_repo_policy(path)
     except config.Invalid:
         return invalid
-    fields: Dict[str, Any] = {field: config.stricter(field, repo[field], getattr(policy, field))
-                              for field in config.REPO_FIELDS if field in repo}
-    if repo.get("review") is not None and policy.review is None and not keep_review:
-        fields["review"] = _review(repo["review"])
-    return replace(policy, **fields, matched=(*policy.matched, "repo-file"))
+    found = repo.fields
+    fields: Dict[str, Any] = {field: config.stricter(field, found[field], getattr(policy, field))
+                              for field in config.REPO_FIELDS if field in found}
+    if "verifySkill" in found:
+        fields["verifySkill"] = found["verifySkill"]
+    if found.get("review") is not None and policy.review is None and not keep_review:
+        fields["review"] = _review(found["review"])
+    warnings = tuple(f"{REPO_FILE} sets `{key}`, which this kit doesn't take in a repo file, so it's ignored; "
+                     "a newer kit may (addystack update)" for key in repo.unknown)
+    return replace(policy, **fields, matched=(*policy.matched, "repo-file"), warnings=(*policy.warnings, *warnings))
 
 
 def replies() -> Replies:

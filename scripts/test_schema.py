@@ -33,19 +33,22 @@ def keys(node, path=""):
 
 class PolicyFields(unittest.TestCase):
     def test_defaults_declare_each_policy_field(self):
-        fields = {f.name for f in dataclasses.fields(resolved.Policy)} - {"matched"}
+        fields = {f.name for f in dataclasses.fields(resolved.Policy)} - {"matched", "warnings"}
         declared = set(SCHEMA["properties"]["policy"]["properties"]["defaults"]["properties"])
         self.assertEqual(declared, fields)
 
     def test_a_rule_declares_its_match_and_each_policy_field(self):
-        fields = {f.name for f in dataclasses.fields(resolved.Policy)} - {"matched"}
+        fields = {f.name for f in dataclasses.fields(resolved.Policy)} - {"matched", "warnings"}
         self.assertEqual(set(SCHEMA["definitions"]["rule"]["properties"]), fields | {"match"})
 
-    def test_a_repo_file_declares_the_fields_it_may_tighten_and_its_review_app(self):
+    def test_a_repo_file_declares_the_fields_it_may_tighten_its_review_app_and_verify_skill(self):
         properties = SCHEMA["definitions"]["repoPolicy"]["properties"]
-        self.assertEqual(set(properties), {"$schema", "planning", "trust", "pushVia", "review"})
+        self.assertEqual(set(properties), {"$schema", "planning", "trust", "pushVia", "review", "verifySkill"})
         for field in ("planning", "trust", "pushVia", "review"):
             self.assertEqual(properties[field], {"$ref": f"#/definitions/{field}"})
+        # A repo's text reaches agents' commands, so its skill name has a pattern the user's lacks.
+        self.assertIn("pattern", properties["verifySkill"])
+        self.assertNotIn("pattern", SCHEMA["definitions"]["verifySkill"])
 
 
 class Annotations(unittest.TestCase):
