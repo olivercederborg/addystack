@@ -188,6 +188,17 @@ class Select(unittest.TestCase):
         self.assertEqual(hookset.git_hooks(resolved, "linux"), [])
         self.assertEqual(hookset.ignored_disables(resolve("{}")), [])
 
+    def test_a_t3_merge_runs_merge_gate_last_in_each_runtime(self):
+        # Last, so adding it leaves every earlier hook's position, which Codex trusts by.
+        for runtime in hookset.RUNTIMES:
+            with self.subTest(runtime=runtime):
+                last = hookset.select(resolve("{}"), runtime, "linux")[-1]
+                self.assertEqual((last.id, last.command.split("/")[-1]), ("merge-gate", "merge-gate.py --t3"))
+                for name in ("mcp__t3-code__pull_request_merge", "mcp__t3_code__pull_request_merge",
+                             "mcp__t3_code_direct__pull_request_merge"):
+                    self.assertRegex(name, f"^(?:{last.matcher})$")
+                self.assertNotRegex("mcp__t3-code__pull_request_merged", f"^(?:{last.matcher})$")
+
     def test_hosts_apply_last(self):
         resolved = resolve('{ "hooks": { "preset": "all" } }')
         self.assertIn("keychain-home-guard", ids(hookset.select(resolved, "claude", "darwin")))

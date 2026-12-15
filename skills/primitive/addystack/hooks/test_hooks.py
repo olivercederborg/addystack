@@ -3937,6 +3937,120 @@ class MergeGate(unittest.TestCase):
         pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
         self.assertIsNone(self.reason("gh stack merge 12 --yes"))
 
+class MergeGateT3(unittest.TestCase):
+    """merge-gate.py --t3 on T3 Code's pull_request_merge: the same checks as a Bash merge,
+    read from the tool's input, and the head T3 merges pinned to the one they read. It borrows
+    MergeGate's fixture, not its tests."""
+    HOOK = MergeGate.HOOK
+    setUp, git, pr, merge, verify, scenario, trust = (MergeGate.setUp, MergeGate.git, MergeGate.pr, MergeGate.merge,
+                                                      MergeGate.verify, MergeGate.scenario, MergeGate.trust)
+
+    def t3(self, said=(), **tool_input):
+        payload = {"tool_name": "mcp__t3-code__pull_request_merge", "tool_input": tool_input, "cwd": self.repo}
+        if said:
+            payload["transcript_path"] = os.path.join(self.dir, "session.jsonl")
+            with open(payload["transcript_path"], "w") as transcript:
+                for entry in said:
+                    transcript.write(json.dumps(claude_said(entry) if isinstance(entry, str) else entry) + "\n")
+        out = subprocess.run([str(HOOKS / self.HOOK), "--t3"], input=json.dumps(payload), env=self.env,
+                             capture_output=True, text=True, check=True).stdout
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else None
+
+    def test_allows_a_green_verified_pr_at_the_head_the_gate_checked(self):
+        self.scenario()
+        self.verify(12)
+        head = self.pr(12)
+        for pinned in [head, head[:7], head.upper()]:
+            with self.subTest(pinned=pinned):
+                self.assertIsNone(self.t3(number=12, expectedHeadSha=pinned, method="squash"))
+        self.assertIsNone(self.t3(expectedHeadSha=head))  # the branch's PR
+        # auto: true is gh pr merge --auto, which the gate passes on the head it checks now.
+        self.assertIsNone(self.t3(number=12, expectedHeadSha=head, auto=True))
+
+    def test_runs_the_same_checks_as_a_bash_merge(self):
+        self.scenario(main="FAILURE", prs={12: "FAILURE"})
+        reason = self.t3(number=12, expectedHeadSha=self.pr(12))
+        for part in ["`main` is red", "#12 checks are failure", "#12 has no Done verdict"]:
+            self.assertIn(part, reason)
+
+    def test_another_head_than_the_one_checked_is_denied(self):
+        self.scenario()
+        self.verify(12)
+        for pinned in [self.main, self.main[:7]]:
+            with self.subTest(pinned=pinned):
+                self.assertIn(f"expectedHeadSha {pinned[:8].lower()} isn't #12's head {self.pr(12)[:8]}",
+                              self.t3(number=12, expectedHeadSha=pinned))
+
+    def test_an_input_the_gate_cant_check_here_is_denied(self):
+        self.scenario()
+        self.verify(12)
+        head = self.pr(12)
+        cases = [({"number": 12, "expectedHeadSha": head, "environmentId": "buildbox"}, "names environmentId"),
+                 ({"number": 12}, "needs expectedHeadSha"), ({"number": 12, "expectedHeadSha": "abc"}, "needs expectedHeadSha"),
+                 ({"number": 12, "expectedHeadSha": head, "deleteBranch": True}, "deleteBranch, which the gate doesn't know"),
+                 ({"number": "12", "expectedHeadSha": head}, "number isn't a int"),
+                 ({"number": True, "expectedHeadSha": head}, "number isn't a int"),
+                 ({"number": 12, "expectedHeadSha": head, "stack": "yes"}, "stack isn't a bool"),
+                 ({"number": 12, "expectedHeadSha": head, "repository": "o/r; rm -rf ~"}, "isn't [host/]owner/repo"),
+                 ({"number": 12, "expectedHeadSha": head, "method": "octopus"}, "method 'octopus' isn't one of")]
+        for tool_input, reason in cases:
+            with self.subTest(tool_input=tool_input):
+                self.assertIn(reason, self.t3(**tool_input))
+
+    def test_stack_true_checks_each_open_layer_below_the_pr(self):
+        def stack(*entries):
+            self.scenario(prs={12: "SUCCESS", 13: "SUCCESS"}, pr=13)
+            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+            data["repository"]["stackOf"] = {"stack": {"entries": {"nodes": [
+                {"position": at, "pullRequest": {"number": n, "state": state}} for at, n, state in entries]}}}
+            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+        stack((0, 11, "MERGED"), (1, 12, "OPEN"), (2, 13, "OPEN"))
+        self.verify(13)
+        self.assertIn("#12 has no Done verdict", self.t3(number=13, stack=True, expectedHeadSha=self.pr(13)))
+        self.assertIsNone(self.t3(number=13, expectedHeadSha=self.pr(13)))  # without stack, #13 alone
+        self.verify(12)
+        self.assertIsNone(self.t3(number=13, stack=True, expectedHeadSha=self.pr(13)))
+        stack((1, 12, "OPEN"), (2, 13, "MERGED"))  # the PR T3 merges isn't open, so no head was checked for it
+        self.assertIn("#13 isn't open", self.t3(number=13, stack=True, expectedHeadSha=self.pr(13)))
+
+    def test_a_gate_repo_merges_without_the_go_only_a_pr_it_names_here(self):
+        self.trust("gate")
+        self.scenario(prs={12: None})
+        self.verify(12)
+        head = self.pr(12)
+        self.assertIsNone(self.t3(number=12, expectedHeadSha=head))
+        for tool_input in [{"number": 12, "repository": "o/r"}, {}]:
+            with self.subTest(tool_input=tool_input):
+                self.assertIn("asks for the merge", self.t3(expectedHeadSha=head, **tool_input))
+        self.assertIsNone(self.t3(said=["merge #12"], repository="o/r", number=12, expectedHeadSha=head))
+
+    def test_a_t3_merge_outside_a_checkout_is_denied(self):
+        self.scenario(broken=True)
+        self.assertIn("couldn't check the merge", self.t3(number=12, expectedHeadSha=self.pr(12)))
+
+
+class MergeCall(unittest.TestCase):
+    def test_a_command_with_no_merge_is_none(self):
+        import merge_call
+        for command in ["git status", "echo 'gh pr merge 12'", "gh pr merge --help", "gh pr merge 12 --disable-auto"]:
+            with self.subTest(command=command):
+                self.assertIsNone(merge_call.from_command(command, "/"))
+
+    def test_a_bash_merge_reads_its_pr_repo_and_checkout(self):
+        import merge_call
+        found = merge_call.from_command("cd /tmp && gh pr merge 12 -R o/r --squash", "/")
+        self.assertEqual((found.kind, found.target, found.repo, found.cwd, found.bound, found.head),
+                         ("pr", "12", "o/r", "/tmp", False, None))
+        with self.assertRaises(merge_call.Refused):
+            merge_call.from_command("gh pr merge 12 && gh pr merge 13", "/")
+
+    def test_pins_a_full_sha_or_a_prefix_of_seven_or_more(self):
+        import merge_call
+        head = "0123456789abcdef0123456789abcdef01234567"
+        self.assertEqual([merge_call.pins(pin, head) for pin in (head, head[:7], head[:6], head.upper(), "f" * 40)],
+                         [True, True, False, True, False])
+
+
 class MergeGo(unittest.TestCase):
     """merge_go.literal_go on real prompts: every prompt merge-gate denied for want of the
     user's go from Oct 11 to Oct 29, 2026, in Claude Code transcripts on the Mac and the

@@ -19,6 +19,8 @@
     {"id": "cleanest-ask", "tags": ["trial"], "event": "Stop", "matcher": null, "command": "{{kit}}/hooks/cleanest-ask.py", "timeout": 30},
     {"id": "cleanest-ask-impl", "tags": ["trial"], "event": "Stop", "matcher": null, "command": "{{kit}}/hooks/cleanest-ask.py --scope implementation", "timeout": 30},
     {"id": "named-links-check", "tags": ["replies"], "requires": "replies.style=reply-shape", "event": "PreToolUse", "matcher": "Bash|mcp__t3-code__(pull_request_(create|update|respond|review)|comment_on_issue)|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call", "command": "{{kit}}/hooks/named-links-check.py", "timeout": 10}
+,
+    {"id": "merge-gate", "tags": ["safety"], "locked": true, "event": "PreToolUse", "matcher": "mcp__t3[-_]code[\\w-]*__pull_request_merge", "command": "{{kit}}/hooks/merge-gate.py --t3", "timeout": 60, "onFailure": "block"}
   ],
   "codex": [
     {"id": "reply-shape-context", "tags": ["replies"], "requires": "replies.style=reply-shape", "event": "SessionStart", "matcher": null, "command": "{{kit}}/hooks/reply-shape-context.py", "timeout": 10},
@@ -31,6 +33,8 @@
     {"id": "agent-memory-guard-notice", "tags": ["machine"], "event": "PostToolUse", "matcher": "Bash", "command": "{{kit}}/hooks/agent-memory-guard-notice.py", "timeout": 10, "hosts": ["darwin", "linux"]},
     {"id": "named-links-check", "tags": ["replies"], "requires": "replies.style=reply-shape", "event": "PreToolUse", "matcher": "Bash|mcp__t3-code__(pull_request_(create|update|respond|review)|comment_on_issue)|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call", "command": "{{kit}}/hooks/named-links-check.py", "timeout": 10},
     {"id": "stack-gate", "tags": ["workflow"], "event": "PreToolUse", "matcher": "Bash", "command": "{{kit}}/hooks/stack-gate.py", "timeout": 30}
+,
+    {"id": "merge-gate", "tags": ["safety"], "locked": true, "event": "PreToolUse", "matcher": "mcp__t3[-_]code[\\w-]*__pull_request_merge", "command": "{{kit}}/hooks/merge-gate.py --t3", "timeout": 60}
   ],
   "git": [
     {"id": "git-identity", "tags": ["safety"], "event": "pre-commit", "command": "{{kit}}/hooks/git-identity.py pre-commit"},

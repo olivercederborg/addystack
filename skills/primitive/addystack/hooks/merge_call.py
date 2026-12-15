@@ -4,8 +4,12 @@ becomes one Merge, and every check merge-gate.py runs reads only that, never the
 shape. A call the gate can't read raises Refused, which merge-gate.py turns into a denial."""
 from __future__ import annotations
 
+import os
+import re
 from dataclasses import dataclass
-from typing import Any, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
+
+from shell_dirs import HEREDOC, MERGE, NOT_A_MERGE, QUOTED, Walk
 
 # pr: one PR. stack: `gh stack merge`, read from the checkout's stack. layers: T3's
 # `stack: true`, the PR and each open layer below it in GitHub's stack.
@@ -40,19 +44,111 @@ class Refused(Exception):
         self.reason, self.target, self.locate = reason, target, locate
 
 
+# The merge lines a `gate` checkout's no-go merge trusts, as `stack.sh where` prints them: the
+# whole command is at most one cd, an optional `gh pr ready N`, and one merge of a PR by number,
+# or of this checkout's stack, with no flag that can name another repo. Any other shell, such as
+# a subshell or -R, could merge something the checks never saw, so it needs the go.
+BOUND = re.compile(r"\s*(?:cd\s+[^\s;&|()<>`$'\"]+\s*&&\s*)?(?:gh\s+pr\s+ready\s+\d+\s*&&\s*)?"
+                   r"gh\s+(?:pr\s+merge\s+\d+|stack\s+merge(?:\s+\d+)?)"
+                   r"(?:\s+(?:--merge|--squash|--rebase|--delete-branch|--auto|--yes|-[msrd]))*\s*")
+# gh merge flags that take a value, so the word after one isn't the PR.
+VALUE_FLAGS = {"-R", "--repo", "-b", "--body", "-F", "--body-file", "-t", "--subject",
+               "-A", "--author-email", "--match-head-commit", "--method"}
+# T3's pull_request_merge input, by key, and the type each must have. A key outside it could
+# change what T3 merges unseen, so it's refused.
+T3_KEYS: Dict[str, type] = {"expectedHeadSha": str, "number": int, "repository": str, "stack": bool, "auto": bool,
+                            "method": str, "environmentId": str}
+T3_METHODS = {"merge", "squash", "rebase", "fast-forward"}
+SHA = re.compile(r"[0-9a-fA-F]{7,40}")
+REPO = re.compile(r"(?:[\w.-]+/)?[\w.-]+/[\w.-]+")
+
+
 def from_command(command: str, cwd: str) -> Optional[Merge]:
     """The merge a Bash command runs, or None when it runs none; Refused for more than one,
     or for one whose checkout a `cd` leaves unknown."""
-    raise NotImplementedError
+    # Heredoc bodies and quoted strings are data (PR bodies, grep patterns), not commands.
+    code = QUOTED.sub("''", HEREDOC.sub("", command))
+    # Redirections aren't arguments: `gh stack merge --yes 2>&1` merges the current stack.
+    code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)
+    merges = [found for found in MERGE.finditer(code) if not NOT_A_MERGE & set(found.group(2).split())]
+    if not merges:
+        return None
+    match = merges[0]
+    kind, args = match.group(1), match.group(2).split()
+    repo, target = _arguments(args)
+    line = match.group(0).strip()
+    # The checks read one merge, so a second would merge on the first one's go and verdict.
+    if len(merges) > 1:
+        raise Refused(f"this command runs {len(merges)} merges and the gate checks one: run each merge as its own "
+                      "command")
+    # Where the merge runs, read as ready-gate.py reads it (shell_dirs.Walk): a cd that may not
+    # run before the merge, or whose directory the gate can't read, leaves the checkout unknown.
+    # A command substitution, as in `d=$(ls -d …); cd $d`, runs in its own shell and moves nothing.
+    walk = Walk(re.sub(r"\$\([^()`]*\)", "''", code[:match.start()]), cwd)
+    for _ in walk:
+        pass
+    if "dir" in walk.unknown:
+        raise Refused(f"this command {walk.unknown['dir']}, so the gate can't tell which checkout the merge runs "
+                      f"in: run `cd <checkout> && {line}` on its own", target, locate=True)
+    bound = bool(BOUND.fullmatch(command)) and not os.environ.get("GH_REPO")
+    return Merge(kind=kind, target=target, repo=repo, cwd=walk.cwd, bound=bound, head=None, line=line)
+
+
+def _arguments(args: List[str]) -> "tuple[Optional[str], Optional[str]]":
+    """The repo `-R` names and the first positional argument, the PR, from gh's merge args."""
+    repo, positional, skip = None, [], False
+    for i, arg in enumerate(args):
+        if skip:
+            skip = False
+        elif arg in ("-R", "--repo"):
+            repo, skip = (args[i + 1] if i + 1 < len(args) else None), True
+        elif arg in VALUE_FLAGS:
+            skip = True
+        elif not arg.startswith("-"):
+            positional.append(arg)
+    return repo, (positional[0] if positional else None)
 
 
 def from_t3(tool_input: Any, cwd: str) -> Merge:
     """The merge T3's `pull_request_merge` asks for; Refused for an input the gate can't
     check here, such as another machine's `environmentId`, no `expectedHeadSha`, or a key
-    this module doesn't know."""
-    raise NotImplementedError
+    this module doesn't know. T3 merges only the head the SHA names, so the gate's checks
+    hold for what it merges once merge-gate.py finds that SHA is the head it checked."""
+    if not isinstance(tool_input, dict):
+        raise Refused("pull_request_merge's input isn't an object the gate can read")
+    unknown = sorted(key for key in tool_input if key not in T3_KEYS)
+    if unknown:
+        raise Refused(f"pull_request_merge has {', '.join(unknown)}, which the gate doesn't know, so it can't "
+                      "tell what the merge reaches: merge with `gh pr merge` instead")
+    for key, kind in T3_KEYS.items():
+        value = tool_input.get(key)
+        if value is not None and (not isinstance(value, kind) or (kind is int and isinstance(value, bool))):
+            raise Refused(f"pull_request_merge's {key} isn't a {kind.__name__}")
+    if tool_input.get("environmentId"):
+        raise Refused("pull_request_merge names environmentId, another machine, whose checkout and verdicts the gate "
+                      "can't read from here: merge from a session on that machine, or leave environmentId out to "
+                      "merge from this one")
+    head = tool_input.get("expectedHeadSha")
+    if not head or not SHA.fullmatch(head):
+        raise Refused("pull_request_merge needs expectedHeadSha, the PR's head SHA from pull_request_read, so the "
+                      "gate checks the head T3 merges")
+    repo = tool_input.get("repository")
+    if repo is not None and not REPO.fullmatch(repo):
+        raise Refused(f"pull_request_merge's repository {repo!r} isn't [host/]owner/repo")
+    method = tool_input.get("method")
+    if method is not None and method not in T3_METHODS:
+        raise Refused(f"pull_request_merge's method {method!r} isn't one of {', '.join(sorted(T3_METHODS))}")
+    number = tool_input.get("number")
+    stack = bool(tool_input.get("stack"))
+    target = str(number) if number is not None else None
+    parts = [f"number: {number}" if number is not None else "the branch's PR", *(["stack: true"] if stack else []),
+             *([f"repository: {repo}"] if repo else [])]
+    # Bound as BOUND binds a Bash line: a PR by number, in this checkout's repo.
+    bound = number is not None and repo is None and not os.environ.get("GH_REPO")
+    return Merge(kind="layers" if stack else "pr", target=target, repo=repo, cwd=cwd, bound=bound, head=head.lower(),
+                 line=f"pull_request_merge ({', '.join(parts)})")
 
 
 def pins(expected: str, head: str) -> bool:
     """Whether a pinned SHA names head: equal, or a prefix of 7 or more hex digits."""
-    raise NotImplementedError
+    return bool(SHA.fullmatch(expected)) and head.lower().startswith(expected.lower())

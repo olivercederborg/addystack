@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""PreToolUse on Bash: before `gh pr merge` or `gh stack merge`, check every open PR the
-command would merge, and deny it unless
+"""PreToolUse on Bash, and with --t3 on T3 Code's `pull_request_merge` tool: before `gh pr
+merge`, `gh stack merge`, or a T3 merge, check every open PR it would merge, and deny it
+unless
 - the PR's own checks ran and passed, or, in a repo with no workflows in
   `.github/workflows`, or whose workflows' path and branch filters skip the PR
   (workflow_triggers.py), the user's latest prompt asks for the merge (`merge on go` in
   shared/workflow.md); a checkout whose trust is `gate` (resolved.py) needs no go for a
-  merge line of the form `stack.sh where` prints (BOUND) when no workflow exists at the
+  merge line of the form `stack.sh where` prints (merge_call.BOUND) when no workflow exists at the
   PR's base, head, or default branch, since the fresh Done below is enough,
 - the repo's default branch is green: its latest checks passed, or it has none,
 - a fresh work-verifier's latest verdict for that exact diff is Done (verdicts.py),
 - the PR's base branch gained no commits since the PR branched that touch files the PR
   changes: its checks and verdict ran against the older base, GitHub can't require
   up-to-date branches here, and owner threads build and merge PRs in parallel,
+- for a T3 merge, its `expectedHeadSha` is the head of the PR it names, as read for the
+  checks above, since T3 merges only that head, and it names no `environmentId`, another
+  machine whose checkout and verdicts the gate can't read,
 - in a checkout whose policy names a review App (resolved.py), the PR's head is approved
   by that App or by a person who can push to the repo, neither has an active request for
   changes, every person whose review was requested approved since their latest request
@@ -38,7 +42,12 @@ run, the merge is denied. Codex runs it too, but a crash or timeout there lets t
 through, since Codex has no `onFailure: "block"`. Known limits: merges through `gh api`
 or a push to the base branch, `gh` run by its path, a command that runs only inside
 quotes or a heredoc, one merge a tool such as `xargs` repeats, and in Codex a merge
-reached only through `workdir`, which is checked against the session's cwd.
+reached only through `workdir`, which is checked against the session's cwd. An auto-merge,
+`gh pr merge --auto` or T3's `auto: true`, passes on the head checked now, and GitHub may
+merge a later push that no check saw.
+
+merge_call.py reads either caller's input into one Merge, and every check reads only that.
+A T3 merge needs a checkout here as its session's cwd, as a Bash merge does.
 
 `merge-gate.py --dry-run '<merge command>' [--transcript PATH] [--session ID]` runs the same
 checks from the current directory and prints the PRs it resolves, then each reason or
@@ -47,9 +56,11 @@ checks from the current directory and prints the PRs it resolves, then each reas
 that would merge."""
 import json, os, re, subprocess, sys
 
-from shell_dirs import HEREDOC, MERGE, NOT_A_MERGE, QUOTED, Walk
+import merge_call
 
 DRY_RUN = sys.argv[1:2] == ["--dry-run"]
+# T3 Code's pull_request_merge tool, which its own manifest row runs with --t3.
+T3 = sys.argv[1:2] == ["--t3"]
 # Where the deny reasons send an agent that merged from the wrong checkout.
 STACK_SH = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "scripts",
                                          "stack.sh")).replace(os.path.expanduser("~"), "~", 1)
@@ -59,38 +70,7 @@ if DRY_RUN:
     payload = user_turn.dry_run_payload(sys.argv[2:], "merge-gate.py")
 else:
     payload = json.load(sys.stdin)
-command = (payload.get("tool_input") or {}).get("command", "")
-cwd = payload.get("cwd") or os.getcwd()
-
-# Heredoc bodies and quoted strings are data (PR bodies, grep patterns), not commands.
-code = QUOTED.sub("''", HEREDOC.sub("", command))
-# Redirections aren't arguments: `gh stack merge --yes 2>&1` merges the current stack.
-code = re.sub(r"\d*(?:>>?|<)(?:&\d+-?|\s*[^\s;&|]+)", " ", code)
-# Every merge the command would run.
-merges = [found for found in MERGE.finditer(code) if not NOT_A_MERGE & set(found.group(2).split())]
-match = merges[0] if merges else None
-kind, args = (match.group(1), match.group(2).split()) if match else (None, [])
-if not match:
-    if DRY_RUN:
-        print("would pass: no `gh pr merge` or `gh stack merge` outside quotes for the gate to check")
-    sys.exit(0)
-
-# Where the merge runs, read as ready-gate.py reads it (shell_dirs.Walk): a cd that may not run
-# before the merge, or whose directory the gate can't read, leaves the checkout unknown, and
-# the gate denies, naming the command that passes. A command substitution, as in
-# `d=$(ls -d …); cd $d`, runs in its own shell and moves nothing.
-walk = Walk(re.sub(r"\$\([^()`]*\)", "''", code[:match.start()]), cwd)
-for _ in walk:
-    pass
-cwd = walk.cwd
-# The merge lines gate's no-go merge trusts, as `stack.sh where` prints them: the whole command
-# is at most one cd, an optional `gh pr ready N`, and one merge of a PR by number, or of this
-# checkout's stack, with no flag that can name another repo. Any other shell, such as a
-# subshell or -R, could merge something the checks below never saw, so it needs the go.
-BOUND = re.compile(r"\s*(?:cd\s+[^\s;&|()<>`$'\"]+\s*&&\s*)?(?:gh\s+pr\s+ready\s+\d+\s*&&\s*)?"
-                   r"gh\s+(?:pr\s+merge\s+\d+|stack\s+merge(?:\s+\d+)?)"
-                   r"(?:\s+(?:--merge|--squash|--rebase|--delete-branch|--auto|--yes|-[msrd]))*\s*")
-bound = bool(BOUND.fullmatch(command)) and not os.environ.get("GH_REPO")
+session = payload.get("cwd") or os.getcwd()
 
 def deny(*reasons):
     if DRY_RUN:
@@ -105,9 +85,25 @@ def deny(*reasons):
     }}))
     sys.exit(0)
 
-# The checks below read one merge, so a second would merge on the first one's go and verdict.
-if len(merges) > 1:
-    deny(f"this command runs {len(merges)} merges and the gate checks one: run each merge as its own command")
+def where(target):
+    """The hint for a merge the gate can't place in its checkout: the locator to run."""
+    return (f"`{STACK_SH} where {'#' + target if target and target.isdigit() else '<branch|#PR>'}`, run in a "
+            "checkout of the repo, prints the checkout to merge from and the merge line to run there")
+
+# Every check below reads this one Merge, whichever tool asked for it.
+try:
+    tool_input = payload.get("tool_input")
+    if T3:
+        merge = merge_call.from_t3(tool_input, session)
+    else:
+        merge = merge_call.from_command((tool_input or {}).get("command", ""), session)
+except merge_call.Refused as refused:
+    deny(refused.reason, *([where(refused.target)] if refused.locate else []))
+if merge is None:
+    if DRY_RUN:
+        print("would pass: no `gh pr merge` or `gh stack merge` outside quotes for the gate to check")
+    sys.exit(0)
+kind, target, repo, cwd, bound = merge.kind, merge.target, merge.repo, merge.cwd, merge.bound
 
 def run(*cmd):
     result = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=40)
@@ -230,22 +226,10 @@ def ci_skips(n, pull, default):
     except Exception:
         return False
 
-VALUE_FLAGS = {"-R", "--repo", "-b", "--body", "-F", "--body-file", "-t", "--subject",
-               "-A", "--author-email", "--match-head-commit", "--method"}
-repo, positional, skip = None, [], False
-for i, arg in enumerate(args):
-    if skip:
-        skip = False
-    elif arg in ("-R", "--repo"):
-        repo, skip = (args[i + 1] if i + 1 < len(args) else None), True
-    elif arg in VALUE_FLAGS:
-        skip = True
-    elif not arg.startswith("-"):
-        positional.append(arg)
-target = positional[0] if positional else None
 repo_args = ["-R", repo] if repo else []
 # gh api reads GH_HOST, not -R, so a repo named on another host sends its host to every query.
 HOST = ["--hostname", repo.split("/")[0]] if repo and repo.count("/") == 2 else []
+WHERE = where(target)
 
 def checkout(path):
     try:
@@ -254,17 +238,9 @@ def checkout(path):
     except (OSError, subprocess.SubprocessError):
         return False
 
-# A merge the gate can't place in its checkout gets pointed at the locator.
-WHERE = (f"`{STACK_SH} where {'#' + target if target and target.isdigit() else '<branch|#PR>'}`, run in a "
-         "checkout of the repo, prints the checkout to merge from and the merge line to run there")
-if "dir" in walk.unknown:
-    deny(f"this command {walk.unknown['dir']}, so the gate can't tell which checkout the merge runs in: run "
-         f"`cd <checkout> && {match.group(0).strip()}` on its own", WHERE)
-
 # A merge named with -R from outside any checkout, as `cd /tmp && gh pr merge 12 -R o/r`, is
 # checked in the session's own checkout when that's a clone of the same repo: the checks need
 # only its git objects and verdict store. The clone is matched to the repo below.
-session = payload.get("cwd") or os.getcwd()
 borrowed = bool(repo) and cwd != session and not checkout(cwd) and checkout(session)
 if borrowed:
     cwd = session
@@ -284,11 +260,15 @@ def github_stack(n, whole=False):
     below = entries if whole else entries[:[entry["number"] for entry in entries].index(n) + 1]  # a ValueError fails closed
     return [entry["number"] for entry in below if entry["state"] == "OPEN"]
 
-numbers = None
+numbers, top = None, None
 try:
-    if kind == "pr":
-        numbers = [int(run("gh", "pr", "view", *([target] if target else []), *repo_args,
-                           "--json", "number", "--jq", ".number"))]
+    if kind in ("pr", "layers"):
+        # The PR the call names, or its branch's; T3's stack: true merges the open layers below it too.
+        top = int(run("gh", "pr", "view", *([target] if target else []), *repo_args,
+                      "--json", "number", "--jq", ".number"))
+        numbers = [top] if kind == "pr" else github_stack(top)
+        if not numbers:
+            deny(f"#{top}'s stack has no open PRs to check", WHERE)
     else:
         try:
             stack = json.loads(run("gh", "stack", "view", "--json"))
@@ -326,7 +306,7 @@ try:
         clone = url()
         if not clone or clone.lower() != url(repo).lower():
             deny(f"this merge runs outside a checkout of {owner}/{name}, so the gate can't read its verdicts: run "
-                 f"it from one, as `cd <checkout of {owner}/{name}> && gh {kind} merge {' '.join(args)}`", WHERE)
+                 f"it from one, as `cd <checkout of {owner}/{name}> && {merge.line}`", WHERE)
     prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state baseRefName baseRefOid headRefOid "
                    "potentialMergeCommit { oid } stack { number } "
                    "reviewRequests { totalCount } "
@@ -414,6 +394,15 @@ for n in numbers:
         reasons.append(f"#{n}'s base `{pr['baseRefName']}` gained commits since it branched that touch "
                        f"files it changes ({paths}{more}): restack it onto `{pr['baseRefName']}` with "
                        f"`{STACK_SH} restack`, push, and wait for green")
+# T3 merges only the head expectedHeadSha names, so the checks above hold for its merge only
+# when that's the head they read.
+if merge.head is not None:
+    pinned = data[f"p{top}"] if top in numbers else None
+    if pinned is None:
+        reasons.append(f"#{top} isn't open, so there's no head the gate checked for T3 to merge")
+    elif not merge_call.pins(merge.head, pinned["headRefOid"]):
+        reasons.append(f"expectedHeadSha {merge.head[:8]} isn't #{top}'s head {pinned['headRefOid'][:8]}, which the "
+                       "gate checked: read the PR again with pull_request_read and pass its headSha")
 if go is not None and DRY_RUN:
     print(f"go: {'yes' if go else 'no'}, from {payload['transcript_path'] or 'no transcript; pass --transcript'}")
 if go is False:
