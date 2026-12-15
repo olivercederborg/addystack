@@ -239,7 +239,7 @@ class Merge(unittest.TestCase):
     def entry(self, id_, event="Stop", matcher=None):
         return hookset.HookEntry(id_, event, matcher, f"/kit/{id_}.py", 10, None)
 
-    def merge(self, document, entries, ours=("/kit/old.py", "/kit/a.py", "/kit/b.py")):
+    def merge(self, document, entries, ours=("/kit/old.py", "/kit/a.py", "/kit/b.py", "/kit/c.py")):
         return hookset.merge(document, entries, lambda event, command: command in ours)
 
     def test_keeps_every_other_key_and_hook_in_order(self):
@@ -274,6 +274,15 @@ class Merge(unittest.TestCase):
                          [old, mine, {"matcher": "mcp__x", "hooks": [self.hook("/kit/b.py")]}])
         self.assertEqual(self.merge(merged, [self.entry("a", "PreToolUse", "Bash")])["hooks"]["PreToolUse"],
                          [old, mine])
+
+    def test_a_users_hook_in_a_kit_group_keeps_its_place(self):
+        # Codex review round 3: a user's hook after the kit's in one group moved down two
+        # groups when the T3 merge row was added, and Codex keys trust by group and index.
+        mixed = {"matcher": "Bash", "hooks": [self.hook("/kit/a.py"), self.hook("/kit/b.py"), self.hook("~/mine.sh")]}
+        merged = self.merge({"hooks": {"PreToolUse": [mixed]}},
+                            [self.entry("a", "PreToolUse", "Bash"), self.entry("b", "PreToolUse", "Bash"),
+                             self.entry("c", "PreToolUse", "mcp__x")])
+        self.assertEqual(merged["hooks"]["PreToolUse"], [mixed, {"matcher": "mcp__x", "hooks": [self.hook("/kit/c.py")]}])
 
     def test_merging_twice_changes_nothing(self):
         once = self.merge({"hooks": {"Stop": [{"hooks": [self.hook("~/mine.sh")]}]}}, [self.entry("a")])

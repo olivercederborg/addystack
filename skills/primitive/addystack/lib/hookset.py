@@ -140,51 +140,61 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
     """A host settings document with entries' hooks in its `hooks` key, keeping every other
     key and every hook addystack didn't install, in order.
 
-    owned(event, command) says which installed hooks are addystack's: each is removed, and a
-    group left empty goes. Codex trusts a hook by its group's position, so every group keeps
-    its place across installs: each event's selected groups fill, in order, the places of the
-    groups that held only addystack's hooks, and the rest go after all its other groups, so
-    a group added in an update never moves one the user put after addystack's. With no such
-    place, they go where its first removed hook was, or, with none removed, after its other
-    groups."""
-    rendered = render(entries)
+    owned(event, command) says which installed hooks are addystack's. Codex trusts a hook by
+    its place, its group and its index there, so an install moves no other hook: each event's
+    selected hooks, in order, take the places of its installed addystack hooks under the same
+    matcher, one each; an installed one left without a selected hook goes, with any group it
+    empties. The selected hooks left over go after all the event's groups, the first joining
+    the group of the last one placed when that hook ends a group with its matcher, as render
+    groups them."""
+    wanted = {event: [(group.get("matcher"), hook) for group in groups for hook in group["hooks"]]
+              for event, groups in render(entries).items()}
     current = document.get("hooks")
     merged: Dict[str, Any] = {}
-    slot = object()  # where a group of only addystack's hooks was
     for event, groups in (current.items() if isinstance(current, dict) else ()):
         if not isinstance(groups, list):
             merged[event] = groups
             continue
+        queue = wanted.pop(event, [])
         kept: List[Any] = []
-        place: Optional[int] = None
+        tail: Optional[Dict[str, Any]] = None  # the group whose last hook is the last one placed
         for group in groups:
             hooks = group.get("hooks") if isinstance(group, dict) else None
             if not isinstance(hooks, list):
                 kept.append(group)
                 continue
-            theirs = [hook for hook in hooks if not (isinstance(hook, dict) and isinstance(hook.get("command"), str)
-                                                     and owned(event, hook["command"]))]
-            if len(theirs) != len(hooks) and place is None:
-                place = len(kept)
-            if theirs:
-                kept.append({**group, "hooks": theirs})
-            elif hooks:
-                kept.append(slot)
-        ours = rendered.pop(event, [])
-        slots = [i for i, group in enumerate(kept) if group is slot]
-        if slots:
-            fill = iter(ours)
-            kept = [next(fill, slot) if group is slot else group for group in kept]
-            kept = [group for group in kept if group is not slot] + list(fill)
-        else:
-            at = len(kept) if place is None else place
-            kept[at:at] = ours
+            matcher = group.get("matcher") or None
+            placed, last = [], None
+            for hook in hooks:
+                if not (isinstance(hook, dict) and isinstance(hook.get("command"), str) and owned(event, hook["command"])):
+                    placed.append(hook)
+                elif queue and queue[0][0] == matcher:
+                    last = queue.pop(0)[1]
+                    placed.append(last)
+            if placed:
+                kept.append({**group, "hooks": placed})
+            if last is not None:
+                tail = kept[-1] if placed[-1] is last else None
+        _append(kept, queue, tail)
         if kept:
             merged[event] = kept
-    merged.update(rendered)
+    for event, queue in wanted.items():
+        merged[event] = _append([], queue, None)
     if not merged and "hooks" not in document:
         return dict(document)
     return {**document, "hooks": merged}
+
+
+def _append(groups: List[Any], queue: List[Tuple[Optional[str], Dict[str, Any]]],
+            tail: Optional[Dict[str, Any]]) -> List[Any]:
+    """groups with each queued (matcher, hook) after them: in tail, or the group the last one
+    went in, while its matcher is the same, or else in a new group at the end."""
+    for matcher, hook in queue:
+        if tail is None or (tail.get("matcher") or None) != matcher:
+            tail = {**({"matcher": matcher} if matcher else {}), "hooks": []}
+            groups.append(tail)
+        tail["hooks"] = [*tail["hooks"], hook]
+    return groups
 
 
 def owner(resolved: Resolved, earlier: Iterable[Tuple[str, str]] = (),
