@@ -4026,9 +4026,9 @@ class MergeGateT3(unittest.TestCase):
                  ({"number": 12, "expectedHeadSha": head, "stack": True}, "with stack: true pins only the top PR's head"),
                  ({"number": 12}, "needs expectedHeadSha"), ({"number": 12, "expectedHeadSha": "abc"}, "needs expectedHeadSha"),
                  ({"number": 12, "expectedHeadSha": head, "deleteBranch": True}, "deleteBranch, which the gate doesn't know"),
-                 ({"number": "12", "expectedHeadSha": head}, "number isn't a int"),
-                 ({"number": True, "expectedHeadSha": head}, "number isn't a int"),
-                 ({"number": 12, "expectedHeadSha": head, "stack": "yes"}, "stack isn't a bool"),
+                 ({"number": "12", "expectedHeadSha": head}, "number isn't an integer"),
+                 ({"number": True, "expectedHeadSha": head}, "number isn't an integer"),
+                 ({"number": 12, "expectedHeadSha": head, "stack": "yes"}, "stack isn't true or false"),
                  ({"number": 12, "expectedHeadSha": head, "repository": "o/r; rm -rf ~"}, "isn't [host/]owner/repo"),
                  ({"number": 12, "expectedHeadSha": head, "method": "octopus"}, "method 'octopus' isn't one of")]
         for tool_input, reason in cases:

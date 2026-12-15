@@ -58,6 +58,7 @@ VALUE_FLAGS = {"-R", "--repo", "-b", "--body", "-F", "--body-file", "-t", "--sub
 T3_KEYS: Dict[str, type] = {"expectedHeadSha": str, "number": int, "repository": str, "stack": bool, "auto": bool,
                             "method": str, "environmentId": str}
 T3_METHODS = {"merge", "squash", "rebase", "fast-forward"}
+KIND_NAMES = {str: "a string", int: "an integer", bool: "true or false"}
 # A full commit SHA: T3 expands a shorter one to whatever head then has that prefix.
 SHA = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")
 REPO = re.compile(r"(?:[\w.-]+/)?[\w.-]+/[\w.-]+")
@@ -116,11 +117,13 @@ def from_t3(tool_input: Any, cwd: str) -> Merge:
     """The merge T3's `pull_request_merge` asks for; Refused for an input the gate can't
     check here: another machine's `environmentId`, no `number` (T3 then merges the PR its
     thread links, which the gate can't read), no `repository` (T3 then merges in its
-    project's repo, which the gate can't tie to the checkout), `stack: true` (T3 reads the lower layers' heads
-    after the gate passes, so one pushed in between would merge unchecked), no
-    `expectedHeadSha`, or a key this module doesn't know. T3 merges only the head the SHA
-    names, so the gate's checks hold for what it merges once merge-gate.py finds that SHA is
-    the head it checked."""
+    project's repo, which the gate can't tie to the checkout), `stack: true` (T3 reads the
+    lower layers' heads after the gate passes, so one pushed in between would merge
+    unchecked), no full `expectedHeadSha`, or a key this module doesn't know. A merge T3 runs
+    now merges only the head the SHA names, so the gate's checks hold for it once
+    merge-gate.py finds that SHA is the head it checked. `auto: true` passes too, as `gh pr
+    merge --auto` does, though GitHub may then merge a later push no check saw: a known limit
+    the user chose on Dec 15, 2026, over denying auto-merge."""
     if not isinstance(tool_input, dict):
         raise Refused("pull_request_merge's input isn't an object the gate can read")
     unknown = sorted(key for key in tool_input if key not in T3_KEYS)
@@ -130,7 +133,7 @@ def from_t3(tool_input: Any, cwd: str) -> Merge:
     for key, kind in T3_KEYS.items():
         value = tool_input.get(key)
         if value is not None and (not isinstance(value, kind) or (kind is int and isinstance(value, bool))):
-            raise Refused(f"pull_request_merge's {key} isn't a {kind.__name__}")
+            raise Refused(f"pull_request_merge's {key} isn't {KIND_NAMES[kind]}")
     if tool_input.get("environmentId"):
         raise Refused("pull_request_merge names environmentId, another machine, whose checkout and verdicts the gate "
                       "can't read from here: merge from a session on that machine, or leave environmentId out to "
