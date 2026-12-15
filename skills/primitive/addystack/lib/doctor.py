@@ -3,7 +3,8 @@
 The checks: the config against schema/v1.json; the built files are fresh (`build
 --check`); each note names a core skill that hasn't changed since the note was built
 (notes.problems); `claude` and `codex` on PATH with their versions, for each host the config
-enables; in each enabled host's skill folder, no skill the release lists (core/skills.json)
+enables, with a warning, not a failure, for one on PATH that the config turns off, since an
+agent run there gets no merge gates; in each enabled host's skill folder, no skill the release lists (core/skills.json)
 is a dangling link and each installed core skill has its SKILL.md, from an `npx skills
 add` install or a link into a maintainer's checkout, while a core skill that isn't
 installed is a note, since a user may install some with `--skill` and update leaves a
@@ -13,8 +14,10 @@ naming the `npx skills add` that puts it back on the default branch, since updat
 each skill on its ref and a branch test may be deliberate; with the claude host enabled and verify-work in its skill folder,
 agents/work-verifier.md in Claude Code's folder is the work-verifier agent, as install links
 it (reconcile.agent()), or a file holding verify-work's copy's text; the installed hooks match the selection
-(hookset.drift), and with the codex host enabled, `codex app-server` loads, trusts, and
-enables each kit hook in its hooks.json (_codex_skips); the global git config holds a
+(hookset.drift), with the claude host enabled, Claude Code's user settings don't set
+`disableAllHooks`, and with the codex host enabled, `codex app-server` loads, trusts, and
+enables each kit hook in its hooks.json (_codex_skips), while a `hooks.disable` that names a
+locked gate is a note saying it stays installed (hookset.ignored_disables); the global git config holds a
 section for each selected git hook and no other kit section (githooks.drift), and each
 selected hook's script is there to run (githooks.missing), while a git on PATH that
 doesn't run hooks from config passes, saying the hooks are off and what turns them on
@@ -130,6 +133,12 @@ def _output(argv: List[str]) -> Optional[str]:
     return (lines[0] if lines else "") if done.returncode == 0 else None
 
 
+def _ungated(value: Resolved) -> List[str]:
+    """The hosts the config turns off whose CLI is on PATH: an agent run there gets none of
+    the kit's hooks, the merge gates included."""
+    return [host for host in ("claude", "codex") if not value["hosts"].get(host) and shutil.which(host)]
+
+
 def _hosts(value: Optional[Resolved]) -> Check:
     if value is None:
         return Check("hosts", True, _SKIPPED, None)
@@ -146,7 +155,10 @@ def _hosts(value: Optional[Resolved]) -> Check:
         return Check("hosts", False, f"{names} {'is' if len(missing) == 1 else 'are'} enabled but not on PATH, or "
                      "--version fails", f"install {names}, or set {', '.join(f'hosts.{h}' for h in missing)} to false "
                      f"in {config.CONFIG}")
-    return Check("hosts", True, ", ".join(found) or "none enabled", None)
+    # Only a warning: a machine may carry a CLI its user doesn't run agents in.
+    off = [f"warning: {host} is on PATH but hosts.{host} is false, so an agent run in it gets no merge gates; "
+           f"set it to true in {config.CONFIG} if you use it" for host in _ungated(value)]
+    return Check("hosts", True, "; ".join([", ".join(found) or "none enabled", *off]), None)
 
 
 def _skill_links(value: Optional[Resolved]) -> Check:
@@ -271,16 +283,37 @@ def _agent(value: Optional[Resolved]) -> Check:
     return Check("agent", False, f"{problem}; verify-work's fork needs it to record a Done verdict", fix)
 
 
+def _claude_hooks_off() -> Optional[str]:
+    """Why Claude Code runs no hooks at all, when its user settings say `disableAllHooks`;
+    None otherwise, a settings file that can't be read included, which drift reports."""
+    path = hookset.settings_path("claude")
+    try:
+        settings = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if isinstance(settings, dict) and settings.get("disableAllHooks") is True:
+        return f"claude: disableAllHooks is true in {render._home(path)}, so no hook runs, the merge gates included"
+    return None
+
+
 def _hooks(value: Optional[Resolved]) -> Check:
     if value is None:
         return Check("hooks", True, _SKIPPED, None)
     lines = [line for host in _enabled(value) for line in hookset.drift(value, host)]
+    off = _claude_hooks_off() if "claude" in _enabled(value) else None
     trust = _codex_skips(value) if "codex" in _enabled(value) else []
-    if lines or trust:
+    # A disable of a locked gate does nothing; say so, so the user doesn't think it's off.
+    ignored = hookset.ignored_disables(value)
+    note = [f"hooks.disable names {', '.join(ignored)}, which can't be turned off, so "
+            f"{'it stays' if len(ignored) == 1 else 'they stay'} installed"] if ignored else []
+    if lines or off or trust:
         fix = " and ".join(step for step, needed in (("addystack install", lines),
+                                                     (f"remove disableAllHooks from "
+                                                      f"{render._home(hookset.settings_path('claude'))}", off),
                                                      (_CODEX_FIX, trust)) if needed)
-        return Check("hooks", False, "; ".join(lines + trust), fix)
-    return Check("hooks", True, "match the selection" if _enabled(value) else "no host enabled", None)
+        return Check("hooks", False, "; ".join(lines + ([off] if off else []) + trust + note), fix)
+    return Check("hooks", True, "; ".join(["match the selection" if _enabled(value) else "no host enabled", *note]),
+                 None)
 
 
 def _git_hooks(value: Optional[Resolved]) -> Check:

@@ -157,13 +157,36 @@ class Select(unittest.TestCase):
                     self.assertEqual(got, want)
 
     def test_enable_and_disable_by_id(self):
-        resolved = resolve('{ "hooks": { "enable": ["skills-checkout-check"], "disable": ["merge-gate"] } }')
+        resolved = resolve('{ "hooks": { "enable": ["skills-checkout-check"], "disable": ["stack-gate"] } }')
         for runtime in hookset.RUNTIMES:
             with self.subTest(runtime=runtime):
                 selected = ids(hookset.select(resolved, runtime, "darwin"))
                 self.assertIn("skills-checkout-check", selected)
-                self.assertNotIn("merge-gate", selected)
+                self.assertNotIn("stack-gate", selected)
                 self.assertNotIn("keychain-home-guard", selected)
+
+    def test_the_locked_gates_are_the_four_merge_safety_hooks(self):
+        # Every row of a locked id is locked, so no host or event of one can be turned off.
+        locked = {entry["id"] for rows in MANIFEST.values() for entry in rows if entry.get("locked")}
+        self.assertEqual(locked, {"merge-gate", "verdict-stamp", "ready-gate", "push-gate"})
+        for runtime, rows in MANIFEST.items():
+            for entry in rows:
+                if entry["id"] in locked:
+                    self.assertIs(entry.get("locked"), True, (runtime, entry["command"]))
+
+    def test_disable_cant_turn_a_locked_gate_off(self):
+        gates = '["merge-gate", "verdict-stamp", "ready-gate", "push-gate", "git-identity", "stack-gate"]'
+        resolved = resolve('{ "hooks": { "preset": "recommended", "disable": ' + gates + ' } }')
+        self.assertEqual(hookset.ignored_disables(resolved), ["merge-gate", "verdict-stamp", "ready-gate", "push-gate"])
+        for runtime in hookset.RUNTIMES:
+            with self.subTest(runtime=runtime):
+                selected = ids(hookset.select(resolved, runtime, "linux"))
+                wanted = {"merge-gate", "ready-gate", "push-gate"} | ({"verdict-stamp"} if runtime == "claude" else set())
+                self.assertEqual(wanted - set(selected), set())
+                self.assertNotIn("stack-gate", selected)
+        # git-identity is a safety hook too, but the user's preference holds.
+        self.assertEqual(hookset.git_hooks(resolved, "linux"), [])
+        self.assertEqual(hookset.ignored_disables(resolve("{}")), [])
 
     def test_hosts_apply_last(self):
         resolved = resolve('{ "hooks": { "preset": "all" } }')

@@ -41,8 +41,11 @@ sends a reply back makes the agent post it a second time.
 `git` key the ones git runs itself, with a githooks(5) event and no matcher or timeout. Each entry also
 has an `id`, `tags` (`safety`, `workflow`, `replies`, `machine`, or `trial`, which only
 `hooks.enable` installs), an optional
-`requires`, and a command that starts with `{{kit}}`. `lib/hookset.py` selects the
-entries your addystack config installs: the `hooks.preset`'s tags (`recommended` is
+`requires`, an optional `locked`, and a command that starts with `{{kit}}`. `lib/hookset.py` selects the
+entries your addystack config installs: every `locked` entry, the gates that stop an
+unverified merge, ready, or push (`merge-gate`, `verdict-stamp`, `ready-gate`, and
+`push-gate`), whatever the preset or `hooks.disable` says, which `addystack doctor`
+notes; then the `hooks.preset`'s tags (`recommended` is
 safety and workflow, `all` adds replies and machine), then `requires`, a Resolved path that
 must be truthy (`reply-rules` needs `replies.rules`), then
 `hooks.enable` and `hooks.disable` by id, then `hosts`. An entry with `hosts`, such as

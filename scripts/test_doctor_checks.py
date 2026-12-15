@@ -41,6 +41,13 @@ class Hosts(Doctor):
         self.write(self.config, '{ "hosts": { "codex": false } }')
         self.assertEqual(self.check("hosts"), ("ok    hosts: claude 1.2.3", None))
 
+    def test_a_disabled_host_on_path_is_a_warning(self):
+        # A machine may carry a CLI its user doesn't run agents in, so doctor still passes.
+        self.write(self.config, '{ "hosts": { "codex": false } }')
+        self.assertEqual(self.check("hosts"), (
+            "ok    hosts: claude 1.2.3; warning: codex is on PATH but hosts.codex is false, so an agent run in it "
+            "gets no merge gates; set it to true in ~/.config/addystack/addystack.jsonc if you use it", None))
+
 
 class SkillLinks(Doctor):
     linked = False
@@ -277,6 +284,24 @@ class Hooks(Doctor):
         self.assertEqual(fix, "fix: addystack install")
         self.cli("install")
         self.assertEqual(self.check("hooks"), ("ok    hooks: match the selection", None))
+
+    def test_disable_all_hooks_fails_until_removed(self):
+        self.cli("install")
+        settings = self.json(self.settings)
+        self.settings.write_text(json.dumps({**settings, "disableAllHooks": True}))
+        self.assertEqual(self.check("hooks"), (
+            "FAIL  hooks: claude: disableAllHooks is true in ~/.claude/settings.json, so no hook runs, the merge "
+            "gates included", "fix: remove disableAllHooks from ~/.claude/settings.json"))
+        self.settings.write_text(json.dumps({**settings, "disableAllHooks": False}))
+        self.assertEqual(self.check("hooks"), ("ok    hooks: match the selection", None))
+
+    def test_a_disable_of_a_locked_gate_is_a_note(self):
+        self.write(self.config, '{ "hooks": { "disable": ["merge-gate", "stack-gate"] } }')
+        self.cli("install")
+        self.assertEqual(self.check("hooks"), ("ok    hooks: match the selection; hooks.disable names merge-gate, "
+                                               "which can't be turned off, so it stays installed", None))
+        self.assertIn("merge-gate.py", json.dumps(self.json(self.settings)))
+        self.assertNotIn("stack-gate.py", json.dumps(self.json(self.settings)))
 
     def test_a_hook_removed_by_hand_fails(self):
         self.cli("install")

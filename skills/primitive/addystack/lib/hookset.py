@@ -4,9 +4,13 @@ Takes over hooks/render_hooks.py and hooks/hook_parity.py, which stay as thin wr
 until M3. Each hooks/manifest.json entry has an `id`, `tags` (`safety`, `workflow`,
 `replies`, `machine`, or `trial`, which no preset includes), an optional `requires` (a dotted Resolved path that must be truthy,
 such as `replies.rules`, or `path=value` for one that must equal a string, such as
-`replies.style=reply-shape`), and a `{{kit}}` prefix on its command. Selection runs in
-this order and keeps manifest order, since Codex trusts a hook by its position:
+`replies.style=reply-shape`), an optional `locked`, and a `{{kit}}` prefix on its command.
+Selection runs in this order and keeps manifest order, since Codex trusts a hook by its
+position:
 
+0. a `locked` entry, one of the gates that stop an unverified merge, ready, or push, is
+   always chosen, whatever the preset or `hooks.disable` says (ignored_disables() names
+   each disable that names one);
 1. the hook preset's tags: `recommended` is safety and workflow, `all` adds replies and
    machine;
 2. `requires`, which an explicit enable can't bypass;
@@ -200,7 +204,9 @@ def guard_wanted(resolved: Resolved) -> bool:
 def ignored_disables(resolved: Resolved) -> List[str]:
     """The ids in hooks.disable that a manifest row locks, in the config's order: selection
     keeps those hooks whatever the config says."""
-    raise NotImplementedError
+    manifest = _manifest(MANIFEST)
+    locked = {entry["id"] for rows in manifest.values() for entry in rows if entry.get("locked")}
+    return [name for name in resolved["hooks"]["disable"] if name in locked]
 
 
 def drift(resolved: Resolved, runtime: Runtime, path: Optional[Path] = None) -> List[str]:
@@ -241,7 +247,9 @@ def _kit(resolved: Resolved) -> str:
 
 
 def _chosen(entry: Dict[str, Any], resolved: Resolved) -> bool:
-    """Steps 1 to 3 of selection: preset tags, requires, then enable and disable by id."""
+    """Steps 0 to 3 of selection: locked, preset tags, requires, then enable and disable by id."""
+    if entry.get("locked"):
+        return True
     hooks = resolved["hooks"]
     if not _truthy(resolved, entry.get("requires")):
         return False
