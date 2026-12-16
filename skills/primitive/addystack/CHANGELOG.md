@@ -6,6 +6,12 @@ you had.
 
 ## Unreleased
 
+- **Agents follow a repo's issue-tracker doc**: scope-grill saves plans to the issue
+  tracker, build loads the linked issue, and open-pr links it, yet nothing told agents
+  where a repo writes down how its tracker works. So they skipped steps it asks for when
+  work starts, such as assigning the issue and moving it to In Progress. The global instructions now say to read and follow the repo's issue-tracker
+  doc, such as `docs/agents/issue-tracker.md`, before creating an issue, starting to plan
+  or build one, or closing one. Repos without such a doc are unaffected.
 - **A coordinator forwards a review wake as a babysit run**: on a PR watch wake, the
   coordinator sent the PR's owner its own steps, such as "push your fixes, then re-run
   verify-work", and the owner followed them instead of loading babysit. On #209 that
