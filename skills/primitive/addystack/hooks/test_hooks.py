@@ -620,8 +620,10 @@ class CoordinatorHandsOffGate(unittest.TestCase):
                                     ("restack", self.RESTACK, "`gh stack rebase`"),
                                     ("reset", self.RESET, "`git checkout`"),
                                     ("stack push", self.STACK_PUSH, "`gh stack push`"),
-                                    ("PR description", self.PR_EDIT, "`gh pr edit` with a body or title"),
-                                    ("through env", "env GH_REPO=o/r gh pr edit 12 --body x", "`gh pr edit` with a body or title"),
+                                    ("PR description", self.PR_EDIT, "`gh pr edit` with a body, title, or attachment"),
+                                    ("through env", "env GH_REPO=o/r gh pr edit 12 --body x", "`gh pr edit` with a body, title, or attachment"),
+                                    # gh appends an attachment to the body (`gh pr edit --help`; review-loop r3).
+                                    ("attachment", "gh pr edit 12 --attach ./after.png", "`gh pr edit` with a body, title, or attachment"),
                                     # Dec 17, 11:37: a branch deleted in a worker's scratch checkout (review-loop r2).
                                     ("branch delete", "cd {checkout} && git branch -D fix/12-identity-test 2>&1 | tail -1",
                                      "`git branch`"),

@@ -16,7 +16,7 @@ it: `git commit`, `push`, `pull`, `rebase`, `reset`, `merge`, `cherry-pick`, `am
 `checkout`, `switch`, `update-ref`, or `branch` with a force, delete, move, or copy flag,
 `gh stack push`, `submit`, `rebase`, `sync`, `add`, `modify`, or a stack switch, and `gh pr
 update-branch`) or switches one (shell_dirs.SWITCHES, as push-gate.py reads it, such as
-`gh pr checkout` or `gh stack init`), `gh pr create`, and `gh pr edit` with a body or title, and their T3
+`gh pr checkout` or `gh stack init`), `gh pr create`, and `gh pr edit` with a body, title, or attachment, and their T3
 tools: `pull_request_create`, which pushes the branch before it opens the PR, and
 `pull_request_update` with a body or title. Commands are read
 outside quotes and heredocs (shell_dirs.code_of), piece by piece (shell_dirs.Walk).
@@ -47,7 +47,7 @@ PUSHES = re.compile(r"\bgit\b.*\bpush$|\bgh\s+stack\s+(?:push|submit|sync)$")
 MERGES = re.compile(r"\bgh\s+stack\s+merge$")
 # A command that only prints its help, and a push that only prints; `git commit -n` commits.
 HELP, DRY_RUN = {"-h", "--help"}, {"-n", "--dry-run"}
-PR_TEXT = {"-b", "--body", "-F", "--body-file", "-t", "--title"}
+PR_TEXT = {"-b", "--body", "-F", "--body-file", "-t", "--title", "--attach"}  # an attachment joins the body
 NO_GO = "the user's latest prompt in this thread asks for the push"
 
 
@@ -107,7 +107,7 @@ def writes(command, cwd):
         if words[:2] == ["gh", "pr"] and words[2:3] in (["create"], ["new"]):
             found.append(f"`gh pr {words[2]}`")
         elif words[:3] == ["gh", "pr", "edit"] and PR_TEXT & {name for name, _ in gh_options(words[3:])[0]}:
-            found.append("`gh pr edit` with a body or title")
+            found.append("`gh pr edit` with a body, title, or attachment")
     return found, pushes
 
 
