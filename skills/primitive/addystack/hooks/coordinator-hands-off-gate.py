@@ -100,8 +100,8 @@ def writes(command, cwd):
             first, words = words[0], words[1:]
             while first == "env" and words and words[0].startswith("-"):
                 words = words[2:] if words[0] in ENV_VALUED else words[1:]
-        if HELP & set(words):
-            continue
+        if any(word in HELP and not words[i - 1].startswith("-") for i, word in enumerate(words) if i):
+            continue  # a help flag, not an option's value as in `git commit -m --help`
         move = BRANCH_MOVES.search(walk.pieces[at]) or SWITCHES.search(walk.pieces[at])
         move = move and move.group(0).split()
         push = bool(move and PUSHES.search(" ".join(move)))
