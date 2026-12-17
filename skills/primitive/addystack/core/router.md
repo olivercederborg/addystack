@@ -16,8 +16,8 @@ none.
 - **PR watch woke** (a `watch_pull_request` wake on {{user}}'s own PR) → babysit
 - **Repeated correction** (an agent repeats a mistake {{user}} already corrected, "you
   did X again", "make this impossible") → correct
-- **Council** (the word "council", or several models answering one question
-  independently) → council
+- **Council** (the user asks for a "council", or for several models to answer one
+  question independently; a council's seat or bias checker answers its own brief) → council
 - **Bug or failing check** (broken, throws, failing, regression) → diagnosing-bugs →
   plan → autopilot
 - **Slow code** (slow, latency, perf) → diagnosing-bugs, measuring first → plan →

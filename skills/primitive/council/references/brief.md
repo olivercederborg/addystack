@@ -8,6 +8,7 @@ it carries only what the user said and what anyone could check.
 ```markdown
 Council <slug> · seat <SEAT>
 
+You are a seat: answer this brief yourself, and start no council and no other agent.
 You are one of <N> independent members on different model providers, answering the same
 brief. You won't see the others' work. <Access, from references/kinds.md.> Write your
 answer to <folder>/<SEAT>.md. Timebox: <minutes>. If the API goes quiet, retry once,
@@ -55,9 +56,10 @@ pointer.
 
 Start it on a model other than yours, read-only, with this task:
 
-> Read `<folder>/brief.md`. A council of independent models will answer it, and it may
-> hold only the user's words verbatim, facts and pointers, the user's constraints, and
-> the deliverable. List every line that steers the answer: an opinion, a suggested
+> You are a council's bias checker: do this check yourself, and start no council and no
+> other agent. Read `<folder>/brief.md`. A council of independent models will answer
+> it, and it may hold only the user's words verbatim, facts and pointers, the user's
+> constraints, and the deliverable. List every line that steers the answer: an opinion, a suggested
 > answer, an example or option the user didn't ask for, a grading or ranking word, a
 > fact chosen or framed to favor one option, a deliverable that presumes an answer, and
 > any fact a member would need but can't find from the brief. Quote each line and give
