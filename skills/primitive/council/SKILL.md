@@ -53,8 +53,8 @@ one is the protocol below, for any question, with scores only when asked.
    - By default, the answers side by side.
    - A recommendation when the user asks for a decision, labeled as yours and kept
      apart from the ledger.
-   - Consensus rounds or a score bar only when the user asks for them.
+   - Scores, consensus rounds, or a score bar only when the user asks for them.
 
-   Record the user's pick in the round's `ledger.md`. For another round, whether the
-   user's feedback, consensus, or a score bar, read
+   Record the user's pick in the round's `ledger.md`. For scores, or another round,
+   whether the user's feedback, consensus, or a score bar, read
    [`references/rounds.md`](references/rounds.md).

@@ -19,16 +19,20 @@ and quotes the user's feedback. It ends the way round 1 did.
 
 Only when the user asks the seats to agree. The brief is round 1's brief plus every
 seat's answer from the round before, each named by its seat, and that round's ledger.
-Each seat answers every open split with accept, accept with a change (stated), or object
-(with why), then gives its revised answer. Consensus is every seat accepting the same
+In the template, "You won't see the others' work" becomes "You'll see every seat's
+answer from the last round, yours too", and the bias check treats those answers and
+the ledger as the round's facts. Each seat answers every open split with accept, accept
+with a change (stated), or object (with why), then gives its revised answer. Consensus is every seat accepting the same
 position on every split with no change. The agreed result is the seats' own text; you
 still merge nothing.
 
-## Score bar
+## Scores
 
-Only when the user asks for scores or names a bar. Each seat scores the artifact out of
-10 and names what cost it points. Between rounds, fix what `references/kinds.md`'s Review
-allows, and point the next brief at the artifact's new state, such as its commit. Stop
-when every seat meets the bar. A seat that gives no score hasn't met it. Report one row
-per seat and one column per round, with `no score` where a seat gave none; never fill a
-score in.
+Only when the user asks for scores. Each seat scores the artifact out of 10 and names
+what cost it points. Report one row per seat and one column per round, with `no score`
+where a seat gave none; never fill a score in. Scores alone end after one round.
+
+**Score bar.** When the user names a bar ("until every seat gives 9"), rounds go on:
+between rounds, fix what `references/kinds.md`'s Review allows, and point the next brief
+at the artifact's new state, such as its commit. Stop when every seat meets the bar. A
+seat that gives no score hasn't met it.
