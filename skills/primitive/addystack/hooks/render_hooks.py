@@ -15,8 +15,9 @@ JSON with a 2-space indent and a final newline, the format the committed files u
 diff shows only hook changes. A thin wrapper over hookset.render until M3: the declared set
 is hook_parity.py's, the manifest entries hookset selects for the built resolved.json, or
 for the kit's defaults without one. Each event's hooks come in manifest order, and
-consecutive entries with the same matcher share a group. Codex trusts a hook by its
-position, so reordering untrusts it: keep the manifest in the installed, trusted order.
+consecutive entries with the same matcher share a group. With --into, a Codex file keeps
+each installed hook in its place, where Codex trusts it, and adds new ones after; a
+Claude Code file gets manifest order.
 Events come in the order the manifest first names them. Entries whose `hosts` exclude the
 profile are left out."""
 import argparse, json, pathlib, sys

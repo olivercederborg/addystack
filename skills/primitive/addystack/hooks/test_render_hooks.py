@@ -115,7 +115,8 @@ class Render(unittest.TestCase):
         self.assertEqual([g["matcher"] for g in hooks["PreToolUse"]], ["Bash", "Write", "Bash"])
 
     def test_codex_hooks_keep_their_trusted_order(self):
-        """Codex trusts a hook by its position, so moving one untrusts it on every machine."""
+        """Codex trusts a hook by its position, and a fresh install renders manifest order,
+        so moving one would put it elsewhere on a new machine than on the others."""
         hooks = render_hooks.render("codex", "darwin")
         names = {event: [pathlib.PurePath(c.split()[0]).name for c in commands({event: groups})]
                  for event, groups in hooks.items()}

@@ -67,8 +67,9 @@ format, so a diff shows only hook changes. In Claude Code, each event's hooks ke
 manifest's order, and consecutive entries with the same matcher share a group. Codex
 trusts a hook by its position, so there each installed hook keeps its place, and a hook
 turned on later, such as a gate a `hooks.disable` had removed, goes after the event's
-other groups; `doctor` reports that order as a note, not drift. Keep the manifest in the
-installed, trusted order: moving an entry untrusts it on every machine. Each entry lands under its event in this shape:
+other groups; `doctor` reports that order as a note, not drift. Moving a manifest entry
+changes only a fresh Codex install's order, which then differs from the installed one,
+so keep the manifest in the installed order. Each entry lands under its event in this shape:
 
 ```json
 { "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.agents/skills/addystack/hooks/merge-gate.py", "timeout": 60, "onFailure": "block" }] }
