@@ -2,8 +2,8 @@
 
 One protocol. Each kind adds the rules below to the brief's access line and deliverable,
 and to the ledger. Seats are read-only apart from their answer file and their own
-scratch under `/tmp/council-<slug>-<seat>/`, unless the kind says otherwise; none
-commits, pushes, posts, or messages anyone.
+scratch folder, `<folder>/<seat>/`, so the record keeps any file an answer cites,
+unless the kind says otherwise; none commits, pushes, posts, or messages anyone.
 
 ## Research and advice
 
