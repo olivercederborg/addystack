@@ -6400,6 +6400,10 @@ class PushGate(unittest.TestCase):
         for command in ["git pull --rebase && git push origin HEAD", "git fetch origin && git push --force-with-lease"]:
             with self.subTest(command=command):
                 self.assertIn("to a tip an earlier command in this one makes", self.reason(command))
+        # A subcommand that only starts with fetch or checkout is neither (review-loop r1 on #227).
+        for command in ["git fetch-pack --help && git push origin HEAD", "git checkout-index -a && git push origin HEAD"]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.reason(command))
         self.scenario(reviews=())
         self.assertIsNone(self.reason("git fetch && git push origin HEAD"))
 

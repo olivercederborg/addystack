@@ -102,7 +102,7 @@ walk = Walk(re.sub(r"\$\([^()`]*\)", lambda m: m.group(0) if PUSHY.search(m.grou
 # tips, so each push after one counts every PR it reaches as moved. A switch of branch or
 # stack earlier (shell_dirs.SWITCHES) changes which branches the push reads, so the gate can't tell them.
 # A fetch moves no branch, but it updates what a push's lease, or git's fast-forward check, compares with.
-FETCHES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+fetch\b")
+FETCHES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+fetch(?![\w-])")  # not `git fetch-pack`
 pushes, earlier, switched = [], False, None  # (kind, args, checkout, why it can't tell the checkout or None, earlier)
 for piece, words, lead in walk:
     words = words[lead:]
