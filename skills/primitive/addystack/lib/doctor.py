@@ -306,6 +306,10 @@ def _hooks(value: Optional[Resolved]) -> Check:
     ignored = hookset.ignored_disables(value)
     note = [f"hooks.disable names {', '.join(ignored)}, which can't be turned off, so "
             f"{'it stays' if len(ignored) == 1 else 'they stay'} installed"] if ignored else []
+    # An install keeps each Codex hook where Codex trusts it, so a hook turned on later runs
+    # after the others; that's expected, not drift.
+    note += [f"{line} (Codex keeps each hook in the place it trusts)"
+             for line in (hookset.order(value, "codex") if "codex" in _enabled(value) else [])]
     if lines or off or trust:
         fix = " and ".join(step for step, needed in (("addystack install", lines),
                                                      (f"remove disableAllHooks from "

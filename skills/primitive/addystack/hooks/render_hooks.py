@@ -52,7 +52,8 @@ def main():
         if not isinstance(document, dict):
             parser.error(f"{args.into} doesn't hold a JSON object")
     document = hookset.merge(document, hook_parity.selected(args.runtime, args.profile),
-                             hookset.owner(hook_parity.resolved_config(), reconcile._ledger().get(args.runtime, [])))
+                             hookset.owner(hook_parity.resolved_config(), reconcile._ledger().get(args.runtime, [])),
+                             keep_places=args.runtime == "codex")
     text = dumps(document)
     if args.out:
         pathlib.Path(args.out).expanduser().write_text(text)

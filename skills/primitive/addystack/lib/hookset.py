@@ -136,17 +136,27 @@ def render(entries: List[HookEntry]) -> Dict[str, Any]:
     return hooks
 
 
-def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[str, str], bool]) -> Dict[str, Any]:
+def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[str, str], bool],
+          keep_places: bool) -> Dict[str, Any]:
     """A host settings document with entries' hooks in its `hooks` key, keeping every other
     key and every hook addystack didn't install, in order.
 
-    owned(event, command) says which installed hooks are addystack's. Codex trusts a hook by
-    its place, its group and its index there, so an install moves no other hook: each event's
-    selected hooks, in order, take the places of its installed addystack hooks under the same
-    matcher, one each; an installed one left without a selected hook goes, with any group it
-    empties. The selected hooks left over go after all the event's groups, the first joining
-    the group of the last one placed when that hook ends a group with its matcher, as render
+    owned(event, command) says which installed hooks are addystack's. Without keep_places,
+    for a host that doesn't trust a hook by its place (Claude Code), each is removed, a
+    group left empty goes, and each event's selected groups, in manifest order, take the
+    place of its first removed hook, or go after its other groups when none was removed.
+
+    With keep_places, for Codex, which trusts a hook by its place, its group and its index
+    there, an install moves no other hook: each
+    installed addystack hook is replaced by the selected hook with the same matcher and
+    command, and then the installed ones left, in order, by the selected ones left with
+    their matcher, one each, such as a hook whose kit moved. An installed one left without
+    a selected hook goes, with any group it empties. The selected hooks left over, such as
+    a gate a disable had removed, go after all the event's groups, the first joining the
+    group of the last one placed when that hook ends a group with its matcher, as render
     groups them."""
+    if not keep_places:
+        return _merge_in_order(document, entries, owned)
     wanted = {event: [(group.get("matcher"), hook) for group in groups for hook in group["hooks"]]
               for event, groups in render(entries).items()}
     current = document.get("hooks")
@@ -156,6 +166,11 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
             merged[event] = groups
             continue
         queue = wanted.pop(event, [])
+        installed = [(group.get("matcher") or None, hook["command"]) for group in groups
+                     if isinstance(group, dict) and isinstance(group.get("hooks"), list)
+                     for hook in group["hooks"]
+                     if isinstance(hook, dict) and isinstance(hook.get("command"), str) and owned(event, hook["command"])]
+        replacements = _pair(installed, queue)
         kept: List[Any] = []
         tail: Optional[Dict[str, Any]] = None  # the group whose last hook is the last one placed
         for group in groups:
@@ -163,13 +178,12 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
             if not isinstance(hooks, list):
                 kept.append(group)
                 continue
-            matcher = group.get("matcher") or None
             placed, last = [], None
             for hook in hooks:
                 if not (isinstance(hook, dict) and isinstance(hook.get("command"), str) and owned(event, hook["command"])):
                     placed.append(hook)
-                elif queue and queue[0][0] == matcher:
-                    last = queue.pop(0)[1]
+                elif (replacement := replacements.pop(0)) is not None:
+                    last = replacement
                     placed.append(last)
             if placed:
                 kept.append({**group, "hooks": placed})
@@ -183,6 +197,58 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
     if not merged and "hooks" not in document:
         return dict(document)
     return {**document, "hooks": merged}
+
+
+def _merge_in_order(document: Dict[str, Any], entries: List[HookEntry],
+                    owned: Callable[[str, str], bool]) -> Dict[str, Any]:
+    """merge() without keep_places."""
+    rendered = render(entries)
+    current = document.get("hooks")
+    merged: Dict[str, Any] = {}
+    for event, groups in (current.items() if isinstance(current, dict) else ()):
+        if not isinstance(groups, list):
+            merged[event] = groups
+            continue
+        kept: List[Any] = []
+        place: Optional[int] = None
+        for group in groups:
+            hooks = group.get("hooks") if isinstance(group, dict) else None
+            if not isinstance(hooks, list):
+                kept.append(group)
+                continue
+            theirs = [hook for hook in hooks if not (isinstance(hook, dict) and isinstance(hook.get("command"), str)
+                                                     and owned(event, hook["command"]))]
+            if len(theirs) != len(hooks) and place is None:
+                place = len(kept)
+            if theirs:
+                kept.append({**group, "hooks": theirs})
+        at = len(kept) if place is None else place
+        kept[at:at] = rendered.pop(event, [])
+        if kept:
+            merged[event] = kept
+    merged.update(rendered)
+    if not merged and "hooks" not in document:
+        return dict(document)
+    return {**document, "hooks": merged}
+
+
+def _pair(installed: List[Tuple[Optional[str], str]],
+          queue: List[Tuple[Optional[str], Dict[str, Any]]]) -> List[Optional[Dict[str, Any]]]:
+    """The selected hook that replaces each installed (matcher, command), in installed's
+    order, or None for one that goes: first the selected hook with the same matcher and
+    command, then, for those left, the first selected hook left with the same matcher.
+    Takes each paired hook out of queue, leaving the selected hooks to append."""
+    pairs: List[Optional[Dict[str, Any]]] = [None] * len(installed)
+    for i, (matcher, command) in enumerate(installed):
+        j = next((j for j, (m, hook) in enumerate(queue) if m == matcher and hook["command"] == command), None)
+        if j is not None:
+            pairs[i] = queue.pop(j)[1]
+    for i, (matcher, _) in enumerate(installed):
+        if pairs[i] is None:
+            j = next((j for j, (m, _) in enumerate(queue) if m == matcher), None)
+            if j is not None:
+                pairs[i] = queue.pop(j)[1]
+    return pairs
 
 
 def _append(groups: List[Any], queue: List[Tuple[Optional[str], Dict[str, Any]]],
@@ -235,6 +301,13 @@ def drift(resolved: Resolved, runtime: Runtime, path: Optional[Path] = None) -> 
     """One line per difference between the selected hooks and the addystack hooks the
     host's settings file holds. Hooks addystack didn't install aren't compared."""
     return _drift(_manifest(MANIFEST), resolved, runtime, path, required=True, host="auto")
+
+
+def order(resolved: Resolved, runtime: Runtime, path: Optional[Path] = None) -> List[str]:
+    """One line per event whose addystack hooks run in another order than the manifest's.
+    Drift on Claude Code; on Codex only a note, since an install keeps each Codex hook in
+    its place, where Codex trusts it, and a hook turned on later goes after the others."""
+    return _order(_manifest(MANIFEST), resolved, runtime, path, host="auto")
 
 
 def _manifest(path: Path) -> Dict[str, List[Dict[str, Any]]]:
@@ -393,16 +466,9 @@ def _drift(manifest: Dict[str, List[Dict[str, Any]]], resolved: Resolved, runtim
     elsewhere = {(e.event, e.command) for e in (_entry(entry, kit) for entry in entries
                                                 if _chosen(entry, resolved) and not applies(entry, profile))}
     installed = [e for e in _installed(config) if _ours(e["command"], manifest, kit)]
-    unmatched = list(installed)
-    matched = []  # (selected entry, installed entry), in manifest order
-    lines = []
-    for want in wanted:
-        have = next((e for e in unmatched if (e["event"], e["command"]) == (want.event, want.command)), None)
-        if have is None:
-            lines.append(f"{runtime}: missing {want.event} {want.command}")
-            continue
-        unmatched.remove(have)
-        matched.append((want, have))
+    matched, missing, unmatched = _match(wanted, installed)
+    lines = [f"{runtime}: missing {want.event} {want.command}" for want in missing]
+    for want, have in matched:
         for field in _FIELDS:
             if have[field] != getattr(want, field):
                 lines.append(f"{runtime}: {want.event} {want.command} has {field} "
@@ -412,6 +478,43 @@ def _drift(manifest: Dict[str, List[Dict[str, Any]]], resolved: Resolved, runtim
             lines.append(f"{runtime}: {want.event} {want.command}: {script} doesn't exist")
     lines += [f"{runtime}: extra {e['event']} {e['command']}" for e in unmatched
               if (e["event"], e["command"]) not in elsewhere]
+    if runtime != "codex":
+        lines += _order_lines(runtime, installed, matched)
+    return lines
+
+
+def _order(manifest: Dict[str, List[Dict[str, Any]]], resolved: Resolved, runtime: Runtime,
+           path: Optional[Path], host: str) -> List[str]:
+    """order() over a manifest, for a host profile."""
+    path = Path(path).expanduser() if path else settings_path(runtime)
+    try:
+        config = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return []
+    kit, profile = _kit(resolved), host_profile(host)
+    wanted = [_entry(entry, kit) for entry in manifest[runtime] if _chosen(entry, resolved) and applies(entry, profile)]
+    installed = [e for e in _installed(config) if _ours(e["command"], manifest, kit)]
+    return _order_lines(runtime, installed, _match(wanted, installed)[0])
+
+
+def _match(wanted: List[HookEntry], installed: List[Dict[str, Any]]
+           ) -> Tuple[List[Tuple[HookEntry, Dict[str, Any]]], List[HookEntry], List[Dict[str, Any]]]:
+    """Each selected hook paired with the installed one of the same event and command, in
+    wanted's order, then the selected hooks not installed and the installed ones left."""
+    unmatched, matched, missing = list(installed), [], []
+    for want in wanted:
+        have = next((e for e in unmatched if (e["event"], e["command"]) == (want.event, want.command)), None)
+        if have is None:
+            missing.append(want)
+        else:
+            unmatched.remove(have)
+            matched.append((want, have))
+    return matched, missing, unmatched
+
+
+def _order_lines(runtime: Runtime, installed: List[Dict[str, Any]],
+                 matched: List[Tuple[HookEntry, Dict[str, Any]]]) -> List[str]:
+    lines = []
     for event in dict.fromkeys(want.event for want, _ in matched):
         want_order = [w.command for w, _ in matched if w.event == event]
         have_order = [e["command"] for e in installed if any(e is h for w, h in matched if w.event == event)]

@@ -412,7 +412,8 @@ def _hooks(resolved: Resolved, runtime: hookset.Runtime, earlier: List[Tuple[str
     if not isinstance(document, dict):
         raise ValueError(f"{path} doesn't hold a JSON object; fix it, then run addystack install")
     entries = hookset.select(resolved, runtime) if enabled else []
-    merged = hookset.merge(document, entries, hookset.owner(resolved, earlier, _moved_kits(resolved)))
+    merged = hookset.merge(document, entries, hookset.owner(resolved, earlier, _moved_kits(resolved)),
+                           keep_places=runtime == "codex")
     pairs = [[entry.event, entry.command] for entry in entries]
     if merged == document and path.exists():
         return None, pairs

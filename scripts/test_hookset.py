@@ -240,7 +240,7 @@ class Merge(unittest.TestCase):
         return hookset.HookEntry(id_, event, matcher, f"/kit/{id_}.py", 10, None)
 
     def merge(self, document, entries, ours=("/kit/old.py", "/kit/a.py", "/kit/b.py", "/kit/c.py")):
-        return hookset.merge(document, entries, lambda event, command: command in ours)
+        return hookset.merge(document, entries, lambda event, command: command in ours, keep_places=True)
 
     def test_keeps_every_other_key_and_hook_in_order(self):
         mine = {"matcher": "Bash", "hooks": [self.hook("~/bin/mine.sh")]}
@@ -284,6 +284,50 @@ class Merge(unittest.TestCase):
                              self.entry("c", "PreToolUse", "mcp__x")])
         self.assertEqual(merged["hooks"]["PreToolUse"], [mixed, {"matcher": "mcp__x", "hooks": [self.hook("/kit/c.py")]}])
 
+    def test_a_restored_hook_goes_last_and_moves_no_users_hook(self):
+        # Kit owner's review of #225: a gate back from hooks.disable took the first kit slot,
+        # every kit hook after it shifted one, a group went, and the user's hook moved up.
+        bash, other = "Bash", "mcp__x"
+        old = {"PreToolUse": [{"matcher": bash, "hooks": [self.hook("/kit/b.py")]},
+                              {"matcher": other, "hooks": [self.hook("/kit/c.py")]},
+                              {"matcher": bash, "hooks": [self.hook("~/mine.sh")]}]}
+        merged = self.merge({"hooks": old}, [self.entry("a", "PreToolUse", bash), self.entry("b", "PreToolUse", bash),
+                                             self.entry("c", "PreToolUse", other)])
+        self.assertEqual(merged["hooks"]["PreToolUse"],
+                         [*old["PreToolUse"], {"matcher": bash, "hooks": [self.hook("/kit/a.py")]}])
+
+    def test_upgrading_with_a_disabled_gate_keeps_a_users_codex_hook_in_place(self):
+        # The kit owner's repro: Codex, preset all, merge-gate in hooks.disable on main, so
+        # main's install had neither merge-gate row, and a user's Bash hook after the kit's.
+        resolved = resolve('{"hooks": {"preset": "all", "disable": ["merge-gate"]}, "replies": {"style": "reply-shape"}}')
+        selected = hookset.select(resolved, "codex", host="linux")
+        self.assertIn("merge-gate", ids(selected))
+        on_main = [entry for entry in selected if entry.id != "merge-gate"]
+        mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/bin/my-hook.sh", "timeout": 10}]}
+        owned = hookset.owner(resolved)
+        before = hookset.merge({}, on_main, owned, keep_places=True)
+        before["hooks"]["PreToolUse"].append(mine)
+        after = hookset.merge(before, selected, owned, keep_places=True)
+
+        def places(document):
+            return {hook["command"]: (g, i) for g, group in enumerate(document["hooks"]["PreToolUse"])
+                    for i, hook in enumerate(group["hooks"])}
+        # Codex trusts by (group, index): every hook installed before, the user's too, keeps its place.
+        self.assertLessEqual(places(before).items(), places(after).items())
+        self.assertEqual(set(places(after)) - set(places(before)),
+                         {entry.command for entry in selected if entry.id == "merge-gate"})
+        self.assertEqual(hookset.merge(after, selected, owned, keep_places=True), after)
+
+    def test_without_keep_places_the_kits_hooks_go_in_manifest_order_where_the_first_was(self):
+        # Claude Code doesn't trust a hook by its place, so a restored gate goes back in
+        # manifest order, and doctor's order check holds.
+        first, mine = {"hooks": [self.hook("~/first.sh")]}, {"hooks": [self.hook("~/mine.sh")]}
+        old = {"Stop": [first, {"hooks": [self.hook("/kit/b.py")]}, mine]}
+        merged = hookset.merge({"hooks": old}, [self.entry("a"), self.entry("b")],
+                               lambda event, command: command.startswith("/kit/"), keep_places=False)
+        self.assertEqual(merged["hooks"]["Stop"],
+                         [first, {"hooks": [self.hook("/kit/a.py"), self.hook("/kit/b.py")]}, mine])
+
     def test_merging_twice_changes_nothing(self):
         once = self.merge({"hooks": {"Stop": [{"hooks": [self.hook("~/mine.sh")]}]}}, [self.entry("a")])
         self.assertEqual(self.merge(once, [self.entry("a")]), once)
@@ -310,7 +354,7 @@ class Merge(unittest.TestCase):
         self.assertFalse(owned("PreToolUse", "/opt/my-hooks/reply-card.py"))
         stale = {"hooks": {"PreToolUse": [{"matcher": "mcp__t3-code__html_render", "hooks": [
             {"type": "command", "command": f"{hookset._kit(resolved)}/hooks/reply-card.py", "timeout": 10}]}]}}
-        merged = hookset.merge(stale, hookset.select(resolved, "claude"), owned)
+        merged = hookset.merge(stale, hookset.select(resolved, "claude"), owned, keep_places=False)
         self.assertNotIn("reply-card.py", json.dumps(merged))
         self.assertFalse((KIT / "hooks" / "reply-card.py").exists())
         # Codex review, round 2: a kit path with a space renders quoted, and a moved kit left its old path.
@@ -337,7 +381,8 @@ class Merge(unittest.TestCase):
                 self.assertFalse((KIT / "hooks" / name).exists())
                 self.assertTrue(owned("Stop", command))
                 stale = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": command, "timeout": 10}]}]}}
-                self.assertNotIn(name, json.dumps(hookset.merge(stale, hookset.select(resolved, "claude"), owned)))
+                self.assertNotIn(name, json.dumps(hookset.merge(stale, hookset.select(resolved, "claude"), owned,
+                                                                       keep_places=False)))
 
     def test_owner_doesnt_name_a_users_hook_on_a_kit_script_no_manifest_entry_runs(self):
         resolved = resolve("{}")

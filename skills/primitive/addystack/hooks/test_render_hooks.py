@@ -183,13 +183,27 @@ class ParityProfiles(unittest.TestCase):
         self.assertEqual(hook_parity.drift("claude", profile="sandbox"),
                          [f"claude: missing PreToolUse {filled('{{kit}}/hooks/ready-gate.py')}"])
 
-    def test_a_reordered_hook_is_drift(self):
+    def test_a_reordered_hook_is_drift_on_claude(self):
+        home = RenderedHome(self, "darwin")
+        hooks = render_hooks.render("claude", "darwin")
+        start = hooks["SessionStart"][0]["hooks"]
+        start[0], start[1] = start[1], start[0]
+        home.write("claude", hooks)
+        self.assertEqual(hook_parity.drift("claude", profile="darwin"), [
+            "claude: SessionStart runs reply-shape-context.py, skills-checkout-check.py, reply-shape-context.py --rules; "
+            "manifest order is skills-checkout-check.py, reply-shape-context.py, reply-shape-context.py --rules"])
+
+    def test_a_reordered_hook_on_codex_is_only_an_order_note(self):
+        # Kit owner's review of #225: an install keeps each Codex hook where Codex trusts it,
+        # so a hook turned on later runs after the others, and doctor can't fail on that.
         home = RenderedHome(self, "darwin")
         hooks = render_hooks.render("codex", "darwin")
         start = hooks["SessionStart"][0]["hooks"]
         start[1], start[2] = start[2], start[1]
         home.write("codex", hooks)
-        self.assertEqual(hook_parity.drift("codex", profile="darwin"), [
+        self.assertEqual(hook_parity.drift("codex", profile="darwin"), [])
+        self.assertEqual(hookset._order(json.loads(hook_parity.MANIFEST.read_text()), hook_parity.resolved_config(),
+                                        "codex", home.path("codex"), host="darwin"), [
             "codex: SessionStart runs reply-shape-context.py, skills-checkout-check.py, reply-shape-context.py --rules; "
             "manifest order is reply-shape-context.py, reply-shape-context.py --rules, skills-checkout-check.py"])
 

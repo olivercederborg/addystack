@@ -63,10 +63,12 @@ python3 hooks/render_hooks.py --runtime codex --profile linux --out /tmp/hooks.j
 ```
 
 `--into` keeps every other key of the file and every hook the kit didn't install, in place, and the output keeps the committed files'
-format, so a diff shows only hook changes. Each event's hooks keep the manifest's order,
-and consecutive entries with the same matcher share a group. Codex trusts a hook by its
-position, so keep the manifest in the installed, trusted order: moving an entry
-untrusts it on every machine. Each entry lands under its event in this shape:
+format, so a diff shows only hook changes. In Claude Code, each event's hooks keep the
+manifest's order, and consecutive entries with the same matcher share a group. Codex
+trusts a hook by its position, so there each installed hook keeps its place, and a hook
+turned on later, such as a gate a `hooks.disable` had removed, goes after the event's
+other groups; `doctor` reports that order as a note, not drift. Keep the manifest in the
+installed, trusted order: moving an entry untrusts it on every machine. Each entry lands under its event in this shape:
 
 ```json
 { "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.agents/skills/addystack/hooks/merge-gate.py", "timeout": 60, "onFailure": "block" }] }
