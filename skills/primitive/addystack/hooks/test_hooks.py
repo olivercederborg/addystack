@@ -537,7 +537,9 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         "git fetch and log": ("cd {checkout} && git fetch -q origin main feature/find && "
                               "git log --oneline origin/main..origin/feature/find | cat; git diff origin/main...origin/feature/find | git patch-id --stable"),
         "a push dry run": "cd {checkout} && git push --dry-run origin feature/make-update",
-        "branch listings": "git branch --show-current; git branch -a -v --list feature/x; git branch --sort=-committerdate --merged main",
+        # A valued option's value is no flag: `-committerdate` isn't `-c` (review-loop r3).
+        "branch listings": ("git branch --show-current; git branch -a -v --list feature/x; "
+                            "git branch --sort=-committerdate --merged main; git branch --sort -committerdate"),
         "a command's help": "git commit -h; gh stack push --help; gh pr create --help; gh pr edit --help",
         # Dec 17, 08:57:26: `merge-base` read as `git merge`, as shell_dirs.BRANCH_MOVES matched a word's start.
         "git merge-base": ("git fetch -q origin main feature/find && gh pr view 13 --json headRefOid --jq .headRefOid; "
@@ -5578,6 +5580,7 @@ class ReadyGate(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn("can move a branch before it marks a PR ready", self.denial(command))
         self.assertEqual(self.output("gh pr ready 12 && git push"), {})
+        self.assertEqual(self.output("git branch --sort -committerdate && gh pr ready 12"), {})  # a listing
         # Gap 4 (dotfiles #27 review): `gh pr edit --base` before the ready checked the old diff.
         for command in ["gh pr edit 12 --base other && gh pr ready 12", "gh pr edit 12 -Bother; gh pr ready 12",
                         "gh pr edit 12 --base=other && gh pr ready 12", "gh pr checkout 13 && gh pr ready",
@@ -6410,7 +6413,8 @@ class PushGate(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn("to a tip an earlier command in this one makes", self.reason(command))
         # A subcommand that only starts with fetch or checkout is neither (review-loop r1 on #227).
-        for command in ["git fetch-pack --help && git push origin HEAD", "git checkout-index -a && git push origin HEAD"]:
+        for command in ["git fetch-pack --help && git push origin HEAD", "git checkout-index -a && git push origin HEAD",
+                        "git branch --sort -committerdate && git push origin HEAD"]:
             with self.subTest(command=command):
                 self.assertIsNone(self.reason(command))
         self.scenario(reviews=())
