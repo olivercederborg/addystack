@@ -537,6 +537,7 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         "git fetch and log": ("cd {checkout} && git fetch -q origin main feature/find && "
                               "git log --oneline origin/main..origin/feature/find | cat; git diff origin/main...origin/feature/find | git patch-id --stable"),
         "a push dry run": "cd {checkout} && git push --dry-run origin feature/make-update",
+        "a command's help": "git commit -h; gh stack push --help",
         # Dec 17, 08:57:26: `merge-base` read as `git merge`, as shell_dirs.BRANCH_MOVES matched a word's start.
         "git merge-base": ("git fetch -q origin main feature/find && gh pr view 13 --json headRefOid --jq .headRefOid; "
                            "MB=$(git merge-base origin/main origin/feature/find); git log --oneline $MB..origin/main | cat"),
@@ -616,7 +617,8 @@ class CoordinatorHandsOffGate(unittest.TestCase):
                                     ("restack", self.RESTACK, "`gh stack rebase`"),
                                     ("reset", self.RESET, "`git checkout`"),
                                     ("stack push", self.STACK_PUSH, "`gh stack push`"),
-                                    ("PR description", self.PR_EDIT, "`gh pr edit` with a body or title")):
+                                    ("PR description", self.PR_EDIT, "`gh pr edit` with a body or title"),
+                                    ("through env", "env GH_REPO=o/r gh pr edit 12 --body x", "`gh pr edit` with a body or title")):
             with self.subTest(name):
                 self.denied(self.bash(command), said)
 
