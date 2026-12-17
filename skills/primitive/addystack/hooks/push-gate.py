@@ -81,7 +81,7 @@ PUSHY = re.compile(r"\bpush\b|\bsubmit\b|\bsync\b")
 if not PUSHY.search(command):  # most commands: no parse, no gh
     passes(NO_PUSH)
 
-from shell_dirs import ASSIGNMENT, BRANCH_MOVES, Walk, code_of
+from shell_dirs import ASSIGNMENT, BRANCH_MOVES, SWITCHES, Walk, code_of
 
 code = code_of(command)
 
@@ -100,9 +100,7 @@ RUNS = {"env", "nohup", "exec"}
 walk = Walk(re.sub(r"\$\([^()`]*\)", lambda m: m.group(0) if PUSHY.search(m.group(0)) else "''", code), cwd)
 # A commit, rebase, or other branch move earlier in the command runs after the gate reads the
 # tips, so each push after one counts every PR it reaches as moved. A switch of branch or
-# stack earlier changes which branches the push reads, so the gate can't tell them.
-SWITCHES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:checkout|switch)\b"
-                      r"|\bgh\s+(?:pr\s+(?:checkout|co)|stack\s+(?:checkout|switch|up|down|top|bottom|add|init))\b")
+# stack earlier (shell_dirs.SWITCHES) changes which branches the push reads, so the gate can't tell them.
 # A fetch moves no branch, but it updates what a push's lease, or git's fast-forward check, compares with.
 FETCHES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+fetch\b")
 pushes, earlier, switched = [], False, None  # (kind, args, checkout, why it can't tell the checkout or None, earlier)

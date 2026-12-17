@@ -54,6 +54,11 @@ NOT_A_MERGE = {"-h", "--help", "--disable-auto"}
 # A subcommand ends at a word's end, so `git merge-base` or `git checkout-index` isn't one.
 BRANCH_MOVES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|pull|rebase|reset|merge|cherry-pick|am|revert|checkout|switch)(?![\w-])"
                    r"|\bgh\s+stack\s+(?:push|submit|rebase|sync|add|modify|checkout|switch|up|down|top|bottom|merge)(?![\w-])")
+# A piece that switches the checkout's branch or stack, so what a later command reads there
+# changes (push-gate.py), and a coordinator's switch in a worker's checkout moves the worker's
+# branch (coordinator-hands-off-gate.py).
+SWITCHES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:checkout|switch)\b"
+                      r"|\bgh\s+(?:pr\s+(?:checkout|co)|stack\s+(?:checkout|switch|up|down|top|bottom|add|init))\b")
 
 
 def unreadable(word):

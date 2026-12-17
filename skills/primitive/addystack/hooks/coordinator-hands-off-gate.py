@@ -14,7 +14,8 @@ It denies an `Edit`, `Write`, or `NotebookEdit` of a file inside a git work tree
 command that moves a branch (shell_dirs.BRANCH_MOVES, as ready-gate.py and push-gate.py read
 it: `git commit`, `push`, `pull`, `rebase`, `reset`, `merge`, `cherry-pick`, `am`, `revert`,
 `checkout`, or `switch`, and `gh stack push`, `submit`, `rebase`, `sync`, `add`, `modify`,
-or a stack switch), `gh pr create`, and `gh pr edit` with a body or title, and their T3
+or a stack switch) or switches one (shell_dirs.SWITCHES, as push-gate.py reads it, such as
+`gh pr checkout` or `gh stack init`), `gh pr create`, and `gh pr edit` with a body or title, and their T3
 tools: `pull_request_create`, which pushes the branch before it opens the PR, and
 `pull_request_update` with a body or title. Commands are read
 outside quotes and heredocs (shell_dirs.code_of), piece by piece (shell_dirs.Walk).
@@ -36,7 +37,7 @@ import json, os, pathlib, re, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import project_md, t3_child  # noqa: E402
-from shell_dirs import ASSIGNMENT, BRANCH_MOVES, Walk, code_of, gh_options  # noqa: E402
+from shell_dirs import ASSIGNMENT, BRANCH_MOVES, SWITCHES, Walk, code_of, gh_options  # noqa: E402
 
 EDITS = ("Edit", "Write", "NotebookEdit")
 T3_PR_CREATE, T3_PR_UPDATE = "mcp__t3-code__pull_request_create", "mcp__t3-code__pull_request_update"
@@ -84,7 +85,7 @@ def writes(command, cwd):
         words = words[lead:]
         while words and (words[0] in RUNS or ASSIGNMENT.match(words[0])):
             words = words[1:]
-        move = BRANCH_MOVES.search(walk.pieces[at])
+        move = BRANCH_MOVES.search(walk.pieces[at]) or SWITCHES.search(walk.pieces[at])
         move = move and move.group(0).split()
         push = bool(move and PUSHES.search(" ".join(move)))
         if move and not MERGES.search(" ".join(move)) and not (HELP | (DRY_RUN if push else set())) & set(words):

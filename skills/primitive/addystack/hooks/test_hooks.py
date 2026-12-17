@@ -620,6 +620,13 @@ class CoordinatorHandsOffGate(unittest.TestCase):
             with self.subTest(name):
                 self.denied(self.bash(command), said)
 
+    def test_denies_a_branch_switch_push_gate_counts(self):
+        # A switch in a worker's checkout moves the worker's branch (review-loop r1).
+        for command, said in (("cd {checkout} && gh pr checkout 12 && git log -1", "`gh pr checkout`"),
+                              ("gh pr co 12", "`gh pr co`"), ("gh stack init", "`gh stack init`")):
+            with self.subTest(command):
+                self.denied(self.bash(command), said)
+
     def test_denies_an_edit_or_write_inside_a_git_work_tree(self):
         for tool, path in (("Edit", self.checkout / self.TEST_FILE),
                            ("Write", self.checkout / self.TEST_FILE),
