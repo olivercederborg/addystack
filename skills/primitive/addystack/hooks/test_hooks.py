@@ -617,6 +617,8 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         for name, command, said in (("Dec 17 push", self.PUSH, "`git push`"),
                                     ("Dec 16 force push", self.FORCE, "`git push`"),
                                     ("commit", self.COMMIT, "`git commit`"),
+                                    # `--help` as -m's value commits with that subject (review-loop r3).
+                                    ("help as a value", "git commit -qam --help", "`git commit`"),
                                     ("restack", self.RESTACK, "`gh stack rebase`"),
                                     ("reset", self.RESET, "`git checkout`"),
                                     ("stack push", self.STACK_PUSH, "`gh stack push`"),
