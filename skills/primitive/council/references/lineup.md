@@ -15,8 +15,11 @@ Take the first of these that gives a lineup:
      `Council members: <model>, <model>, <model> (<effort> effort)`.
 3. **Nothing configured.** List the providers and models available here, ask the user
    once to pick one model per provider, and save the answer as a `Council members:` line
-   in their global instructions file. Save it through `addy` instead when
-   `addy --help` lists a command that sets the council lineup. Say where you saved it.
+   in their global instructions file. When a tool builds that file, save the line in the
+   tool's source instead and rebuild: for Addystack, the file
+   `addystack print-config` names under `instructions`, then `addystack build`. Save it
+   through `addy` instead when `addy --help` lists a command that sets the council
+   lineup. Say where you saved it.
    When you run as a delegated task, ask the thread that started you, and leave saving
    to it.
 
