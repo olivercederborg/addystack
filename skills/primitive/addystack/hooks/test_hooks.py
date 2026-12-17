@@ -537,7 +537,7 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         "git fetch and log": ("cd {checkout} && git fetch -q origin main feature/find && "
                               "git log --oneline origin/main..origin/feature/find | cat; git diff origin/main...origin/feature/find | git patch-id --stable"),
         "a push dry run": "cd {checkout} && git push --dry-run origin feature/make-update",
-        "a command's help": "git commit -h; gh stack push --help",
+        "a command's help": "git commit -h; gh stack push --help; gh pr create --help; gh pr edit --help",
         # Dec 17, 08:57:26: `merge-base` read as `git merge`, as shell_dirs.BRANCH_MOVES matched a word's start.
         "git merge-base": ("git fetch -q origin main feature/find && gh pr view 13 --json headRefOid --jq .headRefOid; "
                            "MB=$(git merge-base origin/main origin/feature/find); git log --oneline $MB..origin/main | cat"),
