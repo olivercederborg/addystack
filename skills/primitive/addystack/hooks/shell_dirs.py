@@ -52,9 +52,12 @@ NOT_A_MERGE = {"-h", "--help", "--disable-auto"}
 # A piece that may move a branch or a PR's head, so a gate that read the heads before the
 # command ran can't trust them past it (ready-gate.py, push-gate.py, coordinator-hands-off-gate.py).
 # A subcommand ends at a word's end, so `git merge-base` or `git checkout-index` isn't one,
-# here and in SWITCHES and push-gate.py's FETCHES.
-BRANCH_MOVES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|pull|rebase|reset|merge|cherry-pick|am|revert|checkout|switch)(?![\w-])"
-                   r"|\bgh\s+stack\s+(?:push|submit|rebase|sync|add|modify|checkout|switch|up|down|top|bottom|merge)(?![\w-])")
+# here and in SWITCHES and push-gate.py's FETCHES. `git branch` moves one only with a force,
+# delete, move, or copy flag, and `gh pr update-branch` moves a PR's head on GitHub.
+BRANCH_MOVES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|pull|rebase|reset|merge|cherry-pick|am|revert|checkout|switch|update-ref"
+                   r"|branch(?:\s+\S+)*?\s+(?:-[a-zA-Z]*[DdMmCcf][a-zA-Z]*|--(?:force|delete|move|copy)))(?![\w-])"
+                   r"|\bgh\s+stack\s+(?:push|submit|rebase|sync|add|modify|checkout|switch|up|down|top|bottom|merge)(?![\w-])"
+                   r"|\bgh\s+pr\s+update-branch(?![\w-])")
 # A piece that switches the checkout's branch or stack, so what a later command reads there
 # changes (push-gate.py), and a coordinator's switch in a worker's checkout moves the worker's
 # branch (coordinator-hands-off-gate.py).

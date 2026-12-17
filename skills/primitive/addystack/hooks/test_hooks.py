@@ -537,6 +537,7 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         "git fetch and log": ("cd {checkout} && git fetch -q origin main feature/find && "
                               "git log --oneline origin/main..origin/feature/find | cat; git diff origin/main...origin/feature/find | git patch-id --stable"),
         "a push dry run": "cd {checkout} && git push --dry-run origin feature/make-update",
+        "branch listings": "git branch --show-current; git branch -a -v --list feature/x; git branch --sort=-committerdate --merged main",
         "a command's help": "git commit -h; gh stack push --help; gh pr create --help; gh pr edit --help",
         # Dec 17, 08:57:26: `merge-base` read as `git merge`, as shell_dirs.BRANCH_MOVES matched a word's start.
         "git merge-base": ("git fetch -q origin main feature/find && gh pr view 13 --json headRefOid --jq .headRefOid; "
@@ -618,7 +619,13 @@ class CoordinatorHandsOffGate(unittest.TestCase):
                                     ("reset", self.RESET, "`git checkout`"),
                                     ("stack push", self.STACK_PUSH, "`gh stack push`"),
                                     ("PR description", self.PR_EDIT, "`gh pr edit` with a body or title"),
-                                    ("through env", "env GH_REPO=o/r gh pr edit 12 --body x", "`gh pr edit` with a body or title")):
+                                    ("through env", "env GH_REPO=o/r gh pr edit 12 --body x", "`gh pr edit` with a body or title"),
+                                    # Dec 17, 11:37: a branch deleted in a worker's scratch checkout (review-loop r2).
+                                    ("branch delete", "cd {checkout} && git branch -D fix/12-identity-test 2>&1 | tail -1",
+                                     "`git branch`"),
+                                    ("branch force", "git branch -f feature/x origin/main", "`git branch`"),
+                                    ("update-ref", "git update-ref refs/heads/feature/x HEAD", "`git update-ref`"),
+                                    ("update-branch", "gh pr update-branch 12 --rebase", "`gh pr update-branch`")):
             with self.subTest(name):
                 self.denied(self.bash(command), said)
 

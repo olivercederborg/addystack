@@ -13,8 +13,9 @@ corrected it.
 It denies an `Edit`, `Write`, or `NotebookEdit` of a file inside a git work tree, and a
 command that moves a branch (shell_dirs.BRANCH_MOVES, as ready-gate.py and push-gate.py read
 it: `git commit`, `push`, `pull`, `rebase`, `reset`, `merge`, `cherry-pick`, `am`, `revert`,
-`checkout`, or `switch`, and `gh stack push`, `submit`, `rebase`, `sync`, `add`, `modify`,
-or a stack switch) or switches one (shell_dirs.SWITCHES, as push-gate.py reads it, such as
+`checkout`, `switch`, `update-ref`, or `branch` with a force, delete, move, or copy flag,
+`gh stack push`, `submit`, `rebase`, `sync`, `add`, `modify`, or a stack switch, and `gh pr
+update-branch`) or switches one (shell_dirs.SWITCHES, as push-gate.py reads it, such as
 `gh pr checkout` or `gh stack init`), `gh pr create`, and `gh pr edit` with a body or title, and their T3
 tools: `pull_request_create`, which pushes the branch before it opens the PR, and
 `pull_request_update` with a body or title. Commands are read
@@ -77,6 +78,17 @@ def edit_reason(tool, tool_input, cwd):
     return f"`{tool}` on a file in the git checkout {top}" if top else None
 
 
+def named(move):
+    """A move's command as a denial names it: `git -c x commit` as `git commit`, `git branch -f
+    x` as `git branch`, and a gh command as it is."""
+    if move[0] != "git":
+        return " ".join(move)
+    at = 1
+    while at < len(move) and move[at].startswith("-"):
+        at += 2 if move[at] in ("-C", "-c") else 1
+    return f"git {move[at]}" if at < len(move) else "git"
+
+
 def writes(command, cwd):
     """(the git and PR writes the command runs other than pushes, its pushes), each as
     `<command>` text: pushes apart, since the user's go passes them."""
@@ -91,8 +103,7 @@ def writes(command, cwd):
         move = move and move.group(0).split()
         push = bool(move and PUSHES.search(" ".join(move)))
         if move and not MERGES.search(" ".join(move)) and not (DRY_RUN if push else set()) & set(words):
-            named = " ".join(move[:1] + move[-1:] if move[0] == "git" else move)  # `git -c x commit` as `git commit`
-            (pushes if push else found).append(f"`{named}`")
+            (pushes if push else found).append(f"`{named(move)}`")
         if words[:2] == ["gh", "pr"] and words[2:3] in (["create"], ["new"]):
             found.append(f"`gh pr {words[2]}`")
         elif words[:3] == ["gh", "pr", "edit"] and PR_TEXT & {name for name, _ in gh_options(words[3:])[0]}:
