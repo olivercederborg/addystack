@@ -11,8 +11,8 @@ Take the first of these that gives a lineup:
      lineup; go on.
    - Otherwise, a line that starts with `Council members:` in the user's instructions:
      the project's `CLAUDE.md` or `AGENTS.md`, then the global `~/.claude/CLAUDE.md` or
-     `~/.codex/AGENTS.md`. For example:
-     `Council members: Claude Opus, GPT Sol, Gemini Pro (high effort)`.
+     `~/.codex/AGENTS.md`, in this form:
+     `Council members: <model>, <model>, <model> (<effort> effort)`.
 3. **Nothing configured.** List the providers and models available here, ask the user
    once to pick one model per provider, and save the answer as a `Council members:` line
    in their global instructions file. Save it through `addy` instead when
@@ -26,8 +26,8 @@ fast or low-latency modes off.
 ## Distinct providers
 
 A provider is the lab that trains the model: Anthropic, OpenAI, Google. The app that
-hosts it doesn't count, so Claude running inside Antigravity is still Anthropic. Two
-seats from one provider aren't distinct, even on different models.
+hosts it doesn't count, so an Anthropic model served through another lab's app is
+still Anthropic. Two seats from one provider aren't distinct, even on different models.
 
 When a seat's provider is out (disabled here, its CLI missing, a usage limit), tell the
 user which seat and why, and run the smaller council. Fill an empty seat only with a
