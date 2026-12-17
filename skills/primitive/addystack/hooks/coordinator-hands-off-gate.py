@@ -44,7 +44,7 @@ T3_PR_CREATE, T3_PR_UPDATE = "mcp__t3-code__pull_request_create", "mcp__t3-code_
 RUNS = {"env", "nohup", "exec"}  # words that run the command after them, as push-gate.py reads them
 PUSHES = re.compile(r"\bgit\b.*\bpush$|\bgh\s+stack\s+(?:push|submit|sync)$")
 MERGES = re.compile(r"\bgh\s+stack\s+merge$")
-# A command that only prints, and a push that only prints; `git commit -n` commits.
+# A command that only prints its help, and a push that only prints; `git commit -n` commits.
 HELP, DRY_RUN = {"-h", "--help"}, {"-n", "--dry-run"}
 PR_TEXT = {"-b", "--body", "-F", "--body-file", "-t", "--title"}
 NO_GO = "the user's latest prompt in this thread asks for the push"
@@ -85,10 +85,12 @@ def writes(command, cwd):
         words = words[lead:]
         while words and (words[0] in RUNS or ASSIGNMENT.match(words[0])):
             words = words[1:]
+        if HELP & set(words):
+            continue
         move = BRANCH_MOVES.search(walk.pieces[at]) or SWITCHES.search(walk.pieces[at])
         move = move and move.group(0).split()
         push = bool(move and PUSHES.search(" ".join(move)))
-        if move and not MERGES.search(" ".join(move)) and not (HELP | (DRY_RUN if push else set())) & set(words):
+        if move and not MERGES.search(" ".join(move)) and not (DRY_RUN if push else set()) & set(words):
             named = " ".join(move[:1] + move[-1:] if move[0] == "git" else move)  # `git -c x commit` as `git commit`
             (pushes if push else found).append(f"`{named}`")
         if words[:2] == ["gh", "pr"] and words[2:3] in (["create"], ["new"]):
