@@ -25,7 +25,7 @@ typed or as the option its key picks (push_go.literal_go or plain_go), since
 references/push.md has the coordinator run a push a worker stopped at, on that go:
 push-gate.py, which a relayed go can't pass, then checks it names each dismissal.
 
-Claude Code only: Codex gives a hook no T3CODE_THREAD_ID (t3_child.in_t3). Known limits: a
+It installs only when `hooks.enable` names it (its `trial` tag). Claude Code only: Codex gives a hook no T3CODE_THREAD_ID (t3_child.in_t3). Known limits: a
 file a command writes itself, such as `sed -i` or a script, and a git write through an
 alias, a script, or `bash -c '…'`. Any error, and every thread no project.md names, passes."""
 import json, os, pathlib, re, subprocess, sys

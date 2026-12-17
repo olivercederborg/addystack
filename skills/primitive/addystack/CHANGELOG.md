@@ -9,11 +9,12 @@ you had.
 - **A coordinator can't do a worker's work in a checkout**: the coordinator skill sends
   every build, test, commit, and PR edit to a worker, yet a coordinator answering review
   findings edited test files, committed, restacked, and pushed in workers' checkouts, and
-  went on after the user corrected it. The new `coordinator-hands-off-gate` hook, in the
-  `workflow` tag, denies those calls in a coordinator thread and says to send the work to
-  the PR's owner, or a fresh worktree worker. Reads, the project folder, `gh pr comment`,
-  `gh pr ready`, merges, and a push the user asks for in that thread still pass. Run
-  `addystack install` to add it.
+  went on after the user corrected it. The new `coordinator-hands-off-gate` hook denies
+  those calls in a coordinator thread and says to send the work to the PR's owner, or a
+  fresh worktree worker. Reads, the project folder, `gh pr comment`, `gh pr ready`,
+  merges, and a push the user asks for in that thread still pass. It's opt-in: add
+  `"hooks": { "enable": ["coordinator-hands-off-gate"] }` to your `addystack.jsonc` and
+  run `addystack install`.
 - **Agents follow a repo's issue-tracker doc**: scope-grill saves plans to the issue
   tracker, build loads the linked issue, and open-pr links it, yet nothing told agents
   where a repo writes down how its tracker works. So they skipped steps it asks for when
