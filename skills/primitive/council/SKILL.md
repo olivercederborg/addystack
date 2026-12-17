@@ -28,8 +28,8 @@ one is the protocol below, for any question, with scores only when asked.
    when three seats from three distinct providers are each confirmed available in this
    thread's environment. When a provider is out, tell the user which and why, and run
    the smaller council with the rest; a council needs two providers at least.
-2. **Folder.** Create `~/.local/state/council/<yyyy-mm-dd>-<slug>/`. Every file below
-   goes in it.
+2. **Folder.** Create `~/.local/state/council/<yyyy-mm-dd>-<slug>/r1/`. Every file
+   below goes in the round's folder.
 3. **Brief.** Write `brief.md` with [`references/brief.md`](references/brief.md): the
    user's words verbatim, facts and pointers, the user's constraints, and the
    deliverable. Leave out every direction, opinion, example, or ranking of your own,
@@ -43,9 +43,11 @@ one is the protocol below, for any question, with scores only when asked.
    and within its slots, as `references/lineup.md` says. Seat copies differ only in the
    seat name and answer path. Each seat writes `<seat>.md`. A seat that fails twice is
    recorded as failed, not replaced.
-6. **Map.** Once every seat has finished or failed, write `ledger.md`: the lineup, what
-   all seats agree on, each split with who holds which side, and any failed seat. Quote
-   or cite the seats; merge nothing into a blend.
+6. **Map.** Once every seat has finished or failed, count the providers with an
+   answer. Below two, record the failures in `ledger.md`, tell the user, and stop for
+   direction. Otherwise write `ledger.md`: the lineup, what all seats agree on, each
+   split with who holds which side, and any failed seat. Quote or cite the seats; merge
+   nothing into a blend.
 7. **End.** Reply with the ledger's agreements and splits and the folder's path, then
    end the way the user asked:
    - By default, the answers side by side.
@@ -53,6 +55,6 @@ one is the protocol below, for any question, with scores only when asked.
      apart from the ledger.
    - Consensus rounds or a score bar only when the user asks for them.
 
-   Record the user's pick in `ledger.md`. A next round reruns steps 3 to 7 in the same
-   folder, with `r2-` file names, on a brief that freezes the picked artifact and quotes
-   the user's feedback.
+   Record the user's pick in the round's `ledger.md`. For another round, whether the
+   user's feedback, consensus, or a score bar, read
+   [`references/rounds.md`](references/rounds.md).

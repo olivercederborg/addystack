@@ -32,8 +32,8 @@ answer. Ask for the reasoning, and for each claim its source (a URL, or a local 
 or command, with a date) or that it is the seat's own judgment.>
 ```
 
-Save each seat's copy as `brief-<SEAT>.md`, replacing only `<SEAT>`. Diff two copies
-before seating; any other difference is a bug.
+`<folder>` is the round's folder. Save each seat's copy as `brief-<SEAT>.md`, replacing
+only `<SEAT>`. Diff two copies before seating; any other difference is a bug.
 
 ## What stays out
 

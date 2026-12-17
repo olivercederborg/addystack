@@ -2,8 +2,8 @@
 
 One protocol. Each kind adds the rules below to the brief's access line and deliverable,
 and to the ledger. Seats are read-only apart from their answer file and their own
-scratch folder, `<folder>/<seat>/`, so the record keeps any file an answer cites,
-unless the kind says otherwise; none commits, pushes, posts, or messages anyone.
+scratch folder, `<seat>/` in the round's folder, so the record keeps any file an answer
+cites, unless the kind says otherwise; none commits, pushes, posts, or messages anyone.
 
 ## Research and advice
 
@@ -33,8 +33,7 @@ compares the shapes against the user's constraints, one row per constraint.
 Seats review read-only. As each answer arrives, verify its findings against the code;
 edit nothing until every seat finishes the round. Fix real defects only: no tests or
 helpers added to answer a nit. When the fixes start to grow the change, stop and ask the
-user. Ask for a score out of 10 only when the user asks for scores; then report one row
-per seat and round, and write `no score` where a seat gave none.
+user. Ask for scores only when the user does; `references/rounds.md` runs them.
 
 ## Implementation
 
