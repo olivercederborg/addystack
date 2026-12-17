@@ -54,7 +54,8 @@ pointer.
 
 ## Bias check
 
-Start it on a model other than yours, read-only, with this task:
+Start it on a model other than yours, read-only apart from `bias-check.md`, with this
+task:
 
 > You are a council's bias checker: do this check yourself, and start no council and no
 > other agent. Read `<folder>/brief.md`. A council of independent models will answer
