@@ -537,6 +537,9 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         "git fetch and log": ("cd {checkout} && git fetch -q origin main feature/find && "
                               "git log --oneline origin/main..origin/feature/find | cat; git diff origin/main...origin/feature/find | git patch-id --stable"),
         "a push dry run": "cd {checkout} && git push --dry-run origin feature/make-update",
+        # Dec 17, 08:57:26: `merge-base` read as `git merge`, as shell_dirs.BRANCH_MOVES matched a word's start.
+        "git merge-base": ("git fetch -q origin main feature/find && gh pr view 13 --json headRefOid --jq .headRefOid; "
+                           "MB=$(git merge-base origin/main origin/feature/find); git log --oneline $MB..origin/main | cat"),
         "a title edit in a quoted string": "grep -n 'gh pr edit 12 --title x' {state}/p/project.md",
     }
     # The card the user's "a" picked at Dec 17, 21:02:17, cut down.

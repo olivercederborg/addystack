@@ -50,9 +50,10 @@ def code_of(command):
 MERGE = re.compile(r"\bgh\s+(pr|stack)\s+merge\b([^;&|\n]*)")
 NOT_A_MERGE = {"-h", "--help", "--disable-auto"}
 # A piece that may move a branch or a PR's head, so a gate that read the heads before the
-# command ran can't trust them past it (ready-gate.py, push-gate.py).
-BRANCH_MOVES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|pull|rebase|reset|merge|cherry-pick|am|revert|checkout|switch)\b"
-                   r"|\bgh\s+stack\s+(?:push|submit|rebase|sync|add|modify|checkout|switch|up|down|top|bottom|merge)\b")
+# command ran can't trust them past it (ready-gate.py, push-gate.py, coordinator-hands-off-gate.py).
+# A subcommand ends at a word's end, so `git merge-base` or `git checkout-index` isn't one.
+BRANCH_MOVES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|pull|rebase|reset|merge|cherry-pick|am|revert|checkout|switch)(?![\w-])"
+                   r"|\bgh\s+stack\s+(?:push|submit|rebase|sync|add|modify|checkout|switch|up|down|top|bottom|merge)(?![\w-])")
 
 
 def unreadable(word):
