@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse on `Bash`, `Edit`, `Write`, and `NotebookEdit`: denies a coordinator thread the
+"""PreToolUse on `Bash`, `Edit`, `Write`, `NotebookEdit`, and T3's `pull_request_create` and
+`pull_request_update`: denies a coordinator thread the
 worker's work in a checkout, since its skill says "Every build, test, verification, probe,
 commit, and PR edit goes to a worker or a subthread" (coordinator/SKILL.md, before step 1).
 A coordinator thread is one a project.md's `Coordinator:` line links to
@@ -13,7 +14,9 @@ It denies an `Edit`, `Write`, or `NotebookEdit` of a file inside a git work tree
 command that moves a branch (shell_dirs.BRANCH_MOVES, as ready-gate.py and push-gate.py read
 it: `git commit`, `push`, `pull`, `rebase`, `reset`, `merge`, `cherry-pick`, `am`, `revert`,
 `checkout`, or `switch`, and `gh stack push`, `submit`, `rebase`, `sync`, `add`, `modify`,
-or a stack switch), `gh pr create`, and `gh pr edit` with a body or title. Commands are read
+or a stack switch), `gh pr create`, and `gh pr edit` with a body or title, and their T3
+tools: `pull_request_create`, which pushes the branch before it opens the PR, and
+`pull_request_update` with a body or title. Commands are read
 outside quotes and heredocs (shell_dirs.code_of), piece by piece (shell_dirs.Walk).
 
 What stays the coordinator's passes: reads (`git log`, `git diff`, `git fetch`, `gh pr
@@ -25,8 +28,9 @@ typed or as the option its key picks (push_go.literal_go or plain_go), since
 references/push.md has the coordinator run a push a worker stopped at, on that go:
 push-gate.py, which a relayed go can't pass, then checks it names each dismissal.
 
-It installs only when `hooks.enable` names it (its `trial` tag). Claude Code only: Codex gives a hook no T3CODE_THREAD_ID (t3_child.in_t3). Known limits: a
-file a command writes itself, such as `sed -i` or a script, and a git write through an
+It installs only when `hooks.enable` names it (its `trial` tag). Claude Code only: Codex
+gives a hook no T3CODE_THREAD_ID (t3_child.in_t3). Known limits: a file a command writes
+itself, such as `sed -i` or a script, a PR write through `gh api`, and a git write through an
 alias, a script, or `bash -c '…'`. Any error, and every thread no project.md names, passes."""
 import json, os, pathlib, re, subprocess, sys
 
@@ -35,6 +39,7 @@ import project_md, t3_child  # noqa: E402
 from shell_dirs import ASSIGNMENT, BRANCH_MOVES, Walk, code_of, gh_options  # noqa: E402
 
 EDITS = ("Edit", "Write", "NotebookEdit")
+T3_PR_CREATE, T3_PR_UPDATE = "mcp__t3-code__pull_request_create", "mcp__t3-code__pull_request_update"
 RUNS = {"env", "nohup", "exec"}  # words that run the command after them, as push-gate.py reads them
 PUSHES = re.compile(r"\bgit\b.*\bpush$|\bgh\s+stack\s+(?:push|submit|sync)$")
 MERGES = re.compile(r"\bgh\s+stack\s+merge$")
@@ -121,6 +126,10 @@ def reason(payload, thread):
         what = " and ".join(dict.fromkeys(found + pushes)) or None
         if what and pushes and not found:
             what += f", which passes here only when {NO_GO}, as references/push.md runs it"
+    elif tool == T3_PR_CREATE:
+        what = "T3's `pull_request_create`, which pushes the branch and opens its PR"
+    elif tool == T3_PR_UPDATE and ({"body", "title"} & set(tool_input)):
+        what = "T3's `pull_request_update` with a body or title"
     else:
         return None
     if not what:
