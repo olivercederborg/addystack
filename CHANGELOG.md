@@ -32,7 +32,9 @@ you had.
   notes a disable it ignored. `git-identity` keeps your choice. Doctor now fails when
   Claude Code's `~/.claude/settings.json` sets `disableAllHooks`, as it already did for
   kit hooks Codex won't run, and warns when `claude` or `codex` is on PATH while `hosts`
-  turns it off, since an agent run there gets no gates.
+  turns it off, since an agent run there gets no gates. In Codex, which trusts a hook by
+  its place, a gate that comes back goes after the other hooks, so every hook Codex
+  trusts, yours included, keeps its place, and doctor notes that order instead of failing.
 - **A repo names its own verify skill, and a key it sets that the kit doesn't take no
   longer throws out its file**: a repo's `.agents/addystack.jsonc` can set `verifySkill`,
   such as `"verify-app"`, which wins over the user's for that repo, so verify-work's UI
