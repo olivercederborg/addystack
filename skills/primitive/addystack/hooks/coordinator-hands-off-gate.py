@@ -43,6 +43,7 @@ from shell_dirs import ASSIGNMENT, BRANCH_MOVES, SWITCHES, Walk, code_of, gh_opt
 EDITS = ("Edit", "Write", "NotebookEdit")
 T3_PR_CREATE, T3_PR_UPDATE = "mcp__t3-code__pull_request_create", "mcp__t3-code__pull_request_update"
 RUNS = {"env", "nohup", "exec"}  # words that run the command after them, as push-gate.py reads them
+ENV_VALUED = {"-u", "--unset", "-C", "--chdir"}  # env's options that take the next word
 PUSHES = re.compile(r"\bgit\b.*\bpush$|\bgh\s+stack\s+(?:push|submit|sync)$")
 MERGES = re.compile(r"\bgh\s+stack\s+merge$")
 # A command that only prints its help, and a push that only prints; `git commit -n` commits.
@@ -96,7 +97,9 @@ def writes(command, cwd):
     for at, words, lead in walk:
         words = words[lead:]
         while words and (words[0] in RUNS or ASSIGNMENT.match(words[0])):
-            words = words[1:]
+            first, words = words[0], words[1:]
+            while first == "env" and words and words[0].startswith("-"):
+                words = words[2:] if words[0] in ENV_VALUED else words[1:]
         if HELP & set(words):
             continue
         move = BRANCH_MOVES.search(walk.pieces[at]) or SWITCHES.search(walk.pieces[at])
@@ -104,9 +107,12 @@ def writes(command, cwd):
         push = bool(move and PUSHES.search(" ".join(move)))
         if move and not MERGES.search(" ".join(move)) and not (DRY_RUN if push else set()) & set(words):
             (pushes if push else found).append(f"`{named(move)}`")
-        if words[:2] == ["gh", "pr"] and words[2:3] in (["create"], ["new"]):
-            found.append(f"`gh pr {words[2]}`")
-        elif words[:3] == ["gh", "pr", "edit"] and PR_TEXT & {name for name, _ in gh_options(words[3:])[0]}:
+        # gh's flags read as ready-gate.py reads them, so `gh -R o/r pr edit` and `gh pr -R o/r
+        # edit` are `gh pr edit`.
+        pairs, verb = gh_options(words[1:]) if words[:1] == ["gh"] else ([], [])
+        if verb[:1] == ["pr"] and verb[1:2] in (["create"], ["new"], ["checkout"], ["co"], ["update-branch"]):
+            found.append(f"`gh pr {verb[1]}`")
+        elif verb[:2] == ["pr", "edit"] and PR_TEXT & {name for name, _ in pairs}:
             found.append("`gh pr edit` with a body, title, or attachment")
     return found, pushes
 
