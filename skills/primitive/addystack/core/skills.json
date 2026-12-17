@@ -12,6 +12,7 @@
     "coordinator": "orchestrator",
     "coordinator-status": "orchestrator",
     "correct": "primitive",
+    "council": "primitive",
     "domain-modeling": "primitive",
     "grounding": "primitive",
     "in-your-own-words": "optional",

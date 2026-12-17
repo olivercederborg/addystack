@@ -6,6 +6,16 @@ you had.
 
 ## Unreleased
 
+- **Run a council**: say "council", or ask several models to answer the same question
+  independently, and the new `council` skill seats models from three different
+  providers on one frozen brief. The brief holds only your words, facts, your
+  constraints, and the deliverable; a different model checks it for steering before any
+  seat starts. Seats run where the thread runs, answers come back side by side with
+  their agreements and splits mapped, and one folder per council keeps the brief, every
+  round, and your pick. It covers research, visual directions, iteration, API and
+  architecture choices, reviews, and implementation. Name the models in the ask, or set
+  a `Council members:` line in your `CLAUDE.md` or `AGENTS.md`; the first council asks
+  once and saves it. tstack's `council` skill is a different one, a scored review loop.
 - **Agents follow a repo's issue-tracker doc**: scope-grill saves plans to the issue
   tracker, build loads the linked issue, and open-pr links it, yet nothing told agents
   where a repo writes down how its tracker works. So they skipped steps it asks for when
