@@ -642,6 +642,21 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         self.assertIsNone(self.edit(self.state / "p" / "project.md", "Write"))
         self.denied(self.edit(self.dir / "notes.md", "Write"))
 
+    def test_denies_t3s_pr_create_and_description_edits(self):
+        # T3's own tools for what `gh pr create` and `gh pr edit --body` do (review-loop r1).
+        for name, tool_input in (("create", {"title": "x", "body": "y", "head": "feature/x"}),
+                                 ("update body", {"number": 12, "body": "rewritten"}),
+                                 ("update title", {"number": 12, "title": "new"})):
+            tool = "mcp__t3-code__pull_request_" + name.split()[0]
+            with self.subTest(name):
+                self.denied(self.run_on(tool, tool_input), "T3's `pull_request_")
+        for name, tool_input in (("ready", {"number": 12, "ready": True}),
+                                 ("reviewers", {"number": 12, "requestReviewers": ["reviewer"]})):
+            with self.subTest(name):
+                self.assertIsNone(self.run_on("mcp__t3-code__pull_request_update", tool_input))
+        self.assertIsNone(self.run_on("mcp__t3-code__pull_request_create", {"title": "x"},
+                                      env={"T3CODE_THREAD_ID": "thread-worker"}))
+
     def test_a_push_the_user_asked_for_passes_to_push_gate(self):
         # references/push.md: the coordinator runs a push a worker stopped at, on the user's go
         # in this thread. The Dec 17 "a" picked such a push; push-gate checks it covers the dismissal.
