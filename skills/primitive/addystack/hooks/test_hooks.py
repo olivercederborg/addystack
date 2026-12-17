@@ -624,6 +624,10 @@ class CoordinatorHandsOffGate(unittest.TestCase):
                                     ("through env", "env GH_REPO=o/r gh pr edit 12 --body x", "`gh pr edit` with a body, title, or attachment"),
                                     # gh appends an attachment to the body (`gh pr edit --help`; review-loop r3).
                                     ("attachment", "gh pr edit 12 --attach ./after.png", "`gh pr edit` with a body, title, or attachment"),
+                                    # gh's -R before or after `pr`, and env's own options (review-loop r3).
+                                    ("repo first", "gh -R o/r pr edit 12 --body-file /tmp/b.md", "`gh pr edit` with a body, title, or attachment"),
+                                    ("repo after pr", "gh pr -R o/r create --title fix --body-file /tmp/b.md", "`gh pr create`"),
+                                    ("env options", "env -u GH_TOKEN gh pr edit 12 --body-file /tmp/b.md", "`gh pr edit` with a body, title, or attachment"),
                                     # Dec 17, 11:37: a branch deleted in a worker's scratch checkout (review-loop r2).
                                     ("branch delete", "cd {checkout} && git branch -D fix/12-identity-test 2>&1 | tail -1",
                                      "`git branch`"),
@@ -636,7 +640,8 @@ class CoordinatorHandsOffGate(unittest.TestCase):
     def test_denies_a_branch_switch_push_gate_counts(self):
         # A switch in a worker's checkout moves the worker's branch (review-loop r1).
         for command, said in (("cd {checkout} && gh pr checkout 12 && git log -1", "`gh pr checkout`"),
-                              ("gh pr co 12", "`gh pr co`"), ("gh stack init", "`gh stack init`")):
+                              ("gh pr co 12", "`gh pr co`"), ("gh stack init", "`gh stack init`"),
+                              ("gh -R o/r pr checkout 12", "`gh pr checkout`")):
             with self.subTest(command):
                 self.denied(self.bash(command), said)
 
