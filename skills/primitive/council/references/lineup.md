@@ -16,10 +16,12 @@ Take the first of these that gives a lineup:
 3. **Nothing configured.** List the providers and models available here, ask the user
    once to pick one model per provider, and save the answer as a `Council members:` line
    in their global instructions file. When a tool builds that file, save the line in the
-   tool's source instead and rebuild: for Addystack, the file
-   `addystack print-config` names under `instructions`, then `addystack build`. Save it
-   through `addy` instead when `addy --help` lists a command that sets the council
-   lineup. Say where you saved it.
+   tool's source instead and rebuild. For Addystack (its tool is
+   `python3 <addystack skill folder>/bin/addystack`), that's the file `print-config`
+   names under `instructions`; when it names none, add `global.md` as its CONFIG.md
+   says. Then run `build`, and check the built file has the line. Save it through
+   `addy` instead when `addy --help` lists a command that sets the council lineup. Say
+   where you saved it.
    When you run as a delegated task, ask the thread that started you, and leave saving
    to it.
 
@@ -45,10 +47,13 @@ environment caps how many agents run in parallel; then start the next seat as on
 finishes, with the same frozen brief.
 
 - **T3 Code.** Call `orchestrator_capabilities` once; a provider is available when
-  its instance is enabled and lists the model. Start each seat with `delegate_task`:
-  `task` points the seat at its `brief-<seat>.md` and adds nothing, `target` holds `driverKind`, `model`, and `options` (effort
-  is `effort` on `claudeAgent`, `reasoningEffort` on `codex`, `thought_level` on
-  `antigravity`). Leave `environmentId` unset, so the seat runs where this thread runs.
+  its instance is enabled and can run a child task. Its model list is short: before
+  calling a named model missing, look for it with `search`. Start each seat with
+  `delegate_task`: `task` holds the policy header your instructions require on a child
+  task's brief, if any, such as a `Mode:` line, then a line pointing the seat at its
+  `brief-<seat>.md`, the same for every seat and nothing else. `target` holds
+  `driverKind`, `model`, and `options` (effort is `effort` on `claudeAgent`,
+  `reasoningEffort` on `codex`, `thought_level` on `antigravity`). Leave `environmentId` unset, so the seat runs where this thread runs.
   Use `isolation: "worktree"` for implementation seats only. Wait for each completion
   wake; don't poll.
 - **Claude Code or Codex alone.** Your own provider's seat runs on your subagent tool
