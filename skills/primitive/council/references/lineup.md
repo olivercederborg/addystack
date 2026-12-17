@@ -52,8 +52,8 @@ finishes, with the same frozen brief.
   `delegate_task`: `task` holds the policy header your instructions require on a child
   task's brief, if any, such as a `Mode:` line, then a line pointing the seat at its
   `brief-<seat>.md`, the same for every seat and nothing else. `target` holds
-  `driverKind`, `model`, and `options` (effort is `effort` on `claudeAgent`,
-  `reasoningEffort` on `codex`, `thought_level` on `antigravity`). Leave `environmentId` unset, so the seat runs where this thread runs.
+  `driverKind`, `model`, and `options`, setting effort under the option id
+  `orchestrator_capabilities` lists for that model. Leave `environmentId` unset, so the seat runs where this thread runs.
   Use `isolation: "worktree"` for implementation seats only. Wait for each completion
   wake; don't poll.
 - **Claude Code or Codex alone.** Your own provider's seat runs on your subagent tool
