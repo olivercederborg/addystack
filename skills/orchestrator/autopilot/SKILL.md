@@ -156,23 +156,18 @@ pass.
 
 - **Blast radius**: on a layer that adds a migration, changes who can reach stored data,
   or changes a public API, run `blast-radius` first.
-- **`review-loop`** for the other model's review, through its last round, and only
-  then **`verify-work`** once, on the head those fixes leave, given its parent and the
-  plan's goal and Not in scope. Never run them side by side: a review fix voids the
-  verdict.
-- **Fix** every Blocker and Cleanup inside the plan yourself, with `build`, on the
-  layer that owns it, one commit per fix, since the session that holds the findings
-  fixes them without a cold start. Skip build's push, submit, and report (its step 4),
-  since step 5 pushes and reports the whole stack. Then rebase the layers above. Queue
+- Run **`review-loop`** through its last round, then **`verify-work`** on the
+  resulting diff with its parent, goal and Not in scope. Never overlap them.
+- **Fix** in-scope Blockers and Cleanups yourself with `build`, one commit each on
+  the owning layer. Leave delivery to step 5. Rebase higher layers and queue
   Optional findings for the report.
-- **Re-check** a fix after `verify-work`: `review-loop`'s next round, under the cap,
-  then `verify-work`'s quick re-check, which finds the last verdict itself.
-- **Verdicts by patch**: log each layer's verdict receipt. After a rebase or restack,
-  recompute its patch-id with `python3 scripts/verdicts.py status <parent layer> <head>`,
-  where the parent layer is the branch below, or the default branch for layer 1. A
-  changed one gets the same **Re-check**. An unchanged one keeps its verdict but reruns
-  the layer's checks from step 2 at the new head, since a lower layer's fix can still
-  break it.
+- **Re-check** after any later edit, including a scope change, verification fix or
+  restack. Compare each layer's patch-id with its logged result. For a changed
+  patch, resume `review-loop` on the changes and callers under **Fewer reviewers**,
+  record the result, then run `verify-work`'s re-check. Keep the review on an
+  unchanged patch. At a new head, reuse Done without another fork only for
+  `verify-work` step 4's `known` Done with passing checks, PR lens and trial
+  merge. Otherwise re-check verification.
 - **UI**: drive the change with the project's `verify-<app>` skill and keep its
   evidence.
 - **Disagreement**: when only one reviewer finds Blockers, check each against the
@@ -180,14 +175,17 @@ pass.
 - **Same class twice**: when two rounds find the same kind of bug, such as another race
   on the same data, stop patching cases. Fix the assumption behind them through a
   Decision card, or gate when that fix needs a later milestone's work.
-- **Rounds**: at most three `review-loop` rounds per layer. After the third, start no
-  fourth: fix its findings marked fix, list the rest at the top of the layer's PR
-  description and report, and go on. A later fix still gets `verify-work`'s
-  quick re-check.
+- **Rounds** count across edits, at most three per layer. After the third, fix
+  findings marked fix, lead the PR and report with any still open and record
+  `review-loop`'s skip for later changes. Still re-check verification.
 
-**Done when:** `verify-work` says done on the layer's final head, and `review-loop` has
-no Blockers or has run three rounds with their open findings listed. Every check of the
-layer passes with evidence.
+**Done when:** before delivery and handback, run
+`python3 scripts/verdicts.py status <parent> <head>` on each final pair (parent
+is the layer below, or the default branch for layer 1). Log head, patch-id,
+review and verifier receipt. Require `review:` matching the rounds run or
+disclosed skip, `done: yes` confirmed by `verify-work`'s caller readback, and
+passing checks with evidence. Recover missing or unreadable results within the
+same cap. Leave no Blockers open below it.
 
 ## 5. Deliver
 

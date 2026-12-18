@@ -150,8 +150,7 @@ A yes to a proposal authorizes it, and a batch answer authorizes each item it na
   only the user's. At exit 3, resolve the files it lists, `git add` each in its
   worktree, and rerun it.
 - Commit each fix as its own atomic commit.
-- Stay within the accepted scope, and run the repo's focused checks for the touched
-  files.
+- Stay within the accepted scope and run `build`'s **Check** step on each fix.
 - Report in the "After fixing" shape, with only code the user hasn't seen yet in the
   `diff`.
 

@@ -61,8 +61,11 @@ its own checks, and build one slice at a time:
    the seams the user already confirmed.
 3. **Green.** Write the smallest code that passes, using the glossary's names and the
    plan's decisions. Refactoring comes later, in `verify-work`.
-4. **Check.** Run the focused checks for the touched files. A failing check stops the
-   step until it's fixed.
+4. **Check.** Run focused checks before handoff. For a timeout or bounded cleanup,
+   stall the dependency, prove the caller finishes in time and show the assertion
+   fails with the bound removed. For polling, check the last interval, the spacing
+   and the total wait including setup. For each new read, compare every field it
+   returns with the caller's access policy. Fix failures before continuing.
 5. **Run it.** Exercise the behavior itself: run the code, call the function, or use
    the UI. When the project has a verification skill (`verify-<app>`), drive a UI change
    through it and keep its evidence, and add a file to its feature map for a feature that
