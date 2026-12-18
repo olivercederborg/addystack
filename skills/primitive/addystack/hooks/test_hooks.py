@@ -655,6 +655,14 @@ class CoordinatorHandsOffGate(unittest.TestCase):
             with self.subTest(tool=tool, path=path):
                 self.denied(self.edit(path, tool), f"`{tool}` on a file in the git checkout {self.checkout}")
 
+    def test_a_callers_git_dir_doesnt_place_a_file(self):
+        # With the caller's GIT_DIR, git answers for that repo whatever the path, so every write
+        # would count as in a checkout (verify-work on #227).
+        env = {"GIT_DIR": str(self.checkout / ".git")}
+        self.assertIsNone(self.run_on("Write", {"file_path": str(self.scratch / "pr-12-body.md"), "content": "x"}, env=env))
+        self.denied(self.run_on("Write", {"file_path": str(self.checkout / self.TEST_FILE), "content": "x"}, env=env),
+                    f"`Write` on a file in the git checkout {self.checkout}")
+
     def test_passes_reads_bookkeeping_ready_comments_and_merges(self):
         for name, command in self.READS.items():
             with self.subTest(name):
