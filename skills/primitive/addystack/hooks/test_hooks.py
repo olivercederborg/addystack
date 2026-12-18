@@ -2924,6 +2924,8 @@ class MergeGate(unittest.TestCase):
             "a pick with more in it": ("fix it", offer(merge), "a, but wait"),
             # review-loop r2 on #209: a merge line whose next line runs on as its text.
             "a merge line that runs on": ("fix it", claude_wrote("**Next**\n\n- `a` → merge #12\n  once CI passes\n"), "a"),
+            "a condition after a no-break space": (
+                "fix it", claude_wrote("- `a` → merge #12\n\n  \u00a0\nonly after CI passes\n"), "a"),
             "a question": ("fix it", offer(merge), "a?"),
             "no option with that key": ("fix it", offer(merge), "c"),
         }.items():
@@ -7316,6 +7318,9 @@ class TurnBlock(unittest.TestCase):
         ]:
             with self.subTest(reply=reply):
                 self.assertEqual(turn_block.option_line(reply, "a"), ("merge #12 and #13", None))
+        # A no-break space at the margin ends the list item and exposes the second a.
+        reply = "- `a` → merge #12\n\n- notes\n  ```\n\u00a0\n  - `a` → only after CI passes\n"
+        self.assertIsNone(turn_block.option_line(reply, "a")[0])
         # The renderer drops one byte-order mark at the very start, so its fence line opens a
         # code block that holds the block; a mark anywhere else stays text.
         for reply in [f"\ufeff```markdown\n{valid}", f"\ufeff~~~\n{valid}"]:
@@ -7429,7 +7434,7 @@ class TurnBlock(unittest.TestCase):
         line = "- `a` → merge #12 and #13\n"
         for above in ["Run `Vec<T>` and ``a <b> c``.", "<sub>`AGENT` x</sub><br>", "See <https://x/pull/12>.",
                       "<details><summary>x</summary>\n\nmore\n\n</details>", "<details open><summary>x</summary>\n\n</details>",
-                      "a < b and 3 <4", "Done."]:
+                      "a < b and 3 <4", "Done.", "<b>\n \t\n`<!--`"]:
             with self.subTest(above=above):
                 self.assertEqual(turn_block.option_line(f"{above}\n\n{line}", "a"), ("merge #12 and #13", None))
         for above in ["<!-- note -->", "<!--", "<div>", "<span hidden>x</span>", "<title>", "<script>", '<p class="x">',
@@ -7437,7 +7442,7 @@ class TurnBlock(unittest.TestCase):
                       # review-loop r1 on #209: a backtick an escape or a link may leave unpaired.
                       "Use \\`<template>`", "See [x](/u) and `<template>`",
                       # review-loop r3: backticks inside a raw HTML block are no code span.
-                      "<details>\n`<template>`\n</details>"]:
+                      "<details>\n`<template>`\n</details>", "<b>\n\u00a0\n`<!--`"]:
             with self.subTest(above=above):
                 text, why = turn_block.option_line(f"{above}\n\n{line}", "a")
                 self.assertIsNone(text)
@@ -7451,6 +7456,10 @@ class TurnBlock(unittest.TestCase):
         line = "- `a` → merge #12\n"
         for other in ["- a. do not merge #12", "a) inspect the checks", "**Next**: `a` merge #13", "- **a**. merge #13",
                       "| `a` → do not merge |\n|---|", "<details open><summary>x</summary>\n\n- a: do not merge\n\n</details>",
+                      "\u00a0- `a` → only after CI passes", "\u200b`a` → hold", "- `a`\u00a0→ hold",
+                      "-\u2003a\u00a0→ hold", "**Next**:\u00a0`a` →\u2003hold",
+                      "- `a`\u2003do not merge", "- \u200b`a` → hold",
+                      *(f"\u00a0{prefix}`a` → hold" for prefix in "\u00ad\u200e\u2800\u3164"),
                       "- x\n\n    - a: hold", "> - `a` → merge #13", "[^1]: note\n\n    - a: hold"]:
             with self.subTest(other=other):
                 for reply in (f"{other}\n\n{line}", f"{line}\n{other}\n"):
@@ -7460,23 +7469,38 @@ class TurnBlock(unittest.TestCase):
         self.assertIn("a shape the gates don't read", turn_block.option_line("-     a: merge #12\n", "a")[1])
         self.assertIsNone(turn_block.option_line("-  `a` → merge #12\n", "a")[0])
 
+    def test_option_line_counts_a_second_key_after_default_ignorable_characters(self):
+        # Unicode 18 DerivedCoreProperties.txt, Default_Ignorable_Code_Point.
+        points = [0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x17b4, 0x17b5, *range(0x180b, 0x1810),
+                  *range(0x200b, 0x2010), *range(0x202a, 0x202f), *range(0x2060, 0x2070), 0x3164,
+                  *range(0xfe00, 0xfe10), 0xfeff, 0xffa0, *range(0xfff0, 0xfff9), *range(0x1bca0, 0x1bca4),
+                  *range(0x1d173, 0x1d17b), *range(0xe0000, 0xe1000)]
+        for point in points:
+            for space in ("", "\u00a0"):
+                reply = f"- `a` → merge #12\n\n{space}{chr(point)}`a` → only after CI passes"
+                self.assertIn("2 lines", turn_block.option_line(reply, "a")[1] or "", ascii(reply))
+
     def test_option_line_reads_only_an_item_that_ends_on_its_line(self):
         # review-loop r2 on #209: "  once CI passes" under "- `a` → merge #12" is the same item.
         line = "- `a` → merge #12"
         for after in ["", "\n", "\n\nMore.", "\n- `b` → hold", "\n2. `b` → hold", "\n<!-- turn {} -->", "\n```", "\n## Next",
-                      "\r\n\r\n", "\n\n<!-- turn {} -->"]:
+                      "\r\n\r\n", "\n\n<!-- turn {} -->", "\n\n\u00a0More."]:
             with self.subTest(after=after):
                 self.assertEqual(turn_block.option_line(line + after, "a"), ("merge #12", None))
         # verify-work on 3cb02e07: a list indented under a numbered step ends each item at its sibling.
         for indent in (" ", "  ", "   "):
             with self.subTest(indent=indent):
-                for gap in ("\n", "\n\n"):
+                for gap in ("\n", "\n\n", "\n \t\n"):
                     reply = f"1. **Push**\n\n{indent}{line}{gap}{indent}- `b` → hold\n"
                     self.assertEqual(turn_block.option_line(reply, "a"), ("merge #12", None))
                     self.assertEqual(turn_block.option_line(reply, "b"), ("hold", None))
                 self.assertIsNone(turn_block.option_line(f"{indent}{line}\n{indent}  - only after CI passes\n", "a")[0])
+                # An em space starts a paragraph that the condition continues inside the item.
+                reply = f"1. **Push**\n\n{indent}{line}\n\n{indent}  \u2003\n{indent}only after CI passes\n"
+                self.assertIsNone(turn_block.option_line(reply, "a")[0])
         for after in ["\n  once CI passes", "\nonce CI passes", "\n---", "\n| a | b |",
                       # review-loop r3: a second paragraph or a nested list at the item's content column.
+                      "\n\n  \u00a0\nonly after CI passes", "\n \t\n  once CI passes",
                       "\n\n  once CI passes", "\n  - only after CI passes", "\n\n\n   once CI passes",
                       # PR review on #209: any line led by a space or a tab past the blank line.
                       "\n\n\tonly after CI passes", "\n\n - one space in"]:

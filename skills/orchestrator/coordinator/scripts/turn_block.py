@@ -126,7 +126,7 @@ def scan(lines):
     for line in lines:
         if fence:
             marks.append(True)
-            sure = sure and not line[:indent].strip()
+            sure = sure and not line[:indent].strip(" \t")
             if re.match(rf" {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*$", line):
                 fence = None
             continue
@@ -426,9 +426,15 @@ OFFER = re.compile(key_pattern("(?P<key>[abc])", "(?P<text>.+?)"), re.I)
 # or quoted item. The gates count each one outside fenced code, so a second line for a key in
 # another shape refuses the pick instead of passing as nothing: they detect loosely and accept
 # only the one OFFER line the user surely sees.
-KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]| →))"
-KEYED = re.compile(rf"[ \t>|]*(?:(?:[-+*]|\d{{1,9}}[.)])[ \t]+)?(?:\*\*Next\*\*:?[ \t]*)?{KEY}"
-                   r"(?:[ \t]*(?:→|:))?[ \t]+(?P<text>\S.*?)(?:\*\*)?(?: · \*recommended\*)?[ \t|]*", re.I)
+# Count a second key even after whitespace, a braille blank or default-ignorable characters.
+# Unicode 18 DerivedCoreProperties.txt, Default_Ignorable_Code_Point (not in Python's re).
+_KEY_SPACE = (r"\s\u2800\u00ad\u034f\u061c\u115f-\u1160\u17b4-\u17b5\u180b-\u180f\u200b-\u200f"
+              r"\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8"
+              r"\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff")
+KEY = r"(?:\*\*`?(?P<bold>[abc])`?[.):]?\*\*\.?|`(?P<code>[abc])`\.?|(?P<plain>[abc])(?:[.):]|\s+→))"
+KEYED = re.compile(rf"[{_KEY_SPACE}>|]*(?:(?:[-+*]|\d{{1,9}}[.)])[{_KEY_SPACE}]+)?"
+                   rf"(?:\*\*Next\*\*:?[{_KEY_SPACE}]*)?{KEY}"
+                   r"(?:\s*(?:→|:))?\s+(?P<text>\S.*?)(?:\*\*)?(?: · \*recommended\*)?[ \t|]*", re.I)
 # A line that may end the item above it: blank, another list item, a comment or fence, or a
 # heading. Any other line right below a key line runs on as its text (CommonMark §5.2's lazy
 # continuation), as "once CI passes" under "- `a` → merge #12" does.
@@ -455,8 +461,9 @@ def runs_on(lines, at):
         return False
     if not ENDS_ITEM.match(lines[at + 1]):
         return True
-    indent = lambda line: len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
-    return indent(next((line for line in lines[at + 1:] if line.strip()), "")) > indent(lines[at])
+    # Only spaces and tabs count as blank or as indentation (CommonMark §2.1).
+    indent = lambda line: len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(" "))
+    return indent(next((line for line in lines[at + 1:] if line.strip(" \t")), "")) > indent(lines[at])
 
 
 def offers(reply):
@@ -471,7 +478,7 @@ def offers(reply):
         return None
     found, hidden, html = [], False, False
     for at, (line, fenced, seen) in enumerate(zip(lines, in_fence(lines), shown_lines(lines))):
-        html = not fenced and bool(line.strip()) and (html or bool(HTML_BLOCK.match(line)))
+        html = not fenced and bool(line.strip(" \t")) and (html or bool(HTML_BLOCK.match(line)))
         hidden = hidden or not fenced and hides(line, raw=html)
         offer = None if fenced else OFFER.fullmatch(line)
         keyed = offer or (None if fenced else KEYED.fullmatch(line))
