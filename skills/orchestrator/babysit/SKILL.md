@@ -53,6 +53,12 @@ Patch-id changed: verify-work done, review-loop clean.
 </details>
 ````
 
+**Ready to merge comes first.** When a pass ends with a PR in scope that can merge, so
+only the user's go or their own merge is left, the headline is `✅ **#N is ready to
+merge**` and what they must do: the merge go to give, or, where the repo's trust lets no
+agent merge, that they merge it. Maintenance results follow, never before it or only in
+the fold. A watch you start on such a PR says so too.
+
 ## 1. Read the wake
 
 - **Scope**: the PR the wake names. In a stack, every open PR in it
