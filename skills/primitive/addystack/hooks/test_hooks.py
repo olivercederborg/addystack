@@ -498,6 +498,244 @@ class WorkerWorktreeGate(unittest.TestCase):
                 self.run_on(None, payload=payload)
 
 
+class CoordinatorHandsOffGate(unittest.TestCase):
+    """coordinator-hands-off-gate.py, replaying a coordinator thread's calls of Dec 16 and 17,
+    2026, which edited, committed, restacked, and pushed in workers' checkouts, with its
+    checkouts, branches, and PR numbers replaced."""
+    HOOK = "coordinator-hands-off-gate.py"
+    COORDINATOR = "thread-coordinator"
+    SESSION = "b5128d23-0000-4000-8000-c00d1a70e6a7"  # a transcript's name is its session id, which T3 pairs it by
+    TEST_FILE = "packages/data/src/persist-transactions.integration.test.ts"
+    # Dec 17, 21:02:19: the push after its own commit in a worker's checkout.
+    PUSH = "cd {checkout} && git push origin feature/make-update"
+    # Dec 16, 21:46:29: a push a worker had stopped at, run from the coordinator thread.
+    FORCE = ("cd {checkout} && git push --force-with-lease=feature/company-prerequisite:36464d103ed87e04d5d9f7fc83704f3b55c073f3 "
+             "origin b9cfcbde94636ea866c2d14d4bb9b53a9dbf3471:feature/company-prerequisite 2>&1 | tail -3")
+    # Dec 17, 21:06:01: a commit of the coordinator's own test change.
+    COMMIT = (f"cd {{checkout}} && git add {TEST_FILE} && git commit -q -m \"Prove lookups open no database "
+              "transaction of their own\n\nThey join the caller's transaction like the other lookups.\"")
+    # Dec 17, 16:46:56 and 21:00:57: a restack and a reset in a worker's checkout.
+    RESTACK = ("cd {checkout} && gh stack rebase --upstack 2>&1 | grep -v -E \"^(hint|  -)\" | tail -6; "
+               "git checkout -q feature/make-update && git log --oneline -3")
+    RESET = ("cd {checkout} && git status --short; git checkout -q feature/make-update && "
+             "git reset -q --hard origin/feature/make-update && git log --oneline -1")
+    # Dec 17, 16:49:14: a stack push after its own commits.
+    STACK_PUSH = "cd {checkout} && git rev-parse --short feature/find && gh stack push 2>&1 | tail -15"
+    # Dec 16, 21:49:18: a PR description rewritten from the coordinator thread.
+    PR_EDIT = ("cd {checkout} && gh pr edit 12 --body-file {state}/p/pr-12-body.md "
+               "--attach 'tmp/pr-visual/12.png#Visual: the repository stops opening its own transaction'")
+    # Its reads and its own bookkeeping, which pass.
+    READS = {
+        "project.py": ("P=~/.claude/skills/coordinator/scripts/project.py; F={state}/p\npython3 $P $F worker pr-12 "
+                       "--state done --waits \"-\" --last \"MERGED squash, git push and commit by the worker\" >/dev/null"),
+        "gh pr view, then gh stack merge": ("gh pr view 12 --json headRefOid,reviewDecision,mergeable,mergeStateStatus "
+                                            "--jq '[.headRefOid[0:10],.reviewDecision]|join(\" \")' && "
+                                            "gh stack merge 12 --yes --squash 2>&1 | tail -15"),
+        "gh stack merge in the checkout": "cd {checkout} && gh stack merge 13 --yes --squash",
+        "gh pr ready": "gh pr ready 12 2>&1 | grep -v \"^hint\"; gh pr ready 13 2>&1 | grep -v \"^hint\"",
+        "gh pr comment": "gh pr comment 13 --body '@reviewer review'",
+        "git fetch and log": ("cd {checkout} && git fetch -q origin main feature/find && "
+                              "git log --oneline origin/main..origin/feature/find | cat; git diff origin/main...origin/feature/find | git patch-id --stable"),
+        "a push dry run": "cd {checkout} && git push --dry-run origin feature/make-update",
+        # A valued option's value is no flag: `-committerdate` isn't `-c` (review-loop r3).
+        "branch listings": ("git branch --show-current; git branch -a -v --list feature/x; "
+                            "git branch --sort=-committerdate --merged main; git branch --sort -committerdate"),
+        "a command's help": "git commit -h; gh stack push --help; gh pr create --help; gh pr edit --help",
+        # Dec 17, 08:57:26: `merge-base` read as `git merge`, as shell_dirs.BRANCH_MOVES matched a word's start.
+        "git merge-base": ("git fetch -q origin main feature/find && gh pr view 13 --json headRefOid --jq .headRefOid; "
+                           "MB=$(git merge-base origin/main origin/feature/find); git log --oneline $MB..origin/main | cat"),
+        "a title edit in a quoted string": "grep -n 'gh pr edit 12 --title x' {state}/p/project.md",
+    }
+    # The card the user's "a" picked at Dec 17, 21:02:17, cut down.
+    CARD = ("The reviewer approved #12 again, but its note found an untested promise. The fix is committed locally.\n\n")
+    PUSH_OPTIONS = [{"key": "a", "class": "stop:push", "text": "push #12 (dismisses the reviewer's approval), then re-verify."},
+                    {"key": "b", "class": "stop:merge", "text": "merge #12, and make the update test a follow-up PR."}]
+    WAKE = ("Update on pull request #12 (https://github.com/acme/app/pull/12), which T3 Code is watching for you:\n"
+            "- 1 new comment:\n  - reviewer: \"Approving again after the move to main.\"")
+
+    def setUp(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        self.dir = pathlib.Path(folder)
+        self.state = self.dir / "orchestrate"
+        (self.state / "p").mkdir(parents=True)
+        (self.state / "p" / "project.md").write_text(
+            f"# ◆ p\n\nCoordinator: <t3-thread://v2/env-laptop/{self.COORDINATOR}> · Checkout: ~/p · Mode: gated\n")
+        self.checkout = self.dir / "worktrees" / "worker-a"
+        subprocess.run(["git", "init", "-q", str(self.checkout)], check=True)
+        (self.checkout / "packages" / "data" / "src").mkdir(parents=True)
+        (self.checkout / self.TEST_FILE).write_text("it('rolls back', () => {})\n")
+        self.scratch = self.dir / "scratch"
+        self.scratch.mkdir()
+        outside = {k: v for k, v in os.environ.items() if not k.startswith(("T3CODE_", "GIT_"))}
+        self.env = {**outside, "ADDYSTACK_ORCHESTRATE": str(self.state), "T3CODE_THREAD_ID": self.COORDINATOR,
+                    "T3_STATE_DB": "/nonexistent"}
+
+    def command(self, text):
+        return text.format(checkout=self.checkout, state=self.state)
+
+    def run_on(self, tool, tool_input, said=(), sent=None, env=None, payload=None):
+        """The hook's decision, or None when it passes. said is the transcript, a typed prompt
+        as text or an entry as it is, and sent T3's record of the user-role messages, (text,
+        creator) pairs, for a session T3 owns."""
+        env = {**self.env, **(env or {})}
+        if sent is not None:
+            env["T3_STATE_DB"] = t3_state(tempfile.mkdtemp(dir=self.dir), sent, self.SESSION)
+        transcript = self.dir / f"{self.SESSION}.jsonl"
+        transcript.write_text("".join(json.dumps(claude_said(e) if isinstance(e, str) else e) + "\n" for e in said))
+        payload = payload or {"tool_name": tool, "tool_input": tool_input, "session_id": self.SESSION,
+                              "transcript_path": str(transcript), "cwd": str(self.dir)}
+        out = subprocess.run([str(HOOKS / self.HOOK)], input=json.dumps(payload), capture_output=True,
+                             text=True, check=True, env=env).stdout
+        return json.loads(out)["hookSpecificOutput"] if out else None
+
+    def bash(self, command, **kwargs):
+        return self.run_on("Bash", {"command": self.command(command)}, **kwargs)
+
+    def edit(self, path, tool="Edit"):
+        key = "notebook_path" if tool == "NotebookEdit" else "file_path"
+        return self.run_on(tool, {key: str(path), "old_string": "it('rolls back'", "new_string": "it('rolls back alone'",
+                                  "content": "x", "new_source": "x"})
+
+    def denied(self, decision, *said):
+        self.assertIsNotNone(decision)
+        self.assertEqual(decision["permissionDecision"], "deny")
+        reason = decision["permissionDecisionReason"]
+        self.assertIn("Every build, test, verification, probe, commit, and PR edit goes to a worker", reason)
+        self.assertIn("`t3_thread_send`", reason)
+        self.assertIn("Run the babysit skill on this wake.", reason)
+        self.assertIn('`delegate_task` with `isolation: "worktree"`', reason)
+        for text in said:
+            self.assertIn(text, reason)
+        return reason
+
+    def offer(self):
+        return claude_wrote(self.CARD + next_lines(self.PUSH_OPTIONS) + block(
+            {"state": "stop", "needs": [{"id": 3, "kind": "review", "name": "push #12"}], "options": self.PUSH_OPTIONS}))
+
+    def test_denies_the_replayed_writes_in_a_workers_checkout(self):
+        for name, command, said in (("Dec 17 push", self.PUSH, "`git push`"),
+                                    ("Dec 16 force push", self.FORCE, "`git push`"),
+                                    ("commit", self.COMMIT, "`git commit`"),
+                                    # `--help` as -m's value commits with that subject (review-loop r3).
+                                    ("help as a value", "git commit -qam --help", "`git commit`"),
+                                    ("restack", self.RESTACK, "`gh stack rebase`"),
+                                    ("reset", self.RESET, "`git checkout`"),
+                                    ("stack push", self.STACK_PUSH, "`gh stack push`"),
+                                    ("PR description", self.PR_EDIT, "`gh pr edit` with a body, title, or attachment"),
+                                    ("through env", "env GH_REPO=o/r gh pr edit 12 --body x", "`gh pr edit` with a body, title, or attachment"),
+                                    # gh appends an attachment to the body (`gh pr edit --help`; review-loop r3).
+                                    ("attachment", "gh pr edit 12 --attach ./after.png", "`gh pr edit` with a body, title, or attachment"),
+                                    # gh's -R before or after `pr`, and env's own options (review-loop r3).
+                                    ("repo first", "gh -R o/r pr edit 12 --body-file /tmp/b.md", "`gh pr edit` with a body, title, or attachment"),
+                                    ("repo after pr", "gh pr -R o/r create --title fix --body-file /tmp/b.md", "`gh pr create`"),
+                                    ("env options", "env -u GH_TOKEN gh pr edit 12 --body-file /tmp/b.md", "`gh pr edit` with a body, title, or attachment"),
+                                    # Dec 17, 11:37: a branch deleted in a worker's scratch checkout (review-loop r2).
+                                    ("branch delete", "cd {checkout} && git branch -D fix/12-identity-test 2>&1 | tail -1",
+                                     "`git branch`"),
+                                    ("branch force", "git branch -f feature/x origin/main", "`git branch`"),
+                                    ("update-ref", "git update-ref refs/heads/feature/x HEAD", "`git update-ref`"),
+                                    ("update-branch", "gh pr update-branch 12 --rebase", "`gh pr update-branch`")):
+            with self.subTest(name):
+                self.denied(self.bash(command), said)
+
+    def test_denies_a_branch_switch_push_gate_counts(self):
+        # A switch in a worker's checkout moves the worker's branch (review-loop r1).
+        for command, said in (("cd {checkout} && gh pr checkout 12 && git log -1", "`gh pr checkout`"),
+                              ("gh pr co 12", "`gh pr co`"), ("gh stack init", "`gh stack init`"),
+                              ("gh -R o/r pr checkout 12", "`gh pr checkout`")):
+            with self.subTest(command):
+                self.denied(self.bash(command), said)
+
+    def test_denies_an_edit_or_write_inside_a_git_work_tree(self):
+        for tool, path in (("Edit", self.checkout / self.TEST_FILE),
+                           ("Write", self.checkout / self.TEST_FILE),
+                           ("Write", self.checkout / "packages" / "new" / "src" / "new.test.ts"),  # a folder not made yet
+                           ("NotebookEdit", self.checkout / "notes.ipynb")):
+            with self.subTest(tool=tool, path=path):
+                self.denied(self.edit(path, tool), f"`{tool}` on a file in the git checkout {self.checkout}")
+
+    def test_a_callers_git_dir_doesnt_place_a_file(self):
+        # With the caller's GIT_DIR, git answers for that repo whatever the path, so every write
+        # would count as in a checkout (verify-work on #227).
+        env = {"GIT_DIR": str(self.checkout / ".git")}
+        self.assertIsNone(self.run_on("Write", {"file_path": str(self.scratch / "pr-12-body.md"), "content": "x"}, env=env))
+        self.denied(self.run_on("Write", {"file_path": str(self.checkout / self.TEST_FILE), "content": "x"}, env=env),
+                    f"`Write` on a file in the git checkout {self.checkout}")
+
+    def test_passes_reads_bookkeeping_ready_comments_and_merges(self):
+        for name, command in self.READS.items():
+            with self.subTest(name):
+                self.assertIsNone(self.bash(command))
+        for path in (self.state / "p" / "plan-m4.md", self.scratch / "pr-12-body.md"):
+            with self.subTest(path=path):
+                self.assertIsNone(self.edit(path, "Write"))
+
+    def test_the_project_folder_passes_even_inside_a_git_work_tree(self):
+        # A user who keeps ~/.local/state in a dotfiles repo still lets the coordinator write project.md.
+        subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
+        self.assertIsNone(self.edit(self.state / "p" / "project.md", "Write"))
+        self.denied(self.edit(self.dir / "notes.md", "Write"))
+
+    def test_denies_t3s_pr_create_and_description_edits(self):
+        # T3's own tools for what `gh pr create` and `gh pr edit --body` do (review-loop r1).
+        for name, tool_input in (("create", {"title": "x", "body": "y", "head": "feature/x"}),
+                                 ("update body", {"number": 12, "body": "rewritten"}),
+                                 ("update title", {"number": 12, "title": "new"})):
+            tool = "mcp__t3-code__pull_request_" + name.split()[0]
+            with self.subTest(name):
+                self.denied(self.run_on(tool, tool_input), "T3's `pull_request_")
+        for name, tool_input in (("ready", {"number": 12, "ready": True}),
+                                 ("reviewers", {"number": 12, "requestReviewers": ["reviewer"]})):
+            with self.subTest(name):
+                self.assertIsNone(self.run_on("mcp__t3-code__pull_request_update", tool_input))
+        self.assertIsNone(self.run_on("mcp__t3-code__pull_request_create", {"title": "x"},
+                                      env={"T3CODE_THREAD_ID": "thread-worker"}))
+
+    def test_a_push_the_user_asked_for_passes_to_push_gate(self):
+        # references/push.md: the coordinator runs a push a worker stopped at, on the user's go
+        # in this thread. The Dec 17 "a" picked such a push; push-gate checks it covers the dismissal.
+        said, sent = ("run the project", self.offer(), "a"), [("run the project", "user"), ("a", "user")]
+        for name, command in (("Dec 17 push", self.PUSH), ("Dec 16 force push", self.FORCE), ("stack push", self.STACK_PUSH)):
+            with self.subTest(name):
+                self.assertIsNone(self.bash(command, said=said, sent=sent))
+        typed = ("run the project", "push #12 and #13")
+        self.assertIsNone(self.bash(self.PUSH, said=typed, sent=[(text, "user") for text in typed]))
+        # The go is for the push alone: the commit before it is still the worker's.
+        self.denied(self.bash(self.COMMIT + " && git push origin feature/make-update", said=said, sent=sent), "`git commit`")
+
+    def test_a_push_without_the_users_go_is_denied(self):
+        cases = (("a PR watch wake", ("run the project", self.offer(), self.WAKE),
+                  [("run the project", "user"), (self.WAKE, "agent")]),
+                 ("the other option", ("run the project", self.offer(), "b"), [("run the project", "user"), ("b", "user")]),
+                 ("a question about the push", ("run the project", "why push if approved?"),
+                  [("run the project", "user"), ("why push if approved?", "user")]),
+                 ("no T3 record of the session", ("run the project", self.offer(), "a"), None))
+        for name, said, sent in cases:
+            with self.subTest(name):
+                self.denied(self.bash(self.PUSH, said=said, sent=sent), "`git push`",
+                            "the user's latest prompt in this thread asks for the push")
+
+    def test_passes_every_call_in_a_thread_no_project_names(self):
+        for name, env in (("another thread", {"T3CODE_THREAD_ID": "thread-worker"}),
+                          ("no orchestrate folder", {"ADDYSTACK_ORCHESTRATE": str(self.dir / "missing")}),
+                          ("outside T3", {"T3CODE_THREAD_ID": ""})):
+            for command in (self.PUSH, self.FORCE, self.COMMIT, self.RESTACK, self.STACK_PUSH, self.PR_EDIT):
+                with self.subTest(name, command=command[:40]):
+                    self.assertIsNone(self.bash(command, env=env))
+            with self.subTest(name, tool="Edit"):
+                self.assertIsNone(self.run_on("Edit", {"file_path": str(self.checkout / self.TEST_FILE)}, env=env))
+
+    def test_never_crashes(self):
+        for payload in malformed({"tool_name": "Bash", "tool_input": {"command": self.command(self.PUSH)},
+                                  "cwd": str(self.dir), "transcript_path": str(self.dir / "t.jsonl")}):
+            with self.subTest(payload=payload):
+                self.run_on(None, None, payload=payload)
+        for payload in malformed({"tool_name": "Edit", "tool_input": {"file_path": str(self.checkout / self.TEST_FILE)}}):
+            with self.subTest(payload=payload):
+                self.run_on(None, None, payload=payload)
+
+
 FAKE_WATCH_GH = r"""#!/usr/bin/env python3
 import json, os, sys, time
 s = json.load(open(os.environ["FAKE_GH"]))
@@ -5359,6 +5597,7 @@ class ReadyGate(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn("can move a branch before it marks a PR ready", self.denial(command))
         self.assertEqual(self.output("gh pr ready 12 && git push"), {})
+        self.assertEqual(self.output("git branch --sort -committerdate && gh pr ready 12"), {})  # a listing
         # Gap 4 (dotfiles #27 review): `gh pr edit --base` before the ready checked the old diff.
         for command in ["gh pr edit 12 --base other && gh pr ready 12", "gh pr edit 12 -Bother; gh pr ready 12",
                         "gh pr edit 12 --base=other && gh pr ready 12", "gh pr checkout 13 && gh pr ready",
@@ -6190,6 +6429,11 @@ class PushGate(unittest.TestCase):
         for command in ["git pull --rebase && git push origin HEAD", "git fetch origin && git push --force-with-lease"]:
             with self.subTest(command=command):
                 self.assertIn("to a tip an earlier command in this one makes", self.reason(command))
+        # A subcommand that only starts with fetch or checkout is neither (review-loop r1 on #227).
+        for command in ["git fetch-pack --help && git push origin HEAD", "git checkout-index -a && git push origin HEAD",
+                        "git branch --sort -committerdate && git push origin HEAD"]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.reason(command))
         self.scenario(reviews=())
         self.assertIsNone(self.reason("git fetch && git push origin HEAD"))
 

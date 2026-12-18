@@ -156,6 +156,18 @@ class Select(unittest.TestCase):
                            if i in ("reply-shape-context", "reply-rules")]
                     self.assertEqual(got, want)
 
+    def test_the_coordinator_hands_off_gate_installs_only_when_enabled(self):
+        """It's opt-in, a trial hook: neither preset selects it, and an enable by id does."""
+        for preset in ("recommended", "all"):
+            with self.subTest(preset=preset):
+                resolved = resolve(json.dumps({"hooks": {"preset": preset}}))
+                self.assertNotIn("coordinator-hands-off-gate", ids(hookset.select(resolved, "claude", "linux")))
+        resolved = resolve('{ "hooks": { "enable": ["coordinator-hands-off-gate"] } }')
+        for host in ("darwin", "linux"):
+            with self.subTest(host=host):
+                self.assertIn("coordinator-hands-off-gate", ids(hookset.select(resolved, "claude", host)))
+        self.assertNotIn("coordinator-hands-off-gate", ids(hookset.select(resolved, "codex", "linux")))
+
     def test_enable_and_disable_by_id(self):
         resolved = resolve('{ "hooks": { "enable": ["skills-checkout-check"], "disable": ["stack-gate"] } }')
         for runtime in hookset.RUNTIMES:
