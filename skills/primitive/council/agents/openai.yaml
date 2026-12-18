@@ -1,0 +1,6 @@
+interface:
+  display_name: "Council"
+  short_description: "Models from different providers answer one unbiased brief"
+  default_prompt: "Use $council to get independent answers to this from a council."
+policy:
+  allow_implicit_invocation: true
