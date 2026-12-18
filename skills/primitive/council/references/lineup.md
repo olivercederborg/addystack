@@ -6,9 +6,9 @@ Take the first of these that gives a lineup:
 
 1. **Models named in the ask.** They hold for this council only.
 2. **The configured lineup.**
-   - When `addy` (Addystack V2) is on the PATH, run `addy models council --all`. A JSON
-     list of models is the lineup. A usage line or an error means V2 keeps no council
-     lineup; go on.
+   - When `addy` (Addystack V2) is on the PATH, run `addy models design --all`: V2's
+     design roster is the council lineup. A JSON list of models is the lineup. A usage
+     line or an error means V2 has no roster to give; go on.
    - Otherwise, a line that starts with `Council members:` in the user's instructions:
      the project's `CLAUDE.md` or `AGENTS.md`, then the global `~/.claude/CLAUDE.md` or
      `~/.codex/AGENTS.md`, in this form:
@@ -19,9 +19,8 @@ Take the first of these that gives a lineup:
    tool's source instead and rebuild. For Addystack (its tool is
    `python3 <addystack skill folder>/bin/addystack`), that's the file `print-config`
    names under `instructions`; when it names none, add `global.md` as its CONFIG.md
-   says. Then run `build`, and check the built file has the line. Save it through
-   `addy` instead when `addy --help` lists a command that sets the council lineup. Say
-   where you saved it.
+   says. Then run `build`, and check the built file has the line. Say where you saved
+   it.
    When you run as a delegated task, ask the thread that started you, and leave saving
    to it.
 
