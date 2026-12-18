@@ -4,6 +4,9 @@ section holds), so the coordinator never patches it by hand. Every edit leaves t
 of the file byte for byte and replaces the file atomically.
 
   project.py DIR init --project P --coordinator LINK --checkout PATH --mode M --goal G --proof P
+  project.py DIR wake               print project.md for a routine wake, with the current priority,
+                                    omitting empty finished rows and redundant task IDs on finished rows.
+                                    Read standing-rules.md too
   project.py DIR decide TEXT        add `- <date> · TEXT` under Decisions
   project.py DIR learn TEXT         add `- <date> · TEXT` under Learnings
   project.py DIR worker SLUG [--thread T] [--pr B] [--state S] [--waits W] [--last L] [--issue I]
@@ -67,6 +70,7 @@ import html
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1541,6 +1545,63 @@ STATUS_ORDER = ["stuck", "waiting", "overdue", "unknown", "running", "queued", "
 EMPTY = ("", "—", "-")  # a cell that holds nothing
 
 
+def _wake(lines: list[str], path: Path) -> str:
+    """Keep free text verbatim. Even a finished worker can carry a restriction."""
+    full = "\n".join(lines)
+    sections = ("Goal", "Queue", "Decisions", "Workers", "Learnings", "Listening")
+    if any(lines.count(f"## {name}") != 1 for name in sections) or _parked(lines):
+        return full
+    try:
+        project_queue.read(lines)
+    except project_queue.QueueError:
+        return full
+
+    start, end = _section(lines, "Workers")
+    rows, odd = project_md.workers(lines, start, end)
+    table = [i for i in range(start + 1, end) if lines[i].startswith("|")]
+    if odd or len(table) < 2 or any(not lines[i].rstrip().endswith("|") for i in table):
+        return full
+    header = _cells(lines[table[0]])
+    divider = _cells(lines[table[1]])
+    columns = {"Worker", *COLUMNS.values()}
+    if (len(set(header)) != len(header) or set(header) not in (columns, columns - {"Issue"})
+            or len(divider) != len(header) or any(not re.fullmatch(r":?-+:?", cell) for cell in divider)
+            or any(not row["Worker"] or not row["State"] for row in rows)):
+        return full
+
+    # Phase cleanup accepts annotated states. A wake must keep those and all handoffs.
+    view = lines.copy()
+    omit = set()
+    duplicates = 0
+    for i, row in zip(table[2:], rows):
+        if (row["State"] not in ("done", "dropped") or not SLUG.fullmatch(row["Worker"])
+                or any(row.get(key, "") not in EMPTY for key in ("Branch or PR", "Waits on", "Issue"))):
+            continue
+        if row["Thread"] in EMPTY and row["Last side effect"] in EMPTY:
+            omit.add(i)
+            continue
+        # A delegated task can repeat the entire identifier already in its thread link.
+        link, _, task = row["Thread"].partition(" · task ")
+        thread = LINK.fullmatch(link[1:-1] if link.startswith("<") and link.endswith(">") else link)
+        if (thread and thread[2].startswith("thread:delegated-task:")
+                and task == thread[2].replace("thread:", "node:", 1) and lines[i].count(row["Thread"]) == 1):
+            view[i] = lines[i].replace(row["Thread"], link)
+            duplicates += 1
+
+    # Validate the section before shortening Workers. Even old decisions can carry a go or hold.
+    start, end = _section(lines, "Decisions")
+    in_entry = False
+    for line in lines[start + 1:end]:
+        if re.match(r"- \d{4}-\d\d-\d\d · \S", line):
+            in_entry = True
+        elif line.strip() and not (in_entry and line.startswith("  ")):
+            return full
+    search = f"rg -n -F -- TERM {shlex.quote(str(path.absolute()))}"
+    note = f"Omitted {len(omit)} finished worker row(s), {duplicates} duplicate task ID(s). Search: {search}\n"
+    short = note + "\n".join(line for i, line in enumerate(view) if i not in omit)
+    return short if len(short.encode()) < len(full.encode()) else full
+
+
 def _body(lines: list[str], name: str) -> list[str]:
     """The non-blank lines of `## name`, or [] when it has none or isn't there."""
     if f"## {name}" not in lines:
@@ -1768,6 +1829,7 @@ def main(argv: list[str]) -> int:
     init = commands.add_parser("init", allow_abbrev=False)
     for name in ("project", "coordinator", "checkout", "mode", "goal", "proof"):
         init.add_argument(f"--{name}", required=True)
+    commands.add_parser("wake")
     for name in ("decide", "learn"):
         commands.add_parser(name).add_argument("text")
     row = commands.add_parser("worker", allow_abbrev=False)
@@ -1889,6 +1951,16 @@ def main(argv: list[str]) -> int:
             print(path)
             return 0
         lines = path.read_text().split("\n")
+        if args.command == "wake":
+            try:
+                held = priority(args.dir.resolve().parent)
+            except ProjectError:
+                print("\n".join(lines), end="")
+                raise
+            if held:
+                print(held.line())
+            print(_wake(lines, path), end="")
+            return 0
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":

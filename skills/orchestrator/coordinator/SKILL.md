@@ -15,12 +15,14 @@ answer them, write `project.md`, and read what checks a claim (diffs, `gh pr vie
 PR edit goes to a worker or a subthread (step 3). Delegation follows
 [t3-delegation](references/t3-delegation.md).
 
-The project folder, `~/.local/state/orchestrate/<project>/`, holds `project.md` (see
-[project](references/project.md)) and `standing-rules.md`, which follows orchestrate's
-Standing rules convention. You are their only writer. When the user overrides a standing
-rule, rewrite that rule's line in place with their words, so the file holds one current
-rule. **Read both files first** on every wake and after any compaction, and write each
-change to `project.md` before the turn ends.
+In `~/.local/state/orchestrate/<project>/`, only you write [project.md](references/project.md)
+and orchestrate's `standing-rules.md`. Save changes each turn. Replace overridden
+rules in the user's words.
+
+**Read all rules first** every wake and after compaction. Read `project.md` fully
+on resume, compaction, broken rows or doubt. On routine wakes in context keep
+narrow reads if enough, else use `scripts/project.py <folder> wake`. Read old
+`rg` matches as whole entries. Page as needed.
 
 ## 1. Start or resume
 

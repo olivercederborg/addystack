@@ -875,6 +875,117 @@ Next id: 2
 """
 
 
+class Wake(Fixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.dir = self.dir / "sample's work"
+        self.project("init", "--project", "sample", "--coordinator", "<t3-thread://v2/e/c>", "--checkout", "/sample",
+                     "--mode", "draft", "--goal", "Audit", "--proof", "Report")
+        self.path = self.dir / "project.md"
+        self.project("queue", "add", "decide", "Approve #22?", "--from", "live <t3-thread://v2/e/w>", "--batch", "post")
+        self.project("listen", "Duty audit", "scheduled-task:check")
+        self.finished = "".join(f"| past{i} | — | — | done | — | — |\n" for i in range(7))
+        history = "- 2026-01-01 · earlier\n  detail\n  - nested\n"
+        self.source = self.text().replace("## Decisions\n", "## Decisions\n" + history).replace(
+            "## Learnings", self.finished +
+            "| live | <t3-thread://v2/e/w> · task t1 | #22 | waiting | approval | draft |\n"
+            "| held | — | — | done | hold for go | — |\n"
+            "| stale | — | #45 | done | — | — |\n"
+            "| other | — | — | unknown | — | last check failed |\n\n## Learnings")
+        self.path.write_text(self.source)
+
+    def test_wake_omits_empty_finished_rows_and_shows_how_to_find_them(self):
+        import shlex
+
+        before = {p: p.stat().st_mtime_ns for p in self.dir.iterdir()}
+        view = self.project("wake").stdout
+        self.assertIn("7 finished worker", view)
+        command = view.splitlines()[0].split("Search: ")[1]
+        self.assertEqual(shlex.split(command), ["rg", "-n", "-F", "--", "TERM", str(self.path)])
+        self.assertNotIn(self.finished, view)
+        self.assertIn(self.source.replace(self.finished, ""), view)
+        self.assertEqual(self.text(), self.source)
+        self.assertEqual({p: p.stat().st_mtime_ns for p in self.dir.iterdir()}, before)
+
+    def test_a_multibyte_lookup_path_cannot_make_the_view_larger(self):
+        self.dir = self.dir.rename(self.dir.with_name("界" * 80))
+        # The rows cost more characters but fewer bytes than the search notice.
+        history = "".join(f"| past{i} | - | - | done | - | - |\n" for i in range(9))
+        source = self.source.replace(self.finished, history)
+        (self.dir / "project.md").write_text(source)
+        self.assertEqual(self.project("wake").stdout, source)
+
+    def test_annotated_states_handoffs_notes_and_issues_survive(self):
+        for i, state in enumerate(("done (publish only after signoff)", "dropped: draft only",
+                                   "replaced by next", "absorbed into next", "replaced by x, await go",
+                                   "absorbed into y — keep local", "done-ish")):
+            self.project("worker", f"unit{i}", "--state", state)
+        self.project("worker", "report", "--state", "done", "--last", "Only the first batch is approved")
+        self.project("worker", "label (draft only)", "--state", "done")
+        self.project("worker", "ticket", "--state", "done", "--issue", "https://example.invalid/1")
+        self.project("worker", "past7", "--state", "dropped")
+        view = self.project("wake").stdout
+        for line in self.text().splitlines():
+            if not line.startswith("| past"):
+                self.assertIn(line, view)
+        self.assertIn("8 finished worker", view)
+
+    def test_only_repeated_task_ids_on_finished_rows_can_go(self):
+        task = " · task node:delegated-task:abc"
+        link = "<t3-thread://v2/e/thread:delegated-task:abc>"
+        for name, state, suffix in [("report", "done", task), ("open", "running", task),
+                                    ("held", "done (draft only)", task), ("other", "done", task + "2")]:
+            self.project("worker", name, "--state", state, "--thread", link + suffix, "--last", "Keep local")
+        self.project("worker", "manual", "--state", "done", "--thread", "<t3-thread://v2/e/thread:abc> · task node:abc")
+        self.project("worker", "quoted", "--state", "done", "--thread", link + task,
+                     "--last", f"Relaunch {link}{task} only after signoff")
+        view = self.project("wake").stdout
+        self.assertIn("1 duplicate task", view)
+        self.assertIn(self.text().replace(self.finished, "").replace(f"| report | {link}{task} |",
+                                                                     f"| report | {link} |"), view)
+
+    def test_an_older_answer_keeps_its_source_approval_and_hold(self):
+        self.project("queue", "done", "1", "--answer", "merge #22 when green\nhold #23 until Monday")
+        self.project("decide", "The go for #24 stands once green\nCode changes wait for a separate go.")
+        for n in range(10):
+            self.project("decide", f"newer {n}")
+        view = self.project("wake").stdout
+        self.assertIn("The go for #24 stands once green\n  Code changes wait for a separate go.", view)
+        self.assertNotIn(self.finished, view)
+        self.assertIn("live <t3-thread://v2/e/w> asked: Approve #22? (queue 1, decide) → "
+                      "merge #22 when green\n  hold #23 until Monday", view)
+        self.assertIn(self.text().replace(self.finished, ""), view)
+
+    def test_an_unclear_project_shows_even_old_history(self):
+        table = self.source.split("## Workers\n")[1].split("## Learnings")[0]
+        duplicate = table.replace("|\n", "| — |\n").replace("effect | — |", "effect | Thread |").replace(
+            "---| — |", "---|---|")
+        extra = duplicate.replace(" Thread |\n", " Approval |\n").replace(" — | — |\n", " — | draft only |\n")
+        for old, new in [("| waiting | approval |", "| waiting |"), ("| State |", "| Status |"),
+                         ("| waiting |", "|  |"), ("|---|\n\n| past", "| bad |\n\n| past"),
+                         (table, ""), (table, duplicate), (table, extra), ("| past0 |", "|  |"),
+                         ("|---|---|\n\n| past", "|---|\n\n| past"), ("- 2026-01-01 · earlier", "- undated note"),
+                         ("| past0 | — | — | done | — | — |", "| past0 | — | — | done | — | — | extra"),
+                         ("## Decisions\n-", "## Decisions\n  stray\n-"),
+                         ("  detail\n", "a loose note\n"), ("| 1 | decide |", "| ? | decide |"),
+                         ("## Listening", "## Workers"), ("## Goal", "## Missing"),
+                         ("Audit\nProof: Report", "Parked 2026-03-01: await restart")]:
+            with self.subTest(new=new):
+                source = self.source.replace(old, new)
+                self.assertNotEqual(source, self.source)
+                self.path.write_text(source)
+                self.assertEqual(self.project("wake").stdout, source)
+
+    def test_the_current_priority_survives_even_when_the_view_is_full(self):
+        self.path.write_text(self.source.replace(self.finished, "| a | — | — | done | — | — |\n"))
+        self.project("priority", "set", "Start with #22", "--match", "#22")
+        self.assertEqual(self.project("wake").stdout, self.project("priority", "show").stdout + self.text())
+        (self.dir.parent / "priority.md").write_text("- broken\n")
+        result = self.project("wake", code=1)
+        self.assertIn("priority.md", result.stderr)
+        self.assertEqual(result.stdout, self.text())
+
+
 class Status(unittest.TestCase):
     """status against the tick's fake `t3` and `gh` on PATH, which log every call they get."""
 
