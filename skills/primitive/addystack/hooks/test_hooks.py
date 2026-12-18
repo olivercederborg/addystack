@@ -2594,6 +2594,21 @@ class MergeGate(unittest.TestCase):
         self.git("push", "-q", "origin", "main")
         self.main = self.git("rev-parse", "HEAD").strip()
         subprocess.run(["git", "clone", "-q", origin, self.repo], check=True)
+        self.clone_of("github.com/o/r")
+
+    def clone_of(self, place):
+        """Points the gate's clone's origin at a path in it that reads as host/owner/repo, as
+        shell_dirs.same_repo reads one, linked to the real origin, so fetches still work."""
+        link = pathlib.Path(self.repo, place)
+        if not link.exists():
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.join(self.dir, "origin"))
+        exclude = pathlib.Path(self.repo, ".git", "info", "exclude")
+        top = place.split("/")[0] + "/"
+        if top not in exclude.read_text().split():
+            with exclude.open("a") as f:
+                f.write(f"\n{top}\n")
+        subprocess.run(["git", "-C", self.repo, "remote", "set-url", "origin", place], check=True)
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.writer, env=self.env, check=True,
@@ -2749,18 +2764,20 @@ class MergeGate(unittest.TestCase):
         self.addCleanup(shutil.rmtree, outside)
         self.assertIsNone(self.reason(f"cd {outside} && gh pr merge 12 -R o/r --squash"))
         self.assertIn("couldn't check the merge", self.reason(f"cd {outside} && gh pr merge 12 --squash"))  # no -R
-        self.scenario(clone="https://github.com/x/y")
+        self.clone_of("github.com/x/y")
         self.assertIn("this merge runs outside a checkout of o/r, so the gate can't read its verdicts: run it from "
                       "one, as `cd <checkout of o/r> && gh pr merge 12 -R o/r --squash`",
                       self.reason(f"cd {outside} && gh pr merge 12 -R o/r --squash"))
-        self.scenario()  # review of #102: o/r on another host isn't this clone's o/r
+        self.clone_of("github.com/o/r")  # review of #102: o/r on another host isn't this clone's o/r
         self.assertIn("this merge runs outside a checkout of o/r",
                       self.reason(f"cd {outside} && gh pr merge 12 -R ghe.example/o/r --squash"))
-        self.scenario(clone="https://ghe.example/o/r", host="ghe.example")  # a clone of it: its queries go there
+        self.clone_of("ghe.example/o/r")  # a clone of it: its queries go there
+        self.scenario(host="ghe.example")
         self.assertIsNone(self.reason(f"cd {outside} && gh pr merge 12 -R ghe.example/o/r --squash"))
         self.assertIn("couldn't check the merge", self.reason(f"cd {outside} && gh pr merge 12 -R o/r", cwd=outside))
         bare = os.path.join(outside, "bare.git")  # review of #102: git calls a bare repo no work tree
         subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
+        self.clone_of("github.com/o/r")
         self.scenario()
         self.assertIsNone(self.reason(f"cd {bare} && gh pr merge 12 -R o/r --squash"))
 
@@ -3578,9 +3595,9 @@ class MergeGate(unittest.TestCase):
         self.trust("gate")
         self.scenario(prs={12: None})
         self.verify(12)
-        for command in ["gh pr merge 12 -R o/r", "gh pr merge --repo=o/other 12", "gh pr merge -Ro/other 12",
-                        "gh pr merge 12 -sRo/other", "GH_REPO=o/other gh pr merge 12",
-                        "gh pr merge https://github.com/o/other/pull/12", "gh pr merge feature", "gh pr merge",
+        for command in ["gh pr merge 12 -R o/r", "gh pr merge --repo=o/r 12", "gh pr merge -Ro/r 12",
+                        "gh pr merge 12 -sRo/r", "gh pr merge https://github.com/o/r/pull/12", "gh pr merge feature",
+                        "gh pr merge",
                         "( cd . ) && gh pr merge 12",
                         "false || cd . && gh pr merge 12", "cd . | cat && gh pr merge 12", "cd . ; gh pr merge 12",
                         "cd . && cd . && gh pr merge 12", "pushd . && gh pr merge 12", "echo cd . && gh pr merge 12"]:
@@ -3588,6 +3605,18 @@ class MergeGate(unittest.TestCase):
                 self.assertIn("asks for the merge", self.reason(command))
         self.env["GH_REPO"] = "o/other"
         self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+        del self.env["GH_REPO"]
+        # Review r2: gh reads -Rx and --repo=x as -R x, so each names o/other, whose PR the
+        # checks here would never read: denied even with the go.
+        for command in ["gh pr merge 12 -R o/other", "gh pr merge --repo=o/other 12", "gh pr merge -Ro/other 12",
+                        "gh pr merge 12 -sRo/other", "gh pr merge https://github.com/o/other/pull/12"]:
+            with self.subTest(command=command):
+                self.assertIn("this merge runs outside a checkout of", self.reason(command, said=("merge it",)))
+        # Review r3: gh takes GH_REPO set in the command, which the gate doesn't follow.
+        for command in ["GH_REPO=o/other gh pr merge 12", "export GH_REPO=o/other; gh pr merge 12",
+                        "env GH_REPO=o/other gh pr merge 12", 'echo "${GH_REPO:=o/other}" && gh pr merge 12']:
+            with self.subTest(command=command):
+                self.assertIn("sets GH_REPO before its merge", self.reason(command, said=("merge it",)))
 
     def test_a_gate_repo_still_needs_a_fresh_done_and_passing_checks(self):
         self.trust("gate")
@@ -3611,7 +3640,7 @@ class MergeGate(unittest.TestCase):
                 self.trust(trust, remote)
                 self.assertIn("no CI on PRs", self.reason("gh pr merge 12"))
                 self.assertIsNone(self.reason("gh pr merge 12", said=("merge it",)))
-        self.trust("gate", "/origin$")  # this checkout's origin
+        self.trust("gate", "/o/r$")  # this checkout's origin
         self.assertIsNone(self.reason("gh pr merge 12"))
 
     def test_waits_for_ci_a_pr_its_workflows_run_for_or_cant_be_read(self):
@@ -3936,6 +3965,147 @@ class MergeGate(unittest.TestCase):
         scenario["repository"]["p12"]["stack"] = {"number": 30}
         pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
         self.assertIsNone(self.reason("gh stack merge 12 --yes"))
+
+class MergeGateT3(unittest.TestCase):
+    """merge-gate.py --t3 on T3 Code's pull_request_merge: the same checks as a Bash merge,
+    read from the tool's input, and the head T3 merges pinned to the one they read. It borrows
+    MergeGate's fixture, not its tests."""
+    HOOK = MergeGate.HOOK
+    setUp, git, pr, merge, verify, scenario, trust, clone_of = (
+        MergeGate.setUp, MergeGate.git, MergeGate.pr, MergeGate.merge, MergeGate.verify, MergeGate.scenario,
+        MergeGate.trust, MergeGate.clone_of)
+
+    def t3(self, said=(), **tool_input):
+        """The deny reason for a T3 merge of tool_input, repository o/r unless it names one
+        (None leaves it out), or None when it passes."""
+        tool_input = {key: value for key, value in {"repository": "o/r", **tool_input}.items() if value is not None}
+        payload = {"tool_name": "mcp__t3-code__pull_request_merge", "tool_input": tool_input, "cwd": self.repo}
+        if said:
+            payload["transcript_path"] = os.path.join(self.dir, "session.jsonl")
+            with open(payload["transcript_path"], "w") as transcript:
+                for entry in said:
+                    transcript.write(json.dumps(claude_said(entry) if isinstance(entry, str) else entry) + "\n")
+        out = subprocess.run([str(HOOKS / self.HOOK), "--t3"], input=json.dumps(payload), env=self.env,
+                             capture_output=True, text=True, check=True).stdout
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else None
+
+    def test_allows_a_green_verified_pr_at_the_head_the_gate_checked(self):
+        self.scenario()
+        self.verify(12)
+        head = self.pr(12)
+        for pinned in [head, head.upper()]:
+            with self.subTest(pinned=pinned):
+                self.assertIsNone(self.t3(number=12, expectedHeadSha=pinned, method="squash"))
+        # Review r3: T3 expands a prefix to whatever head then starts with it.
+        self.assertIn("the PR's full head SHA", self.t3(number=12, expectedHeadSha=head[:7]))
+        # auto: true is gh pr merge --auto, which the gate passes on the head it checks now.
+        self.assertIsNone(self.t3(number=12, expectedHeadSha=head, auto=True))
+
+    def test_runs_the_same_checks_as_a_bash_merge(self):
+        self.scenario(main="FAILURE", prs={12: "FAILURE"})
+        reason = self.t3(number=12, expectedHeadSha=self.pr(12))
+        for part in ["`main` is red", "#12 checks are failure", "#12 has no Done verdict"]:
+            self.assertIn(part, reason)
+
+    def test_another_head_than_the_one_checked_is_denied(self):
+        self.scenario()
+        self.verify(12)
+        self.assertIn(f"expectedHeadSha {self.main[:8]} isn't #12's head {self.pr(12)[:8]}",
+                      self.t3(number=12, expectedHeadSha=self.main))
+
+    def test_an_input_the_gate_cant_check_here_is_denied(self):
+        self.scenario()
+        self.verify(12)
+        head = self.pr(12)
+        cases = [({"number": 12, "expectedHeadSha": head, "environmentId": "buildbox"}, "names environmentId"),
+                 # Review r1: T3 merges the PR its thread links, which the gate can't read.
+                 ({"expectedHeadSha": head}, "names no number"),
+                 # Review r2: T3 then merges in its project's repo, which the gate can't tie to the checkout.
+                 ({"number": 12, "expectedHeadSha": head, "repository": None}, "names no repository"),
+                 # Review r1: T3 reads the lower layers' heads after the gate passes.
+                 ({"number": 12, "expectedHeadSha": head, "stack": True}, "with stack: true pins only the top PR's head"),
+                 ({"number": 12}, "needs expectedHeadSha"), ({"number": 12, "expectedHeadSha": "abc"}, "needs expectedHeadSha"),
+                 ({"number": 12, "expectedHeadSha": head, "deleteBranch": True}, "deleteBranch, which the gate doesn't know"),
+                 ({"number": "12", "expectedHeadSha": head}, "number isn't an integer"),
+                 ({"number": True, "expectedHeadSha": head}, "number isn't an integer"),
+                 ({"number": 12, "expectedHeadSha": head, "stack": "yes"}, "stack isn't true or false"),
+                 ({"number": 12, "expectedHeadSha": head, "repository": "o/r; rm -rf ~"}, "isn't [host/]owner/repo"),
+                 ({"number": 12, "expectedHeadSha": head, "method": "octopus"}, "method 'octopus' isn't one of")]
+        for tool_input, reason in cases:
+            with self.subTest(tool_input=tool_input):
+                self.assertIn(reason, self.t3(**tool_input))
+
+    def test_the_repo_a_merge_lands_in_must_be_the_checkouts_origin(self):
+        # Reviews r1 and r2: the policy, verdicts, and fetches the gate reads are the origin's,
+        # so a merge in another repo, by T3's repository, by -R in any form gh reads, or by
+        # gh's default here, is denied from here.
+        self.scenario()
+        self.verify(12)
+        head = self.pr(12)
+        self.assertIsNone(self.t3(number=12, expectedHeadSha=head))
+        self.clone_of("github.com/x/y")
+        for reason in [self.t3(number=12, expectedHeadSha=head), MergeGate.reason(self, "gh pr merge 12 -R o/r"),
+                       MergeGate.reason(self, "gh pr merge 12 -Ro/r"), MergeGate.reason(self, "gh pr merge 12 --repo=o/r")]:
+            self.assertIn("this merge runs outside a checkout of o/r", reason)
+        self.clone_of("github.com/o/r")
+        self.scenario(clone="https://github.com/x/y")  # gh's default here is another remote's repo
+        self.assertIn("gh's default repo here, but this checkout's origin is another repo",
+                      MergeGate.reason(self, "gh pr merge 12", said=("merge it",)))
+        self.assertIn("this merge runs outside a checkout", self.t3(number=12, repository="x/y", expectedHeadSha=head))
+        self.assertIsNone(self.t3(number=12, repository="o/r", expectedHeadSha=head))  # origin's, named
+
+    def test_a_gate_repo_merges_a_pr_t3_names_here_without_the_go(self):
+        self.trust("gate")
+        self.scenario(prs={12: None})
+        self.verify(12)
+        self.assertIsNone(self.t3(number=12, expectedHeadSha=self.pr(12)))
+
+    def test_a_slow_check_denies_before_the_hook_times_out(self):
+        # Review r3: two slow gh calls ran past the hook's 60 s, and Codex lets a timed-out hook through.
+        self.scenario()
+        self.verify(12)
+        head = self.pr(12)
+        slow = os.path.join(self.dir, "slow")
+        os.makedirs(slow)
+        pathlib.Path(slow, "gh").write_text("#!/bin/sh\nsleep 5\n")
+        os.chmod(os.path.join(slow, "gh"), 0o755)
+        self.env.update(PATH=f"{slow}:{self.env['PATH']}", MERGE_GATE_SECONDS="1")
+        started = time.monotonic()
+        self.assertIn("its checks didn't finish in 1 s", self.t3(number=12, expectedHeadSha=head))
+        self.assertLess(time.monotonic() - started, 4)
+
+    def test_a_t3_merge_outside_a_checkout_is_denied(self):
+        self.scenario(broken=True)
+        self.assertIn("couldn't check the merge", self.t3(number=12, expectedHeadSha=self.pr(12)))
+
+
+class MergeCall(unittest.TestCase):
+    def test_a_command_with_no_merge_is_none(self):
+        import merge_call
+        for command in ["git status", "echo 'gh pr merge 12'", "gh pr merge --help", "gh pr merge 12 --disable-auto"]:
+            with self.subTest(command=command):
+                self.assertIsNone(merge_call.from_command(command, "/"))
+
+    def test_a_bash_merge_reads_its_pr_repo_and_checkout(self):
+        import merge_call
+        found = merge_call.from_command("cd /tmp && gh pr merge 12 -R o/r --squash", "/")
+        self.assertEqual((found.kind, found.target, found.repo, found.cwd, found.bound, found.head),
+                         ("pr", "12", "o/r", "/tmp", False, None))
+        with self.assertRaises(merge_call.Refused):
+            merge_call.from_command("gh pr merge 12 && gh pr merge 13", "/")
+        # Review r2: gh reads -Rx and --repo=x as -R x.
+        for command in ["gh pr merge 12 -Ro/r", "gh pr merge --repo=o/r 12", "gh pr merge 12 -sRo/r",
+                        "gh pr merge --subject s -R x/y --repo o/r 12"]:
+            with self.subTest(command=command):
+                found = merge_call.from_command(command, "/")
+                self.assertEqual((found.target, found.repo), ("12", "o/r"))
+
+    def test_pins_only_the_full_sha(self):
+        import merge_call
+        head = "0123456789abcdef0123456789abcdef01234567"
+        self.assertEqual([merge_call.pins(pin, head) for pin in (head, head[:7], head[:39], head.upper(), "f" * 40)],
+                         [True, False, False, True, False])
+
 
 class MergeGo(unittest.TestCase):
     """merge_go.literal_go on real prompts: every prompt merge-gate denied for want of the

@@ -14,8 +14,8 @@ working folder, or the current one. Run:
 
 It prints the fields in force (`planning`, `trust`, `pushVia`, `issues`, `lenses`,
 `verifySkill`, `decisionsSection`, `review`), `matched` (the sources that set them, in
-order), and `explain`: each matched rule's `match` and `set`, plus `repoFile` and
-`unresolved` when they apply.
+order), `warnings`, such as a repo file key the kit ignored, and `explain`: each matched
+rule's `match` and `set`, plus `repoFile` and `unresolved` when they apply.
 
 Read `matched` this way:
 
@@ -23,7 +23,7 @@ Read `matched` this way:
 |---|---|
 | none | `policy.defaults` in the config, over the kit's defaults |
 | `user#<n>` | `policy.repos[<n>]` in the config, counting from 0 |
-| `repo-file` | the repo's own `.agents/addystack.jsonc`; each field takes the stricter of it and the config |
+| `repo-file` | the repo's own `.agents/addystack.jsonc`; `planning`, `trust`, and `pushVia` each take the stricter of it and the config, and its `verifySkill` wins |
 | `repo-file-invalid` | that file couldn't be read or isn't valid: every field is its strictest value |
 | `unresolved` | the lookup couldn't finish, as when the origin remote can't be read: every field is its strictest value |
 

@@ -13,6 +13,39 @@ you had.
   instructions now say to read and follow the repo's issue-tracker doc, such as
   `docs/agents/issue-tracker.md`, before creating an issue, starting to plan or build
   one, or closing one. Repos without such a doc are unaffected.
+- **merge-gate checks T3's merge tool too**: an agent in T3 Code could merge with
+  `pull_request_merge`, which no hook read, so an unverified PR merged without a check. It
+  now runs merge-gate's checks on the PR it names by number, and passes only when its
+  `expectedHeadSha` is the full head SHA the checks read. One with no number or no `repository`,
+  with `stack: true` (T3 reads the lower layers' heads after the gate passes), or naming
+  `environmentId`, another machine, is denied: merge a stack layer by layer from the
+  bottom, or with `gh stack merge`. Every merge, by `gh` or T3, now passes only when the
+  repo it lands in, the one it names (`-R` in any form gh reads, such as `-Rowner/repo` or
+  `--repo=owner/repo`, a PR's URL, or `repository`) or else gh's default there, is the
+  origin of the checkout it runs from, whose policy and verdicts the gate reads; one after
+  the command sets `GH_REPO` is denied, as is any merge whose checks take over 45 s, before
+  Codex's timeout would let it through. The new hook row comes
+  after every other hook, so Codex keeps trusting the ones before it, yours included; trust
+  the new one in Codex's `/hooks`, which `addystack doctor` names until you do.
+- **The merge gates can't be turned off by config, and doctor says when they can't run**:
+  `hooks.disable` no longer removes `merge-gate`, `verdict-stamp`, `ready-gate`, or
+  `push-gate`, the hooks that stop an unverified merge, ready, or push; `addystack doctor`
+  notes a disable it ignored. `git-identity` keeps your choice. Doctor now fails when
+  Claude Code's `~/.claude/settings.json` sets `disableAllHooks`, as it already did for
+  kit hooks Codex won't run, and warns when `claude` or `codex` is on PATH while `hosts`
+  turns it off, since an agent run there gets no gates. In Codex, which trusts a hook by
+  its place, a gate that comes back goes after the other hooks, so every hook Codex
+  trusts, yours included, keeps its place, and doctor notes that order instead of failing.
+- **A repo names its own verify skill, and a key it sets that the kit doesn't take no
+  longer throws out its file**: a repo's `.agents/addystack.jsonc` can set `verifySkill`,
+  such as `"verify-app"`, which wins over the user's for that repo, so verify-work's UI
+  evidence step drives every teammate's app with that skill and falls back to
+  `capture-ui-artifacts` only when it's `null`. A top-level key the kit doesn't take
+  there, such as one a later kit adds, is ignored and named in `warnings` from
+  `addystack policy`; before, the whole file was dropped and the checkout got the strictest
+  policy, its review App gone with it. A known key with a bad value still fails closed.
+  Kits from before this release still reject `verifySkill`, so a team updates every
+  machine before its repo file sets it.
 - **A coordinator forwards a review wake as a babysit run**: on a PR watch wake, the
   coordinator sent the PR's owner its own steps, such as "push your fixes, then re-run
   verify-work", and the owner followed them instead of loading babysit. On #209 that

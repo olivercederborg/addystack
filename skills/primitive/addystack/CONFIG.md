@@ -37,7 +37,11 @@ A repo can commit `.agents/addystack.jsonc` to make these stricter, never looser
 also name the GitHub App that reviews its ready PRs, such as
 `"review": { "app": "my-reviewer" }`, so every teammate's agents wait for that App's
 approval instead of a person's; your config's own `review`, when set, wins, and a
-`policy.repos` rule's `"review": null` turns the repo's App off. To see why an
+`policy.repos` rule's `"review": null` turns the repo's App off. It can name the skill
+that proves a change works in its app, such as `"verifySkill": "verify-app"`, which wins
+over yours for that repo, so every teammate's verify-work drives the app the same way. A
+key your kit doesn't take there is ignored, and `addystack policy` warns about it, so a
+repo can adopt a key a newer kit adds without breaking older ones. To see why an
 agent stopped, run `addystack policy --repo <checkout> --explain`.
 
 ## Check queue

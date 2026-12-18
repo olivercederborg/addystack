@@ -21,7 +21,15 @@ class Doctor(Home):
         return lines[index], fix
 
     def only_stubs_on_path(self):
-        self.env["PATH"] = os.pathsep.join([str(self.stubs), "/usr/bin", "/bin"])
+        """PATH holds the stubs and links to the system commands doctor runs, and nothing else:
+        a system folder such as /usr/bin can hold a real gh, claude, or codex a test hides."""
+        tools = self.home / "tools"
+        tools.mkdir(exist_ok=True)
+        for name in ("python3", "git", "zsh"):
+            found = shutil.which(name)
+            if found and not (tools / name).exists():
+                (tools / name).symlink_to(found)
+        self.env["PATH"] = os.pathsep.join([str(self.stubs), str(tools)])
 
 
 class Hosts(Doctor):
@@ -40,6 +48,13 @@ class Hosts(Doctor):
         self.only_stubs_on_path()
         self.write(self.config, '{ "hosts": { "codex": false } }')
         self.assertEqual(self.check("hosts"), ("ok    hosts: claude 1.2.3", None))
+
+    def test_a_disabled_host_on_path_is_a_warning(self):
+        # A machine may carry a CLI its user doesn't run agents in, so doctor still passes.
+        self.write(self.config, '{ "hosts": { "codex": false } }')
+        self.assertEqual(self.check("hosts"), (
+            "ok    hosts: claude 1.2.3; warning: codex is on PATH but hosts.codex is false, so an agent run in it "
+            "gets no merge gates; set it to true in ~/.config/addystack/addystack.jsonc if you use it", None))
 
 
 class SkillLinks(Doctor):
@@ -278,6 +293,24 @@ class Hooks(Doctor):
         self.cli("install")
         self.assertEqual(self.check("hooks"), ("ok    hooks: match the selection", None))
 
+    def test_disable_all_hooks_fails_until_removed(self):
+        self.cli("install")
+        settings = self.json(self.settings)
+        self.settings.write_text(json.dumps({**settings, "disableAllHooks": True}))
+        self.assertEqual(self.check("hooks"), (
+            "FAIL  hooks: claude: disableAllHooks is true in ~/.claude/settings.json, so no hook runs, the merge "
+            "gates included", "fix: remove disableAllHooks from ~/.claude/settings.json"))
+        self.settings.write_text(json.dumps({**settings, "disableAllHooks": False}))
+        self.assertEqual(self.check("hooks"), ("ok    hooks: match the selection", None))
+
+    def test_a_disable_of_a_locked_gate_is_a_note(self):
+        self.write(self.config, '{ "hooks": { "disable": ["merge-gate", "stack-gate"] } }')
+        self.cli("install")
+        self.assertEqual(self.check("hooks"), ("ok    hooks: match the selection; hooks.disable names merge-gate, "
+                                               "which can't be turned off, so it stays installed", None))
+        self.assertIn("merge-gate.py", json.dumps(self.json(self.settings)))
+        self.assertNotIn("stack-gate.py", json.dumps(self.json(self.settings)))
+
     def test_a_hook_removed_by_hand_fails(self):
         self.cli("install")
         settings = self.json(self.settings)
@@ -304,13 +337,14 @@ for line in sys.stdin:
         # so removing the entries above merge-gate and ready-gate passes both theirs.
         self.cli("install")
         source = str(self.codex_hooks.resolve())
-        [(merge, ready, push, stack)] = [[hook["command"] for group in groups for hook in group["hooks"]]
-                            for event, groups in self.json(self.codex_hooks)["hooks"].items()]
+        [(merge, ready, push, stack, t3_merge)] = [[hook["command"] for group in groups for hook in group["hooks"]]
+                                         for event, groups in self.json(self.codex_hooks)["hooks"].items()]
         kit = {"eventName": "preToolUse", "sourcePath": source}
         self.codex_lists([{**kit, "key": "0", "command": merge, "trustStatus": "modified", "enabled": True},
                           {**kit, "key": "1", "command": ready, "trustStatus": "trusted", "enabled": False},
                           {**kit, "key": "2", "command": push, "trustStatus": "trusted", "enabled": True},
                           {**kit, "key": "3", "command": stack, "trustStatus": "trusted", "enabled": True},
+                          {**kit, "key": "4", "command": t3_merge, "trustStatus": "trusted", "enabled": True},
                           # The user's own hook on a kit script, disabled, and an admin's: not the kit's entries.
                           {**kit, "key": "u", "command": merge, "trustStatus": "trusted", "enabled": False,
                            "sourcePath": str(self.home / ".codex/config.toml")},
@@ -329,7 +363,7 @@ for line in sys.stdin:
         line, fix = self.check("hooks")
         self.assertEqual([part.rsplit("/", 1)[-1] for part in line.removeprefix("FAIL  hooks: ").split("; ")],
                          ["merge-gate.py isn't loaded", "ready-gate.py isn't loaded", "push-gate.py isn't loaded",
-                          "stack-gate.py isn't loaded"])
+                          "stack-gate.py isn't loaded", "merge-gate.py --t3 isn't loaded"])
         self.assertEqual(fix, self.CODEX_FIX)
 
     CODEX_FIX = ("fix: trust and enable each in codex's /hooks; for one that isn't loaded, check "

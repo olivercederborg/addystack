@@ -183,7 +183,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "markdownDescription": "Hooks to remove from the preset, by id."
+          "markdownDescription": "Hooks to remove from the preset, by id. The gates that stop an unverified merge, ready, or push (`merge-gate`, `verdict-stamp`, `ready-gate`, `push-gate`) are locked: they stay installed, and `addystack doctor` notes the disable it ignored."
         }
       }
     },
@@ -446,7 +446,7 @@
       "type": "object",
       "additionalProperties": false,
       "default": {},
-      "markdownDescription": "A repo's own `.agents/addystack.jsonc`, committed at its top level. Its `planning`, `trust`, and `pushVia` can only make the policy stricter: each takes the stricter of this value and the user's, so a cloned repo can't loosen what a user's config enforces. Its `review` applies when the user's config sets none.",
+      "markdownDescription": "A repo's own `.agents/addystack.jsonc`, committed at its top level. Its `planning`, `trust`, and `pushVia` can only make the policy stricter: each takes the stricter of this value and the user's, so a cloned repo can't loosen what a user's config enforces. Its `review` applies when the user's config sets none, and its `verifySkill` wins over the user's. A key this kit doesn't know is ignored, with a warning, so the rest of the file still applies.",
       "properties": {
         "$schema": {
           "type": "string",
@@ -456,7 +456,13 @@
         "planning": { "$ref": "#/definitions/planning" },
         "trust": { "$ref": "#/definitions/trust" },
         "pushVia": { "$ref": "#/definitions/pushVia" },
-        "review": { "$ref": "#/definitions/review" }
+        "review": { "$ref": "#/definitions/review" },
+        "verifySkill": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$(?!\\n)",
+          "default": null,
+          "markdownDescription": "The skill that proves a change works in this repo's running app, such as `verify-app`, for every teammate: it wins over the user's `verifySkill`, and `null` turns the user's off here. A skill's name: letters, digits, `.`, `_`, `:`, and `-`."
+        }
       }
     },
     "rule": {

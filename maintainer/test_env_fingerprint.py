@@ -374,8 +374,9 @@ class Fingerprint(unittest.TestCase):
         _, report = self.home.json("--lock", lock)
         drift = report["sections"]["hooks"]["drift"]
         self.assertTrue(any(line.startswith("hooks: codex installed ") for line in drift), drift)
-        # The kit's test_render_hooks checks what the order line says.
-        self.assertTrue(any(line.startswith("codex: PreToolUse runs ") for line in drift), drift)
+        # Codex order is only a doctor note, since an install keeps each Codex hook where
+        # Codex trusts it; the lock's hash still catches it (test_render_hooks covers both).
+        self.assertFalse(any(line.startswith("codex: PreToolUse runs ") for line in drift), drift)
 
     def test_invalid_lock_exits_2(self):
         for change in (lambda lock: lock.update(version=99), lambda lock: lock["cli"]["codex"].update(match="any"),

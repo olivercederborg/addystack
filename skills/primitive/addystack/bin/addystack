@@ -473,17 +473,19 @@ def _repo_file(repo: str, matched: List[str]) -> Optional[Dict[str, object]]:
         return None
     path = Path(top) / resolved.REPO_FILE
     try:
-        return {"path": str(path), "set": config.load_repo_policy(path),
+        repo = config.load_repo_policy(path)
+        return {"path": str(path), "set": repo.fields,
+                **({"ignored": list(repo.unknown)} if repo.unknown else {}),
                 "note": "planning, trust, and pushVia each take the stricter of this value and your config's; "
-                        "review applies when your config sets none"}
+                        "review applies when your config sets none; verifySkill wins over your config's"}
     except config.Invalid as invalid:
         return {"path": str(path), "issues": [f"{issue.path}: {issue.message}" for issue in invalid.issues]}
 
 
 def policy(args: argparse.Namespace) -> int:
-    """Prints resolved.policy(--repo) as one JSON object; --explain adds each rule
-    that matched and the fields it set, and the repo's own policy file when policy()
-    read one."""
+    """Prints resolved.policy(--repo) as one JSON object, and each of its warnings on stderr
+    too; --explain adds each rule that matched and the fields it set, and the repo's own
+    policy file when policy() read one, with the keys it ignored."""
     out = dataclasses.asdict(resolved.policy(args.repo))
     state = resolved.STATE.expanduser()
     if args.explain:
@@ -504,6 +506,8 @@ def policy(args: argparse.Namespace) -> int:
                                             "the command runs inside .git: the strictest value of each field")
     if not state.is_file():
         print(f"addystack: {state} is missing, so this is the kit's defaults; run addystack build", file=sys.stderr)
+    for warning in out["warnings"]:
+        print(f"addystack: {warning}", file=sys.stderr)
     print(json.dumps(out))
     return 0
 

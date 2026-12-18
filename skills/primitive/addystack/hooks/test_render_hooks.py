@@ -115,15 +115,16 @@ class Render(unittest.TestCase):
         self.assertEqual([g["matcher"] for g in hooks["PreToolUse"]], ["Bash", "Write", "Bash"])
 
     def test_codex_hooks_keep_their_trusted_order(self):
-        """Codex trusts a hook by its position, so moving one untrusts it on every machine."""
+        """Codex trusts a hook by its position, and a fresh install renders manifest order,
+        so moving one would put it elsewhere on a new machine than on the others."""
         hooks = render_hooks.render("codex", "darwin")
         names = {event: [pathlib.PurePath(c.split()[0]).name for c in commands({event: groups})]
                  for event, groups in hooks.items()}
         # A new hook goes after the trusted ones, so their positions hold.
         self.assertEqual(names["PreToolUse"], ["merge-gate.py", "ready-gate.py", "push-gate.py",
                                                "agent-memory-guard-notice.py", "named-links-check.py",
-                                               "stack-gate.py"])
-        self.assertEqual([len(groups) for groups in hooks.values()], [1, 3, 1])
+                                               "stack-gate.py", "merge-gate.py"])
+        self.assertEqual([len(groups) for groups in hooks.values()], [1, 4, 1])
 
     def cli(self, *args):
         return subprocess.run([sys.executable, str(HOOKS / "render_hooks.py"), *args],
@@ -183,13 +184,27 @@ class ParityProfiles(unittest.TestCase):
         self.assertEqual(hook_parity.drift("claude", profile="sandbox"),
                          [f"claude: missing PreToolUse {filled('{{kit}}/hooks/ready-gate.py')}"])
 
-    def test_a_reordered_hook_is_drift(self):
+    def test_a_reordered_hook_is_drift_on_claude(self):
+        home = RenderedHome(self, "darwin")
+        hooks = render_hooks.render("claude", "darwin")
+        start = hooks["SessionStart"][0]["hooks"]
+        start[0], start[1] = start[1], start[0]
+        home.write("claude", hooks)
+        self.assertEqual(hook_parity.drift("claude", profile="darwin"), [
+            "claude: SessionStart runs reply-shape-context.py, skills-checkout-check.py, reply-shape-context.py --rules; "
+            "manifest order is skills-checkout-check.py, reply-shape-context.py, reply-shape-context.py --rules"])
+
+    def test_a_reordered_hook_on_codex_is_only_an_order_note(self):
+        # Kit owner's review of #225: an install keeps each Codex hook where Codex trusts it,
+        # so a hook turned on later runs after the others, and doctor can't fail on that.
         home = RenderedHome(self, "darwin")
         hooks = render_hooks.render("codex", "darwin")
         start = hooks["SessionStart"][0]["hooks"]
         start[1], start[2] = start[2], start[1]
         home.write("codex", hooks)
-        self.assertEqual(hook_parity.drift("codex", profile="darwin"), [
+        self.assertEqual(hook_parity.drift("codex", profile="darwin"), [])
+        self.assertEqual(hookset._order(json.loads(hook_parity.MANIFEST.read_text()), hook_parity.resolved_config(),
+                                        "codex", home.path("codex"), host="darwin"), [
             "codex: SessionStart runs reply-shape-context.py, skills-checkout-check.py, reply-shape-context.py --rules; "
             "manifest order is reply-shape-context.py, reply-shape-context.py --rules, skills-checkout-check.py"])
 

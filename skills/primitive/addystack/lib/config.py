@@ -10,8 +10,9 @@ The kit ships no team presets, so a config has no `extends`, and skills install 
 skills add`, so it has no `skills`: validate() reports a config that still has either, with
 what to do instead. A team's rules are `policy.repos` rules in the
 user's config; the repo's own `.agents/addystack.jsonc` holds only `planning`, `trust`,
-and `pushVia`, which it can only make stricter, and `review`, which applies when the
-user's config sets none. Objects deep-merge, a later scalar wins, and arrays replace, except that `policy.repos` concatenates in layer order,
+and `pushVia`, which it can only make stricter, `review`, which applies when the
+user's config sets none, and `verifySkill`, which wins over the user's. A key it doesn't
+know there is ignored, with a warning, and the rest of the file still applies. Objects deep-merge, a later scalar wins, and arrays replace, except that `policy.repos` concatenates in layer order,
 the hooks `enable`/`disable` lists apply as set operations in layer order,
 `judgment.principles.exclude` lists are combined, and each `roles` or `reviewers` target a
 layer sets replaces the earlier one whole. Each relative path (`replies.rules`,
@@ -576,17 +577,32 @@ def merge(layers: List[Layer], kit: Path) -> Resolved:
 REPO_FIELDS = ("planning", "trust", "pushVia")
 
 
-def load_repo_policy(path: Path) -> Dict[str, Any]:
+@dataclass(frozen=True)
+class RepoPolicy:
+    """A repo policy file's keys this kit knows, checked, and the top-level keys it
+    doesn't, in file order, which it ignores."""
+    fields: Dict[str, Any]
+    unknown: Tuple[str, ...]
+
+
+def load_repo_policy(path: Path) -> RepoPolicy:
     """A repo's `.agents/addystack.jsonc`, parsed and checked against schema/v1.json's
-    `repoPolicy`: only REPO_FIELDS and `review`. Raises Invalid with every
-    issue, the file's path included, when it can't be read, isn't JSONC, or fails the
-    schema."""
+    `repoPolicy`. Its known keys are that definition's properties: REPO_FIELDS, `review`,
+    and `verifySkill`. A top-level key it doesn't list is set aside in `unknown` and
+    ignored, so a key a later kit adds doesn't throw out the rest of the file on this one.
+    Raises Invalid with every issue, the file's path included, when it can't be read, isn't
+    a JSONC object, or a known key's value fails the schema."""
     data = _parse(path, _read_repo_file(path))
     schema = _schema()
-    issues = list(_check(data, schema["definitions"]["repoPolicy"], [], schema))
+    node = schema["definitions"]["repoPolicy"]
+    known = node["properties"]
+    unknown = tuple(key for key in data if key not in known) if isinstance(data, dict) else ()
+    if unknown:
+        data = {key: value for key, value in data.items() if key in known}
+    issues = list(_check(data, node, [], schema))
     if issues:
         raise Invalid([Issue(issue.path, f"{issue.message} (in {path})") for issue in issues])
-    return {key: data[key] for key in (*REPO_FIELDS, "review") if key in data}
+    return RepoPolicy(fields={key: value for key, value in data.items() if key != "$schema"}, unknown=unknown)
 
 
 # A repo policy is a few lines; anything longer isn't one.
