@@ -12,7 +12,8 @@ the page.
 2. Show the page with `html_render`, passing the printed page, exactly as printed, as
    `html`, and a `height` near 500 for the map or 300 + 160 per open card. T3 fits the frame to the
    page. Never pass a path: T3 takes one only from a full-access thread.
-3. End the reply on the queue's top item as step 5 says, or on the missing queue for a
+3. With a scheduled task under Listening, run [duties](duties.md)' Missed checks.
+4. End the reply on the queue's top item as step 5 says, or on the missing queue for a
    project from before the queue.
 
 In the personal beta, both routes map recorded work from `project.md`. Each line

@@ -1,11 +1,12 @@
 # Duties
 
-Read when the user starts, changes, or stops a recurring check, such as "check bug
-reports every hour", "watch production for a week after the cutover", or "daily
-security review", and on each duty tick or probe result. A duty is a scheduled,
-read-only probe of one source. Its new findings become units. It runs through phase
-ends and while the project is parked, and ends at the first tick past its `until` or
-on the user's word.
+Read for Missed checks, each duty tick or probe result, and when the user starts,
+changes, or stops a recurring check like "check bug reports every hour", "watch
+production for a week after the cutover", or "daily security review".
+
+A duty is a scheduled, read-only probe of one source. Its new findings become units.
+It runs through phase ends and while the project is parked, and ends at the first
+tick past its `until` or on the user's word.
 
 ## Start a duty
 
@@ -66,11 +67,29 @@ Listening holds its `Duty <name>` line with a `last` time.
 4. **Check the end**: when this successful probe's window reached the end date, or the
    condition holds, end the duty (below).
 
-A tick with nothing new posts nothing, and its reply is quiet: the turn block alone
-(step 5).
+Run Missed checks (below) too. A tick with nothing new and no line from them posts
+nothing, and its reply is quiet: the turn block alone (step 5).
 
 **Done when:** the line's `last` time is the successful probe's window end, and every
 new finding is in `duties/<name>.md` and is a Workers row, a Follow-up, or a queued card.
+
+## Missed checks
+
+When Listening names a scheduled task, check on project resume (step 1), each duty
+tick, or a status request. Run once per turn even if a duty tick resumes the project.
+Skip other wakes.
+
+1. Read each task with `list_scheduled_tasks`, once per T3 project they live in, and pipe
+   the results to `scripts/project.py <folder> schedules --once`. For status, even on
+   resume, omit `--once` so the check writes nothing.
+2. Name each line it prints in the reply: **missed** with the last good window, the gap,
+   and the next run; **paused** as its line records; **unknown** for a task that's off
+   with no recorded pause, or that T3 didn't return; **back on** after either;
+   **recovered** once a duty's `last` reaches the missed due time and T3 no longer reports
+   failure. Only successful probes move `last`. Leave pauses to the user. Start no rerun
+   or timer.
+
+**Done when:** each printed line is in the reply.
 
 ## End a duty
 

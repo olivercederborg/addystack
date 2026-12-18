@@ -40,6 +40,11 @@ of the file byte for byte and replaces the file atomically.
   project.py DIR tick [--send]      print what changed since the last tick that T3 doesn't
                                     report; --send messages it to the coordinator's thread
                                     and saves DIR/tick.json, while Heartbeat is `tick`
+  project.py DIR schedules [--once] print each scheduled check Listening names that missed,
+                                    is paused, can't be read, or recovered, from
+                                    list_scheduled_tasks' JSON on standard input; --once prints
+                                    only what changed since its last --once and saves
+                                    DIR/schedules.json
   project.py DIR priority set WORDS --match TERM [TERM...] [--until WHEN]
                                     write the user's priority, in their words, for every
                                     project on this machine: items and queued units a TERM
@@ -1727,6 +1732,161 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+SCHEDULED = re.compile(r"scheduled-task:[^\s·,;()<>`]+")  # a T3 scheduled task's id
+CURSOR = re.compile(r"\blast (\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?)")  # a duty line's last good window end
+PAUSED = re.compile(r"\bpaused \d{4}-\d\d-\d\d")  # the pause a Listening line records: `paused <date>: <reason>`
+DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")  # T3's weekdays, 0 for Sunday
+
+
+def _cadence(schedule: dict) -> str:
+    """A schedule in words."""
+    if schedule.get("type") == "interval" and isinstance(schedule.get("everyMs"), (int, float)):
+        return f"every {_span(schedule['everyMs'] / 1000)}"
+    if schedule.get("type") == "fixed_time":
+        days = sorted(set(schedule.get("weekdays") or []))
+        return f"{'/'.join(DAYS[d % 7] for d in days) or 'daily'} {schedule.get('timeOfDay', '?')}"
+    return str(schedule.get("type", "unknown schedule"))
+
+
+def _span(seconds: float) -> str:
+    hours = seconds / 3600
+    return f"{round(seconds / 60)} min" if hours < 1 else f"{round(hours)} h" if hours < 48 else f"{round(hours / 24)} d"
+
+
+def _due(task: dict, now: float) -> list[float]:
+    """The two latest times at or before now that T3 runs the task at, newest first, as T3's
+    Schedule.ts counts them: an interval back from its next run, a fixed time in this
+    machine's zone on its weekdays (0 for Sunday). Empty for a one-time or webhook task."""
+    schedule = task.get("schedule") or {}
+    if schedule.get("type") == "interval" and isinstance(schedule.get("everyMs"), (int, float)):
+        every, at = max(schedule["everyMs"] / 1000, 60), _utc(task.get("nextRunAt") or "")
+        if at is None:
+            return []
+        while at > now:
+            at -= every
+        return [at, at - every]
+    clock = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(schedule.get("timeOfDay", "")).strip())
+    if schedule.get("type") != "fixed_time" or not clock:
+        return []
+    days, today, found = set(schedule.get("weekdays") or []), datetime.fromtimestamp(now).date(), []
+    for back in range(15):
+        day = today - timedelta(days=back)
+        at = datetime(day.year, day.month, day.day, int(clock.group(1)), int(clock.group(2))).timestamp()
+        if at <= now and (not days or day.isoweekday() % 7 in days):
+            found.append(at)
+    return found[:2]
+
+
+def _utc(stamp: str) -> float | None:
+    """Seconds since the epoch for an ISO time, read as UTC when it names no offset."""
+    try:
+        moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def schedules(lines: list[str], tasks: list[dict], seen: dict, now: float, once: bool = False) -> tuple[list[str], dict]:
+    """Each scheduled check Listening names, against list_scheduled_tasks' tasks, as the
+    lines worth showing and the outages to save; with once, only an outage whose kind `seen`
+    doesn't hold, and a recovery. A check is missed when its task's last run failed, or, on
+    a `Duty` line whose task has run, when its `last` time is older than the run before T3's
+    latest by a quarter of a period, since a probe that fails leaves that time where it was
+    and T3 keeps only a task's latest run; paused when its task is off and its line records
+    `paused <date>`; unknown when its task is off with no recorded pause, unless it was a
+    one-time task that ran, or isn't in tasks. A duty recovers when its last good window
+    covers the missed due time. A non-duty task recovers on success. A task on again after
+    a pause or an unknown is back on, dated then. T3 keeps its status from before, so only
+    a run since, which moves its next run time, or for a duty a missed run after that date,
+    counts. A non-duty miss overwritten before any read stays unseen."""
+    start, end = _section(lines, "Listening")
+    by_id = {task.get("scheduledTaskId"): task for task in tasks if isinstance(task, dict)}
+    found, states = [], {}
+    for line in lines[start + 1:end]:
+        key, _, value = line.removeprefix("- ").partition(":")
+        ident = SCHEDULED.search(value)
+        if not line.startswith("- ") or not ident or value.strip().lower().startswith("none"):
+            continue
+        ident, key = ident.group(0), key.strip()
+        task, before = by_id.get(ident), seen.get(ident) if isinstance(seen.get(ident), dict) else {}
+        duty = key.startswith("Duty ")
+        cursor = CURSOR.search(value) if duty else None
+        last = _utc(cursor.group(1)) if cursor else None
+        words = _cadence((task or {}).get("schedule") or {})
+        missed = None
+        if task is None:
+            kind, text = "unknown:gone", ("unknown: list_scheduled_tasks didn't return its task; read it with its "
+                                          "projectId, or it was deleted")
+        elif not task.get("enabled") and not ((task.get("schedule") or {}).get("type") == "once"
+                                              and task.get("lastRunStatus") == "succeeded"):  # one that ran is done
+            kind, text = (("paused", "paused, as its line records") if PAUSED.search(value.replace(ident, "")) else
+                          ("unknown:off", "unknown: its task is off, and its line records no pause"))
+        else:
+            status, due, kept = task.get("lastRunStatus"), _due(task, now), before.get("kind")
+            later = f"next run {task.get('nextRunAt') or 'none'}"
+            if kept in ("paused", "unknown:off", "unknown:gone"):  # on again: named once, dated now
+                states[ident] = {"kind": "back on", "since": now, "next": task.get("nextRunAt")}
+                found.append(f"{key}: back on, {words} · {later}")
+                continue
+            back = kept == "back on"
+            # T3 keeps a task's status through a pause, so only a run since, which moves nextRunAt as it
+            # finishes, says anything; a run in progress leaves it, so the task stays back on meanwhile.
+            ran = not back or task.get("nextRunAt") != before.get("next")
+            failed = status == "failed" and ran
+            gap = due[1] - (due[0] - due[1]) / 4 if len(due) == 2 else None
+            stale = (duty and gap is not None and status != "never" and (last is None or last < gap)
+                     and not (back and gap <= before.get("since", 0)))
+            if back and not (failed or stale):
+                waiting = (last is None or last <= before.get("since", 0)) if duty else not ran
+                if waiting:
+                    states[ident] = before
+                    if not once:
+                        found.append(f"{key}: back on, {words} · "
+                                     + ("waiting for a probe to move `last`" if duty else later))
+                continue
+            if duty:
+                # The latest probe may still be out. A stale cursor suggests a miss at the
+                # previous due time. A failure belongs to that run too until nextRunAt moves.
+                missed = before.get("due")
+                if due and (failed or stale):
+                    next_run = _utc(task.get("nextRunAt") or "")
+                    at = due[0] if failed and (next_run is None or next_run > now) else due[1]
+                    missed = at if missed is None else max(missed, at)
+                elif failed and missed is None:
+                    missed = now  # no due time to infer
+                pending = missed is not None and (last is None or last < missed)
+            else:
+                pending = kept == "missed" and status != "succeeded"
+            if not (failed or stale or pending):
+                if before:
+                    found.append(f"{key}: recovered, {words}" + (f", covered through {cursor.group(1)}" if cursor
+                                                                  else ", its last run succeeded"))
+                continue
+            covered = (f"covered through {cursor.group(1)}, {_span(now - last)} uncovered" if last is not None
+                       else "no good window recorded" if duty else "last good run unknown")
+            why = ("last run failed" if failed else "its probe hasn't covered the missed run" if duty
+                   else "waiting for a run to succeed")
+            kind, text = "missed", f"missed, {words} · {covered} · {why} · {later}"
+        states[ident] = {"kind": kind}
+        if missed is not None:
+            states[ident]["due"] = missed
+        if not (once and before.get("kind") == kind):
+            found.append(f"{key}: {text}")
+    return found, states
+
+
+def _tasks(text: str) -> list[dict]:
+    """The tasks in one or more list_scheduled_tasks results, as JSON objects or lists one after
+    another, or a list of tasks."""
+    decoder, tasks, at = json.JSONDecoder(), [], 0
+    while at < len(text.rstrip()):
+        while text[at].isspace():
+            at += 1
+        value, at = decoder.raw_decode(text, at)
+        tasks += value.get("tasks", []) if isinstance(value, dict) else value if isinstance(value, list) else []
+    return tasks
+
+
 def _state(store: Path) -> dict:
     """What tick.json holds, or {} when it's missing or isn't a JSON object. Raises OSError
     when it's there but can't be read, so a tick never saves over it."""
@@ -1831,6 +1991,7 @@ def main(argv: list[str]) -> int:
     starting.add_argument("--goal", required=True)
     starting.add_argument("--proof", required=True)
     commands.add_parser("tick", allow_abbrev=False).add_argument("--send", action="store_true")
+    commands.add_parser("schedules", allow_abbrev=False).add_argument("--once", action="store_true")
     ranking = commands.add_parser("priority", allow_abbrev=False).add_subparsers(dest="action", required=True)
     setting = ranking.add_parser("set", allow_abbrev=False)
     setting.add_argument("words")
@@ -1925,6 +2086,20 @@ def main(argv: list[str]) -> int:
         lines = path.read_text().split("\n")
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
+        if args.command == "schedules":
+            try:
+                text = sys.stdin.read()
+                if not text.strip():
+                    raise ValueError("standard input is empty")
+                tasks = _tasks(text)
+            except (ValueError, IndexError) as error:
+                raise ProjectError(f"schedules reads list_scheduled_tasks' JSON on standard input: {error}")
+            store = args.dir / "schedules.json"
+            found, states = schedules(lines, tasks, _state(store), time.time(), once=args.once)
+            print("".join(f"{text}\n" for text in found), end="", flush=True)
+            if args.once:  # saved after the lines are out, so a lost print names them again
+                _write(store, json.dumps(states, indent=1) + "\n")
+            return 0
         if args.command == "status":
             beta = _beta()
             inline = beta and args.html

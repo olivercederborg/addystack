@@ -24,10 +24,10 @@ change to `project.md` before the turn ends.
 
 ## 1. Start or resume
 
-- **Resume**: when this thread's title is `◆ <project>`, even behind a status emoji an
-  older run put in front, or the folder already exists, read `project.md` and pick up
-  from its Workers table. A parked project wakes on the user's message, as
-  [phases](references/phases.md) says.
+- **Resume** from Workers in `project.md` if the title is `◆ <project>` (skip a leading
+  status emoji) or the folder exists. If Listening names a scheduled task, run
+  [Missed checks](references/duties.md#missed-checks). A user message wakes a
+  [parked project](references/phases.md).
 - **Start**: on the machine [across machines](references/across-machines.md) picks,
   keep the launch model for a new thread. In an existing chat, follow
   [Roles](references/t3-delegation.md#roles) on the same instance. Pin this thread
