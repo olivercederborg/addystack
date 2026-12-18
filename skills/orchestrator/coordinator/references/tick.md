@@ -52,6 +52,8 @@ status page dates its card by the oldest); a failed send leaves it unchanged, so
 sends again. A thread or PR it can't read is named on stderr, in the timer's log, with the time
 and the CLI's reason. A copy of a project whose coordinator is on another machine's
 environment is skipped: T3 here can't read that thread, and that machine's timer ticks it.
+So is a copy whose send T3 refused because the thread moved: `tick.json` records the move,
+and the copy stays quiet until its Coordinator line links another thread.
 
 ## Install
 

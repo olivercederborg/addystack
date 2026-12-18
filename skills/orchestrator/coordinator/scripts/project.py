@@ -737,6 +737,10 @@ REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 STALL = {"running": 3600, "waiting": 1800}
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the orchestrate folder by scripts/tick.sh on each run
+# T3's refusal once a move landed, as `t3 thread send` words it: "Unable to send to thread <id>:
+# This thread moved to <machine>. Continue it there." A proposed, declined, or failed move
+# leaves sends working, and `t3 thread show` names no move.
+MOVED = re.compile(r"This thread moved to (.+?)\. Continue it there\.")
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
 TIME = r"(?:\d{4}-\d\d-\d\d(?:[ T]\d{1,2}:\d\d(?::\d\d)?)?|\d{1,2}:\d\d(?::\d\d)?)Z?(?:\s*UTC)?"
 TIME_NOTE = re.compile(rf"(?:[·—–,]\s*)?(?:\(\s*since\b[^()]*\)|\(\s*{TIME}\s*\)|(?:since\s+)?{TIME})", re.I)  # when a wait started
@@ -1139,16 +1143,18 @@ def snapshot(folder: Path) -> dict:
              | {folder, state: "unknown", error: str, asOf: {project: mtime | None, tick: mtime | None}}
 
     phase is parked by _parked, closed only once `## Result` is written and no row is live,
-    and unknown otherwise when the Goal can't be read. tickOn: Heartbeat is `tick` and the
-    coordinator's link names this machine."""
+    and unknown otherwise when the Goal can't be read. tickOn: Heartbeat is `tick`, the
+    coordinator's link names this machine, and the tick hasn't found that thread moved."""
     as_of = {"project": _mtime(folder / "project.md"), "tick": _mtime(folder / "tick.json")}
     try:
         lines = (folder / "project.md").read_text().split("\n")
         data = status_data(lines, live=False, line=_held(folder))  # queue show's order
+        lead = LINK.search(_header(lines, "Coordinator"))
         try:
             threads, prs, prs_at = _seen(folder / "tick.json")
+            moved = _moved(_state(folder / "tick.json"), lead)
         except (OSError, ValueError):  # the project still shows, with no tick data
-            (threads, prs, prs_at), as_of["tick"] = ({}, {}, {}), None
+            (threads, prs, prs_at, moved), as_of["tick"] = ({}, {}, {}, None), None
         # When the tick last read each state shown: one it kept from an earlier look, as it
         # does for a failed read or a PR while the coordinator runs, keeps that look's time.
         # A look from before the tick kept times is undated, and so is one the tick should
@@ -1176,9 +1182,8 @@ def snapshot(folder: Path) -> dict:
         read = [at if isinstance(at, (int, float)) and not isinstance(at, bool) else None for at in read]
         if read:
             as_of["tick"] = None if None in read else min(read)
-        lead = LINK.search(_header(lines, "Coordinator"))
         ticking = ("## Listening" in lines and _listened(lines, "Heartbeat") == "tick" and lead is not None
-                   and lead.group(1) == here)
+                   and lead.group(1) == here and not moved)
         return {"folder": folder.name, "state": "ok", "data": data, "phase": _phase(lines, data), "asOf": as_of,
                 "tickOn": ticking}
     except Exception as error:  # whatever a file holds, the page gets a card that says so
@@ -1722,6 +1727,25 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _state(store: Path) -> dict:
+    """What tick.json holds, or {} when it's missing or isn't a JSON object. Raises OSError
+    when it's there but can't be read, so a tick never saves over it."""
+    try:
+        state = json.loads(store.read_text())
+    except (FileNotFoundError, ValueError):
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def _moved(state: dict, lead: re.Match | None) -> str | None:
+    """The machine the coordinator's thread moved to, when T3 refused the tick's send to the
+    thread the Coordinator line still links; None once the line links another thread."""
+    moved = state.get("moved")
+    if isinstance(moved, dict) and lead and moved.get("thread") == lead.group(2):
+        return str(moved.get("to") or "another machine")
+    return None
+
+
 def _tick(folder: Path, lines: list[str], send: bool) -> int:
     """Runs tick: with --send only while Listening's Heartbeat is `tick`, saving the state
     only after the message went out, so a failed send is retried next tick."""
@@ -1736,10 +1760,13 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
                   "so that machine's timer ticks it")
         return 0
     store = folder / "tick.json"
-    try:
-        state = json.loads(store.read_text()) if store.exists() else {}
-    except ValueError:
-        state = {}
+    state = _state(store)
+    to = _moved(state, lead)
+    if to:
+        if not send:
+            print(f"its coordinator's thread moved to {to}, so nothing here can reach it: once that "
+                  "machine's copy ticks and watches its PRs, set this copy's Heartbeat to none")
+        return 0
     if not send:
         stamp = folder.parent / TIMER_STAMP
         if not stamp.exists() or time.time() - stamp.stat().st_mtime > 1200:
@@ -1752,8 +1779,15 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
         print("\n".join(f"- {line}" for _, line in due) or "nothing new")
         return 0
     if due:
-        code, out = _run(["t3", "thread", "send", LINK.search(_header(lines, "Coordinator")).group(2), "-"],
-                         stdin=tick_message(lines, due, folder / "project.md"))
+        thread = LINK.search(_header(lines, "Coordinator")).group(2)
+        code, out = _run(["t3", "thread", "send", thread, "-"], stdin=tick_message(lines, due, folder / "project.md"))
+        to = MOVED.search(out) if code else None
+        if to:  # no later send can land, so this copy stops until project.md links another thread
+            _warn(f"tick: {thread} moved to {to.group(1)}, so this copy stops sending; set its Heartbeat to none "
+                  "once that machine's copy ticks and watches its PRs")
+            _write(store, json.dumps({**state, "moved": {"thread": thread, "to": to.group(1), "at": time.time()}},
+                                     indent=1) + "\n")
+            return 0
         if code:
             raise ProjectError(f"t3 thread send failed: {out.strip()[:300]}")
     _write(store, json.dumps(after, indent=1) + "\n")
