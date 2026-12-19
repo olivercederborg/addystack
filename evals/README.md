@@ -65,9 +65,10 @@ scenario. For each scenario in a trial:
    side reads from a folder. It runs the setup, writes `OUT/<skill>/<id>/trial.json`,
    and prints the brief.
 2. Start the player with `delegate_task`: `target: {driverKind: "claudeAgent", model:
-   "claude-opus-5-5", options: {effort: "medium"}}`, `role: "test"`, `mode: "wait"`,
-   `timeoutMs: 1800000`, `clientRequestId: "eval-<change>-<side>-<trial>-<skill>-<id>"`,
-   and the printed brief as `task`.
+   "claude-opus-5-5", options: {effort: "medium"}}`, `role: "test"`,
+   `clientRequestId: "eval-<change>-<side>-<trial>-<skill>-<id>"`, and the printed
+   brief as `task`. Follow [T3 delegation](../shared/t3-delegation.md#the-call)
+   for each wait. Let the player finish its turn before sending another.
 3. Send each turn from `evals.py turns` to the same child, with `t3_thread_send` to the
    returned `childThreadId`, not a new `delegate_task`. Wait with `t3_thread_wait`.
 4. Run `evals.py replies <skill> <id> OUT` once the player finishes. It finds the

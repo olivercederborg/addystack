@@ -79,19 +79,18 @@ skill or the user names another model:
 | Codex | `codex` |
 | Claude | `claude` |
 
-Give a reviewer `role: "review"`, the title `◎ <PR #N or unit> r<round> · <reviewer
-model>`, such as `◎ #312 r1 · gpt-6.1-terra`, and `timeoutMs: 1800000`, since `max`
-effort can run long. A child that reviews nothing, such as a grader or a sketcher, takes
-another role.
+Give a reviewer `role: "review"` and the title `◎ <PR #N or unit> r<round> · <reviewer
+model>`, such as `◎ #312 r1 · gpt-6.1-terra`. Graders and sketchers take another role.
 
 **Fallback.** When the other provider's reviewer fails to start, fails, or is cut off
-at a time cap the user or the calling skill set, read `reviewers.fallback`. To cut one
-off, `task_cancel` it first: when that returns `completed`, use its review and run no
-fallback. `cancel_requested` sends no completion wake, so call `t3_thread_wait` on its
-`childThreadId`, or on another machine on `remoteChild.threadId` with its
-`environmentId`, until it ends, then settle it the same way.
-When the setting names a target, run the fallback on it with the same `task`, `role`,
-`interactionMode`, and `timeoutMs`, its model in the title. Label the round or pass
+at a time cap the user or the calling skill set, read `reviewers.fallback`. At the cap,
+first call `task_cancel` with the `taskId`. On `cancel_requested`, wait for the run to
+end with `t3_thread_wait` on `childThreadId` (on another machine, use
+`remoteChild.threadId` and its `environmentId`). If either returns `completed`, skip
+fallback and [use that review](#reading-a-child-or-thread).
+
+Run a configured fallback with the same `task`, `role` and `interactionMode` and its
+own model in the title. Label the round or pass
 **fallback: <model>** with the reason, as in **fallback: gemini-4-neon**, Codex cut off
 at 15 minutes. When it's `null`, or the fallback fails too, go on as the calling skill
 says for a failed reviewer. The fallback stands in only for the other provider's reviewer that didn't
@@ -108,10 +107,14 @@ review.
   model: switching provider without one takes that provider's first listed model. Set
   `options`, such as effort, from the values in Once per session.
 - **`clientRequestId`** is a stable key per task, so a retry returns the same task.
-- **`mode: "wait"`** blocks until the child finishes or `timeoutMs` passes. On
-  `waitTimedOut: true` the child keeps running: read `task_status` once, and if it is
-  still working, end the turn.
-- **`mode: "async"`** returns at once, so end the turn.
+- Use the default `async`, or `mode: "wait"` when this turn needs the result.
+  Keep the `taskId`. A question or approval can end the wait. Route it to whoever
+  can answer. `waitTimedOut: true` leaves the child running.
+- **While work remains**, including `waiting_for_children`, follow `next` and let
+  completion wake you. Never poll a running delegate or start a replacement on a
+  wait timeout.
+- If `t3_thread_wait` times out and returns `next`, end the turn. Otherwise on
+  timeout, call it again.
 
 ## On another machine
 
@@ -133,11 +136,11 @@ machine isn't `reachable`, run the child here and say so in your report.
 - **One at a time**: every `delegate_task` child there shares that project's root
   checkout, so run one per project at a time and queue the rest. A `t3_thread_launch`
   worktree child has its own checkout and doesn't wait its turn.
-- **Waiting**: start it with `mode: "async"`. `mode: "wait"` never sees the child end:
-  it blocks for its whole `timeoutMs`, then returns `waitTimedOut: true`. `task_status`
-  keeps saying `working` after the child ends, and the completion wake can come half an
-  hour late. Call `t3_thread_wait` on the returned `remoteChild.threadId`, with its
-  `environmentId`, then read the child's last message with `t3_thread_read`.
+- **Waiting**: start with `mode: "async"`. Follow `next` when present. Otherwise,
+  if still running, wait directly since local status and wakes can lag. Use
+  `t3_thread_wait` with `remoteChild.threadId`, its `environmentId` and
+  `untilDelegatedWorkSettled: true`. [Read the result](#reading-a-child-or-thread)
+  on that machine.
 - **Report**: write the report path with that machine's home, such as `/home/<user>` on
   Linux, and open it with `ssh <machine> cat <path>`.
 - **Settle**: the child is a top-level thread on that machine, so it shows in its
@@ -146,10 +149,8 @@ machine isn't `reachable`, run the child here and say so in your report.
 
 ## The report
 
-The child's last message is its result. Every `delegate_task` and `task_status` call
-returns it twice, as `summary` and `latestTerminalSummary`, and it stays in this
-thread's context. So the child writes its evidence to a file and returns a short
-report. End `task` with this block, filling in the path:
+Keep the child's last message short. Put the evidence in a file.
+End `task` with this block, filling in the path:
 
 ```text
 Report. Write your full report to <path>: every check with its output, the tests you
@@ -184,20 +185,25 @@ the parent agent holding only these, one line per entry, and leaving out an empt
 
 ## Reading a child or thread
 
-A child's completion wakes this thread with a notification that names the task, not its
-result: read `task_status` once for the summary. Read a child's thread only for what the
-summary lacks, such as its commands (`view: "activity"`).
+Use one result per task. Reading a summary or final message marks it delivered,
+even on a status read. Finish truncated text and ignore duplicate notices.
 
-`t3_thread_read` starts at the oldest item unless `afterPosition` is set. Positions count
-every item, activity included, and `afterPosition` is exclusive:
+- Use the result in the wake or the `summary` when `workState` is `result_available`.
+- On a completion wake without a result you still need, call `task_status` once.
+- When `task_cancel` or `t3_thread_wait` reports a finished run and you still need
+  its result, read its final message with `t3_thread_read` without waiting for a wake.
+  Match the run (`resultRun` when supplied). If it has no result, report that gap.
 
-- **Status**: `limit: 1` and `maxCharsPerItem: 200`. The `thread` field holds the
-  status, branch, pull requests, and `itemCount`.
-- **New messages**: `afterPosition` from the last read's `nextPosition`. On a first
-  read, use `afterPosition: itemCount - 20` from the status read, or leave it out when
-  `itemCount` is 20 or less. Then page on `nextPosition` while `hasMore` is true.
-- **A long item**: when one you need has `textTruncated: true`, read the rest with its
-  `itemId` and `textOffset: nextTextOffset` until `nextTextOffset` is null.
+`t3_thread_read` returns the newest page by default. Keep the same thread, environment
+and view (`messages` by default, `activity` for commands) across reads.
 
-Check a child read-only with these, because `t3_thread_send` to an idle thread starts a
-new run.
+- **Status**: use `limit: 1` and `maxCharsPerItem: 200`. Read status, branch and
+  pull requests from `thread`.
+- **Older pages**: pass `beforePosition: earlierPosition` while that cursor exists.
+- **From the start**: use `afterPosition: -1`. Page forward with
+  `afterPosition: nextPosition` while `hasMore` is true. Save the newest page's
+  `nextPosition` for new items.
+- **Cut-off text**: while `textTruncated` is true, append chunks using the same
+  `itemId` and `textOffset: nextTextOffset`. Keep the page cursor separate.
+
+Use reads for inspection. Sending to an idle thread starts a new run.

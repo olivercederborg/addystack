@@ -135,7 +135,8 @@ inputs or one of Parallel by default's three reasons.
   [status](references/status.md). A priority, for every project here, goes to
   `project.py <folder> priority set '<their words>' --match <term>`. Anything else
   updates the plan.
-- **A worker result**: read `task_status` once. **Check its claims**: read its diff, and
+- **A worker result**: [read the result once](references/t3-delegation.md#reading-a-child-or-thread).
+  **Check its claims**: read its diff, and
   the PR's live state with `gh pr view` and `gh pr checks` at the head it reports; a
   claim that needs running goes to a verifier subthread. Copy its Learnings into
   `project.md`, keep only the fixes the goal needs, and log the rest under Follow-ups. Its
@@ -164,11 +165,11 @@ inputs or one of Parallel by default's three reasons.
   stopping a recurring check: follow [duties](references/duties.md).
 
 **Stuck**: a worker the tick reports stalled. Read its thread's activity for the
-cause; follow a waiting one's line, or `task_cancel` it. That returns
-`cancel_requested`, so `t3_thread_wait` on its thread until the run ends (end the turn
-when it returns `next`) before the retry, or the send steers the dying turn. A task that ended `completed` or
-`failed` meanwhile keeps its result: handle it as a worker result instead. Retry by
-cause in its own thread, which keeps its worktree and branch: a context limit gets a
+cause; follow a waiting one's line, or `task_cancel` it. On
+`cancel_requested`, wait for the run to end with `t3_thread_wait` before retrying,
+or the send steers the dying turn. If it ended `completed` or `failed` meanwhile,
+handle its worker result instead. Retry by cause in its own thread, which keeps its
+worktree and branch: a context limit gets a
 smaller scope, a dropped connection the same brief, and a tool error a different model,
 set first with `t3_thread_configure`. After two retries, drop the unit and replan.
 

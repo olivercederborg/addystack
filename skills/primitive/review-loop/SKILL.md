@@ -42,10 +42,9 @@ session's, and a T3 child task otherwise:
 - `task`: `Act as the review sub-agent. Read <prompt path> in full and follow it.`, with
   step 2's prompt path.
 - `target`: the reviewer's `driverKind` (`codex` or `claudeAgent`), model, and effort.
-- `title` and `role` from t3-delegation's Reviewers, `interactionMode: "plan"`,
-  `mode: "wait"`, and `timeoutMs: 1800000`.
+- `title` and `role` from t3-delegation's Reviewers and `interactionMode: "plan"`.
 
-If a reviewer fails (auth, budget, or timeout), follow t3-delegation's **Fallback**.
+If a reviewer fails or reaches a review time cap, follow t3-delegation's **Fallback**.
 When it runs none, or the fallback fails too, continue with the other reviewer, and
 label the round **single reviewer** with the reason. Wait for every reviewer in the round before reporting:
 reviewers are part of the round, not a background watch.
