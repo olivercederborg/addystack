@@ -151,11 +151,11 @@ design change back through `architect`, log both, and keep going.
 4. Report only what is new or still open, with the size in the fold's checks line, as
    `diff +120 −30 → +150 −30`. New findings continue the numbering.
 
-After three rounds without **Clean**, start no fourth: fix the third round's findings whose
+After two rounds without **Clean**, start no third: fix the second round's findings whose
 call is **fix**, then list what's still open and let the user decide.
 With autonomy, put the open findings at the top of the PR description instead and go
 on; a later fix still gets verify-work's re-check.
-Every round counts toward the three, including a "confirmation" round. When a round's
+Every round counts toward the two, including a "confirmation" round. When a round's
 findings repeat a class an earlier round fixed (new edge cases of the same guess), run
 grounding first: how the library's own tooling solves it, and whether the real input can
 reach the cases. Then recommend that pattern, or list the cases as known limits, before
