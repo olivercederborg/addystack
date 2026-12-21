@@ -34,6 +34,15 @@ you had.
   again in `/hooks`, and `addystack doctor` names it until you do. The hooks after it keep
   their places and their trust: a hook alone in its group now takes a changed matcher in
   place, where it used to move to the end and shift every hook after it.
+- **A local restack and a fresh Done clear merge-gate's base check, with no push**: the
+  gate denied a merge whenever the base branch gained commits since the PR branched that
+  touch its files, and said to restack and push. In a repo that dismisses stale approvals,
+  that push cost the reviewer's approval, three times in four days on one project, though
+  the worker had already restacked locally and recorded a fresh Done on the new base. The
+  gate now counts only base commits after the base the PR's Done was recorded on, when
+  that base is on the base branch's history, and its denial says to restack locally, rerun
+  checks and verify-work, and push only when the restack changed the diff or GitHub
+  reports a conflict.
 - **Agents follow a repo's issue-tracker doc**: scope-grill saves plans to the issue
   tracker, build loads the linked issue, and open-pr links it, yet nothing told agents
   where a repo writes down how its tracker works. So they skipped steps it asks for when
