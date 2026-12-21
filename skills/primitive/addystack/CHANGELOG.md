@@ -43,9 +43,9 @@ you had.
   gate now counts only base commits after the base the PR's Done was recorded on, when
   that base descends from the PR's fork point, the fetched base branch, the Done's head,
   and the Done head of every stack layer merged above it contain it, and merging the PR
-  onto it gives the tree the Done checked. Its denial says to restack locally, rerun checks and verify-work, and
-  push only when the restack changed the diff, or GitHub reports a conflict or wants the
-  branch up to date.
+  onto it gives the tree the Done checked. Its denial says to restack locally, rerun
+  checks and verify-work, and push only when the restack changed the diff, or GitHub
+  reports a conflict or wants the branch up to date.
 - **Agents follow a repo's issue-tracker doc**: scope-grill saves plans to the issue
   tracker, build loads the linked issue, and open-pr links it, yet nothing told agents
   where a repo writes down how its tracker works. So they skipped steps it asks for when
