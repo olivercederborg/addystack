@@ -18,7 +18,8 @@ them, and `Walk` says where each piece runs, which places a relative --body-file
 Known limits, each a missed or extra reminder, never a lost post:
 - A Linear patch's inserted fragments are read joined in operation order, not where Linear
   places them, so a code fence one fragment opens can hide an id in the next. A v4a patch's
-  kept lines aren't read, so a fence they open can hide or show an id too.
+  kept lines aren't read either, so a fence they open can hide or show an id, and an id they
+  already name gets one reminder when an added line cites it bare.
 - A T3 review's body and line comments, which GitHub renders apart, are read joined too, so
   a code fence one leaves open can hide an id in the next, or show one in its code block.
 - A gh post's target names the repo only when -R or --repo gives it, so an identical
