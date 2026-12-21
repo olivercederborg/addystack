@@ -1,10 +1,11 @@
 """Which text a tool call is about to post, and where, for named-links-check.py. Owns every
 rule about it: the routes (gh pr create but not its --dry-run, edit, and comment in Bash;
 T3's pull_request_create, pull_request_update, pull_request_respond, pull_request_review,
-and comment_on_issue; Linear's save_issue, save_comment, and save_project, directly or
-through Executor's `call`), gh's body flags, a heredoc the same command writes to its body
-file, a body file's bounds, and Linear's fields and patch operations. Titles and relation
-fields are never posted text here.
+and comment_on_issue; Linear's writes, directly or through Executor's `call`: the
+save_issue, save_comment, and save_project of its older server and the Create, Update, Post,
+Edit, and Submit tools, such as UpdateIssue and PostComment, of its current one), gh's body
+flags, a heredoc the same command writes to its body file, a body file's bounds, and Linear's
+fields and patch operations. Titles and relation fields are never posted text here.
 
 A body it can't place, such as stdin, a FIFO, a device, an oversized or unreadable file, or
 a file the command writes some other way than a heredoc, yields no Post, so the check
@@ -16,7 +17,8 @@ them, and `Walk` says where each piece runs, which places a relative --body-file
 
 Known limits, each a missed or extra reminder, never a lost post:
 - A Linear patch's inserted fragments are read joined in operation order, not where Linear
-  places them, so a code fence one fragment opens can hide an id in the next.
+  places them, so a code fence one fragment opens can hide an id in the next. A v4a patch's
+  kept lines aren't read, so a fence they open can hide or show an id too.
 - A T3 review's body and line comments, which GitHub renders apart, are read joined too, so
   a code fence one leaves open can hide an id in the next, or show one in its code block.
 - A gh post's target names the repo only when -R or --repo gives it, so an identical
@@ -34,11 +36,12 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 # The tool names whose calls may post text, as one regex both runtimes' manifest entries
 # carry; test_named_links checks the manifest against it.
 MATCHER = ("Bash|mcp__t3-code__(pull_request_(create|update|respond|review)|comment_on_issue)"
-           "|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call")
+           "|mcp__.*[Ll]inear.*__(save_(issue|comment|project)|(Create|Update|Post|Edit|Submit)[A-Z]\\w*)"
+           "|mcp__executor(-.+)?__call")
 
 
 class Post(NamedTuple):
-    target: str  # where it posts, as the call names it: "gh pr comment 12", "save_issue DEV-4"
+    target: str  # where it posts, as the call names it: "gh pr comment 12", "UpdateIssue DEV-4"
     text: str    # the Markdown it posts there
 
 
@@ -279,45 +282,76 @@ def _t3(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
     return [Post(" ".join([found.group(1), *where]), "\n\n".join(parts))]
 
 
-def _linear(kind: str, fields: object) -> List[Post]:
-    """A Linear save_issue, save_comment, or save_project's posted text as one Post: its
-    description or body, and each patch op's inserted text. Titles, a patch's anchor and
-    old_string, and relation fields such as relatedTo, blocks, and parentId cite ids on
-    purpose, so they aren't read."""
+# A Linear tool that writes: the older server's save tools, or the current server's verbs.
+_LINEAR_WRITE = r"save_(?:issue|comment|project)|(?:Create|Update|Post|Edit|Submit)[A-Z]\w*"
+
+
+def _linear(tool: str, fields: object) -> List[Post]:
+    """A Linear write's posted text as one Post: its description, body, or content, and each
+    operation's inserted text. Titles, a patch's anchor, old_string, and kept lines, and
+    relation fields such as relatedTo, blocks, and parentId cite ids on purpose, so they
+    aren't read."""
     if not isinstance(fields, dict):
         return []
-    parts = [fields[name] for name in ("description", "body") if isinstance(fields.get(name), str)]
+    parts: List[str] = []
+    for name in ("description", "body", "content"):
+        parts += _inserted(fields.get(name))
     patch = fields.get("patch")
     for op in patch if isinstance(patch, list) else []:
         if isinstance(op, dict):
             parts += [op[name] for name in ("new_string", "text") if isinstance(op.get(name), str)]
     if not parts:
         return []
-    # Where it posts: the item it saves, or a new one's parent, team, or name, so a denial
+    # Where it posts: the item it writes, or a new one's parent, team, or name, so a denial
     # on one never lets the same text through on another.
-    where = [str(fields[key]) for key in _WHERE if isinstance(fields.get(key), (str, int))]
-    if kind != "comment" and "id" not in fields:
+    where = [_where(fields[key]) for key in _WHERE if _where(fields.get(key))]
+    if tool.startswith("Create") or (tool in ("save_issue", "save_project") and "id" not in fields):
         where = ["new", *where]
-    return [Post(" ".join([f"save_{kind}", *where]), "\n\n".join(parts))]
+    return [Post(" ".join([tool, *where]), "\n\n".join(parts))]
 
 
-# The fields that say which item a Linear save writes, or where a new one goes.
-_WHERE = ("id", "issueId", "projectId", "documentId", "initiativeId", "projectUpdateId", "statusUpdateId",
-          "milestoneId", "parentId", "team", "name")
+def _inserted(value: object) -> List[str]:
+    """The text a Linear field writes: a string whole, or from a list of {type, value}
+    operations, a replace's value and the lines a v4a patch adds, each without its +."""
+    if isinstance(value, str):
+        return [value]
+    found: List[str] = []
+    for op in value if isinstance(value, list) else []:
+        if not isinstance(op, dict) or not isinstance(op.get("value"), str):
+            continue
+        if op.get("type") == "replace":
+            found.append(op["value"])
+        elif op.get("type") == "patch":
+            added = [line[1:] for line in op["value"].splitlines() if line.startswith("+")]
+            found += ["\n".join(added)] if added else []
+    return found
+
+
+def _where(value: object) -> Optional[str]:
+    """A where field's id: as given, or the id or key of an {id} or {key} reference."""
+    if isinstance(value, dict):
+        value = value.get("id", value.get("key"))
+    return str(value) if isinstance(value, (str, int)) and not isinstance(value, bool) else None
+
+
+# The fields that say which item a Linear write changes, or where a new one goes.
+_WHERE = ("id", "issue", "project", "document", "comment", "initiative", "pullRequest", "target", "issueId",
+          "projectId", "documentId", "initiativeId", "projectUpdateId", "statusUpdateId", "milestoneId",
+          "parentId", "parent", "team", "name")
 
 
 def _direct(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
     return _linear(found.group(1), tool_input)
 
 
-# An Executor call's path to a Linear save: tools["linear-mcp"].save_issue or
+# An Executor call's path to a Linear write: tools["linear-mcp"].UpdateIssue or
 # tools.linear-mcp.save_issue, any app slug that names Linear.
-_EXECUTOR_PATH = re.compile(r"tools\s*(?:\[\s*[\"']([^\"']+)[\"']\s*\]|\.([\w-]+))\s*\.\s*save_(issue|comment|project)")
+_EXECUTOR_PATH = re.compile(r"tools\s*(?:\[\s*[\"']([^\"']+)[\"']\s*\]|\.([\w-]+))\s*\.\s*(" + _LINEAR_WRITE + ")")
 
 
 def _executor(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
     """Executor's `call`: `calls` is one {path, input} or a list of them, and a Linear
-    save's fields sit in input["input"], beside the accountId."""
+    write's fields sit in input["input"], beside the accountId."""
     calls = tool_input.get("calls")
     found_posts: List[Post] = []
     for call in calls if isinstance(calls, list) else [calls]:
@@ -333,6 +367,6 @@ def _executor(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[P
 _ROUTES: List[Tuple[str, Callable[["re.Match", dict, Optional[str]], List[Post]]]] = [
     ("Bash", _bash),
     (r"mcp__t3-code__(pull_request_(create|update|respond|review)|comment_on_issue)", _t3),
-    (r"mcp__.*[Ll]inear.*__save_(issue|comment|project)", _direct),
+    (r"mcp__.*[Ll]inear.*__(" + _LINEAR_WRITE + ")", _direct),
     (r"mcp__executor(-.+)?__call", _executor),
 ]
