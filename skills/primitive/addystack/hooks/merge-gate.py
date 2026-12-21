@@ -12,8 +12,9 @@ unless
 - a fresh work-verifier's latest verdict for that exact diff is Done (verdicts.py),
 - the PR's base branch gained no commits that touch files the PR changes since the newest
   base its verdict checked: the base its Done was recorded on, when that descends from
-  the PR's fork point, the fetched base tip and the head the Done checked contain it,
-  and git's merge of the PR's head onto it is that head's tree, else the fork point. Its
+  the PR's fork point, the fetched base tip, the head the Done checked, and the head of
+  each Done above it in the same merge contain it, and git's merge of the PR's head onto
+  it is that head's tree, else the fork point. Its
   checks and verdict would otherwise have run against the older base, GitHub can't
   require up-to-date branches here, and owner threads build and merge PRs in parallel.
   A clean local restack and a fresh Done on the new base pass with no push, which a
@@ -229,17 +230,20 @@ def review_reasons(n, pull, app):
                        "review App's review (shared/workflow.md, Review App)")
     return reasons
 
-def base_overlap(pull, done):
+def base_overlap(pull, done, above):
     """Paths both the PR and its base branch changed, the PR since its fork point and the
     base since the newest base its Done verdict `done` checked, against the fetched base
     tip: GitHub's baseRefOid stays where the PR last synced. The verdict's base counts only
     when it descends from the fork point, the tip and the head the Done checked contain
-    it, and git's merge of the PR's head onto it is that head's tree, as after a clean
-    local restack. A matching patch-id alone isn't enough: a Done on a baseRefOid the head
-    never merged didn't run with its commits, and a rebase can land a hunk on another of
-    two equal blocks than the merge does. Any other base, or one git can't read, leaves
-    the fork point, so it never widens the check. Known limit: the merge is this
-    checkout's, so a merge driver its config defines can differ from GitHub's."""
+    it, git's merge of the PR's head onto it is that head's tree, as after a clean local
+    restack, and each Done in `above`, the layers this merge lands on top of the PR, has a
+    head that contains it too, so re-verifying only the bottom layer can't clear base
+    commits an upper layer's Done never saw. A matching patch-id alone isn't enough: a
+    Done on a baseRefOid the head never merged didn't run with its commits, and a rebase
+    can land a hunk on another of two equal blocks than the merge does. Any other base, or
+    one git can't read, leaves the fork point, so it never widens the check. Known limit:
+    the merge is this checkout's, so a merge driver its config defines can differ from
+    GitHub's."""
     tip = run("git", "rev-parse", "--verify", f"refs/remotes/origin/{pull['baseRefName']}^{{commit}}").strip()
     fork = run("git", "merge-base", tip, pull["headRefOid"]).strip()
     git = lambda *args: subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
@@ -255,7 +259,8 @@ def base_overlap(pull, done):
     verified = done.reviewed.base if done else ""
     since = (verified if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", verified)
              and contains(fork, verified) and contains(verified, tip) and contains(verified, done.reviewed.head)
-             and merges_to_checked(verified) else fork)
+             and merges_to_checked(verified)
+             and all(upper and contains(verified, upper.reviewed.head) for upper in above) else fork)
     if since == tip:
         return []
     changed = lambda old, new: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", old,
@@ -404,7 +409,8 @@ try:
     no_ci = {n: gate and not has_ci[n] and not workflows(p["headRefOid"]) and not workflows(default["target"]["oid"])
              for n, p in zip(numbers, pulls)}
     skipped = {n: has_ci[n] and ci_skips(n, p, data["defaultBranchRef"]) for n, p in zip(numbers, pulls)}
-    overlap = {n: base_overlap(p, done[n]) for n, p in zip(numbers, pulls)}
+    overlap = {n: base_overlap(p, done[n], [done[m] for m in numbers[i + 1:]])
+               for i, (n, p) in enumerate(zip(numbers, pulls))}
 except Exception as error:
     misplaced = numbers is None or isinstance(error, OSError) or "not a git repository" in str(error)
     deny(f"couldn't check the merge ({error})", *([WHERE] if misplaced else []))

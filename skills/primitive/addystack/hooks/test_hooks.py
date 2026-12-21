@@ -2699,10 +2699,11 @@ class MergeGate(unittest.TestCase):
             self.git("push", "-q", "origin", f"{self.merges[n]}:refs/pull/{n}/merge")
         return self.merges[n]
 
-    def verify(self, n, legacy=False, base="base", head="head"):
-        """A Done for PR n's diff, recorded on base at head, as a local restack's re-check records one."""
+    def verify(self, n, legacy=False, base="base", head="head", since=None):
+        """A Done for PR n's diff from since (main's first commit), recorded on base at head, as
+        a local restack's re-check records one."""
         out = subprocess.run(["git", "patch-id", "--verbatim"], capture_output=True, text=True, check=True,
-                             input=verdicts.diff(pathlib.Path(self.writer), self.main, self.pr(n))).stdout
+                             input=verdicts.diff(pathlib.Path(self.writer), since or self.main, self.pr(n))).stdout
         os.makedirs(os.path.join(self.repo, ".git", "verify-work"), exist_ok=True)
         with open(os.path.join(self.repo, ".git", "verify-work", "verdicts.tsv"), "w" if legacy else "a") as f:
             f.write(out.split()[0] + ("\tsha\tmain\tnow\n" if legacy else f"\t{head}\t{base}\tnow\tv2\ts\ta\twork-verifier\n"))
@@ -3871,6 +3872,39 @@ class MergeGate(unittest.TestCase):
         self.verify(12, base=landed, head=self.restacked(12, apply=True))
         self.scenario()
         self.assertIn("didn't check that touch files it changes (`feature.py`)", self.reason("gh pr merge 12"))
+
+    def test_counts_a_dones_base_only_when_every_layer_above_it_checked_it_too(self):
+        # Review of #232: main changed both layers' files, and re-verifying only #12 after a
+        # local restack cleared `gh stack merge`, so #13 would land on a y.ts its Done never saw.
+        lines = [f"{i}\n" for i in range(20)]
+        self.main = self.land(["x.ts", "y.ts"], text="".join(lines))
+        old = self.pr(12, {"x.ts": "".join(lines[:-1] + ["12\n"])})
+        self.git("push", "-q", "origin", f"{old}:refs/heads/layer-12")
+        self.git("checkout", "-q", "--detach", old)
+        pathlib.Path(self.writer, "y.ts").write_text("".join(lines[:-1] + ["13\n"]))
+        self.git("commit", "-qam", "13")
+        self.git("push", "-q", "origin", "HEAD:refs/pull/13/head")
+        self.heads[13] = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-q", "main")
+        landed = self.land(["x.ts", "y.ts"], text="".join(["base\n"] + lines[1:]))
+        self.scenario(prs={12: "SUCCESS", 13: "SUCCESS"})
+        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+        scenario["repository"]["p13"].update(baseRefName="layer-12", baseRefOid=old)
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
+        restacked = self.restacked(12)
+        self.verify(12, base=landed, head=restacked)
+        self.verify(13, since=old, base=old, head=self.pr(13))  # still on #12's old head
+        self.assertIn("#12's base `main` gained commits its verdict didn't check that touch files it changes "
+                      "(`x.ts`)", self.reason("gh stack merge"))
+        self.assertIsNone(self.reason("gh pr merge 12"))  # alone, #12's own Done covers its merge
+        # #13 restacked onto #12's restacked head and verified there clears the stack.
+        local = lambda *args: subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
+                                             capture_output=True, text=True).stdout.strip()
+        local("fetch", "-q", "origin", "pull/13/head")
+        local("checkout", "-q", "--detach", self.pr(13))
+        local("rebase", "-q", "--onto", restacked, old)
+        self.verify(13, since=old, base=restacked, head=local("rev-parse", "HEAD"))
+        self.assertIsNone(self.reason("gh stack merge"))
 
     def test_measures_from_the_fork_point_when_the_dones_base_is_off_the_base_branch(self):
         self.pr(12, ["x.ts"])
