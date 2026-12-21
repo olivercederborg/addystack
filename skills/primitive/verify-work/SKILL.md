@@ -29,9 +29,10 @@ records the verdict the merge gate reads. It reports; the caller fixes.
 - **Diff**: for a PR, run `scripts/github.sh target N`. When `local_head` matches
   `head_sha`, review `base_sha...head_sha`, the commits the merge gate checks; otherwise
   review `<parent>...HEAD`. The verdict covers the PR once that head is pushed, or
-  unpushed while the PR's diff keeps its patch-id, as after a clean local restack. The
-  merge gate then counts only base commits after `<parent>`, when the fetched base
-  branch holds `<parent>` and merging the PR's pushed head onto it gives this head's tree. For a branch with no PR, review the `base_sha...head_sha` that
+  unpushed, as after a clean local restack, when the PR's diff keeps its patch-id, the
+  fetched base branch holds `<parent>`, and `git merge-tree --write-tree <parent>
+  <pushed head>` gives this head's tree; the merge gate then counts only base commits
+  after `<parent>`. For a branch with no PR, review the `base_sha...head_sha` that
   `target --branch B --parent P` prints. Never check anything out. Only this diff is in
   scope, plus the **Nearby** lens; other code is context.
 - **Intent**: the linked issue or spec, the PR description, and the arguments, with any
