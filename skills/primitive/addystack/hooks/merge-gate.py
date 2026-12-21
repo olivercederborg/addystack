@@ -231,14 +231,16 @@ def review_reasons(n, pull, app):
     return reasons
 
 def base_overlap(pull, done, above):
-    """Paths both the PR and its base branch changed, the PR since its fork point and the
+    """(paths, stale): the paths both the PR and its base branch changed, the PR since its
+    fork point and the
     base since the newest base its Done verdict `done` checked, against the fetched base
     tip: GitHub's baseRefOid stays where the PR last synced. The verdict's base counts only
     when it descends from the fork point, the tip and the head the Done checked contain
     it, git's merge of the PR's head onto it is that head's tree, as after a clean local
-    restack, and each Done in `above`, the layers this merge lands on top of the PR, has a
-    head that contains it too, so re-verifying only the bottom layer can't clear base
-    commits an upper layer's Done never saw. A matching patch-id alone isn't enough: a
+    restack, and each Done in `above`, (number, Done) for the layers this merge lands on top
+    of the PR, has a head that contains it too, so re-verifying only the bottom layer can't
+    clear base commits an upper layer's Done never saw; `stale` names those layers when they
+    alone kept the PR's own verified base from counting. A matching patch-id alone isn't enough: a
     Done on a baseRefOid the head never merged didn't run with its commits, and a rebase
     can land a hunk on another of two equal blocks than the merge does. Any other base, or
     one git can't read, leaves the fork point, so it never widens the check. Known limit:
@@ -259,13 +261,14 @@ def base_overlap(pull, done, above):
     verified = done.reviewed.base if done else ""
     since = (verified if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", verified)
              and contains(fork, verified) and contains(verified, tip) and contains(verified, done.reviewed.head)
-             and merges_to_checked(verified)
-             and all(upper and contains(verified, upper.reviewed.head) for upper in above) else fork)
+             and merges_to_checked(verified) else fork)
+    stale = [m for m, upper in above if since != fork and not (upper and contains(verified, upper.reviewed.head))]
+    since = fork if stale else since
     if since == tip:
-        return []
+        return [], []
     changed = lambda old, new: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", old,
                                                     new).split("\0")))
-    return sorted(changed(fork, pull["headRefOid"]) & changed(since, tip))
+    return sorted(changed(fork, pull["headRefOid"]) & changed(since, tip)), stale
 
 def ci_skips(n, pull, default):
     """Whether every workflow at the PR's base, head, merge commit, and the default branch
@@ -409,7 +412,7 @@ try:
     no_ci = {n: gate and not has_ci[n] and not workflows(p["headRefOid"]) and not workflows(default["target"]["oid"])
              for n, p in zip(numbers, pulls)}
     skipped = {n: has_ci[n] and ci_skips(n, p, data["defaultBranchRef"]) for n, p in zip(numbers, pulls)}
-    overlap = {n: base_overlap(p, done[n], [done[m] for m in numbers[i + 1:]])
+    overlap = {n: base_overlap(p, done[n], [(m, done[m]) for m in numbers[i + 1:]])
                for i, (n, p) in enumerate(zip(numbers, pulls))}
 except Exception as error:
     misplaced = numbers is None or isinstance(error, OSError) or "not a git repository" in str(error)
@@ -447,9 +450,19 @@ for n in numbers:
                        "diff: run /verify-work")
     if policy.review:
         reasons.extend(review_reasons(n, pr, policy.review.app))
-    if overlap[n]:
-        paths = ", ".join(f"`{path}`" for path in overlap[n][:3])
-        more = f", and {len(overlap[n]) - 3} more" if len(overlap[n]) > 3 else ""
+    paths_hit, stale = overlap[n]
+    if paths_hit and stale:
+        paths = ", ".join(f"`{path}`" for path in paths_hit[:3])
+        more = f", and {len(paths_hit) - 3} more" if len(paths_hit) > 3 else ""
+        layers = ", ".join(f"#{m}" for m in stale)
+        reasons.append(f"#{n}'s Done checked the new commits on `{pr['baseRefName']}` that touch files it changes "
+                       f"({paths}{more}), but the Done of {layers}, merged on top of it, didn't: restack "
+                       f"{layers} locally onto #{n}'s restacked head with `{STACK_SH} restack`, rerun their checks "
+                       "and /verify-work there, and push only when the restack changed a diff or GitHub reports a "
+                       "conflict or wants a branch up to date, since a push can dismiss approvals")
+    elif paths_hit:
+        paths = ", ".join(f"`{path}`" for path in paths_hit[:3])
+        more = f", and {len(paths_hit) - 3} more" if len(paths_hit) > 3 else ""
         reasons.append(f"#{n}'s base `{pr['baseRefName']}` gained commits its verdict didn't check that touch files "
                        f"it changes ({paths}{more}): restack it locally onto `origin/{pr['baseRefName']}` with "
                        f"`{STACK_SH} restack`, rerun its checks and /verify-work there, and push only when the "

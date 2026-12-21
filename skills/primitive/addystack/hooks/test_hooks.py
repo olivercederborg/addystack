@@ -3894,8 +3894,9 @@ class MergeGate(unittest.TestCase):
         restacked = self.restacked(12)
         self.verify(12, base=landed, head=restacked)
         self.verify(13, since=old, base=old, head=self.pr(13))  # still on #12's old head
-        self.assertIn("#12's base `main` gained commits its verdict didn't check that touch files it changes "
-                      "(`x.ts`)", self.reason("gh stack merge"))
+        self.assertIn("#12's Done checked the new commits on `main` that touch files it changes (`x.ts`), but the "
+                      "Done of #13, merged on top of it, didn't: restack #13 locally onto #12's restacked head",
+                      self.reason("gh stack merge"))
         self.assertIsNone(self.reason("gh pr merge 12"))  # alone, #12's own Done covers its merge
         # #13 restacked onto #12's restacked head and verified there clears the stack.
         local = lambda *args: subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
