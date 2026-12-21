@@ -191,8 +191,8 @@ class ParityProfiles(unittest.TestCase):
         start[0], start[1] = start[1], start[0]
         home.write("claude", hooks)
         self.assertEqual(hook_parity.drift("claude", profile="darwin"), [
-            "claude: SessionStart runs reply-shape-context.py, skills-checkout-check.py, reply-shape-context.py --rules; "
-            "manifest order is skills-checkout-check.py, reply-shape-context.py, reply-shape-context.py --rules"])
+            "claude: SessionStart runs reply-shape-context.py, skills-checkout-check.py, reply-shape-context.py --rules, coordinator-compact-context.py; "
+            "manifest order is skills-checkout-check.py, reply-shape-context.py, reply-shape-context.py --rules, coordinator-compact-context.py"])
 
     def test_a_reordered_hook_on_codex_is_only_an_order_note(self):
         # Kit owner's review of #225: an install keeps each Codex hook where Codex trusts it,

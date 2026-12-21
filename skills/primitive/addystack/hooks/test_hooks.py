@@ -275,6 +275,22 @@ class CoordinatorCompactContext(unittest.TestCase):
         self.assertIn(str(self.root / "exports" / "project.md"), context)
         self.assertIn("Never merge without the user's go.", context)
 
+    def test_rules_over_the_limit_become_paths_for_every_project(self):
+        # Kit owner's review of #228: past 10,000 characters the model sees a 2,000-character
+        # preview, which dropped a second project's pointer 19,127 characters in.
+        (self.root / "exports" / "standing-rules.md").write_text("1. A long rule.\n" * 1000)
+        second = self.root / "invoices"
+        second.mkdir()
+        (second / "project.md").write_text(
+            f"Coordinator: [◆ invoices](t3-thread://v2/local/{self.COORDINATOR}) · Checkout: /c\n")
+        (second / "standing-rules.md").write_text("1. Ask before pushing.\n")
+        context = self.run_hook(self.COORDINATOR)
+        self.assertLess(len(context), 2000)
+        self.assertNotIn("A long rule.", context)
+        for folder in ("exports", "invoices"):
+            for name in ("project.md", "standing-rules.md"):
+                self.assertIn(str(self.root / folder / name), context)
+
     def test_stays_quiet_everywhere_else(self):
         cases = [
             ("a worker the project's table links", "worker-1", "compact"),
