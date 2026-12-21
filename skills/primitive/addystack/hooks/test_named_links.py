@@ -296,17 +296,28 @@ class PostedText(unittest.TestCase):
         self.assertEqual(self.posts("Bash", bash("gh pr comment $N -b 'see #12'")), [])
         [post] = self.posts("Bash", bash("FILE=-; gh pr comment 1 -F \"$FILE\" <<'EOF'\nsee #12\nEOF"))
         self.assertEqual(post.text, "see #12")
-        self.assertEqual([post.target for tool, key in (("UpdateProjectMilestone", "projectMilestone"),
-                                                        ("UpdateReleaseNote", "releaseNote"), ("UpdateRelease", "release"),
-                                                        ("UpdateCycle", "cycle"), ("UpdateIssueLabel", "label"),
-                                                        ("UpdateIssueTemplate", "template"), ("EditAutomation", "automation"),
-                                                        ("UpdateDocument", "document"), ("UpdateInitiative", "initiative"))
-                          for item in ("a", "b")
-                          for post in self.posts(f"mcp__linear__{tool}", {key: {"id": item}, "description": "DEV-12"})],
-                         [f"{tool} {item}" for tool in ("UpdateProjectMilestone", "UpdateReleaseNote", "UpdateRelease",
-                                                        "UpdateCycle", "UpdateIssueLabel", "UpdateIssueTemplate",
-                                                        "EditAutomation", "UpdateDocument", "UpdateInitiative")
-                          for item in ("a", "b")])
+        # Two places for each way Linear's tools name one, in their live shapes: the item
+        # updated, and a new item's parent, team, pipeline, or source issue.
+        patch = [{"type": "patch", "value": "@@\n+DEV-12"}]
+        places = [("UpdateProjectMilestone", lambda p: {"projectMilestone": {"id": p}, "description": patch}),
+                  ("UpdateReleaseNote", lambda p: {"releaseNote": {"id": p}, "content": patch}),
+                  ("UpdateRelease", lambda p: {"release": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateCycle", lambda p: {"cycle": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateIssueLabel", lambda p: {"label": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateIssueTemplate", lambda p: {"template": {"id": p}, "description": "DEV-12"}),
+                  ("EditAutomation", lambda p: {"automation": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateDocument", lambda p: {"document": {"id": p}, "content": patch}),
+                  ("UpdateInitiative", lambda p: {"initiative": {"id": p}, "content": patch}),
+                  ("CreateDocument", lambda p: {"title": "Notes", "parentDocument": {"id": p}, "content": "DEV-12"}),
+                  ("CreateInitiative", lambda p: {"name": "July", "parentInitiative": {"id": p}, "description": "DEV-12"}),
+                  ("CreateRelease", lambda p: {"name": "July", "pipeline": {"id": p}, "description": "DEV-12"}),
+                  ("CreateProject", lambda p: {"name": "July", "teams": [{"id": p}], "content": "DEV-12"}),
+                  ("CreateProject", lambda p: {"name": "July", "createFromIssue": {"id": p}, "content": "DEV-12"})]
+        for tool, fields in places:
+            with self.subTest(tool=tool, fields=sorted(fields("a"))):
+                [a], [b] = (self.posts(f"mcp__linear__{tool}", fields(place)) for place in ("a", "b"))
+                self.assertNotEqual(a.target, b.target)
+                self.assertEqual((a.text, b.text), ("DEV-12", "DEV-12"))
         self.assertEqual([post.target for parent in ("p-1", "p-2")
                           for post in self.posts("mcp__linear__CreateDocument", {"parent": {"type": "Project", "id": parent},
                                                                                  "content": "DEV-12"})],

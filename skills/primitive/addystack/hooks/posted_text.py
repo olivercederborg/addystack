@@ -305,7 +305,7 @@ def _linear(tool: str, fields: object) -> List[Post]:
         return []
     # Where it posts: the item it writes, or a new one's parent, team, or name, so a denial
     # on one never lets the same text through on another.
-    where = [_where(fields[key]) for key in _WHERE if _where(fields.get(key))]
+    where = [found for key, value in fields.items() for found in _where(key, value)]
     if tool.startswith("Create") or (tool in ("save_issue", "save_project") and "id" not in fields):
         where = ["new", *where]
     return [Post(" ".join([tool, *where]), "\n\n".join(parts))]
@@ -328,18 +328,17 @@ def _inserted(value: object) -> List[str]:
     return found
 
 
-def _where(value: object) -> Optional[str]:
-    """A where field's id: as given, or the id or key of an {id} or {key} reference."""
+def _where(key: str, value: object) -> List[str]:
+    """The ids a field names as the write's place: every {id} or {key} reference, alone or
+    in a list, such as issue, parentDocument, or teams, and an id, team, or name given as
+    text, such as the older server's id, issueId, or team."""
+    if isinstance(value, list):
+        return [found for item in value if isinstance(item, dict) for found in _where(key, item)]
     if isinstance(value, dict):
         value = value.get("id", value.get("key"))
-    return str(value) if isinstance(value, (str, int)) else None
-
-
-# The fields that say which item a Linear write changes, or where a new one goes.
-_WHERE = ("id", "issue", "project", "document", "comment", "initiative", "pullRequest", "projectMilestone",
-          "releaseNote", "release", "cycle", "label", "template", "automation", "target", "issueId", "projectId",
-          "documentId", "initiativeId", "projectUpdateId", "statusUpdateId", "milestoneId", "parentId", "parent",
-          "team", "name")
+        return [str(value)] if isinstance(value, (str, int)) else []
+    textual = key in ("id", "team", "name") or key.endswith("Id")
+    return [str(value)] if textual and isinstance(value, (str, int)) else []
 
 
 def _direct(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
