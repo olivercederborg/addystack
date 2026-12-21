@@ -3846,7 +3846,13 @@ class MergeGate(unittest.TestCase):
         # when the head never merged it, never ran with the landed x.ts.
         self.verify(12, base=landed, head=self.pr(12))
         self.assertIn("didn't check that touch files it changes (`x.ts`)", self.reason("gh pr merge 12"))
-        self.verify(12, base=landed, head=self.restacked(12))
+        restacked = self.restacked(12)
+        # Review of #232, round 2: the restacked tree on a history without the new tip.
+        elsewhere = subprocess.run(["git", "commit-tree", f"{restacked}^{{tree}}", "-p", self.pr(12), "-m", "same tree"],
+                                   cwd=self.repo, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
+        self.verify(12, base=landed, head=elsewhere)
+        self.assertIn("didn't check that touch files it changes (`x.ts`)", self.reason("gh pr merge 12"))
+        self.verify(12, base=landed, head=restacked)
         self.assertIsNone(self.reason("gh pr merge 12"))
         # Only commits after that base count: a later one on x.ts denies, one on y.ts doesn't.
         self.land(["y.ts"])

@@ -12,8 +12,8 @@ unless
 - a fresh work-verifier's latest verdict for that exact diff is Done (verdicts.py),
 - the PR's base branch gained no commits that touch files the PR changes since the newest
   base its verdict checked: the base its Done was recorded on, when that descends from
-  the PR's fork point, the fetched base tip contains it, and git's merge of the PR's
-  head onto it is the tree the Done checked, else the fork point. Its
+  the PR's fork point, the fetched base tip and the head the Done checked contain it,
+  and git's merge of the PR's head onto it is that head's tree, else the fork point. Its
   checks and verdict would otherwise have run against the older base, GitHub can't
   require up-to-date branches here, and owner threads build and merge PRs in parallel.
   A clean local restack and a fresh Done on the new base pass with no push, which a
@@ -233,15 +233,17 @@ def base_overlap(pull, done):
     """Paths both the PR and its base branch changed, the PR since its fork point and the
     base since the newest base its Done verdict `done` checked, against the fetched base
     tip: GitHub's baseRefOid stays where the PR last synced. The verdict's base counts only
-    when it descends from the fork point, the tip contains it, and git's merge of the PR's
-    head onto it is the very tree the Done checked, as after a clean local restack. A
-    matching patch-id alone isn't enough: a Done on a baseRefOid the head never merged
-    didn't run with its commits, and a rebase can land a hunk on another of two equal
-    blocks than the merge does. Any other base, or one git can't read, leaves the fork
-    point, so it never widens the check."""
+    when it descends from the fork point, the tip and the head the Done checked contain
+    it, and git's merge of the PR's head onto it is that head's tree, as after a clean
+    local restack. A matching patch-id alone isn't enough: a Done on a baseRefOid the head
+    never merged didn't run with its commits, and a rebase can land a hunk on another of
+    two equal blocks than the merge does. Any other base, or one git can't read, leaves
+    the fork point, so it never widens the check. Known limit: the merge is this
+    checkout's, so a merge driver its config defines can differ from GitHub's."""
     tip = run("git", "rev-parse", "--verify", f"refs/remotes/origin/{pull['baseRefName']}^{{commit}}").strip()
     fork = run("git", "merge-base", tip, pull["headRefOid"]).strip()
-    git = lambda *args: subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=40)
+    git = lambda *args: subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+                                       errors="surrogateescape", timeout=40)
     contains = lambda older, newer: git("merge-base", "--is-ancestor", older, newer).returncode == 0
 
     def merges_to_checked(base):
@@ -252,7 +254,8 @@ def base_overlap(pull, done):
 
     verified = done.reviewed.base if done else ""
     since = (verified if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", verified)
-             and contains(fork, verified) and contains(verified, tip) and merges_to_checked(verified) else fork)
+             and contains(fork, verified) and contains(verified, tip) and contains(verified, done.reviewed.head)
+             and merges_to_checked(verified) else fork)
     if since == tip:
         return []
     changed = lambda old, new: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", old,
