@@ -2699,13 +2699,13 @@ class MergeGate(unittest.TestCase):
             self.git("push", "-q", "origin", f"{self.merges[n]}:refs/pull/{n}/merge")
         return self.merges[n]
 
-    def verify(self, n, legacy=False, base="base"):
-        """A Done for PR n's diff, recorded on base, as a local restack's re-check records one."""
+    def verify(self, n, legacy=False, base="base", head="head"):
+        """A Done for PR n's diff, recorded on base at head, as a local restack's re-check records one."""
         out = subprocess.run(["git", "patch-id", "--verbatim"], capture_output=True, text=True, check=True,
                              input=verdicts.diff(pathlib.Path(self.writer), self.main, self.pr(n))).stdout
         os.makedirs(os.path.join(self.repo, ".git", "verify-work"), exist_ok=True)
         with open(os.path.join(self.repo, ".git", "verify-work", "verdicts.tsv"), "w" if legacy else "a") as f:
-            f.write(out.split()[0] + ("\tsha\tmain\tnow\n" if legacy else f"\thead\t{base}\tnow\tv2\ts\ta\twork-verifier\n"))
+            f.write(out.split()[0] + ("\tsha\tmain\tnow\n" if legacy else f"\t{head}\t{base}\tnow\tv2\ts\ta\twork-verifier\n"))
 
     def scenario(self, main="SUCCESS", prs=None, **extra):
         prs = prs or {12: "SUCCESS"}
@@ -3829,7 +3829,17 @@ class MergeGate(unittest.TestCase):
         self.scenario()
         self.assertIn("gained commits its verdict didn't check that touch files it changes (`x.ts`)",
                       self.reason("gh pr merge 12"))
-        self.verify(12, base=landed)  # the re-check after a local restack onto the new tip
+        # A Done on the new tip whose head doesn't hold it, as one on a synced PR's baseRefOid
+        # when the head never merged it, never ran with the landed x.ts.
+        self.verify(12, base=landed, head=self.pr(12))
+        self.assertIn("didn't check that touch files it changes (`x.ts`)", self.reason("gh pr merge 12"))
+        # The re-check after a local restack onto the new tip, whose head is only in the
+        # gate's own checkout: never pushed.
+        local = lambda *args: subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
+                                             capture_output=True, text=True).stdout.strip()
+        local("fetch", "-q", "origin", "main")
+        restacked = local("commit-tree", f"{landed}^{{tree}}", "-p", landed, "-m", "restacked 12")
+        self.verify(12, base=landed, head=restacked)
         self.assertIsNone(self.reason("gh pr merge 12"))
         # Only commits after that base count: a later one on x.ts denies, one on y.ts doesn't.
         self.land(["y.ts"])
