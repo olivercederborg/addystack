@@ -303,9 +303,10 @@ def _linear(tool: str, fields: object) -> List[Post]:
             parts += [op[name] for name in ("new_string", "text") if isinstance(op.get(name), str)]
     if not parts:
         return []
-    # Where it posts: the item it writes, or a new one's parent, team, or name, so a denial
-    # on one never lets the same text through on another.
-    where = [found for key, value in fields.items() for found in _where(key, value)]
+    # Where it posts: the item it writes, or a new one's parent, team, or name, each named by
+    # its field and sorted, so a denial on one never lets the same text through on another,
+    # and a retry with its fields in another order still matches.
+    where = sorted(found for key, value in fields.items() for found in _where(key, value))
     if tool.startswith("Create") or (tool in ("save_issue", "save_project") and "id" not in fields):
         where = ["new", *where]
     return [Post(" ".join([tool, *where]), "\n\n".join(parts))]
@@ -328,17 +329,29 @@ def _inserted(value: object) -> List[str]:
     return found
 
 
+# The fields that hold text a write posts or quotes, not where it goes.
+_QUOTED = {"body", "description", "content", "patch", "text", "title", "value", "anchor"}
+
+
 def _where(key: str, value: object) -> List[str]:
-    """The ids a field names as the write's place: every {id} or {key} reference, alone or
-    in a list, such as issue, parentDocument, or teams, and an id, team, or name given as
+    """What a field says about the write's place, as `field=value` parts: each reference's
+    (a dict with an id, key, or type) id or key and its other plain fields, alone or in a
+    list, such as issue, parentDocument with its type, teams, or a review finding's target;
+    a flag set to true, such as personal or workspace; and an id, team, or name given as
     text, such as the older server's id, issueId, or team."""
+    if key in _QUOTED:
+        return []
     if isinstance(value, list):
         return [found for item in value if isinstance(item, dict) for found in _where(key, item)]
     if isinstance(value, dict):
-        value = value.get("id", value.get("key"))
-        return [str(value)] if isinstance(value, (str, int)) else []
+        if not {"id", "key", "type"} & set(value):
+            return []  # not a reference, such as a relation or a date
+        return [f"{key if part in ('id', 'key') else f'{key}.{part}'}={given}"
+                for part, given in value.items() if part not in _QUOTED and isinstance(given, (str, int))]
+    if value is True:
+        return [key]
     textual = key in ("id", "team", "name") or key.endswith("Id")
-    return [str(value)] if textual and isinstance(value, (str, int)) else []
+    return [f"{key}={value}"] if textual and isinstance(value, (str, int)) else []
 
 
 def _direct(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
