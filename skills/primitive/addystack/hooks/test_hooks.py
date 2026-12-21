@@ -247,6 +247,63 @@ class T3Session(unittest.TestCase):
                 self.assertEqual(self.session(env, on_path), expected)
 
 
+class CoordinatorCompactContext(unittest.TestCase):
+    """coordinator-compact-context.py loads a project's files only into its coordinator's
+    thread, and only after compaction."""
+    COORDINATOR = "6d1f0c3e-coordinator"
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        folder = self.root / "exports"
+        folder.mkdir()
+        (folder / "project.md").write_text(
+            f"# exports\n\nCoordinator: [◆ exports](t3-thread://v2/local/{self.COORDINATOR}) · Checkout: /c\n\n"
+            "| Worker | Thread |\n|---|---|\n| paging | [paging](t3-thread://v2/local/worker-1) |\n")
+        (folder / "standing-rules.md").write_text("1. Never merge without the user's go.\n")
+
+    def run_hook(self, thread, source="compact"):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}
+        env["ADDYSTACK_ORCHESTRATE"] = str(self.root)
+        if thread:
+            env["T3CODE_THREAD_ID"] = thread
+        return run_hook("coordinator-compact-context.py", {"session_id": "s", "source": source}, env)
+
+    def test_loads_the_rules_and_points_at_project_md_in_the_coordinator_thread(self):
+        context = self.run_hook(self.COORDINATOR)
+        self.assertIn("coordinator of `exports`", context)
+        self.assertIn(str(self.root / "exports" / "project.md"), context)
+        self.assertIn("Never merge without the user's go.", context)
+
+    def test_rules_over_the_limit_become_paths_for_every_project(self):
+        # Kit owner's review of #228: past 10,000 characters the model sees a 2,000-character
+        # preview, which dropped a second project's pointer 19,127 characters in.
+        (self.root / "exports" / "standing-rules.md").write_text("1. A long rule.\n" * 1000)
+        second = self.root / "invoices"
+        second.mkdir()
+        (second / "project.md").write_text(
+            f"Coordinator: [◆ invoices](t3-thread://v2/local/{self.COORDINATOR}) · Checkout: /c\n")
+        (second / "standing-rules.md").write_text("1. Ask before pushing.\n")
+        context = self.run_hook(self.COORDINATOR)
+        self.assertLess(len(context), 2000)
+        self.assertNotIn("A long rule.", context)
+        for folder in ("exports", "invoices"):
+            for name in ("project.md", "standing-rules.md"):
+                self.assertIn(str(self.root / folder / name), context)
+
+    def test_stays_quiet_everywhere_else(self):
+        cases = [
+            ("a worker the project's table links", "worker-1", "compact"),
+            ("a thread no project names", "other-thread", "compact"),
+            ("a session T3 didn't start", None, "compact"),
+            ("the coordinator on a fresh start", self.COORDINATOR, "startup"),
+            ("the coordinator on a resume", self.COORDINATOR, "resume"),
+        ]
+        for name, thread, source in cases:
+            with self.subTest(name):
+                self.assertEqual(self.run_hook(thread, source), "")
+
+
 class ChildFastModeOff(unittest.TestCase):
     HOOK = "child-fast-mode-off.py"
     SESSION = "sess-parent"
