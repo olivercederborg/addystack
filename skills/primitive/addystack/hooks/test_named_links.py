@@ -299,12 +299,18 @@ class PostedText(unittest.TestCase):
         self.assertEqual([post.target for tool, key in (("UpdateProjectMilestone", "projectMilestone"),
                                                         ("UpdateReleaseNote", "releaseNote"), ("UpdateRelease", "release"),
                                                         ("UpdateCycle", "cycle"), ("UpdateIssueLabel", "label"),
-                                                        ("UpdateIssueTemplate", "template"), ("EditAutomation", "automation"))
+                                                        ("UpdateIssueTemplate", "template"), ("EditAutomation", "automation"),
+                                                        ("UpdateDocument", "document"), ("UpdateInitiative", "initiative"))
                           for item in ("a", "b")
                           for post in self.posts(f"mcp__linear__{tool}", {key: {"id": item}, "description": "DEV-12"})],
                          [f"{tool} {item}" for tool in ("UpdateProjectMilestone", "UpdateReleaseNote", "UpdateRelease",
                                                         "UpdateCycle", "UpdateIssueLabel", "UpdateIssueTemplate",
-                                                        "EditAutomation") for item in ("a", "b")])
+                                                        "EditAutomation", "UpdateDocument", "UpdateInitiative")
+                          for item in ("a", "b")])
+        self.assertEqual([post.target for parent in ("p-1", "p-2")
+                          for post in self.posts("mcp__linear__CreateDocument", {"parent": {"type": "Project", "id": parent},
+                                                                                 "content": "DEV-12"})],
+                         ["CreateDocument new p-1", "CreateDocument new p-2"])
         self.assertEqual([post.target for project in ("P-1", "P-2")
                           for post in self.posts("mcp__linear__save_comment", {"projectId": project, "body": "DEV-12"})],
                          ["save_comment P-1", "save_comment P-2"])

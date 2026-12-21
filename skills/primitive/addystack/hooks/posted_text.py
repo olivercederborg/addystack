@@ -331,7 +331,7 @@ def _where(value: object) -> Optional[str]:
     """A where field's id: as given, or the id or key of an {id} or {key} reference."""
     if isinstance(value, dict):
         value = value.get("id", value.get("key"))
-    return str(value) if isinstance(value, (str, int)) and not isinstance(value, bool) else None
+    return str(value) if isinstance(value, (str, int)) else None
 
 
 # The fields that say which item a Linear write changes, or where a new one goes.
