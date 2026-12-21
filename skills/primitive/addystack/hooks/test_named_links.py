@@ -247,16 +247,40 @@ class PostedText(unittest.TestCase):
     def test_linear_text_fields_and_patch_inserts(self):
         issue = {"team": "Core", "title": "DEV-1", "relatedTo": ["DEV-2"], "description": "After DEV-3."}
         self.assertEqual(self.posts("mcp__claude_ai_Linear__save_issue", issue),
-                         [posted_text.Post("save_issue new Core", "After DEV-3.")])
+                         [posted_text.Post("save_issue new team=Core", "After DEV-3.")])
         patch = {"id": "DEV-9", "patch": [{"op": "insert_after", "anchor": "DEV-5", "text": "See DEV-6."},
                                           {"op": "replace", "old_string": "DEV-7", "new_string": "DEV-8"}]}
         [post] = self.posts("mcp__linear__save_issue", patch)
-        self.assertEqual(post.target, "save_issue DEV-9")
+        self.assertEqual(post.target, "save_issue id=DEV-9")
         self.assertEqual(ids(post.text), ["DEV-6", "DEV-8"])
         self.assertEqual(self.posts("mcp__claude_ai_Linear__save_comment", {"issueId": "DEV-9", "body": "x"}),
-                         [posted_text.Post("save_comment DEV-9", "x")])
+                         [posted_text.Post("save_comment issueId=DEV-9", "x")])
         for fields in ({"id": "DEV-9", "relatedTo": ["DEV-4"]}, {"id": "DEV-9", "duplicateOf": "DEV-4", "state": "x"}):
             self.assertEqual(self.posts("mcp__claude_ai_Linear__save_issue", fields), [])
+
+    def test_linear_current_tools_read_strings_replaces_and_patch_additions(self):
+        issue = {"team": {"key": "DEV"}, "title": "DEV-1", "description": "After DEV-3."}
+        self.assertEqual(self.posts("mcp__claude_ai_Linear__CreateIssue", issue),
+                         [posted_text.Post("CreateIssue new team=DEV", "After DEV-3.")])
+        patch = "@@ ## Context\n ## Context\n-Old DEV-7.\n+See DEV-6.\n+And DEV-8.\n keep DEV-5"
+        [post] = self.posts("mcp__linear__UpdateIssue", {"issue": {"id": "u-9"}, "title": "DEV-2",
+                                                         "description": [{"type": "patch", "value": patch}],
+                                                         "issueRelations": [{"isRelatedTo": "DEV-4"}]})
+        self.assertEqual(post.target, "UpdateIssue issue=u-9")
+        self.assertEqual(ids(post.text), ["DEV-6", "DEV-8"])
+        [post] = self.posts("mcp__linear__UpdateProject", {"project": {"id": "p-1"}, "description": "DEV-10",
+                                                           "content": [{"type": "replace", "value": "DEV-11"}]})
+        self.assertEqual((post.target, ids(post.text)), ("UpdateProject project=p-1", ["DEV-10", "DEV-11"]))
+        self.assertEqual(self.posts("mcp__linear__PostComment", {"target": {"type": "Issue", "id": "u-9"}, "body": "x"}),
+                         [posted_text.Post("PostComment target.type=Issue target=u-9", "x")])
+        self.assertEqual(self.posts("mcp__linear__EditComment", {"comment": {"id": "c-1"}, "body": "y"}),
+                         [posted_text.Post("EditComment comment=c-1", "y")])
+        self.assertEqual(self.posts("mcp__linear__CreateProjectUpdate", {"projectId": "p-1", "body": "z"}),
+                         [posted_text.Post("CreateProjectUpdate new projectId=p-1", "z")])
+        for tool, fields in (("UpdateIssue", {"issue": {"id": "u-9"}, "priority": 2, "title": "DEV-4"}),
+                             ("UpdateIssue", {"issue": {"id": "u-9"}, "description": [{"type": "patch", "value": "@@\n-DEV-4"}]}),
+                             ("RetrieveEntities", {"entities": [{"type": "Issue", "id": "DEV-4"}]})):
+            self.assertEqual(self.posts(f"mcp__linear__{tool}", fields), [])
 
     def test_the_target_names_the_destination(self):
         self.assertEqual([post.target for n in (1, 2)
@@ -272,22 +296,69 @@ class PostedText(unittest.TestCase):
         self.assertEqual(self.posts("Bash", bash("gh pr comment $N -b 'see #12'")), [])
         [post] = self.posts("Bash", bash("FILE=-; gh pr comment 1 -F \"$FILE\" <<'EOF'\nsee #12\nEOF"))
         self.assertEqual(post.text, "see #12")
+        # Two places for each way Linear's tools name one, in their live shapes: the item
+        # updated, and a new item's parent, team, pipeline, or source issue.
+        patch = [{"type": "patch", "value": "@@\n+DEV-12"}]
+        places = [("UpdateProjectMilestone", lambda p: {"projectMilestone": {"id": p}, "description": patch}),
+                  ("UpdateReleaseNote", lambda p: {"releaseNote": {"id": p}, "content": patch}),
+                  ("UpdateRelease", lambda p: {"release": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateCycle", lambda p: {"cycle": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateIssueLabel", lambda p: {"label": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateIssueTemplate", lambda p: {"template": {"id": p}, "description": "DEV-12"}),
+                  ("EditAutomation", lambda p: {"automation": {"id": p}, "description": "DEV-12"}),
+                  ("UpdateDocument", lambda p: {"document": {"id": p}, "content": patch}),
+                  ("UpdateInitiative", lambda p: {"initiative": {"id": p}, "content": patch}),
+                  ("CreateDocument", lambda p: {"title": "Notes", "parentDocument": {"id": p}, "content": "DEV-12"}),
+                  ("CreateInitiative", lambda p: {"name": "July", "parentInitiative": {"id": p}, "description": "DEV-12"}),
+                  ("CreateRelease", lambda p: {"name": "July", "pipeline": {"id": p}, "description": "DEV-12"}),
+                  ("CreateProject", lambda p: {"name": "July", "teams": [{"id": p}], "content": "DEV-12"}),
+                  ("CreateProject", lambda p: {"name": "July", "createFromIssue": {"id": p}, "content": "DEV-12"})]
+        for tool, fields in places:
+            with self.subTest(tool=tool, fields=sorted(fields("a"))):
+                [a], [b] = (self.posts(f"mcp__linear__{tool}", fields(place)) for place in ("a", "b"))
+                self.assertNotEqual(a.target, b.target)
+                self.assertEqual((a.text, b.text), ("DEV-12", "DEV-12"))
+        # Codex review round 3: places a reference's id alone doesn't tell apart.
+        for tool, one, other in (("CreateDocument", {"personal": True}, {"workspace": True}),
+                                 ("CreateIssueView", {"parent": {"type": "User"}}, {"parent": {"type": "Workspace"}}),
+                                 ("PostComment", {"target": {"type": "PullRequest", "id": "pr", "reviewFindingId": "f1"}},
+                                  {"target": {"type": "PullRequest", "id": "pr", "reviewFindingId": "f2"}}),
+                                 ("UpdateIssue", {"issue": {"id": "a"}, "parent": {"id": "b"}},
+                                  {"issue": {"id": "b"}, "parent": {"id": "a"}})):
+            with self.subTest(tool=tool, one=one):
+                [a], [b] = (self.posts(f"mcp__linear__{tool}", {"name": "N", **place, "description": "DEV-12"})
+                            for place in (one, other))
+                self.assertNotEqual(a.target, b.target)
+        # A retry that sends the same fields in another order is the same post.
+        for tool, fields in (("UpdateIssue", [("issue", {"id": "a"}), ("parent", {"id": "b"}), ("description", "DEV-12")]),
+                             ("save_issue", [("id", "DEV-1"), ("team", "Core"), ("description", "DEV-12")])):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.posts(f"mcp__linear__{tool}", dict(fields)),
+                                 self.posts(f"mcp__linear__{tool}", dict(reversed(fields))))
+        self.assertEqual([post.target for parent in ("p-1", "p-2")
+                          for post in self.posts("mcp__linear__CreateDocument", {"parent": {"type": "Project", "id": parent},
+                                                                                 "content": "DEV-12"})],
+                         ["CreateDocument new parent.type=Project parent=p-1", "CreateDocument new parent.type=Project parent=p-2"])
         self.assertEqual([post.target for project in ("P-1", "P-2")
                           for post in self.posts("mcp__linear__save_comment", {"projectId": project, "body": "DEV-12"})],
-                         ["save_comment P-1", "save_comment P-2"])
+                         ["save_comment projectId=P-1", "save_comment projectId=P-2"])
 
     def test_executor_calls_unwrap_to_linear(self):
         call = lambda path, fields: {"path": path, "input": {"accountId": "acc_1", "input": fields}}
         one = call('tools["linear-mcp"].save_comment', {"issueId": "JOK-1", "body": "See JOK-2."})
         self.assertEqual(self.posts("mcp__executor-personal__call", {"calls": one}),
-                         [posted_text.Post("save_comment JOK-1", "See JOK-2.")])
+                         [posted_text.Post("save_comment issueId=JOK-1", "See JOK-2.")])
         calls = [call('tools["linear-mcp"].get_issue', {"id": "JOK-1"}),
                  call("tools.linear-mcp.save_issue", {"id": "JOK-1", "description": "JOK-3"})]
         self.assertEqual(self.posts("mcp__executor-work__call", {"calls": calls}),
-                         [posted_text.Post("save_issue JOK-1", "JOK-3")])
+                         [posted_text.Post("save_issue id=JOK-1", "JOK-3")])
         # An Executor server registered with no name after it.
         self.assertEqual(self.posts("mcp__executor__call", {"calls": calls}),
-                         [posted_text.Post("save_issue JOK-1", "JOK-3")])
+                         [posted_text.Post("save_issue id=JOK-1", "JOK-3")])
+        calls = [call('tools["linear-mcp"].RetrieveEntities', {"entities": [{"type": "Issue", "id": "JOK-1"}]}),
+                 call('tools["linear-mcp"].PostComment', {"target": {"type": "Issue", "id": "u-1"}, "body": "JOK-4"})]
+        self.assertEqual(self.posts("mcp__executor-work__call", {"calls": calls}),
+                         [posted_text.Post("PostComment target.type=Issue target=u-1", "JOK-4")])
 
     def test_unexpected_shapes_post_nothing(self):
         for tool, tool_input in (("Bash", None), ("Bash", {"command": 3}), ("Read", {"command": "gh pr create -b x"}),
@@ -301,10 +372,13 @@ class PostedText(unittest.TestCase):
                      "mcp__t3-code__pull_request_respond", "mcp__t3-code__pull_request_review",
                      "mcp__t3-code__comment_on_issue",
                      "mcp__claude_ai_Linear__save_project", "mcp__linear__save_comment", "mcp__executor-work__call",
+                     "mcp__claude_ai_Linear__UpdateIssue", "mcp__claude_ai_Linear__PostComment",
+                     "mcp__linear__CreateProjectUpdate", "mcp__linear__SubmitPullRequestReview",
                      "mcp__executor__call"):
             self.assertTrue(re.fullmatch(posted_text.MATCHER, tool), tool)
         for tool in ("Read", "mcp__t3-code__pull_request_merge", "mcp__t3-code__pull_request_read",
-                     "mcp__t3-code__comment_on_issues", "mcp__linear__get_issue", "mcp__executor-x__execute"):
+                     "mcp__t3-code__comment_on_issues", "mcp__linear__get_issue", "mcp__executor-x__execute",
+                     "mcp__claude_ai_Linear__RetrieveEntities", "mcp__linear__ListIssues", "mcp__linear__Update"):
             self.assertFalse(re.fullmatch(posted_text.MATCHER, tool), tool)
 
 
@@ -380,14 +454,17 @@ class NamedLinksCheck(unittest.TestCase):
         self.assertIsNotNone(self.check("Bash", bash("gh pr comment 4 --body 'see #12'")))
 
     def test_linear_through_direct_mcp_and_executor(self):
-        self.assertIn("save_issue new Core: DEV-4", self.check(
+        self.assertIn("save_issue new team=Core: DEV-4", self.check(
             "mcp__claude_ai_Linear__save_issue", {"team": "Core", "title": "t", "description": "After DEV-4."}))
         call = {"path": 'tools["linear-mcp"].save_issue',
                 "input": {"accountId": "acc_1", "input": {"id": "DEV-9", "description": "After DEV-4."}}}
-        self.assertIn("save_issue DEV-9: DEV-4", self.check("mcp__executor-work__call", {"calls": [call]}))
+        self.assertIn("save_issue id=DEV-9: DEV-4", self.check("mcp__executor-work__call", {"calls": [call]}))
         patch = {"id": "DEV-9", "patch": [{"op": "insert_after", "anchor": "x", "text": "See DEV-5."}]}
         self.assertIn("DEV-5", self.check("mcp__linear__save_issue", patch))
         self.assertIsNone(self.check("mcp__claude_ai_Linear__save_issue", {"id": "DEV-9", "relatedTo": ["DEV-4"]}))
+        call = {"path": 'tools["linear-mcp"].UpdateIssue', "input": {"accountId": "acc_1", "input": {
+            "issue": {"id": "u-9"}, "description": [{"type": "patch", "value": "@@\n+Blocked by DEV-4."}]}}}
+        self.assertIn("UpdateIssue issue=u-9: DEV-4", self.check("mcp__executor-work__call", {"calls": [call]}))
 
     def test_a_t3_pull_request_body(self):
         self.assertIn("#12", self.check("mcp__t3-code__pull_request_create", {"title": "t", "body": "see #12"}))

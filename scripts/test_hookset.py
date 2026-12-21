@@ -5,7 +5,7 @@ manifest but its trial hooks (plan check 1); render() groups by event and matche
 hooks addystack installs."""
 from __future__ import annotations
 
-import json, os, pathlib, shlex, sys, tempfile, unittest, unittest.mock
+import dataclasses, json, os, pathlib, shlex, shutil, sys, tempfile, unittest, unittest.mock
 
 KIT = pathlib.Path(__file__).resolve().parent.parent / "skills" / "primitive" / "addystack"
 sys.path[:0] = [str(KIT / "lib"), str(KIT / "hooks")]
@@ -242,6 +242,12 @@ class Merge(unittest.TestCase):
     def merge(self, document, entries, ours=("/kit/old.py", "/kit/a.py", "/kit/b.py", "/kit/c.py")):
         return hookset.merge(document, entries, lambda event, command: command in ours, keep_places=True)
 
+    @staticmethod
+    def places(document, event="PreToolUse"):
+        """Each hook's (group, index), by its command: where Codex keys its trust."""
+        return {hook["command"]: (g, i) for g, group in enumerate(document["hooks"][event])
+                for i, hook in enumerate(group["hooks"])}
+
     def test_keeps_every_other_key_and_hook_in_order(self):
         mine = {"matcher": "Bash", "hooks": [self.hook("~/bin/mine.sh")]}
         merged = self.merge({"model": "opus", "hooks": {"PreToolUse": [mine]}, "env": {}},
@@ -308,15 +314,65 @@ class Merge(unittest.TestCase):
         before = hookset.merge({}, on_main, owned, keep_places=True)
         before["hooks"]["PreToolUse"].append(mine)
         after = hookset.merge(before, selected, owned, keep_places=True)
-
-        def places(document):
-            return {hook["command"]: (g, i) for g, group in enumerate(document["hooks"]["PreToolUse"])
-                    for i, hook in enumerate(group["hooks"])}
         # Codex trusts by (group, index): every hook installed before, the user's too, keeps its place.
-        self.assertLessEqual(places(before).items(), places(after).items())
-        self.assertEqual(set(places(after)) - set(places(before)),
+        self.assertLessEqual(self.places(before).items(), self.places(after).items())
+        self.assertEqual(set(self.places(after)) - set(self.places(before)),
                          {entry.command for entry in selected if entry.id == "merge-gate"})
         self.assertEqual(hookset.merge(after, selected, owned, keep_places=True), after)
+
+    def test_a_lone_hook_whose_matcher_changed_keeps_its_place(self):
+        # Kit owner's review of #233: named-links-check's new matcher dropped its group and
+        # appended a new one, so the hooks after it moved up and lost Codex's trust.
+        old = {"PreToolUse": [{"matcher": "Bash", "hooks": [self.hook("/kit/a.py")]},
+                              {"matcher": "mcp__x", "hooks": [self.hook("/kit/b.py")]},
+                              {"matcher": "Bash", "hooks": [self.hook("~/mine.sh")]}]}
+        merged = self.merge({"hooks": old}, [self.entry("a", "PreToolUse", "Bash|mcp__y"),
+                                             self.entry("b", "PreToolUse", "mcp__x")])
+        self.assertEqual(merged["hooks"]["PreToolUse"],
+                         [{"matcher": "Bash|mcp__y", "hooks": [self.hook("/kit/a.py")]}, *old["PreToolUse"][1:]])
+
+    def test_a_hook_sharing_its_group_leaves_the_groups_matcher_alone(self):
+        shared = {"matcher": "Bash", "hooks": [self.hook("/kit/a.py"), self.hook("~/mine.sh")]}
+        merged = self.merge({"hooks": {"PreToolUse": [shared]}}, [self.entry("a", "PreToolUse", "Bash|mcp__y")])
+        self.assertEqual(merged["hooks"]["PreToolUse"],
+                         [{"matcher": "Bash", "hooks": [self.hook("~/mine.sh")]},
+                          {"matcher": "Bash|mcp__y", "hooks": [self.hook("/kit/a.py")]}])
+
+    def test_upgrading_named_links_checks_matcher_keeps_every_codex_hook_in_place(self):
+        # The kit owner's repro on #233: preset all, reply-shape replies, a user's hook after
+        # the kit's, and named-links-check's matcher before Linear's renamed tools. Codex's
+        # review of the fix: the installed command may be absolute, or from a kit that moved.
+        resolved = resolve('{"hooks": {"preset": "all"}, "replies": {"style": "reply-shape"}}')
+        selected = hookset.select(resolved, "codex", host="linux")
+        [named] = [entry for entry in selected if entry.id == "named-links-check"]
+        old_matcher = ("Bash|mcp__t3-code__(pull_request_(create|update|respond|review)|comment_on_issue)"
+                       "|mcp__.*[Ll]inear.*__save_(issue|comment|project)|mcp__executor(-.+)?__call")
+        kit = os.path.dirname(os.path.dirname(named.command.split()[0]))
+        home = os.path.dirname(kit)
+        commands = {"as installed": named.command,
+                    "written with ~": "~/" + os.path.relpath(named.command, home),
+                    "from a kit that moved": named.command.replace(kit, "/old/kit", 1),
+                    "through an older install's link": None}
+        mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/bin/my-hook.sh", "timeout": 10}]}
+        # Codex review round 3: a link named otherwise, which _ours reads by its target.
+        links = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, links)
+        os.symlink(named.command.split()[0], os.path.join(links, "links.py"))
+        commands["through an older install's link"] = os.path.join(links, "links.py")
+        for variant, command in commands.items():
+            with self.subTest(variant), unittest.mock.patch.dict(os.environ, {"HOME": home}):
+                on_main = [dataclasses.replace(entry, matcher=old_matcher, command=command)
+                           if entry is named else entry for entry in selected]
+                owned = hookset.owner(resolved, [(entry.event, entry.command) for entry in on_main])
+                before = hookset.merge({}, on_main, owned, keep_places=True)
+                before["hooks"]["PreToolUse"].append(mine)
+                after = hookset.merge(before, selected, owned, keep_places=True)
+                # Codex trusts by (group, index): every hook, the user's too, keeps its place.
+                was, now = self.places(before), self.places(after)
+                self.assertEqual(now, {named.command if key == command else key: place for key, place in was.items()})
+                group, _ = now[named.command]
+                self.assertEqual(after["hooks"]["PreToolUse"][group]["matcher"], named.matcher)
+                self.assertEqual(hookset.merge(after, selected, owned, keep_places=True), after)
 
     def test_without_keep_places_the_kits_hooks_go_in_manifest_order_where_the_first_was(self):
         # Claude Code doesn't trust a hook by its place, so a restored gate goes back in

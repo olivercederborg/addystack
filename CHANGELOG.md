@@ -5,6 +5,17 @@ you had.
 
 ## Unreleased
 
+- **named-links-check reads Linear's current write tools**: Linear's hosted MCP server
+  renamed its tools in December 2026, so `save_issue`, `save_comment`, and `save_project`
+  became tools such as `CreateIssue`, `UpdateIssue`, `PostComment`, `EditComment`, and
+  `UpdateProject`, and the hook stopped seeing Linear posts. It now reads the Create,
+  Update, Post, Edit, and Submit tools too, directly or through Executor's `call`: their
+  `description`, `body`, and `content`, whether a string, a `replace` operation, or the
+  added lines of a `patch` operation. The older names still work. In Codex, the update
+  changes the hook's matcher where it sits, so only `named-links-check` needs trusting
+  again in `/hooks`, and `addystack doctor` names it until you do. The hooks after it keep
+  their places and their trust: a hook alone in its group now takes a changed matcher in
+  place, where it used to move to the end and shift every hook after it.
 - **Agents follow a repo's issue-tracker doc**: scope-grill saves plans to the issue
   tracker, build loads the linked issue, and open-pr links it, yet nothing told agents
   where a repo writes down how its tracker works. So they skipped steps it asks for when

@@ -150,7 +150,9 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
     there, an install moves no other hook: each
     installed addystack hook is replaced by the selected hook with the same matcher and
     command, and then the installed ones left, in order, by the selected ones left with
-    their matcher, one each, such as a hook whose kit moved. An installed one left without
+    their matcher, one each, such as a hook whose kit moved. One left alone in its group
+    then takes the selected hook running its script whose matcher changed, and the group
+    takes the new matcher, so no hook after it moves. An installed one left without
     a selected hook goes, with any group it empties. The selected hooks left over, such as
     a gate a disable had removed, go after all the event's groups, the first joining the
     group of the last one placed when that hook ends a group with its matcher, as render
@@ -166,7 +168,7 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
             merged[event] = groups
             continue
         queue = wanted.pop(event, [])
-        installed = [(group.get("matcher") or None, hook["command"]) for group in groups
+        installed = [(group.get("matcher") or None, hook["command"], len(group["hooks"]) == 1) for group in groups
                      if isinstance(group, dict) and isinstance(group.get("hooks"), list)
                      for hook in group["hooks"]
                      if isinstance(hook, dict) and isinstance(hook.get("command"), str) and owned(event, hook["command"])]
@@ -178,15 +180,16 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
             if not isinstance(hooks, list):
                 kept.append(group)
                 continue
-            placed, last = [], None
+            placed, last, matcher = [], None, group.get("matcher") or None
             for hook in hooks:
                 if not (isinstance(hook, dict) and isinstance(hook.get("command"), str) and owned(event, hook["command"])):
                     placed.append(hook)
                 elif (replacement := replacements.pop(0)) is not None:
-                    last = replacement
+                    matcher, last = replacement
                     placed.append(last)
             if placed:
-                kept.append({**group, "hooks": placed})
+                kept.append({**group, "hooks": placed} if matcher == (group.get("matcher") or None)
+                            else {**({"matcher": matcher} if matcher else {}), "hooks": placed})
             if last is not None:
                 tail = kept[-1] if placed[-1] is last else None
         _append(kept, queue, tail)
@@ -232,22 +235,30 @@ def _merge_in_order(document: Dict[str, Any], entries: List[HookEntry],
     return {**document, "hooks": merged}
 
 
-def _pair(installed: List[Tuple[Optional[str], str]],
-          queue: List[Tuple[Optional[str], Dict[str, Any]]]) -> List[Optional[Dict[str, Any]]]:
-    """The selected hook that replaces each installed (matcher, command), in installed's
-    order, or None for one that goes: first the selected hook with the same matcher and
-    command, then, for those left, the first selected hook left with the same matcher.
-    Takes each paired hook out of queue, leaving the selected hooks to append."""
-    pairs: List[Optional[Dict[str, Any]]] = [None] * len(installed)
-    for i, (matcher, command) in enumerate(installed):
+def _pair(installed: List[Tuple[Optional[str], str, bool]],
+          queue: List[Tuple[Optional[str], Dict[str, Any]]]) -> List[Optional[Tuple[Optional[str], Dict[str, Any]]]]:
+    """The selected (matcher, hook) that replaces each installed (matcher, command, alone in
+    its group), in installed's order, or None for one that goes: first the selected hook
+    with the same matcher and command, then, for those left, the first selected hook left
+    with the same matcher, then, for one alone in its group, the selected hook left that
+    runs the same script with the same arguments, from any folder, whose matcher the group
+    takes. Takes each paired hook out of queue,
+    leaving the selected hooks to append."""
+    pairs: List[Optional[Tuple[Optional[str], Dict[str, Any]]]] = [None] * len(installed)
+    for i, (matcher, command, _) in enumerate(installed):
         j = next((j for j, (m, hook) in enumerate(queue) if m == matcher and hook["command"] == command), None)
         if j is not None:
-            pairs[i] = queue.pop(j)[1]
-    for i, (matcher, _) in enumerate(installed):
+            pairs[i] = queue.pop(j)
+    for i, (matcher, _, _) in enumerate(installed):
         if pairs[i] is None:
             j = next((j for j, (m, _) in enumerate(queue) if m == matcher), None)
             if j is not None:
-                pairs[i] = queue.pop(j)[1]
+                pairs[i] = queue.pop(j)
+    for i, (_, command, alone) in enumerate(installed):
+        if pairs[i] is None and alone:
+            j = next((j for j, (_, hook) in enumerate(queue) if _runs(hook["command"]) == _runs(command)), None)
+            if j is not None:
+                pairs[i] = queue.pop(j)
     return pairs
 
 
@@ -407,6 +418,14 @@ def _words(command: str) -> Tuple[str, ...]:
     except ValueError:
         words = command.split()
     return (os.path.expanduser(words[0]), *words[1:]) if words else ()
+
+
+def _runs(command: str) -> Tuple[str, ...]:
+    """The command's script name and arguments, so an owned hook pairs with its selected
+    one whether written with `~`, absolute, from a kit that moved, or through an older
+    install's link under another name, which _ours reads by its target's name too."""
+    words = _words(command)
+    return (os.path.basename(os.path.realpath(words[0])), *words[1:]) if words else ()
 
 
 def _ours(command: str, manifest: Dict[str, List[Dict[str, Any]]], kit: str) -> bool:
