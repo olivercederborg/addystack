@@ -151,7 +151,7 @@ def merge(document: Dict[str, Any], entries: List[HookEntry], owned: Callable[[s
     installed addystack hook is replaced by the selected hook with the same matcher and
     command, and then the installed ones left, in order, by the selected ones left with
     their matcher, one each, such as a hook whose kit moved. One left alone in its group
-    then takes the selected hook with its command whose matcher changed, and the group
+    then takes the selected hook running its script whose matcher changed, and the group
     takes the new matcher, so no hook after it moves. An installed one left without
     a selected hook goes, with any group it empties. The selected hooks left over, such as
     a gate a disable had removed, go after all the event's groups, the first joining the
@@ -240,8 +240,9 @@ def _pair(installed: List[Tuple[Optional[str], str, bool]],
     """The selected (matcher, hook) that replaces each installed (matcher, command, alone in
     its group), in installed's order, or None for one that goes: first the selected hook
     with the same matcher and command, then, for those left, the first selected hook left
-    with the same matcher, then, for one alone in its group, the selected hook left with
-    its command, whose matcher the group takes. Takes each paired hook out of queue,
+    with the same matcher, then, for one alone in its group, the selected hook left that
+    runs the same script with the same arguments, from any folder, whose matcher the group
+    takes. Takes each paired hook out of queue,
     leaving the selected hooks to append."""
     pairs: List[Optional[Tuple[Optional[str], Dict[str, Any]]]] = [None] * len(installed)
     for i, (matcher, command, _) in enumerate(installed):
@@ -255,7 +256,7 @@ def _pair(installed: List[Tuple[Optional[str], str, bool]],
                 pairs[i] = queue.pop(j)
     for i, (_, command, alone) in enumerate(installed):
         if pairs[i] is None and alone:
-            j = next((j for j, (_, hook) in enumerate(queue) if hook["command"] == command), None)
+            j = next((j for j, (_, hook) in enumerate(queue) if _runs(hook["command"]) == _runs(command)), None)
             if j is not None:
                 pairs[i] = queue.pop(j)
     return pairs
@@ -417,6 +418,13 @@ def _words(command: str) -> Tuple[str, ...]:
     except ValueError:
         words = command.split()
     return (os.path.expanduser(words[0]), *words[1:]) if words else ()
+
+
+def _runs(command: str) -> Tuple[str, ...]:
+    """The command's script name and arguments, so an owned hook pairs with its selected
+    one whether written with `~`, absolute, or from a kit that moved."""
+    words = _words(command)
+    return (os.path.basename(words[0]), *words[1:]) if words else ()
 
 
 def _ours(command: str, manifest: Dict[str, List[Dict[str, Any]]], kit: str) -> bool:
