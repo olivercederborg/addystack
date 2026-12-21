@@ -10,9 +10,13 @@ unless
   PR's base, head, or default branch, since the fresh Done below is enough,
 - the repo's default branch is green: its latest checks passed, or it has none,
 - a fresh work-verifier's latest verdict for that exact diff is Done (verdicts.py),
-- the PR's base branch gained no commits since the PR branched that touch files the PR
-  changes: its checks and verdict ran against the older base, GitHub can't require
-  up-to-date branches here, and owner threads build and merge PRs in parallel,
+- the PR's base branch gained no commits that touch files the PR changes since the newest
+  base its verdict checked: the base its Done was recorded on, when that descends from
+  the PR's fork point and the fetched base tip contains it, else the fork point. Its
+  checks and verdict would otherwise have run against the older base, GitHub can't
+  require up-to-date branches here, and owner threads build and merge PRs in parallel.
+  A clean local restack and a fresh Done on the new base pass with no push, which a
+  repo that dismisses stale approvals would charge an approval for,
 - the repo the merge lands in, the one it names (`-R` in any form gh reads, a PR's URL,
   T3's `repository`) or else gh's default there, is the origin of the checkout it runs
   from, whose policy and verdicts the checks read; a command that sets GH_REPO before its
@@ -224,15 +228,24 @@ def review_reasons(n, pull, app):
                        "review App's review (shared/workflow.md, Review App)")
     return reasons
 
-def base_overlap(pull):
-    """Paths both the PR and its base branch changed since the PR branched, against the
-    fetched base tip: GitHub's baseRefOid stays where the PR last synced."""
+def base_overlap(pull, done):
+    """Paths both the PR and its base branch changed, the PR since its fork point and the
+    base since the newest base its Done verdict `done` checked, against the fetched base
+    tip: GitHub's baseRefOid stays where the PR last synced. The verdict's base counts only
+    when it descends from the fork point and the tip contains it; one git can't read, or
+    off the base branch's history, leaves the fork point, so it never widens the check."""
     tip = run("git", "rev-parse", "--verify", f"refs/remotes/origin/{pull['baseRefName']}^{{commit}}").strip()
     fork = run("git", "merge-base", tip, pull["headRefOid"]).strip()
-    if fork == tip:
+    contains = lambda older, newer: subprocess.run(["git", "merge-base", "--is-ancestor", older, newer], cwd=cwd,
+                                                   capture_output=True, timeout=40).returncode == 0
+    verified = done.reviewed.base if done else ""
+    since = (verified if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", verified)
+             and contains(fork, verified) and contains(verified, tip) else fork)
+    if since == tip:
         return []
-    changed = lambda oid: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", fork, oid).split("\0")))
-    return sorted(changed(pull["headRefOid"]) & changed(tip))
+    changed = lambda old, new: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", old,
+                                                    new).split("\0")))
+    return sorted(changed(fork, pull["headRefOid"]) & changed(since, tip))
 
 def ci_skips(n, pull, default):
     """Whether every workflow at the PR's base, head, merge commit, and the default branch
@@ -376,7 +389,7 @@ try:
     no_ci = {n: gate and not has_ci[n] and not workflows(p["headRefOid"]) and not workflows(default["target"]["oid"])
              for n, p in zip(numbers, pulls)}
     skipped = {n: has_ci[n] and ci_skips(n, p, data["defaultBranchRef"]) for n, p in zip(numbers, pulls)}
-    overlap = {n: base_overlap(p) for n, p in zip(numbers, pulls)}
+    overlap = {n: base_overlap(p, done[n]) for n, p in zip(numbers, pulls)}
 except Exception as error:
     misplaced = numbers is None or isinstance(error, OSError) or "not a git repository" in str(error)
     deny(f"couldn't check the merge ({error})", *([WHERE] if misplaced else []))
@@ -416,9 +429,10 @@ for n in numbers:
     if overlap[n]:
         paths = ", ".join(f"`{path}`" for path in overlap[n][:3])
         more = f", and {len(overlap[n]) - 3} more" if len(overlap[n]) > 3 else ""
-        reasons.append(f"#{n}'s base `{pr['baseRefName']}` gained commits since it branched that touch "
-                       f"files it changes ({paths}{more}): restack it onto `{pr['baseRefName']}` with "
-                       f"`{STACK_SH} restack`, push, and wait for green")
+        reasons.append(f"#{n}'s base `{pr['baseRefName']}` gained commits its verdict didn't check that touch files "
+                       f"it changes ({paths}{more}): restack it onto `{pr['baseRefName']}` locally with "
+                       f"`{STACK_SH} restack`, rerun its checks and /verify-work there, and push only when the "
+                       "restack changed its diff or GitHub reports a conflict, since a push can dismiss approvals")
 # T3 merges only the head expectedHeadSha names, so the checks above hold for its merge only
 # when that's the head they read.
 if merge.head is not None:
