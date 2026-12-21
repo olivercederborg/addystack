@@ -5,7 +5,7 @@ manifest but its trial hooks (plan check 1); render() groups by event and matche
 hooks addystack installs."""
 from __future__ import annotations
 
-import dataclasses, json, os, pathlib, shlex, sys, tempfile, unittest, unittest.mock
+import dataclasses, json, os, pathlib, shlex, shutil, sys, tempfile, unittest, unittest.mock
 
 KIT = pathlib.Path(__file__).resolve().parent.parent / "skills" / "primitive" / "addystack"
 sys.path[:0] = [str(KIT / "lib"), str(KIT / "hooks")]
@@ -351,8 +351,14 @@ class Merge(unittest.TestCase):
         home = os.path.dirname(kit)
         commands = {"as installed": named.command,
                     "written with ~": "~/" + os.path.relpath(named.command, home),
-                    "from a kit that moved": named.command.replace(kit, "/old/kit", 1)}
+                    "from a kit that moved": named.command.replace(kit, "/old/kit", 1),
+                    "through an older install's link": None}
         mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/bin/my-hook.sh", "timeout": 10}]}
+        # Codex review round 3: a link named otherwise, which _ours reads by its target.
+        links = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, links)
+        os.symlink(named.command.split()[0], os.path.join(links, "links.py"))
+        commands["through an older install's link"] = os.path.join(links, "links.py")
         for variant, command in commands.items():
             with self.subTest(variant), unittest.mock.patch.dict(os.environ, {"HOME": home}):
                 on_main = [dataclasses.replace(entry, matcher=old_matcher, command=command)

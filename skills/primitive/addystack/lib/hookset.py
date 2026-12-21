@@ -422,9 +422,10 @@ def _words(command: str) -> Tuple[str, ...]:
 
 def _runs(command: str) -> Tuple[str, ...]:
     """The command's script name and arguments, so an owned hook pairs with its selected
-    one whether written with `~`, absolute, or from a kit that moved."""
+    one whether written with `~`, absolute, from a kit that moved, or through an older
+    install's link under another name, which _ours reads by its target's name too."""
     words = _words(command)
-    return (os.path.basename(words[0]), *words[1:]) if words else ()
+    return (os.path.basename(os.path.realpath(words[0])), *words[1:]) if words else ()
 
 
 def _ours(command: str, manifest: Dict[str, List[Dict[str, Any]]], kit: str) -> bool:
