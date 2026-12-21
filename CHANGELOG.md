@@ -40,9 +40,10 @@ you had.
   that push cost the reviewer's approval, three times in four days on one project, though
   the worker had already restacked locally and recorded a fresh Done on the new base. The
   gate now counts only base commits after the base the PR's Done was recorded on, when
-  that base is on the base branch's history, and its denial says to restack locally, rerun
-  checks and verify-work, and push only when the restack changed the diff or GitHub
-  reports a conflict.
+  that base is on the fetched base branch and merging the PR onto it gives the tree the
+  Done checked. Its denial says to restack locally, rerun checks and verify-work, and
+  push only when the restack changed the diff, or GitHub reports a conflict or wants the
+  branch up to date.
 - **Agents follow a repo's issue-tracker doc**: scope-grill saves plans to the issue
   tracker, build loads the linked issue, and open-pr links it, yet nothing told agents
   where a repo writes down how its tracker works. So they skipped steps it asks for when

@@ -3809,9 +3809,10 @@ class MergeGate(unittest.TestCase):
         tip = self.land(["x.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"])
         self.scenario()
         self.assertEqual(self.reason("gh pr merge 12"), "Merge gate: #12's base `main` gained commits its verdict "
-                         "didn't check that touch files it changes (`x.ts`): restack it onto `main` locally with "
+                         "didn't check that touch files it changes (`x.ts`): restack it locally onto `origin/main` with "
                          f"`{STACK_SH} restack`, rerun its checks and /verify-work there, and push only when the "
-                         "restack changed its diff or GitHub reports a conflict, since a push can dismiss approvals. "
+                         "restack changed its diff or GitHub reports a conflict or wants the branch up to date, "
+                         "since a push can dismiss approvals. "
                          "Fix what's listed and merge again, or ask the user to merge it themselves. Don't route "
                          "around the gate with `gh api` or a push to the base branch.")
         self.assertEqual(subprocess.run(["git", "rev-parse", "origin/main"], cwd=self.repo, check=True,

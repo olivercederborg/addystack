@@ -442,9 +442,10 @@ for n in numbers:
         paths = ", ".join(f"`{path}`" for path in overlap[n][:3])
         more = f", and {len(overlap[n]) - 3} more" if len(overlap[n]) > 3 else ""
         reasons.append(f"#{n}'s base `{pr['baseRefName']}` gained commits its verdict didn't check that touch files "
-                       f"it changes ({paths}{more}): restack it onto `{pr['baseRefName']}` locally with "
+                       f"it changes ({paths}{more}): restack it locally onto `origin/{pr['baseRefName']}` with "
                        f"`{STACK_SH} restack`, rerun its checks and /verify-work there, and push only when the "
-                       "restack changed its diff or GitHub reports a conflict, since a push can dismiss approvals")
+                       "restack changed its diff or GitHub reports a conflict or wants the branch up to date, "
+                       "since a push can dismiss approvals")
 # T3 merges only the head expectedHeadSha names, so the checks above hold for its merge only
 # when that's the head they read.
 if merge.head is not None:
