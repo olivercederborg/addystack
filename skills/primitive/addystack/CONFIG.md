@@ -80,6 +80,13 @@ in T3 Code. `addystack install` starts it as a launchd agent, and stops it once 
 setting is off. `addystack doctor` checks that it answers. The coordinator skill's
 `references/status-page.md` describes the page.
 
+## Coordinator hands-off gate
+
+`"hooks": { "enable": ["coordinator-hands-off-gate"] }` turns on a hook that denies a
+coordinator thread the worker's work: editing files in a git checkout, committing,
+restacking, pushing without your go, and rewriting PR descriptions. Run `addystack
+install` after adding it. [`hooks/README.md`](hooks/README.md) lists what still passes.
+
 ## Agent roles
 
 In T3 Code, `roles` names the `delegate_task` target each agent role runs on: `project`
