@@ -335,9 +335,10 @@ def _where(value: object) -> Optional[str]:
 
 
 # The fields that say which item a Linear write changes, or where a new one goes.
-_WHERE = ("id", "issue", "project", "document", "comment", "initiative", "pullRequest", "target", "issueId",
-          "projectId", "documentId", "initiativeId", "projectUpdateId", "statusUpdateId", "milestoneId",
-          "parentId", "parent", "team", "name")
+_WHERE = ("id", "issue", "project", "document", "comment", "initiative", "pullRequest", "projectMilestone",
+          "releaseNote", "release", "cycle", "label", "template", "automation", "target", "issueId", "projectId",
+          "documentId", "initiativeId", "projectUpdateId", "statusUpdateId", "milestoneId", "parentId", "parent",
+          "team", "name")
 
 
 def _direct(found: "re.Match", tool_input: dict, cwd: Optional[str]) -> List[Post]:
