@@ -27,9 +27,9 @@ interrupts a paragraph.
 The gates that take a key as a go (merge-gate.py, unwatch-gate.py) don't read
 the block: a key picks the text of the one line the user sees offering it (option_line), as
 "- `a` → merge #12", so a block that is missing, malformed, or says something else can't
-change what a key means. From Dec 2 to 9, 2026 they refused the user's key 26 times; 12 of
-those keys meant a go the card's line showed, over a block that was missing, broken, or
-listed no options. A line counts only when the user surely sees it: outside fenced code and
+change what a key means. From Dec 2 to 9, 2026 they and the since removed push-gate, which
+read it, refused the user's key 26 times; 12 of those keys meant a go the card's line showed,
+half over a block that was missing, broken, or listed no options. A line counts only when the user surely sees it: outside fenced code and
 `<details>` folds (shown_lines), not in a quote, and below no raw HTML other than a fold's
 tags or plain formatting tags (HIDES), which may hide what follows; a fence line a line
 reader can't place (scan) refuses every line. Two lines offering one key give no pick.
