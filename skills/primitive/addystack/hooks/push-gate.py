@@ -13,9 +13,9 @@ replays both.
 Only the user's latest prompt allows such a push (user_turn.py): a key that picks the line
 of the reply it answers offering that key (user_turn.picked_text), whose text is a go, or
 a go typed, either one a request at most 200 characters whose whole text is a push verb
-(push, force-push or force push, restack, rebase, sync, or submit) with its object and
-each PR (#N), or
-none for a lone approval, then the dismissal set off by "(", a comma, or "and" ("yes: push
+(push, force-push or force push, restack, rebase, sync, or submit) with its object and each
+PR (#N, or a T3 PR chip), or none for a lone approval, then the dismissal set off by "(",
+a comma, or "and" ("yes: push
 #6119 (dismisses the … approval)"), which may instead list each PR whose approval goes ("…
 approvals on #6179 and #6213"), with no refusal, condition, question, or modal in it, then
 any later steps (push_go.py), so "no: push the cleanup only", "pushing #6091 dismisses the
@@ -406,27 +406,30 @@ def user_go():
     """(go, note): whether the user's latest prompt allows dismissing every live approval,
     and, for one that doesn't, why. A go is literal_go naming each PR, a key whose line in
     the reply it answered is one (user_turn.picked_text), or plain_go naming each PR, typed
-    right after a reply with such a line: that reply told the user what the push dismisses."""
+    right after a reply with such a line: that reply told the user what the push dismisses.
+    A typed push reads as typed, PR chips dropped, then with each chip as its #N
+    (transcripts.Exchange.chips), so "push [chip #6119]" names #6119 and a wording that
+    passes without its chip still does; an unread chip names no PR."""
     try:
         import user_turn
         found = user_turn.exchanges(payload)
         if found is None:
             return False, None
         prompt = found[-1].prompt if found else ""
-        said = user_turn.said(prompt)
-        go = literal_go(prompt)
-        if go:
-            why = unmet(go)
-            return (True, None) if not why else (False, f"{said} {why}")
-        plain = plain_go(prompt)
-        if plain:
-            why = unmet(Go(plain, ""), explicit=True)
+        said, notes = user_turn.said(prompt), []
+        for typed in [prompt, *([found[-1].chips] if found and found[-1].chips else [])]:
+            go = literal_go(typed)
+            plain = None if go else plain_go(typed)
+            why = unmet(go) if go else plain and unmet(Go(plain, ""), explicit=True)
             if why:
-                return False, f"{said} {why}"
-            if offered(user_turn.answered(found)):
+                notes.append(f"{said} {why}")
+            elif go or plain and offered(user_turn.answered(found)):
                 return True, None
-            return False, (f"{said} doesn't say it dismisses an approval, and your reply before it shows no "
-                           "option line that does")
+            elif plain:
+                notes.append(f"{said} doesn't say it dismisses an approval, and your reply before it shows no "
+                             "option line that does")
+        if notes:
+            return False, notes[0]
         text, why = user_turn.picked_text(found)
         if text is None:  # as merge-gate.py says it, so the agent doesn't guess at the cause
             if why:

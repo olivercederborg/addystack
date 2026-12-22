@@ -6039,6 +6039,24 @@ class PushGate(unittest.TestCase):
         self.assertIsNone(self.reason("gh stack push", said=card + ("force push #6119",)))
         self.dismisses(self.reason("gh stack push", said=("don't force push #6119 (dismisses teammate's approval)",)))
 
+    def test_a_pr_chip_names_its_pr_in_a_typed_push(self):
+        # Dec 22, 2026: the user typed "push [chip #N]" right after the card, and the gate, which
+        # drops chips from a typed prompt, read a bare "push" that names no PR.
+        card = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
+                                     text="- `a` → push #6119 (dismisses the teammate's approval)\n\n"))
+        label, record = pr_chip(6119)
+        for prompt in (f"push {label}\n\n{record}", f"force push {label}\n\n{record}"):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(self.reason("gh stack push", said=card + (prompt,)))
+        self.assertIsNone(self.reason("gh stack push", said=(
+            f"push {label} (dismisses the teammate's approval)\n\n{record}",)))
+        # A chip for another PR, a chip with no record, and a chip with no card before it stay no go.
+        other, other_record = pr_chip(6120)
+        for said in (card + (f"push {other}\n\n{other_record}",), card + (f"push {label}",),
+                     (f"push {label}\n\n{record}",)):
+            with self.subTest(said=said[-1]):
+                self.dismisses(self.reason("gh stack push", said=said))
+
     def test_takes_a_push_restacked_on_its_base(self):
         # Nov 25, 2026, 12:23 (transcript 21e564b0): the user's "a" on #6091's restack.
         self.scenario(n=6091)
