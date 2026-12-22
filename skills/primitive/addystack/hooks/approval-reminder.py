@@ -21,7 +21,7 @@ counts one when:
   GitHub still dismisses its approval, so there the default branch's rule counts too.
 
 It stops the push once per session for each approval (denied_once.py), so a new approval of
-the same PR gets its own reminder. An empty commit and a reworded last commit pass, since
+the same PR gets its own reminder. Empty commits and a reworded last commit pass, since
 GitHub keeps an approval while the PR's diff stays the same. It replaced push-gate, which
 denied each such push until the user's own words matched its grammar.
 
@@ -66,15 +66,25 @@ def moved(lines: str) -> List[str]:
 
 
 def same_diff(new: str, old: str) -> bool:
-    """Whether new is old reworded, or one empty commit on it, so a PR's diff can't change.
-    The same files alone don't show that: merging the base in can leave every file as it was
-    and still shrink the diff. False when this repository lacks either commit."""
-    done = subprocess.run(["git", "log", "--no-walk=unsorted", "--no-show-signature", "--format=%T %P", new, old],
-                          capture_output=True, stdin=subprocess.DEVNULL, universal_newlines=True)
-    if done.returncode:
+    """Whether new holds old's files and is old reworded, or old with only plain commits on
+    top, so a PR's diff can't change. The same files alone don't show that: merging the base
+    in can leave every file as it was and still shrink the diff. False when this repository
+    lacks either commit."""
+    held = git("log", "--no-walk=unsorted", "--no-show-signature", "--format=%T %P", new, old)
+    if not held:
         return False
-    (tree, *parents), (old_tree, *old_parents) = map(str.split, done.stdout.splitlines())
-    return tree == old_tree and parents in (old_parents, [old])
+    (tree, *parents), (old_tree, *old_parents) = held
+    if tree != old_tree or parents == old_parents:
+        return tree == old_tree
+    # Newest first, each commit with its parents: one parent each, down to old, is a straight line.
+    added = git("rev-list", "--topo-order", "--parents", f"{old}..{new}")
+    return bool(added) and all(len(commit) == 2 for commit in added) and added[-1][1] == old
+
+
+def git(*args: str) -> List[List[str]]:
+    """Each line git prints, split at spaces; none when it fails."""
+    done = subprocess.run(["git", *args], capture_output=True, stdin=subprocess.DEVNULL, universal_newlines=True)
+    return [] if done.returncode else [line.split() for line in done.stdout.splitlines()]
 
 
 def pull_requests(owner: str, name: str, refs: List[str]) -> List[dict]:

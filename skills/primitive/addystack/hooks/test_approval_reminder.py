@@ -153,6 +153,9 @@ class Push(unittest.TestCase):
         self.passed(self.push())
         self.git("commit", "-q", "--allow-empty", "--amend", "-m", "reworded")
         self.passed(self.push("--force", "origin", "one"))
+        for message in ("rerun CI", "and again"):
+            self.git("commit", "-q", "--allow-empty", "-m", message)
+        self.passed(self.push())
         self.assertEqual(self.calls(), 0)
         self.commit("one")
         self.stopped(self.push())

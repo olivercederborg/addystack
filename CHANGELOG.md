@@ -14,7 +14,7 @@ you had.
   approval would go, names the PR and who approved it, and lets the next push through. It
   reads no command and none of your words, so any yes counts, one a coordinator passes on
   included. Your own pushes, a GitHub App's approval, a repo that keeps approvals on a
-  push, an empty commit, and a failed lookup all pass. An agent could push again without
+  push, empty commits, and a failed lookup all pass. An agent could push again without
   asking, so the rule that such a push waits for you still stands in the instructions. Turn
   it off with `hooks.disable`; it needs a git that runs hooks from config, as
   `git-identity` does.
