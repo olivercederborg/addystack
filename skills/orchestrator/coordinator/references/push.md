@@ -13,7 +13,9 @@ settles.
    `stop:push`.
 3. **Hand back.** On the user's go, send the worker the go, quoting the user's words, with
    any other steps it covers, such as posting the reply and re-requesting the review. Set
-   its State `running`. The worker pushes, and pushes again if the reminder stops it.
+   its State `running`. The worker pushes. When the reminder stops it, it pushes again only
+   if the go covers every approval the reminder names. One it doesn't cover, such as a
+   review given after the go, comes back to you for a new card.
 
 **Done when:** `gh pr view <N> --json headRefOid` shows the pushed commit on each PR the
 push moves, and the worker has the go's other steps.

@@ -114,8 +114,8 @@ def reminder(found: Dict[str, List[str]]) -> str:
     return "\n".join([
         "approval-reminder: stopped this push once, because it would dismiss a person's approval:",
         *(f"- {url}, approved by {' and '.join(logins)}" for url, logins in found.items()),
-        "If the user already agreed to that, push again and it goes through. If not, ask them first; a delegated "
-        "child asks the thread that started it."])
+        "If the user already agreed to dismiss every approval named here, push again and it goes through. If not, "
+        "ask them first; a delegated child asks the thread that started it."])
 
 
 def main() -> int:
