@@ -19,7 +19,7 @@ import merge_go
 
 # A count of PRs names none of them: "all five PRs", "both PRs".
 COUNTED = r"(?:all(?: the)?(?: (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten))?|both|the) prs"
-VERB = r"(?:force-?push|push|restack|re-stack|rebase|sync|submit)"
+VERB = r"(?:force(?:-|\s+)?push|push|restack|re-stack|rebase|sync|submit)"
 COUNTS = {"both": 2, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 COUNT = re.compile(rf"\b{VERB}\s+(?:all\s+(?:the\s+)?)?({'|'.join(COUNTS)}|\d{{1,2}}(?=\s+prs\b))\b", re.I)
 
@@ -101,4 +101,4 @@ def plain_go(text):
     local rebase, and "rebase #6119 onto push-fixes" pushes nothing."""
     found = read(PLAIN, text)
     verbs = [step.group("verb").lower() for step in STEPS.finditer(found.group("push"))] if found else []
-    return found.group("push") if {"push", "force-push", "forcepush", "submit"} & set(verbs) else None
+    return found.group("push") if any(verb.endswith("push") or verb == "submit" for verb in verbs) else None

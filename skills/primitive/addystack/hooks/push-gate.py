@@ -13,7 +13,8 @@ replays both.
 Only the user's latest prompt allows such a push (user_turn.py): a key that picks the line
 of the reply it answers offering that key (user_turn.picked_text), whose text is a go, or
 a go typed, either one a request at most 200 characters whose whole text is a push verb
-(push, force-push, restack, rebase, sync, or submit) with its object and each PR (#N), or
+(push, force-push or force push, restack, rebase, sync, or submit) with its object and
+each PR (#N), or
 none for a lone approval, then the dismissal set off by "(", a comma, or "and" ("yes: push
 #6119 (dismisses the … approval)"), which may instead list each PR whose approval goes ("…
 approvals on #6179 and #6213"), with no refusal, condition, question, or modal in it, then

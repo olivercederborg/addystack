@@ -6025,6 +6025,16 @@ class PushGate(unittest.TestCase):
             with self.subTest(said=said[-1]):
                 self.assertIn("says 2 PRs, but this push moves 5", self.reason("gh stack push", said=said))
 
+    def test_takes_a_force_push_spelled_with_a_space(self):
+        # Dec 22, 2026: the user typed "force push #N", and the gate read it as no push verb.
+        go = "force push #6119 (dismisses teammate's approval)"
+        self.assertIsNone(self.reason("gh stack push", said=(go,)))
+        self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer({"class": "stop:push", "text": go}), "a")))
+        card = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
+                                     text="- `a` → push #6119 (dismisses the teammate's approval)\n\n"))
+        self.assertIsNone(self.reason("gh stack push", said=card + ("force push #6119",)))
+        self.dismisses(self.reason("gh stack push", said=("don't force push #6119 (dismisses teammate's approval)",)))
+
     def test_takes_a_push_restacked_on_its_base(self):
         # Nov 25, 2026, 12:23 (transcript 21e564b0): the user's "a" on #6091's restack.
         self.scenario(n=6091)
