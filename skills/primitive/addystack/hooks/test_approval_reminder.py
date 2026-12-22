@@ -157,6 +157,30 @@ class Push(unittest.TestCase):
         self.commit("one")
         self.stopped(self.push())
 
+    def test_a_merge_that_leaves_every_file_as_it_was_is_checked(self):
+        # Merging the base in shrinks the PR's diff when both sides made the same change.
+        self.git("branch", "base", "one")
+        for branch in ("one", "base"):
+            self.git("checkout", "-q", branch)
+            (self.repo / "same").write_text("same\n")
+            self.git("add", "same")
+            self.git("commit", "-q", "-m", f"the same change on {branch}")
+        self.git("push", "-q", "origin", "one")
+        self.git("checkout", "-q", "one")
+        self.git("merge", "-q", "-m", "merge the base in", "base")
+        self.git("diff", "--exit-code", "one~1", "one")
+        self.github([pr(12, review("ana"))])
+        self.stopped(self.push())
+
+    def test_an_approval_taken_back_doesnt_bring_the_others_reminder_again(self):
+        self.commit("one")
+        self.github([pr(12, review("ana"), review("bo"))])
+        self.stopped(self.push("--dry-run", "origin", "one"))
+        for left in (("bo", "ana"), ("ana",)):
+            with self.subTest(left=left):
+                self.github([pr(12, *map(review, left))])
+                self.passed(self.push("--dry-run", "origin", "one"))
+
     def test_a_push_over_a_commit_this_clone_lacks_is_checked(self):
         self.git("clone", "-q", str(self.dir / "remote/acme/app.git"), str(self.dir / "other"), cwd=self.dir)
         self.git("commit", "-q", "--allow-empty", "-m", "theirs", cwd=self.dir / "other")

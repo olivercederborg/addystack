@@ -11,8 +11,8 @@ script, and an alias all reach it, and it reads no command and none of the user'
 `gh stack push` sends the stack in one push, so a stack gets one reminder.
 
 Only an agent's push is checked, one whose environment holds a session id (SESSIONS). It
-looks up the open PRs of each branch whose files the push changes on GitHub, a fork's
-included, and counts one when:
+looks up the open PRs of each branch the push changes on GitHub, a fork's included, and
+counts one when:
 
 - a person's latest review of it, comments aside, approves it. A GitHub App's approval
   doesn't count, since the App reviews the new head on its own;
@@ -20,10 +20,10 @@ included, and counts one when:
   push. A stacked PR's base is another open PR's branch, which has no rule of its own, and
   GitHub still dismisses its approval, so there the default branch's rule counts too.
 
-It stops the push once per session for each PR and its approvals (denied_once.py), so a new
-approval of the same PR gets its own reminder. A push that changes no file, such as an empty
-commit, passes, since GitHub keeps an approval while the PR's diff stays the same. It replaced push-gate, which denied each such push until
-the user's own words matched its grammar.
+It stops the push once per session for each approval (denied_once.py), so a new approval of
+the same PR gets its own reminder. An empty commit and a reworded last commit pass, since
+GitHub keeps an approval while the PR's diff stays the same. It replaced push-gate, which
+denied each such push until the user's own words matched its grammar.
 
 Limits: `--no-verify` skips it, and so does a git too old to run hooks from config. A
 remote behind an ssh host alias isn't read as GitHub. Classic branch protection shows only
@@ -53,23 +53,28 @@ FIELDS = f"""associatedPullRequests(states: OPEN, first: 20) {{ nodes {{
 
 
 def moved(lines: str) -> List[str]:
-    """Each branch ref on the remote whose files git's pre-push lines change. A new branch has no
-    PR yet, and a deletion closes its PR rather than dismissing an approval."""
+    """Each branch ref on the remote that git's pre-push lines change. A new branch has no PR
+    yet, and a deletion closes its PR rather than dismissing an approval."""
     found = []
     for line in lines.split("\n"):
         # From the right, since the local ref is what the refspec named, which may hold spaces.
         fields = line.rsplit(" ", 3)
         if len(fields) == 4 and fields[2].startswith("refs/heads/") and fields[1].strip("0") and fields[3].strip("0") \
-                and not same_files(fields[1], fields[3]):
+                and not same_diff(fields[1], fields[3]):
             found.append(fields[2])
     return found
 
 
-def same_files(one: str, other: str) -> bool:
-    """Whether two commits hold the same files; False when this repository lacks either."""
-    done = subprocess.run(["git", "rev-parse", f"{one}^{{tree}}", f"{other}^{{tree}}"], capture_output=True,
-                          stdin=subprocess.DEVNULL)
-    return done.returncode == 0 and len(set(done.stdout.split())) == 1
+def same_diff(new: str, old: str) -> bool:
+    """Whether new is old reworded, or one empty commit on it, so a PR's diff can't change.
+    The same files alone don't show that: merging the base in can leave every file as it was
+    and still shrink the diff. False when this repository lacks either commit."""
+    done = subprocess.run(["git", "log", "--no-walk=unsorted", "--no-show-signature", "--format=%T %P", new, old],
+                          capture_output=True, stdin=subprocess.DEVNULL, universal_newlines=True)
+    if done.returncode:
+        return False
+    (tree, *parents), (old_tree, *old_parents) = map(str.split, done.stdout.splitlines())
+    return tree == old_tree and parents in (old_parents, [old])
 
 
 def pull_requests(owner: str, name: str, refs: List[str]) -> List[dict]:
@@ -104,11 +109,11 @@ def approvals(pr: dict) -> List[Tuple[str, str]]:
             if review["state"] == "APPROVED" and (review["author"] or {}).get("__typename") == "User"]
 
 
-def reminder(found: Dict[str, List[Tuple[str, str]]]) -> str:
+def reminder(found: Dict[str, List[str]]) -> str:
     """What the agent reads: each PR's URL with who approved it, then what to do."""
     return "\n".join([
         "approval-reminder: stopped this push once, because it would dismiss a person's approval:",
-        *(f"- {url}, approved by {' and '.join(login for login, _ in approved)}" for url, approved in found.items()),
+        *(f"- {url}, approved by {' and '.join(logins)}" for url, logins in found.items()),
         "If the user already agreed to that, push again and it goes through. If not, ask them first; a delegated "
         "child asks the thread that started it."])
 
@@ -125,8 +130,10 @@ def main() -> int:
     # Read every PR before recording one, so an answer it can't read uses up no reminder.
     approved = {pr["url"]: approvals(pr) for pr in pull_requests(*repo.groups(), refs)}
     import denied_once
-    found = {url: given for url, given in approved.items()
-             if given and denied_once.first("approval-reminder", session, url, *map(" ".join, sorted(given)))}
+    found: Dict[str, List[str]] = {}
+    for url, login, _ in denied_once.unseen("approval-reminder", session,
+                                            [(url, *approval) for url, given in approved.items() for approval in given]):
+        found.setdefault(url, []).append(login)
     if not found:
         return 0
     print(reminder(found), file=sys.stderr)
