@@ -14,12 +14,12 @@ you had.
   approval would go, names the PR and who approved it, and lets the next push through. It
   reads no command and none of your words, so any yes counts, one a coordinator passes on
   included. Your own pushes, a GitHub App's approval, a repo that keeps approvals on a
-  push, and a failed lookup all pass. An agent could push again without asking, so the
+  push, a push that changes no file, and a failed lookup all pass. An agent could push again without asking, so the
   rule that such a push waits for you still stands in the instructions. Turn it off with
   `hooks.disable`; it needs a git that runs hooks from config, as `git-identity` does.
   card-check no longer checks a push option's wording. After updating, run
-  `addystack install`. In Codex, the hook after push-gate moves up a place, so trust it
-  again in `/hooks`; `addystack doctor` names it until you do. `push-gate.py` stays for
+  `addystack install`. In Codex, hooks after push-gate can move up a place, so trust
+  each one `addystack doctor` names again in `/hooks`. `push-gate.py` stays for
   one release as a file that does nothing, so settings from before the install don't block
   every command.
 - **named-links-check reads Linear's current write tools**: Linear's hosted MCP server

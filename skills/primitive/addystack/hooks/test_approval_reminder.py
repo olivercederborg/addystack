@@ -14,6 +14,8 @@ approval_reminder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(approval_reminder)
 
 NO_RULE = {"branchProtectionRule": None, "rules": {"nodes": []}}
+# Another open PR's branch, as a stacked PR's base is.
+LAYER = {**NO_RULE, "associatedPullRequests": {"totalCount": 1}}
 # As GitHub answers for a ruleset: rules of other types have null or empty parameters.
 RULESET = {"branchProtectionRule": None, "rules": {"nodes": [
     {"parameters": None}, {"parameters": {}}, {"parameters": {"dismissStaleReviewsOnPush": True}}]}}
@@ -27,7 +29,8 @@ def review(login, state="APPROVED", kind="User", at="2026-12-20T10:00:00Z"):
 
 
 def pr(number, *reviews, base=RULESET, default=RULESET):
-    return {"url": f"https://github.com/acme/app/pull/{number}", "baseRef": base,
+    return {"url": f"https://github.com/acme/app/pull/{number}",
+            "baseRef": base and {"associatedPullRequests": {"totalCount": 0}, **base},
             "baseRepository": {"defaultBranchRef": default}, "latestOpinionatedReviews": {"nodes": list(reviews)}}
 
 
@@ -80,7 +83,10 @@ class Push(unittest.TestCase):
         for branch in branches or [None]:
             if branch:
                 self.git("checkout", "-q", branch)
-            self.git("commit", "-q", "--allow-empty", "-m", "a step")
+            with open(self.repo / "f", "a") as file:
+                file.write("a step\n")
+            self.git("add", "f")
+            self.git("commit", "-q", "-m", "a step")
 
     def github(self, *refs):
         """GitHub's answer: for each ref the push moves, in order, its open PRs, or None for a
@@ -140,10 +146,44 @@ class Push(unittest.TestCase):
         self.github([pr(12, review("ana", at="2026-12-21T10:00:00Z"))])
         self.stopped(self.push())
 
+    def test_a_push_that_changes_no_file_passes_and_uses_up_no_reminder(self):
+        self.github([pr(12, review("ana"))])
+        self.git("checkout", "-q", "one")
+        self.git("commit", "-q", "--allow-empty", "-m", "rerun CI")
+        self.passed(self.push())
+        self.git("commit", "-q", "--allow-empty", "--amend", "-m", "reworded")
+        self.passed(self.push("--force", "origin", "one"))
+        self.assertEqual(self.calls(), 0)
+        self.commit("one")
+        self.stopped(self.push())
+
+    def test_a_push_over_a_commit_this_clone_lacks_is_checked(self):
+        self.git("clone", "-q", str(self.dir / "remote/acme/app.git"), str(self.dir / "other"), cwd=self.dir)
+        self.git("commit", "-q", "--allow-empty", "-m", "theirs", cwd=self.dir / "other")
+        self.git("push", "-q", "origin", "HEAD:one", "--force", cwd=self.dir / "other")
+        self.commit("one")
+        self.github([pr(12, review("ana"))])
+        self.stopped(self.push("--force", "origin", "one"))
+
+    def test_an_answer_it_cant_read_uses_up_no_reminder(self):
+        self.commit("one")
+        for broken in ({"latestOpinionatedReviews": None}, {"baseRef": {**RULESET, "rules": None}}):
+            with self.subTest(broken=broken):
+                self.github([pr(12, review("ana")), {**pr(13), **broken}])
+                self.passed(self.push("--dry-run", "origin", "one"))
+        self.github([pr(12, review("ana")), pr(13)])
+        self.stopped(self.push())
+
+    def test_a_pr_with_more_approvals_than_the_record_keeps_stops_once(self):
+        self.commit("one")
+        self.github([pr(n, *(review(f"r{at}") for at in range(100))) for n in (12, 13, 14)])
+        self.stopped(self.push())
+        self.passed(self.push())
+
     def test_one_push_of_a_stack_gets_one_reminder_naming_every_pr(self):
         self.commit("one", "two")
         # A stacked PR's base branch has no rule; the default branch's rule dismisses its approval.
-        self.github([pr(12, review("ana"), review("bo"))], [pr(13, review("ana"), base=NO_RULE)])
+        self.github([pr(12, review("ana"), review("bo"))], [pr(13, review("ana"), base=LAYER)])
         said = self.stopped(self.push("--atomic", "origin", "one", "two"))
         self.assertIn("pull/12, approved by ana and bo\n- https://github.com/acme/app/pull/13, approved by ana\n", said)
         self.assertEqual(self.calls(), 1)
@@ -164,7 +204,11 @@ class Push(unittest.TestCase):
                 ("a repo that keeps approvals", [pr(7, review("ana"), base=KEEPS, default=KEEPS)], False),
                 ("a repo with no rule", [pr(8, review("ana"), base=NO_RULE, default=NO_RULE)], False),
                 ("classic branch protection", [pr(9, review("ana"), base=CLASSIC, default=NO_RULE)], True),
-                ("a base branch that's gone", [pr(10, review("ana"), base=None)], True)):
+                ("a base branch that's gone", [pr(10, review("ana"), base=None)], False),
+                ("a release branch that keeps approvals", [pr(11, review("ana"), base=KEEPS)], False),
+                ("a base with no rule that isn't a PR's", [pr(12, review("ana"), base=NO_RULE)], False),
+                ("a stack in a repo that keeps approvals", [pr(13, review("ana"), base=LAYER, default=KEEPS)], False),
+                ("a stack in a repo that dismisses them", [pr(14, review("ana"), base=LAYER)], True)):
             with self.subTest(name):
                 self.github(prs)
                 done = self.push("--dry-run", "origin", "one")
@@ -212,12 +256,12 @@ class Urls(unittest.TestCase):
     def test_reads_the_repo_from_each_form_of_a_github_url(self):
         for url in ("https://github.com/acme/app", "https://github.com/acme/app.git", "https://x:token@github.com/acme/app/",
                     "git@github.com:acme/app.git", "ssh://git@github.com/acme/app.git",
-                    "ssh://git@ssh.github.com:443/acme/app.git", "github.com:acme/app"):
+                    "ssh://git@ssh.github.com:443/acme/app.git", "github.com:acme/app", "git@github.com:/acme/app"):
             with self.subTest(url):
                 self.assertEqual(approval_reminder.GITHUB.match(url).groups(), ("acme", "app"))
 
     def test_reads_no_repo_elsewhere(self):
-        for url in ("https://gitlab.com/acme/app", "/Users/t/src/github.com/acme/app", "file:///src/github.com/acme/app",
+        for url in ("https://gitlab.com/acme/app", "github.com/acme/app.git", "/Users/t/src/github.com/acme/app", "file:///src/github.com/acme/app",
                     "https://notgithub.com/acme/app", "git@github-work:acme/app.git", "https://github.com/acme"):
             with self.subTest(url):
                 self.assertIsNone(approval_reminder.GITHUB.match(url))
