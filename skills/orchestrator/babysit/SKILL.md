@@ -111,7 +111,7 @@ layer is reverified, and any past the review-loop cap lists its open findings.
 ## 3. Push once, then reply
 
 - **Push** the whole stack once with `gh stack push`, per **Approval**. A push that
-  would dismiss someone's approval waits for the user.
+  would dismiss a person's approval, not a GitHub App's, waits for the user.
 - **Reply** after the push, against the pushed head, with address-review's step 4:
   its [reply style](references/reply-style.md), the
   [agent disclosure](references/disclosure.md), `Fixed in` with the remote head's SHA,

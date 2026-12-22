@@ -6,6 +6,16 @@ you had.
 
 ## Unreleased
 
+- **A push that dismisses only a GitHub App's approval goes through**: push-gate denied
+  any push that would dismiss an approval, a review App's included, though the App
+  approves the new head on its own. From Dec 10 to 22, 2026, all 43 of its refusals on
+  a work repo were for a review App's approval alone, and each cost the user a typed go
+  in the gate's exact wording. It now counts only a person's approval, telling a Bot
+  from a User by GitHub's REST list of the PR's reviews, since `gh pr view` gives only a
+  login, which a User could also hold. A push that would dismiss a person's approval
+  waits for the user's go as before, and a failed lookup still denies. The router's Stop
+  now says "a person's approval".
+
 - **named-links-check reads Linear's current write tools**: Linear's hosted MCP server
   renamed its tools in December 2026, so `save_issue`, `save_comment`, and `save_project`
   became tools such as `CreateIssue`, `UpdateIssue`, `PostComment`, `EditComment`, and
