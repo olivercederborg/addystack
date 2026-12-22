@@ -165,6 +165,26 @@ class Push(unittest.TestCase):
         self.commit("one")
         self.stopped(self.push())
 
+    def test_a_change_after_an_empty_commit_is_checked(self):
+        self.github([pr(12, review("ana"))])
+        self.git("checkout", "-q", "one")
+        self.git("commit", "-q", "--allow-empty", "-m", "rerun CI")
+        self.commit()
+        self.stopped(self.push())
+
+    def test_a_base_that_landed_the_whole_pr_is_checked_when_merged_in(self):
+        # The base's commit holds the same files on the same parent, as a reworded tip would.
+        for branch in ("one", "base"):
+            self.git("checkout", "-q", "-B", branch, "main")
+            (self.repo / "whole").write_text("whole\n")
+            self.git("add", "whole")
+            self.git("commit", "-q", "-m", f"the whole change on {branch}")
+        self.git("push", "-q", "--force", "origin", "one")
+        self.git("checkout", "-q", "one")
+        self.git("merge", "-q", "-m", "merge the base in", "base")
+        self.github([pr(12, review("ana"))])
+        self.stopped(self.push())
+
     def test_the_same_files_over_a_new_base_are_checked(self):
         # The base makes the PR's change too, so each push keeps every file and shrinks the diff.
         self.git("branch", "base", "one~1")
@@ -245,6 +265,11 @@ class Push(unittest.TestCase):
         self.assertEqual(self.calls(), 1)
         self.passed(self.push("--atomic", "origin", "one", "two"))
         self.assertTrue(self.landed("one") and self.landed("two"))
+
+    def test_a_pr_nobody_approved_isnt_named_beside_one_somebody_did(self):
+        self.commit("one", "two")
+        self.github([pr(12, review("ana"))], [pr(13, base=LAYER)])
+        self.assertNotIn("pull/13", self.stopped(self.push("--atomic", "origin", "one", "two")))
 
     def test_what_counts_as_a_persons_approval_a_push_dismisses(self):
         self.commit("one")
