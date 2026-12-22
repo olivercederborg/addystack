@@ -91,7 +91,7 @@ you had.
   unwatch-gate took a key as a go only when the reply's turn block listed that option, in
   the right class, with the text its Next line showed, and when no raw HTML anywhere in the
   reply could hide the block. From Dec 2 to 9, 2026 they and the since removed push-gate
-  refused the user's key 26 times; 12 of those keys meant a go the card's line showed, most
+  refused the user's key 26 times; 12 of those keys meant a go the card's line showed, half
   over a block that was missing, broken, or listed no options. A key now
   picks the text of the one Next line the user sees offering it: outside code, folds, and
   quotes, and below no raw HTML other than a fold's tags or plain formatting tags. A
