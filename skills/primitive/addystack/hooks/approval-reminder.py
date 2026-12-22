@@ -25,10 +25,12 @@ the same PR gets its own reminder. Empty commits and a reworded last commit pass
 GitHub keeps an approval while the PR's diff stays the same. It replaced push-gate, which
 denied each such push until the user's own words matched its grammar.
 
-Limits: `--no-verify` skips it, and so does a git too old to run hooks from config. A
-remote behind an ssh host alias isn't read as GitHub. Classic branch protection shows only
-to a repo's admins, so for anyone else a repo that uses it instead of a ruleset gets no
-reminder. A `git push --dry-run` runs the hook too, and uses up the reminder it prints."""
+Limits: it checks the PRs of the branches a push moves, not one stacked on them that the push
+leaves behind, whose diff can change too. `--no-verify` skips it, and so does a git too old to
+run hooks from config. A remote behind an ssh host alias isn't read as GitHub. Classic branch
+protection shows only to a repo's admins, so for anyone else a repo that uses it instead of a
+ruleset gets no reminder. A `git push --dry-run` runs the hook too, and uses up the reminder
+it prints."""
 import json, os, pathlib, re, subprocess, sys
 from typing import Dict, List, Optional, Tuple
 
@@ -117,12 +119,12 @@ def approvals(pr: dict) -> List[Tuple[str, str]]:
             if review["state"] == "APPROVED" and (review["author"] or {}).get("__typename") == "User"]
 
 
-def reminder(found: Dict[str, List[str]]) -> str:
+def reminder(approved: Dict[str, List[Tuple[str, str]]]) -> str:
     """What the agent reads: each PR's URL with who approved it and when, then what to do. The
     time tells an approval given after the user's go from the one the go was about."""
     return "\n".join([
         "approval-reminder: stopped this push once, because it would dismiss a person's approval:",
-        *(f"- {url}, approved by {' and '.join(given)}" for url, given in found.items()),
+        *(f"- {url}, approved by {' and '.join(f'{login} at {at}' for login, at in given)}" for url, given in approved.items()),
         "If the user already agreed to dismiss every approval named here, push again and it goes through. If not, "
         "ask them first; a delegated child asks the thread that started it."])
 
@@ -139,13 +141,11 @@ def main() -> int:
     # Read every PR before recording one, so an answer it can't read uses up no reminder.
     approved = {pr["url"]: approvals(pr) for pr in pull_requests(*repo.groups(), refs)}
     import denied_once
-    found: Dict[str, List[str]] = {}
-    for url, login, at in denied_once.unseen("approval-reminder", session,
-                                             [(url, *approval) for url, given in approved.items() for approval in given]):
-        found.setdefault(url, []).append(f"{login} at {at}")
-    if not found:
+    if not denied_once.unseen("approval-reminder", session,
+                              [(url, *approval) for url, given in approved.items() for approval in given]):
         return 0
-    print(reminder(found), file=sys.stderr)
+    # Name every approval the push dismisses, the ones named before included, so a yes covers them all.
+    print(reminder({url: given for url, given in approved.items() if given}), file=sys.stderr)
     return 1
 
 

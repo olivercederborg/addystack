@@ -144,7 +144,11 @@ class Push(unittest.TestCase):
         self.passed(self.push())  # the approval the agent was told of
         self.commit("one")
         self.github([pr(12, review("ana", at="2026-12-21T10:00:00Z"))])
-        self.stopped(self.push())
+        self.assertIn("approved by ana at 2026-12-21T10:00:00Z\n", self.stopped(self.push()))
+        self.github([pr(12, review("ana", at="2026-12-21T10:00:00Z"), review("bo"))])
+        # Every approval the push dismisses, the one named before included.
+        self.assertIn("approved by ana at 2026-12-21T10:00:00Z and bo at 2026-12-20T10:00:00Z\n", self.stopped(self.push()))
+        self.passed(self.push())
 
     def test_a_push_that_changes_no_file_passes_and_uses_up_no_reminder(self):
         self.github([pr(12, review("ana"))])
