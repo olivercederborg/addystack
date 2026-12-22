@@ -11,11 +11,11 @@ settles.
 2. **Ask.** Show the option in your own reply on its own Next line, such as "- `a` → push
    #12 and #13 (dismisses the reviewer's approval)", and in your turn block with class
    `stop:push`.
-3. **Hand back.** On the user's go, send the worker the go, quoting the user's words, with
-   any other steps it covers, such as posting the reply and re-requesting the review. Set
+3. **Hand back.** On the user's go, send the worker the go, quoting the user's words and
+   saying when they gave it, with any other steps it covers, such as posting the reply and re-requesting the review. Set
    its State `running`. The worker pushes. When the reminder stops it, it pushes again only
-   if the go covers every approval the reminder names. One it doesn't cover, such as a
-   review given after the go, comes back to you for a new card.
+   if the go covers every approval the reminder names, each with its time. One it doesn't
+   cover, such as an approval given after the go, comes back to you for a new card.
 
 **Done when:** `gh pr view <N> --json headRefOid` shows the pushed commit on each PR the
 push moves, and the worker has the go's other steps.

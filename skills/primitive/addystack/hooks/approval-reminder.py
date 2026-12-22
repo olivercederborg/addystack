@@ -118,10 +118,11 @@ def approvals(pr: dict) -> List[Tuple[str, str]]:
 
 
 def reminder(found: Dict[str, List[str]]) -> str:
-    """What the agent reads: each PR's URL with who approved it, then what to do."""
+    """What the agent reads: each PR's URL with who approved it and when, then what to do. The
+    time tells an approval given after the user's go from the one the go was about."""
     return "\n".join([
         "approval-reminder: stopped this push once, because it would dismiss a person's approval:",
-        *(f"- {url}, approved by {' and '.join(logins)}" for url, logins in found.items()),
+        *(f"- {url}, approved by {' and '.join(given)}" for url, given in found.items()),
         "If the user already agreed to dismiss every approval named here, push again and it goes through. If not, "
         "ask them first; a delegated child asks the thread that started it."])
 
@@ -139,9 +140,9 @@ def main() -> int:
     approved = {pr["url"]: approvals(pr) for pr in pull_requests(*repo.groups(), refs)}
     import denied_once
     found: Dict[str, List[str]] = {}
-    for url, login, _ in denied_once.unseen("approval-reminder", session,
-                                            [(url, *approval) for url, given in approved.items() for approval in given]):
-        found.setdefault(url, []).append(login)
+    for url, login, at in denied_once.unseen("approval-reminder", session,
+                                             [(url, *approval) for url, given in approved.items() for approval in given]):
+        found.setdefault(url, []).append(f"{login} at {at}")
     if not found:
         return 0
     print(reminder(found), file=sys.stderr)

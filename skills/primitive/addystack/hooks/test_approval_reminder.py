@@ -116,7 +116,7 @@ class Push(unittest.TestCase):
         self.commit("one")
         self.github([pr(12, review("ana"))])
         said = self.stopped(self.push())
-        self.assertIn("- https://github.com/acme/app/pull/12, approved by ana\n", said)
+        self.assertIn("- https://github.com/acme/app/pull/12, approved by ana at 2026-12-20T10:00:00Z\n", said)
         self.assertIn("push again and it goes through", said)
         self.assertFalse(self.landed())
         self.passed(self.push())
@@ -219,7 +219,8 @@ class Push(unittest.TestCase):
         # A stacked PR's base branch has no rule; the default branch's rule dismisses its approval.
         self.github([pr(12, review("ana"), review("bo"))], [pr(13, review("ana"), base=LAYER)])
         said = self.stopped(self.push("--atomic", "origin", "one", "two"))
-        self.assertIn("pull/12, approved by ana and bo\n- https://github.com/acme/app/pull/13, approved by ana\n", said)
+        ana, bo = "ana at 2026-12-20T10:00:00Z", "bo at 2026-12-20T10:00:00Z"
+        self.assertIn(f"pull/12, approved by {ana} and {bo}\n- https://github.com/acme/app/pull/13, approved by {ana}\n", said)
         self.assertEqual(self.calls(), 1)
         self.passed(self.push("--atomic", "origin", "one", "two"))
         self.assertTrue(self.landed("one") and self.landed("two"))
