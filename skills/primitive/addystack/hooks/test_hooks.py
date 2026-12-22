@@ -5648,6 +5648,10 @@ class PushGate(unittest.TestCase):
                       f"dismisses teammate's approval (submitted {approved} UTC)", reason)
         self.assertIn('ask the user first with a `stop:push` option that names #6119 and the dismissal, such as '
                       '"push #6119 (dismisses teammate\'s approval)"', reason)
+        # A denial shows the Next line to offer, and that a question tool's answer is no go: on
+        # Dec 22, 2026 an agent asked with AskUserQuestion, whose answer is a tool result, never a prompt.
+        self.assertIn("as \"- `a` → push #6119 (dismisses teammate's approval)\"", reason)
+        self.assertIn("an answer to a question tool, such as AskUserQuestion, gives no go", reason)
 
     def test_replays_the_workers_push_from_a_delegated_child(self):
         # 11:54:06: the brief said "no approvals"; the push dismissed the teammate's 11:25 approval.

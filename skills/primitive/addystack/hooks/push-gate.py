@@ -458,6 +458,8 @@ approvers = " and ".join(sorted({login for *_, found in live.values() for login,
 numbers = [pr["number"] for pr, *_ in live.values()]
 reasons.append(("two of these PRs share a number, so push each in its own command, and for each "
                 if len(set(numbers)) < len(numbers) else "") + f"ask the user first with a `stop:push` option that names {refs} and the dismissal, such as "
-               f'"push {refs} (dismisses {approvers}\'s approval)", or have them type that request; '
-               "a delegated child reports the push back to its owner instead")
+               f'"push {refs} (dismisses {approvers}\'s approval)", on its own Next line in your reply\'s text, '
+               f"as \"- `a` → push {refs} (dismisses {approvers}'s approval)\", or have them type that request; "
+               "an answer to a question tool, such as AskUserQuestion, gives no go, since the gate reads only the "
+               "prompts the user types; a delegated child reports the push back to its owner instead")
 deny(*reasons)
