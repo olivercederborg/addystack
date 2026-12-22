@@ -1,6 +1,6 @@
 """The user's latest prompt in a hook's session, the reply it answers, and the option line a
-key picks from it (picked_text), for the gates that take a go from it: merge-gate.py,
-push-gate.py, and unwatch-gate.py. Only the user's own latest
+key picks from it (picked_text), for the gates that take a go from it: merge-gate.py
+and unwatch-gate.py. Only the user's own latest
 prompt counts. A T3 delegated child never has one, and in T3 a state database it can't
 read, or a session no T3 thread owns, gives none, since only T3's database tells another
 agent's message from the user's (transcripts.py). Each gate's `--dry-run` builds its hook

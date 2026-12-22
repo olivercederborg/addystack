@@ -1,36 +1,20 @@
 #!/usr/bin/env python3
-"""Stop, in Claude Code: sends a reply back when a line it shows offers a key (keyed) whose
-text asks for a push (a push_go.STEPS verb) and says it dismisses an approval, but isn't a
-go push-gate.py takes (push_go.literal_go), so the agent rewords it before the user picks it.
-A refused pick costs the user a pick, a denial, and a new card: on Nov 26, 2026 push-gate
-refused three informed goes in a row on one push (PushGate in test_hooks.py replays them).
+"""Stop, in Claude Code: sends a reply back when it offers a merge the user's key can't
+pick, with the gates' own reason (turn_block.option_line): a line offering a key, in the
+gates' grammar or another spelling cards use, whose text is a merge merge-gate would take
+typed, when the gates read no line for that key, two of them, or one in a quote or below raw
+HTML. A refused pick costs the user a pick, a denial, and a new card: from Nov 25 to Dec 1,
+2026, the gates refused 17 of the user's key picks for want of a block or a line. Whether
+merge-gate needs a go at all depends on the PR's checks, which the reply can't see.
 
-It checks only what the reply can know offline. Whether a push dismisses an approval
-depends on reviews the reply can't see, so an option that names no dismissal passes, and so
-does one whose PRs the gate would find incomplete. An option whose every push verb is
-declined (DECLINES), such as "don't push #12, it dismisses the approval", passes; one with a
-condition, a modal, or a `no:` lead asks for a push the gate refuses, so it goes back. A merge
-line's wording isn't checked: merge-gate reads the go only for a PR with no checks, which the
-reply can't see either.
-
-Of 1,198 cards with a push or merge stop from Nov 18 to 26, 2026, on two machines, it flags
-21 push options, 16 distinct. T3 shows a reply as it streams, so the user sees the first card too;
+T3 shows a reply as it streams, so the user sees the first card too;
 the resent one comes seconds later and is the one a key answers (user_turn.answered).
 It sends back at most twice a turn (SEND_BACKS): a Stop that a hook already continued
 (stop_hook_active) passes when the transcript shows two of card-check's own send-backs since
 the last Stop that ended a turn, or can't be read, so a card written again after another Stop
-hook's block, such as a `/goal` check's, is still checked. After one send-back, only the push
-and merge options are checked again: on Dec 4, 2026 it sent back a stop:push option, passed
-the resend unchecked though push-gate still refused it, and the gate then refused the user's
-key. Any doubt or error passes.
-
-It also sends back a card whose push or merge line the user's key can't pick (unpickable),
-with the gates' own reason (turn_block.option_line): a line offering a key, in the gates'
-grammar or another spelling cards use, whose text is a push or merge a gate would take typed,
-or a push it doesn't decline that says it dismisses an approval, when the gates read no line
-for that key, two of them, or one in a quote or below raw HTML. From Nov 25 to Dec 1, 2026,
-push-gate and merge-gate refused 17 of the user's key picks for want of a block or a line (in
-one thread, two in a row before a push went through).
+hook's block, such as a `/goal` check's, is still checked. After one send-back, only the
+merge options are checked again: on Dec 4, 2026 it passed a resent option unchecked, and a
+gate then refused the user's key. Any doubt or error passes.
 
 It also sends back a reply whose block is `running` when nothing in T3 will wake its thread
 on what it waits for (wake_gap). A user's Stop ends every PR watch on a thread without a
@@ -82,44 +66,6 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-DISMISS = re.compile(r"\bdismiss", re.I)
-DECLINES = r"\b(?:don't|dont|do not|never|not|without|skip|hold|avoid)\s+(?:\w+\s+)?"  # then a push verb
-def shape():
-    """How push-gate takes a push go, with push_go's own verbs for a later step, so the
-    rewrite passes the first time."""
-    import push_go
-    verbs = push_go.AFTER_VERBS
-    return ("the push first, naming each PR, then the dismissal, as in \"push #12 and #13 (dismisses the reviewer's "
-            "approval)\" or \"push the stack (dismisses the reviewer's approvals on #12 and #13)\". Later steps may "
-            f"follow it, opening on \"then\" or on {', '.join(verbs[:-1])}, or {verbs[-1]}, with no other push and no "
-            "question, as in \"push #12 (dismisses the reviewer's approval), then post the reply\". A step before the "
-            "push, a condition or modal on it, such as \", after I rerun the tests\", or a `no:` lead makes it no go")
-
-
-def asks_push(text):
-    """Whether text asks for a push: a push verb (push_go.STEPS) it doesn't decline (DECLINES),
-    with ’ as ', as push_go.read reads it."""
-    import push_go
-    declines = re.compile(rf"{DECLINES}{push_go.VERB}\b", re.I)
-    return bool(push_go.STEPS.search(declines.sub("", text.replace("’", "'"))))
-
-
-def gate_go(text):
-    """Whether a gate takes text as the user's go when their key picks it: a push or merge it
-    would take typed (push_go.literal_go, merge_go.literal_go), or a push it doesn't decline
-    that says it dismisses an approval. No gate reads a key for "mark #12 ready" or "push
-    abc123 to #12"."""
-    import merge_go, push_go
-    return bool(push_go.literal_go(text) or merge_go.literal_go(text) or DISMISS.search(text) and asks_push(text))
-
-
-def refused(lines):
-    """(key, text) of each of lines, keyed's, that asks for a push dismissing an approval that
-    push-gate wouldn't take."""
-    import push_go
-    return [(key, text) for key, text, _ in lines
-            if DISMISS.search(text) and asks_push(text) and not push_go.literal_go(text)]
-
 
 def keyed(reply):
     """(key, text, line) for each line the user sees that offers an option by its key, in a
@@ -141,19 +87,19 @@ def keyed(reply):
 
 
 def unpickable(reply):
-    """(key, text, why) for each line of the reply offering a key (keyed) with text a gate
-    takes as the user's go (gate_go) that the key doesn't pick (turn_block.option_line),
-    with why: a gate then refuses the user's key and they pick again. A quiet reply passes: a
-    key typed next answers the card on screen (user_turn.answered), which the quiet check
-    compares it with."""
-    import turn_block
+    """(key, text, why) for each line of the reply offering a key (keyed) with text merge-gate
+    takes as the user's go (merge_go.literal_go) that the key doesn't pick
+    (turn_block.option_line), with why: the gate then refuses the user's key and they pick
+    again. A quiet reply passes: a key typed next answers the card on screen
+    (user_turn.answered), which the quiet check compares it with."""
+    import merge_go, turn_block
     if turn_block.quiet(reply):
         return []
-    lines = [(key, text) for key, text, _ in keyed(reply) if gate_go(text)]
+    lines = [(key, text) for key, text, _ in keyed(reply) if merge_go.literal_go(text)]
     missed = []
     for key, text in lines:
         picked, why = turn_block.option_line(reply, key)
-        if picked is not None and not gate_go(picked):  # the line's markup in its text, as "`merge #12`"
+        if picked is not None and not merge_go.literal_go(picked):  # the line's markup in its text, as "`merge #12`"
             why = f'shows option {key} as "{picked}", which no gate takes as a go: write its text without markup'
         if why and key not in {miss[0] for miss in missed}:
             missed.append((key, text, f"this reply {why}"))
@@ -450,7 +396,7 @@ def unanswerable(reply):
     return ". ".join(reason[0].upper() + reason[1:] if at else reason for at, reason in enumerate(reasons)) or None
 
 
-SEND_BACKS = 2  # a turn's most: the second only for a push or merge option a gate still refuses
+SEND_BACKS = 2  # a turn's most: the second only for a merge option a key still can't pick
 
 
 def sent_back(path):
@@ -485,11 +431,10 @@ def main():
         reply = event.get("last_assistant_message") or ""
     except Exception:
         return
-    found, unpicked = card_options(reply, event)
-    if sent:  # sent back once this turn: only a push or merge option a gate refuses goes back again
-        if found or unpicked:
-            reason, step = card_reason(found, unpicked)
-            send_back([f"This reply still offers a push or merge option a gate refuses: {reason}"], [step])
+    unpicked = card_options(reply, event)
+    if sent:  # sent back once this turn: only a merge option a key can't pick goes back again
+        if unpicked:
+            send_back([f"This reply still offers a merge a gate refuses: {card_reason(unpicked)}"], [FIXED])
         return
     try:  # what the reader sees, so it runs with no block or a malformed one
         import t3_child
@@ -513,7 +458,7 @@ def main():
     except Exception:  # T3's database unread: a T3 outage never holds a turn
         gap = None
     # A running block that parses carries no options, and one that doesn't gets no wake check, so the wake
-    # check and the push check never both hold; a quiet card that isn't the one on screen goes first. An
+    # check and the merge check never both hold; a quiet card that isn't the one on screen goes first. An
     # unanswerable reply joins any of them.
     upper = lambda reason: reason[0].upper() + reason[1:]
     reasons, steps = [upper(blind)] if blind else [], ["with what it asks for shown"] if blind else []
@@ -523,50 +468,33 @@ def main():
     elif gap:
         reasons.append(upper(gap))
         steps.append("with the wake set")
-    elif found or unpicked:
-        reason, step = card_reason(found, unpicked)
-        reasons.append(reason)
-        steps.append(step)
+    elif unpicked:
+        reasons.append(card_reason(unpicked))
+        steps.append(FIXED)
     send_back(reasons, steps)
 
 
-def card_reason(found, unpicked):
-    """(reason, step) for a card's push or merge options: found, which push-gate refuses
-    (refused), and unpicked, which a key can't pick (unpickable). It names both: a wording the
-    gate refuses, and a key that picks nothing."""
-    card = []
-    if found:
-        card.append("; ".join(f'option {key}, "{text}", asks for a push, but push-gate would refuse it if the user '
-                              f"picked it" for key, text in found) + f". Write it as {shape()}")
-    if unpicked:
-        card.append("; ".join(f'option {key}, "{text}", is one a gate takes as the user\'s go, but their key '
-                              f"wouldn't pick it: {why}" for key, text, why in unpicked)
-                    + '. Show each option once, on its own Next line, as "- `a` → <text>", outside quotes, '
-                    "folds, and code, and below no raw HTML")
-    return (". Also, ".join(card), "with only that option reworded, or its other steps split into their own option"
-            if not unpicked else "with the card's Next lines fixed")
+FIXED = "with the card's Next lines fixed"
+
+
+def card_reason(unpicked):
+    """Why a card's merge options (unpickable) go back, naming each."""
+    return ("; ".join(f'option {key}, "{text}", is one a gate takes as the user\'s go, but their key '
+                      f"wouldn't pick it: {why}" for key, text, why in unpicked)
+            + '. Show each option once, on its own Next line, as "- `a` → <text>", outside quotes, '
+            "folds, and code, and below no raw HTML")
 
 
 def card_options(reply, event):
-    """(found, unpicked): the reply's push lines push-gate refuses (refused), and its push or
-    merge lines a key can't pick (unpickable); neither in a session where no key is a go
-    (user_turn.exchanges), such as a T3 delegated child's, whose cards its parent reads."""
-    try:  # each line's text as the gates read it, markup and all, when they read it
-        import turn_block
-        found = refused([(key, turn_block.option_line(reply, key)[0] or text, line) for key, text, line in keyed(reply)])
-    except Exception:
-        found = []
+    """The reply's merge lines a key can't pick (unpickable), but none in a session where no key
+    is a go (user_turn.exchanges), such as a T3 delegated child's, whose cards its parent reads."""
     try:
         unpicked = unpickable(reply)
-    except Exception:
-        unpicked = []
-    try:  # read the transcript only for a card that would go back
         import user_turn
-        if (found or unpicked) and user_turn.exchanges(event) is None:
-            return [], []
+        # Read the transcript only for a card that would go back.
+        return unpicked if unpicked and user_turn.exchanges(event) is not None else []
     except Exception:
-        return [], []
-    return found, unpicked
+        return []
 
 
 def send_back(reasons, steps):

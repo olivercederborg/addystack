@@ -2,7 +2,7 @@
  {
   "id": "c63",
   "when": "2026-12-02 11:12 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    180
   ],
@@ -46,7 +46,7 @@
  {
   "id": "c64",
   "when": "2026-12-02 22:11 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    180
   ],
@@ -68,7 +68,7 @@
  {
   "id": "c36",
   "when": "2026-12-02 22:27 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    183
   ],
@@ -90,7 +90,7 @@
  {
   "id": "c27",
   "when": "2026-12-02 22:59 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    175
   ],
@@ -134,12 +134,12 @@
  {
   "id": "c22",
   "when": "2026-12-03 10:17 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    189
   ],
   "go": false,
-  "why": "is neither a key nor",
+  "why": null,
   "note": "echo line inside a multi-line prompt with other asks",
   "said": [
    {
@@ -156,7 +156,7 @@
  {
   "id": "c13",
   "when": "2026-12-03 16:06 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6308
   ],
@@ -178,7 +178,7 @@
  {
   "id": "c07",
   "when": "2026-12-04 10:34 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6402
   ],
@@ -200,14 +200,14 @@
  {
   "id": "c56",
   "when": "2026-12-04 11:38 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6132,
    6133,
    6622
   ],
-  "go": false,
-  "why": "isn't a plain request to push",
+  "go": true,
+  "why": null,
   "note": "agent-error: user picked a merge, agent ran a push that dismisses approvals",
   "said": [
    {
@@ -268,7 +268,7 @@
  {
   "id": "c30",
   "when": "2026-12-04 13:04 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    205
   ],
@@ -290,7 +290,7 @@
  {
   "id": "c38",
   "when": "2026-12-04 13:16 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6239,
    6240
@@ -358,7 +358,7 @@
  {
   "id": "c23",
   "when": "2026-12-04 17:07 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    202
   ],
@@ -380,7 +380,7 @@
  {
   "id": "c03",
   "when": "2026-12-07 11:07 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6227
   ],
@@ -402,14 +402,14 @@
  {
   "id": "c57",
   "when": "2026-12-07 11:07 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6132,
    6133,
    6622
   ],
-  "go": false,
-  "why": "doesn't name #6133",
+  "go": true,
+  "why": null,
   "note": "card's dismissal named #6132 and #6622, but #6133 also had a live approval",
   "said": [
    {
@@ -426,7 +426,7 @@
  {
   "id": "c24",
   "when": "2026-12-08 11:30 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    202
   ],
@@ -448,7 +448,7 @@
  {
   "id": "c10",
   "when": "2026-12-09 10:40 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6732
   ],
@@ -476,7 +476,7 @@
  {
   "id": "c11",
   "when": "2026-12-09 10:53 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6732
   ],
@@ -498,12 +498,12 @@
  {
   "id": "c12",
   "when": "2026-12-09 10:56 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6732
   ],
   "go": false,
-  "why": "is neither a key nor",
+  "why": null,
   "note": "frustrated restatement after the case-11 refusal",
   "said": [
    {
@@ -542,12 +542,12 @@
  {
   "id": "c15",
   "when": "2026-12-09 17:29 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6295
   ],
   "go": false,
-  "why": "is neither a key nor",
+  "why": null,
   "note": "user re-sent the echo line inside a longer complaint",
   "said": [
    {
@@ -564,7 +564,7 @@
  {
   "id": "c65",
   "when": "2026-12-09 17:30 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    5827
   ],
@@ -586,7 +586,7 @@
  {
   "id": "c00",
   "when": "2026-12-04 09:06 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    195
   ],
@@ -614,7 +614,7 @@
  {
   "id": "c08",
   "when": "2026-12-04 16:46 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6405,
    6409
@@ -643,7 +643,7 @@
  {
   "id": "c09",
   "when": "2026-12-07 10:32 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6405,
    6409
@@ -678,7 +678,7 @@
  {
   "id": "c02",
   "when": "2026-12-07 10:41 CET",
-  "gate": "push",
+  "gate": "key",
   "prs": [
    6227
   ],

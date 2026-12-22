@@ -2,11 +2,10 @@
 
 A reply rules file (`replies.rules`) can end every final reply with one turn block: a line
 of JSON in an HTML comment, which T3 hides from the user. `hooks/turn_block.py` parses it,
-and tools such as Prefrontal read it. `hooks/merge-gate.py`, push-gate, and unwatch-gate don't:
+and tools such as Prefrontal read it. `hooks/merge-gate.py` and unwatch-gate don't:
 a key picks the text of the one Next line the user sees offering it (`turn_block.option_line`),
 so write each option's text there exactly as its block does. `hooks/card-check.py` sends a reply
-back once when a Next line asks for a push that dismisses an approval in words push-gate won't
-take as a go, and when a key can't pick its push or merge line: no line the gates read for that
+back once when a key can't pick its merge line: no line the gates read for that
 key, a second line for it in any shape, or one in a quote, a fold, code, or below raw HTML. A T3 delegated child's
 reply passes, since no gate reads a key there. `replies.turnBlock` no longer changes anything.
 `turn_block.py`'s docstring holds the parser's exact limits: which code blocks and spans
@@ -75,16 +74,9 @@ addystack adds the two-option cap and each option's class.
     Across repos it names each PR's repo, as in "merge addystack #56 and skills #313":
     merge-gate places a bare PR after one named with its repo in no repo.
   - `stop:push`: a force-push to a shared branch, or a push to a branch someone else
-    owns or one that would dismiss an approval. A push that would dismiss one opens with
-    the push, names each PR (or none, for a lone approval) there or in the dismissal
-    ("dismisses the reviewer's approvals on #6179 and #6213"), in at most 200 characters, with
-    no refusal, condition, or question, then any later steps, each opening on "then" or a step
-    verb such as post, reply, or resolve, with no other push, as in "push #6119 (dismisses the
-    reviewer's approval), then post the reply". push-gate allows that push on a key whose
-    Next line says it, the same request typed, or the push typed without its dismissal,
-    naming each PR, right after a reply with such a line, so "push #6119, after I rerun the
-    tests (dismisses the approval)" or "don't push #6119 yet, it would dismiss the approval"
-    is denied.
+    owns or one that would dismiss a person's approval. Such an option names each PR and
+    whose approval goes, as in "push #6119 (dismisses the reviewer's approval), then post
+    the reply".
   - `stop:post`: a message to a person.
   - `stop:prod`: a production write or a migration on shared data.
   - `stop:credential`: a missing credential, account, or secret.

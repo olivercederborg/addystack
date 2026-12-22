@@ -86,7 +86,7 @@ class MergeGoStillReadsTheOption(unittest.TestCase):
 
 
 class TheTableNamesTheNextLinesId(unittest.TestCase):
-    """The Next line repeats `push #105` as its option reads, since push-gate matches a typed
+    """The Next line repeats `push #105` as its option reads, since a gate matches a typed
     go against it; naming #105 once in the table covers it."""
 
     REPLY = ("🟡 **Push the rebased PR?**\n\n"

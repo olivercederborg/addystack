@@ -4289,7 +4289,7 @@ class MergeGo(unittest.TestCase):
                      "merge maybe #36", "merge #55, hold #36", "merge #55 and revert #36", "merge #55 and push #36",
                      "merge #55 and deploy #36", "merge #55 and verify #36", "merge #55 and close #36",
                      "merge #55, release #36", "merge #55, review #36",
-                     # push-gate's steps, Nov 24, 2026: "restack #6091" read as the repo restack.
+                     # A push's steps, Nov 24, 2026: "restack #6091" read as the repo restack.
                      "merge #55 and restack #36", "merge #55, sync #36", "merge #55 and submit #36",
                      "merge #55 and force-push #36"]:
             with self.subTest(text=text):
@@ -5522,838 +5522,9 @@ class ReadyGate(unittest.TestCase):
         self.assertEqual(self.output("gh pr ready 12"), {})
 
 
-FAKE_PUSH_GH = r"""#!/usr/bin/env python3
-import json, os, sys
-s = json.load(open(os.environ["FAKE_GH"]))
-a = sys.argv[1:]
-open(os.environ["FAKE_GH"] + ".calls", "a").write(" ".join(a) + "\n")
-if s.get("broken"):
-    sys.exit("gh: network down")
-if a[:2] == ["stack", "view"]:
-    print(json.dumps(s["stack"]))
-elif a[:1] == ["api"] and "/pulls?" in a[-3]:  # --paginate repos/<base>/pulls?head=<owner>:<branch>&… --jq …
-    import urllib.parse
-    path, query = a[-3].split("?")
-    owner, branch = urllib.parse.parse_qs(query)["head"][0].split(":", 1)
-    base = path[len("repos/"):-len("/pulls")]
-    print("\n".join(str(pr["number"]) for pr in s["prs"].values() if pr["headRefName"] == branch
-                    and pr["headRepositoryOwner"]["login"] == owner and pr["state"] == "OPEN"
-                    and f"github.com/{base}/pull/" in pr["url"]))
-elif a[:1] == ["api"]:  # repos/<repo> --jq '<its parent and source>'
-    print(" ".join(s.get("forks", {}).get(a[1][len("repos/"):], [])))
-elif a[:2] == ["pr", "view"]:
-    base = a[a.index("-R") + 1]
-    pr = next((pr for pr in s["prs"].values() if pr["url"] == f"https://github.com/{base}/pull/{a[2]}"), None)
-    print(json.dumps(pr)) if pr else sys.exit("no pull requests found")
-else:
-    sys.exit(1)
-"""
-
-
-class PushGate(unittest.TestCase):
-    """push-gate.py, replaying the two pushes that dismissed a teammate's approvals of
-    a work repo's #6119 on Nov 24, 2026, with gh faked and a clone whose
-    origin URL is GitHub's, rewritten to a local bare repo."""
-    HOOK = "push-gate.py"
-    URL = "https://github.com/acme/app.git"
-    BRANCH = "effect-native/client-allowlists"
-    # The worker's command at 11:54:06 (transcript 43a48f1d, line 1554), its checkout replaced.
-    WORKER = ("cd {repo}; gh pr view 6119 --json reviews,reviewDecision -q '\"reviews=\\(.reviews|length) "
-              "decision=\\(.reviewDecision)\"'; gh stack push 2>&1 | tail -1; sleep 5; "
-              "git ls-remote --heads origin effect-native/client-allowlists")
-    # The coordinator's command at 12:48:23 (transcript 21e564b0, line 39337), its checkout replaced.
-    COORDINATOR = ("gh pr view 6119 --json reviews --jq '[.reviews[]|select(.state==\"APPROVED\")|.author.login]'; "
-                   "cd {repo} && git status --short | head -3; git log --oneline -1; "
-                   "gh stack push 2>&1 | grep -vE '\\x1b|lefthook' | tail -2; "
-                   "git ls-remote origin effect-native/client-allowlists")
-    # The card the coordinator's "a" at 12:48:16 picked (line 39326), cut down.
-    CARD = ("🟡 **The client-allowlists row is fixed. #6119 still waits on your go.**\n\n---\n\n**Next**\n\n"
-            "- **`a` → push the cleanup, post the reply, re-request the teammate on #6119** · *recommended*\n"
-            "- `b` → no: push the cleanup only\n\n")
-    CARD_OPTIONS = [{"key": "a", "class": "stop:post", "text": "push the cleanup, post the reply, re-request the teammate on #6119"},
-                    {"key": "b", "class": "stop:push", "text": "no: push the cleanup only"}]
-    APPROVED = {"author": {"login": "teammate"}, "state": "APPROVED", "submittedAt": "2026-11-24T11:25:12Z"}
-
-    def setUp(self):
-        self.dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.dir)
-        bin_dir = os.path.join(self.dir, "bin")
-        os.makedirs(bin_dir)
-        pathlib.Path(bin_dir, "gh").write_text(FAKE_PUSH_GH)
-        os.chmod(os.path.join(bin_dir, "gh"), 0o755)
-        outside_t3 = {k: v for k, v in os.environ.items() if not k.startswith("T3CODE_") and k not in ("GIT_DIR", "GIT_INDEX_FILE")}
-        self.env = dict(outside_t3, PATH=f"{bin_dir}:{os.environ['PATH']}", FAKE_GH=os.path.join(self.dir, "scenario.json"),
-                        T3_STATE_DB="/nonexistent", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        origin, self.repo = os.path.join(self.dir, "origin"), os.path.join(self.dir, "repo")
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
-        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
-        self.git("remote", "add", "origin", self.URL)
-        self.git("config", f"url.{origin}.insteadOf", self.URL)
-        self.commit("base")
-        self.git("push", "-q", "origin", "main")
-        self.git("checkout", "-q", "-b", self.BRANCH)
-        self.remote_head = self.commit("restack")  # 280183972f, the teammate's approved head
-        self.git("push", "-q", "-u", "origin", self.BRANCH)
-        self.local = self.commit("fix")  # ebf5e776c6, not pushed yet
-        self.scenario()
-
-    def git(self, *args, cwd=None):
-        return subprocess.run(["git", *args], cwd=cwd or self.repo, env=self.env, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    def commit(self, message):
-        pathlib.Path(self.repo, "f").write_text(message + "\n")
-        self.git("add", ".")
-        self.git("commit", "-qm", message)
-        return self.git("rev-parse", "HEAD")
-
-    def pull(self, n, branch, head, reviews=(), repo="acme/app", base=None):
-        """PR n on base (repo, unless a fork's PR), from branch in repo."""
-        return {"number": n, "url": f"https://github.com/{base or repo}/pull/{n}", "state": "OPEN",
-                "headRefName": branch, "headRefOid": head, "headRepository": {"name": repo.split("/")[1]},
-                "headRepositoryOwner": {"login": repo.split("/")[0]}, "reviews": list(reviews)}
-
-    def scenario(self, reviews=(APPROVED,), head=None, needs_rebase=False, n=6119, branch=BRANCH, **extra):
-        """PR n on branch, its head on GitHub at head (the pushed commit) with reviews, and
-        the checkout's stack of that one branch."""
-        pr = self.pull(n, branch, head or self.remote_head, reviews)
-        stack = {"trunk": "main", "currentBranch": branch, "branches": [
-            {"name": branch, "head": self.git("rev-parse", branch), "isMerged": False, "isQueued": False,
-             "needsRebase": needs_rebase, "pr": {"number": n, "url": pr["url"], "state": "OPEN"}}]}
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({"stack": stack, "prs": {str(n): pr}, **extra}))
-
-    def reason(self, command, said=(), **event):
-        payload = {"tool_name": "Bash", "tool_input": {"command": command.format(repo=self.repo)},
-                   "cwd": event.pop("cwd", self.repo), **event}
-        if said:
-            payload["transcript_path"] = os.path.join(self.dir, f"{event.get('session_id', 'session')}.jsonl")
-            with open(payload["transcript_path"], "w") as transcript:
-                for entry in said:  # a typed prompt, or an entry as it is, such as a reply
-                    transcript.write(json.dumps(claude_said(entry) if isinstance(entry, str) else entry) + "\n")
-        out = subprocess.run([str(HOOKS / self.HOOK)], input=json.dumps(payload), env=self.env,
-                             capture_output=True, text=True, check=True).stdout
-        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else None
-
-    def offer(self, *options, text=None):
-        """A push card whose Next lines show its options' text, as a real one does, or text."""
-        text = self.CARD[:self.CARD.index("**Next**")] + next_lines(options) if text is None else text
-        return claude_wrote(text + block({"state": "stop", "needs": [{"id": 15, "kind": "review", "name": "push #6119"}],
-                                          "options": [{**option, "key": key} for key, option in zip("abc", options)]}))
-
-    def dismisses(self, reason, approved="2026-11-24 11:25"):
-        self.assertIsNotNone(reason)
-        self.assertNotIn('the user\'s ""', reason)  # no prompt is no typed reply to name
-        self.assertIn(f"pushing `{self.BRANCH}` moves #6119 from {self.remote_head[:10]} to {self.local[:10]}, which "
-                      f"dismisses teammate's approval (submitted {approved} UTC)", reason)
-        self.assertIn('ask the user first with a `stop:push` option that names #6119 and the dismissal, such as '
-                      '"push #6119 (dismisses teammate\'s approval)"', reason)
-
-    def test_replays_the_workers_push_from_a_delegated_child(self):
-        # 11:54:06: the brief said "no approvals"; the push dismissed the teammate's 11:25 approval.
-        brief = ("Mode: planning autonomous, trust merge-on-go\nWorker of: effect-native (coordinator ◆ effect-native).\n\n"
-                 "Run address-review on #6119's two unresolved threads.")
-        with tempfile.TemporaryDirectory() as folder:
-            self.env["T3_STATE_DB"] = ReplyShapeContext.state_db(self, folder, ReplyShapeContext.CHILD, brief)
-            for said in [(brief,), ("push #6119 (dismisses teammate's approval)",)]:  # a child never has a go
-                with self.subTest(said=said):
-                    reason = self.reason(self.WORKER, said=said, session_id=ReplyShapeContext.SESSION, cwd=self.dir)
-                    self.dismisses(reason)
-                    self.assertNotIn("picks", reason)
-
-    def test_replays_the_coordinators_push_on_a_stop_post_pick(self):
-        # 12:48:23: the reviews check and the push ran as one command, after a pick of a
-        # stop:post option whose Cost row said the push dismissed nothing more.
-        reviews = [{**self.APPROVED, "state": "DISMISSED"},
-                   {"author": {"login": "coderabbitai"}, "state": "COMMENTED", "submittedAt": "2026-11-24T12:05:25Z"},
-                   {**self.APPROVED, "submittedAt": "2026-11-24T12:12:39Z"}]
-        self.scenario(reviews=reviews)
-        reason = self.reason(self.COORDINATOR, said=("fix it", self.offer(*self.CARD_OPTIONS), "a"), cwd=self.dir)
-        self.dismisses(reason, approved="2026-11-24 12:12")
-        self.assertIn('the user\'s "a" picks "push the cleanup, post the reply, re-request the teammate on #6119" from '
-                      "your reply before it, which isn't a plain request to push that says it dismisses an approval", reason)
-        # Its b, a stop:push option that doesn't say the push dismisses an approval, and says "no".
-        reason = self.reason(self.COORDINATOR, said=("fix it", self.offer(*self.CARD_OPTIONS), "b"), cwd=self.dir)
-        self.assertIn('picks "no: push the cleanup only" from your reply before it, which isn\'t '
-                      "a plain request to push that says it dismisses an approval", reason)
-
-    def test_allows_a_push_the_users_go_names_the_dismissal_of(self):
-        # #6091's restack, the go the brief names, and the go the deny message suggests.
-        self.git("branch", "-m", self.BRANCH, "effect-native/action-messages")
-        self.git("config", "branch.effect-native/action-messages.merge", "refs/heads/effect-native/action-messages")
-        self.scenario(n=6091, branch="effect-native/action-messages")
-        restack = {"class": "stop:push", "text": "restack #6091 onto develop, push (dismisses the teammate's approval)"}
-        for said in [("fix it", self.offer(restack), "a"),
-                     ("fix it", self.offer({"class": "routine", "text": "verify"}, restack), " B. "),
-                     ("fix it", self.offer({**restack, "class": "decision"}), "a"),  # the line decides, not its class
-                     ("push #6091 (dismisses teammate's approval)",),
-                     ("ok, restack and push #6091, dismissing the teammate's approval",),
-                     ("go ahead and push #6091, it dismisses the teammate's approval",),
-                     ("lets push #6091 and dismiss the teammate's approval",)]:
-            with self.subTest(said=said[-1]):
-                self.assertIsNone(self.reason("gh stack push", said=said))
-                self.assertIsNone(self.reason("git push --force-with-lease", said=said))
-        for said, why in [
-            (("fix it", self.offer({**restack, "text": "restack #6091 onto develop and push"}), "a"),
-             "isn't a plain request to push"),
-            # verify-work, Nov 24, 2026: a stop:push option that refuses or puts off the push.
-            *((("fix it", self.offer({**restack, "text": text}), "a"), "isn't a plain request to push")
-              for text in ("don't push #6091 yet, it would dismiss the teammate's approval",
-                           "hold #6091: pushing would dismiss the teammate's approval",
-                           "push #6091 only if it doesn't dismiss the teammate's approval",
-                           "wait for the teammate; a push to #6091 would dismiss the approval")),
-            (("fix it", self.offer({**restack, "text": "push #6092 (dismisses the teammate's approval)"}), "a"),
-             "doesn't name #6091"),
-            (("fix it", self.offer(restack), "hold on", claude_wrote("Holding."), "a"), "picks nothing"),
-            (("fix it", self.offer(restack), "a restack it"), "isn't the start of option a's line"),
-            (("fix it", self.offer(restack), "Investigate this log: " + "x" * 5000), "x…\""),
-            (("push #6091",), None), (("push #6091, dismissing the teammate's approval?",), None),
-            (("don't push #6091, it would dismiss the teammate's approval",), None),
-            (("push #6091 if it dismisses nothing",), None),
-            # review-loop r1 on #104: a push word and "dismiss" that don't ask to dismiss the approval.
-            (("push #6091 after the approval has been dismissed",), None),
-            (("Is a push to #6091 going to dismiss the approval",), None),
-            (("push #6091 and dismiss the notification",), None),
-            # review-loop r3: a statement about the push isn't a request for it.
-            (("pushing #6091 dismisses the teammate's approval",), None),
-            (("FYI the push to #6091 dismisses the teammate's approval",), None),
-            # review-loop r3 (Claude): a warning that opens with a push word.
-            *(((text,), None) for text in (
-                "push to #6091 will dismiss the teammate's approval, so ask me first",
-                "push to #6091 would dismiss the teammate's approval",
-                "sync on #6091 dismisses the approval, careful",
-                "push #6091 would dismiss the approval, so ping me first",
-                "push #6091 dismisses the teammate's approval. ask me first",
-                "push #6091 dismisses the teammate's approval; I'll decide tomorrow",
-                "push #6091 (dismisses the teammate's approval), so ask me first",
-                # verify-work on ae9214f: a delay, a warning, or a report with the dismissal last.
-                "push #6091 tomorrow (dismisses the approval)", "push #6091 is risky, it dismisses the approval",
-                "push #6091 failed and dismissed the approval", "push #6091 next week, dismissing the approval",
-                "push everything except #6091 (dismisses approvals)",
-                # verify-work on 39ac7a0: a bare remark, with no "(", comma, or "and" before the dismissal.
-                "push #6091 dismisses the teammate's approval", "push #6091 dismisses the teammate's approval.",
-                "push #6091 and it dismisses the teammate's approval")),
-            (("fix it", self.offer({**restack, "text": "push #6091 once the teammate dismisses their approval"}), "a"), "isn't a plain request to push"),
-        ]:
-            with self.subTest(said=said[-1]):
-                reason = self.reason("gh stack push", said=said)
-                self.assertIn("which dismisses teammate's approval", reason)
-                if why:
-                    self.assertIn(why, reason)
-        with tempfile.TemporaryDirectory() as folder:  # in T3, a database it can't read gives no go
-            self.env["T3CODE_CLI_PATH"] = "/t3"
-            self.assertIsNotNone(self.reason("gh stack push", said=("push #6091 (dismisses teammate's approval)",)))
-
-    def test_replays_the_push_picks_with_steps_after_the_dismissal(self):
-        # Nov 25, 2026: the stop:push options the user picked on #6203 at 10:36:55 (transcript
-        # 7ba090ed) and on #6215 at 11:59:39 (acdfd830), which the gate refused for the steps
-        # after the dismissal, and the 10:36:37 one, which names no dismissal.
-        for n, text in [(6203, "push #6203 (dismisses the reviewer's approval), then post 3 replies, resolve both threads"),
-                        (6215, "push #6215 (dismisses the reviewer's approval), post the reply, resolve the thread"),
-                        (6203, "push #6203, dismissing the reviewer's approval; then reply, resolve, update the PR description")]:
-            with self.subTest(text=text):
-                self.scenario(n=n)
-                self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}), "a")))
-        self.scenario(n=6203)
-        # Dec 2 to 9, 2026: later steps of any kind, which open on "then" or a step verb (D4).
-        for text in ("push #6203 (dismisses the reviewer's approval), post the reply once CI passes",
-                     "push #6203 (dismisses the reviewer's approval), post the new body and the reply"):
-            with self.subTest(text=text):
-                self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}), "a")))
-        for text, why in [("yes: push both fixes, post the 3 replies, resolve both threads", "isn't a plain request"),
-                          # A step after the dismissal that opens on no step verb, or pushes, or asks.
-                          *((text, "isn't a plain request") for text in (
-                              "push #6203 (dismisses the reviewer's approval), so ask me first",
-                              "push #6203 (dismisses the reviewer's approval), and ask me first",
-                              "push #6203 (dismisses the reviewer's approval), tomorrow post the reply",
-                              "push #6203 (dismisses the reviewer's approval), after I rerun the tests",
-                              "push #6203 (dismisses the reviewer's approval), then post the reply?",
-                              "push #6203 (dismisses the reviewer's approval), then restack #6204",
-                              # review-loop r1 on #209: a later step that holds or cancels the push itself.
-                              "push #6203 (dismisses the reviewer's approval), then wait until CI passes before doing it",
-                              "push #6203 (dismisses the reviewer's approval), then don't do it yet",
-                              "push #6203 (dismisses the reviewer's approval), post the reply, but not yet",
-                              "push #6203 (dismisses the reviewer's approval), then wait for CI",
-                              # review-loop r3: a later step that points back to the push.
-                              "push #6203 (dismisses the reviewer's approval), then only do so if CI passes")),
-                          # The PRs count only in the push: a trailing step names none.
-                          ("push #6204 (dismisses the reviewer's approval), then post the reply on #6203", "doesn't name #6203")]:
-            with self.subTest(text=text):
-                reason = self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}), "a"))
-                self.assertIn("which dismisses teammate's approval", reason)
-                self.assertIn(why, reason)
-        # A typed go's later steps end with its line: what the user adds below may hold the push.
-        self.assertIsNotNone(self.reason("gh stack push", said=(
-            "push #6203 (dismisses the reviewer's approval), then post the reply\n\nwait, actually no",)))
-
-    def test_takes_a_yes_opener_and_no_pr_for_one_live_approval(self):
-        # Nov 25, 2026: the stop:push option the user picked on #6215 at 11:58:09 (transcript
-        # acdfd830) opens on "yes:" and names no PR, as merge-gate takes a go that names none.
-        self.scenario(n=6215)
-        picks = [("fix it", self.offer({"class": "stop:push", "text": text}), "a") for text in (
-            "yes: push (dismisses the reviewer's approval), post the reply, resolve the thread",
-            "push it (dismisses the teammate's approval)", "yes: push #6215 (dismisses the reviewer's approval)")]
-        for said in picks + [("push it, dismissing the teammate's approval",), ("yes: push (dismisses the reviewer's approval)",)]:
-            with self.subTest(said=said[-1] if len(said) == 1 else said[1]):
-                self.assertIsNone(self.reason("gh stack push", said=said))
-        # With two live approvals, a go names each PR.
-        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        scenario["prs"]["6216"] = self.pull(6216, self.BRANCH, self.remote_head, [self.APPROVED])
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        for text, why in [("yes: push (dismisses the reviewer's approval), post the reply, resolve the thread",
-                           "doesn't name #6215 and #6216"),
-                          ("push #6215 (dismisses the reviewer's approval)", "doesn't name #6216"),
-                          ("yes: push (dismisses the reviewer's approval), post the reply on #6216", "doesn't name #6215 and #6216")]:
-            with self.subTest(text=text):
-                self.assertIn(why, self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}), "a")))
-        self.assertIsNone(self.reason("gh stack push", said=("push #6215 and #6216 (dismisses the teammate's approvals)",)))
-        # verify-work on b512f73: with one live approval, a go naming no PR in its push names
-        # none after it either, and a step after the dismissal opens on a routine step verb.
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**scenario, "prs": {"6216": scenario["prs"]["6216"]}}))
-        # A later step names no PR the push moves, and may name any other (D4); one that pushes is no go.
-        for text in ("push it (dismisses the reviewer's approval), then post the reply on #6215",
-                     "push #6216 (dismisses the reviewer's approval), then update production data",
-                     "push (dismisses the reviewer's approval), post the reply on https://github.com/acme/app/pull/6215",
-                     "push #6216 (dismisses the reviewer's approval), then watch #6215"):
-            with self.subTest(text=text):
-                self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}), "a")))
-        for text in ("push it (dismisses the reviewer's approval), then post the reply and force-push 6215",
-                     "push #6216 (dismisses the reviewer's approval), post the reply and skip the push",
-                     "push #6216 (dismisses the reviewer's approval), post the reply and do the push tomorrow",
-                     "push (dismisses the reviewer's approval), then run gh stack push on #6215",
-                     "push #6216 (dismisses the reviewer's approval), restack #6215"):
-            with self.subTest(text=text):
-                self.assertIn("isn't a plain request", self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}), "a")))
-        for text in ("push #6216 (dismisses the reviewer's approval), run CI, update both PR descriptions",
-                     "push (dismisses the reviewer's approval), then re-verify and watch CI",
-                     "yes: push #6216 (dismisses the reviewer's approval), post the 3 replies, resolve both threads",
-                     # review-loop r1: a count or an approver's login with a digit names no PR.
-                     "yes: push (dismisses the reviewer's approval), post the 3 replies, resolve both threads",
-                     "push (dismisses reviewer2's approval), post the reply",
-                     "push (dismisses the reviewer's approval), then post the CodeRabbit reply and resolve its thread, "
-                     "re-request the reviewer's review"):
-            with self.subTest(text=text):
-                self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-                    {"class": "stop:push", "text": text}), "a")))
-        # review-loop r2: PRs count only in the push steps, so a count in the dismissal names none.
-        self.assertIsNone(self.reason("gh stack push", said=("push (dismisses 2 approvals), post 3 replies",)))
-        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        scenario["prs"]["6215"] = self.pull(6215, self.BRANCH, self.remote_head, [self.APPROVED])
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        self.assertIsNotNone(self.reason("gh stack push", said=("push (dismisses 6215-6216 approvals), post the reply",)))
-        # review-loop r3: a PR in the dismissal, or a base the push goes onto, names no pushed PR.
-        for said in [("push (dismisses PR 6215's approval)",), ("push (dismisses PR6215's approval)",),
-                     ("rebase #6216 onto 6215 and push (dismisses the reviewer's approvals), post the reply",)]:
-            with self.subTest(said=said[0]):
-                self.assertIsNotNone(self.reason("gh stack push", said=said))
-        # Only a push takes the "yes:" lead; merge_go doesn't change.
-        import merge_go
-        self.assertFalse(merge_go.literal_go("yes: merge it"))
-
-    def five(self):
-        """The Nov 26, 2026 push: five PRs move, and the teammate approved #6179 and #6213."""
-        prs = {str(n): self.pull(n, self.BRANCH, self.remote_head, [self.APPROVED] if n in (6179, 6213) else [])
-               for n in (6153, 6179, 6213, 6225, 6248)}
-        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**scenario, "prs": prs}))
-
-    def test_replays_the_three_refused_goes_on_five_prs(self):
-        # Nov 26, 2026 (transcript 467a616c): the user's goes at 06:42:03 and 06:45:18 picked
-        # these options, and at 06:46:20 typed the push, answering a reply whose option a
-        # said the dismissal. The gate refused all three; only the 06:46 option's wording passed.
-        self.five()
-        named = "push #6153, #6179, #6213, #6225 and #6248 (dismisses the teammate's approval)"
-        pick = lambda text, cls="stop:push": ("fix it", self.offer({"class": cls, "text": text},
-                                                                   text=f"**Next**\n\n- `a` → {text}\n\n"), "A")
-        typed = "push #6153, #6179, #6213, #6225 and #6248"
-        for said in [pick("yes: push all five PRs, dismissing the teammate's approvals on #6179 and #6213"),
-                     pick("push #6153, #6179, #6213, #6225 and #6248 (dismisses the teammate's approval on #6179 and #6213)"),
-                     pick(named), pick(named)[:2] + (typed,),
-                     pick("yes: push all five PRs, dismissing the teammate's approvals on #6179 and #6213")[:2] + (typed,),
-                     pick("push the stack (dismisses the teammate's approvals on #6179 & #6213)"),
-                     pick("push #6153 (dismisses the teammate's approval on #6179 and #6213), post the reply"),
-                     # The line decides, not its class (D1), and a dismissal may name more than the push moves (D6).
-                     pick("push all five PRs, dismissing the teammate's approvals on #6179 and #6213", "stop:post"),
-                     pick(named, "decision")[:2] + (typed,),
-                     pick("push all five PRs, dismissing the teammate's approvals on #6179, #6213 and #6999"),
-                     (typed + " (dismisses the teammate's approval on PR #6179 and #6213)",)]:
-            with self.subTest(said=repr(said)[-240:]):
-                self.assertIsNone(self.reason("gh stack push", said=said))
-        for said, why in [
-                # A refusal, a question, or a dismissal that misses a live PR or names one the push doesn't move.
-                (pick("don't push #6179 (dismisses the teammate's approval on #6179 and #6213)"), "isn't a plain request"),
-                (pick("push #6179 and #6213 (dismisses the teammate's approval on #6179 and #6213)?"), "isn't a plain request"),
-                (pick("push all five PRs, dismissing the teammate's approvals on #6179"), "doesn't name #6213"),
-                (pick("push all five PRs (dismisses the teammate's approval)"), "doesn't name #6179 and #6213"),
-                (pick("push all 5 PRs, dismissing the teammate's approvals on 6179 and 6213"), "isn't a plain request"),
-                # A typed push without the dismissal: only right after a reply whose line is a go.
-                ((typed,), "your reply before it shows no option line that does"),
-                (pick("push #6153, #6179, #6213, #6225 and #6248 (dismisses the teammate's approval on #6179)")[:2]
-                 + (typed,), "shows no option line that does"),
-                (pick("push #6153, #6179, #6213, #6225 and #6248 (dismisses the teammate's approval on #6179)"),
-                 "doesn't name #6213"),
-                (pick(named)[:2] + ("push #6153 and #6179",), "doesn't name #6213"),
-                (pick(named)[:2] + ("hold on", claude_wrote("Holding."), typed), "shows no option line"),
-                (pick(named)[:2] + ("push #6153, #6179, #6213, #6225 and #6248 tomorrow",), None),
-                (pick(named)[:2] + ("rebase the stack",), None)]:
-            with self.subTest(said=repr(said)[-240:]):
-                reason = self.reason("gh stack push", said=said)
-                self.assertIn("which dismisses teammate's approval", reason)
-                if why:
-                    self.assertIn(why, reason)
-
-    def test_replays_the_picks_refused_for_their_key_spelling(self):
-        # Nov 30 and Dec 1, 2026 (transcripts 4dfffa5e, 76cb826b, 697cc382, 9917f707): each card
-        # showed option a's exact text after a key spelled another way, and push-gate refused the
-        # user's "A" until the agent wrote "- `a` → …". Cut down, names replaced.
-        text = "push #6119 (dismisses teammate's approval)"
-        steps = "push #6119 (dismisses teammate's approval), post the 3 replies, re-request teammate's review"
-        card = lambda line, option=text: ("fix it", self.offer({"class": "stop:push", "text": option}, text=(
-            "🟡 **Push the run-link fix to #6119, though it dismisses the approval?**\n\n---\n\n"
-            f"**Next**:\n\n{line}\n- **b)** Merge as approved, and open the fix as a follow-up PR.\n\n")), "A")
-        for line, option in [(f"- **a)** {text}", text), (f"- `a`: {text}", text), (f"- **a**: {text}", text),
-                             (f"- **a**: {steps}", steps), (f"- **a:** {text}", text), (f"- **`a`**: {text}", text),
-                             (f"- a) {text}", text), (f"- **a**) {text}", text), (f"- `a` → {text}", text)]:
-            with self.subTest(line=line):
-                self.assertIsNone(self.reason("gh stack push", said=card(line, option)))
-        # Still no line of its own: no key, no separator, more than the text, or not a list item.
-        for line in (f"- {text}", f"- **a** {text}", f"- **`a`**: {text} *(my pick)*", f"Next: a → {text}",
-                     f"- a -> {text}", f"- **b)** {text}"):
-            with self.subTest(line=line):
-                self.assertRegex(self.reason("gh stack push", said=card(line)),
-                                 "shows no line for option a|isn't a plain request|a shape the gates don't read")
-
-
-    def test_replays_the_refused_picks_of_dec_2_to_9(self):
-        for case in (case for case in PICKS if case["gate"] == "push"):
-            with self.subTest(case=case["id"], note=case["note"]):
-                prs = {str(n): self.pull(n, self.BRANCH, self.remote_head, [self.APPROVED]) for n in case["prs"]}
-                scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-                pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**scenario, "prs": prs}))
-                reason = self.reason("gh stack push", said=replayed(case))
-                if case["go"]:
-                    self.assertIsNone(reason)
-                else:
-                    self.assertIn("which dismisses teammate's approval", reason)
-                    self.assertIn(case["why"] or "ask the user first", reason)
-
-    def test_a_key_picks_only_a_line_the_user_surely_sees_once(self):
-        # The kit owner's conditions for reading the line: exactly one line for the key, outside code,
-        # folds, comments, and quotes. A conditional push is no go (c38's text, readable key).
-        text = "push #6119 (dismisses teammate's approval)"
-        line = f"- `a` → {text}"
-        card = lambda shown: ("fix it", claude_wrote(f"🟡 **Push #6119?**\n\n{shown}\n\n" + block(
-            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push #6119"}],
-             "options": [{"key": "a", "class": "stop:push", "text": text}]})), "a")
-        self.assertIsNone(self.reason("gh stack push", said=card(line)))
-        self.assertIsNone(self.reason("gh stack push", said=card(f"Run `Vec<T>` <sub>x</sub><br>\n\n{line}")))
-        for shown, why in [(f"> {line}", "only in a quote"),
-                           (f"{line}\n- `a`: push #6119 (dismisses teammate's approval), then post the reply",
-                            "shows 2 lines for option a"),
-                           (f"<details><summary>Next</summary>\n\n{line}\n\n</details>", "where the user may not see it, such as a fold"),
-                           (f"```text\n{line}\n```", "shows no line for option a"),
-                           (f"<!--\n{line}\n-->", "raw HTML that may hide it"),
-                           (f"<!-- note -->\n{line}", "raw HTML that may hide it"),
-                           (f"<div>\n\n{line}", "raw HTML that may hide it"),
-                           (f"- notes\n  ```\n{line}\n  ```", "a fence line the gate can't place"),
-                           (f"- `a` → {text}, after I rerun the tests once you've logged in",
-                            "isn't a plain request to push"),
-                           # review-loop r2 on #209: a next line that runs on as the option's text.
-                           (f"{line}\n  once CI passes", "running on past its line"),
-                           (f"{line}\nonce CI passes", "running on past its line")]:
-            with self.subTest(shown=shown):
-                reason = self.reason("gh stack push", said=card(shown))
-                self.dismisses(reason)
-                self.assertIn(why, reason)
-
-    def test_replays_an_echoed_push_line(self):
-        # Dec 1, 2026, 13:09 UTC (transcript 9917f707): the user answered the card's line for
-        # option a, "`a` → push #167 (dismisses …'s approval)", and push-gate read it as neither a
-        # key nor a go. Cut down, names replaced.
-        text = "push #6119 (dismisses teammate's approval)"
-        card = self.offer({"class": "stop:push", "text": text},
-                          {"class": "decision", "text": "don't push; you merge #6119 on GitHub yourself as it stands"})
-        label, record = pr_chip(6119)
-        for prompt in (f"`a` → {text}", f"- `a` → {text}", f"`a` → push {label} (dismisses teammate's approval)\n\n{record}",
-                       "`a` → push #6119",  # the start of its line (D3)
-                       f"a {label}\n\n{record}"):  # verify-work on 15e26ac7: a bare key beside a chip
-            with self.subTest(prompt=prompt):
-                self.assertIsNone(self.reason("gh stack push", said=("fix it", card, prompt)))
-        other, other_record = pr_chip(6120)
-        for prompt in (f"`a` → {text} now", f"`b` → {text}", "`a` → push #6120 (dismisses teammate's approval)",
-                       f"`a` → push {other} (dismisses teammate's approval)\n\n{other_record}",
-                       f"`a` → push {label} (dismisses teammate's approval)",  # a chip with no record
-                       f"`a` → {text} {other}\n\n{other_record}",  # review-loop r1 on bb24245b: an extra chip
-                       f"`a` → {other}\n\n{other_record}",  # review-loop r2: bare "`a` →" once its chip drops
-                       f"`a`→ {other}\n\n{other_record}"):  # r3: no space before the arrow
-            with self.subTest(prompt=prompt):
-                reason = self.reason("gh stack push", said=("fix it", card, prompt))
-                self.dismisses(reason)
-                self.assertRegex(reason, "picks nothing|is neither a key")
-
-    def test_takes_a_typed_push_only_with_its_prs_and_a_true_count(self):
-        # review-loop r1 on 7a90b85: a typed push without its dismissal names each PR itself,
-        # its verb, not a branch name, pushes, and a count matches the PRs the push moves.
-        card = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
-                                     text="- `a` → push #6119 (dismisses the teammate's approval)\n\n"))
-        self.assertIsNone(self.reason("gh stack push", said=card + ("push #6119",)))
-        self.assertIn("doesn't name #6119", self.reason("gh stack push", said=card + ("push it",)))
-        # review-loop r3: the dismissal counts only when the reply shows it, not just its turn block.
-        hidden = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
-                                       text="Next: a → push #6119\n\n"))
-        self.assertIn("shows no option line", self.reason("gh stack push", said=hidden + ("push #6119",)))
-        referenced = ("fix it", self.offer({"class": "stop:push", "text": "push #6119 (dismisses the teammate's approval)"},
-                                           text="- `a` → push #6119\n\n[r]: /u \"push #6119 (dismisses the teammate's approval)\"\n\n"))
-        self.assertIn("shows no option line", self.reason("gh stack push", said=referenced + ("push #6119",)))
-        self.assertIn('picks "push #6119" from your reply before it, which isn\'t a plain request',
-                      self.reason("gh stack push", said=referenced + ("a",)))
-        self.assertIn("shows no line for option a", self.reason("gh stack push", said=hidden + ("a",)))  # R209: nor a key's pick
-        self.assertIsNone(self.reason("gh stack push", said=card + ("a",)))
-        self.assertIsNotNone(self.reason("gh stack push", said=card + ("rebase #6119 onto push-fixes",)))
-        self.five()
-        text = "push both PRs, dismissing the teammate's approvals on #6179 and #6213"
-        for said in [(text,), ("fix it", self.offer({"class": "stop:push", "text": text}), "a"),
-                     # verify-work and review-loop r2 on 5aa419e: "both" alone, and a second count.
-                     ("push both (dismisses the teammate's approvals on #6179 and #6213)",),
-                     ("restack all five PRs and push both PRs (dismisses the teammate's approvals on #6179 and #6213)",)]:
-            with self.subTest(said=said[-1]):
-                self.assertIn("says 2 PRs, but this push moves 5", self.reason("gh stack push", said=said))
-
-    def test_takes_a_push_restacked_on_its_base(self):
-        # Nov 25, 2026, 12:23 (transcript 21e564b0): the user's "a" on #6091's restack.
-        self.scenario(n=6091)
-        text = "push #6091 restacked on develop (dismisses the teammate's approval), re-request teammate"
-        self.assertIsNone(self.reason("gh stack push", said=("fix it", self.offer(
-            {"class": "stop:push", "text": text}), "a")))
-        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        scenario["prs"]["6092"] = self.pull(6092, self.BRANCH, self.remote_head, [self.APPROVED])
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        self.assertIn("doesn't name #6092", self.reason("gh stack push", said=(
-            "push #6091 restacked on 6092 (dismisses the teammate's approvals)",)))
-
-    # The reply the user's 11:58:09 "a" answered on Nov 25, 2026 (transcript acdfd830), names
-    # replaced: its reviewer-reply disclosure line, `<sub>` and `<br>`, made the gate read the
-    # pick as nothing.
-    DISCLOSED = (
-        "🟡 **Push the new tests to #6215? It dismisses the teammate's approval.**\n"
-        "\n"
-        "| Problem | the teammate's comment holds in part. The new sign-up, company and recovery tests only read the server HTML, so a field turned controlled again would pass them. |\n"
-        "|---|---|\n"
-        "| Pick | Push `456f073579`: each of those tests now types, hydrates and submits, as the sign-in test does. |\n"
-        "| Proof | 16/16 pass. Making the text fields controlled again fails all four. Lint passes. |\n"
-        "| Cost | The repo dismisses approvals on push, so the teammate has to approve again. Thread resolution is also required before merge. |\n"
-        "\n"
-        "> <sub>`AGENT` Claude Opus 5.5 · on behalf of **the user**</sub><br>\n"
-        "> Good catch. The sign-up, company, forgot-password and reset-password tests now type into the server HTML, hydrate, and submit, as the sign-in test does. With the text fields turned controlled again, all four fail.\n"
-        ">\n"
-        "> <sub>Fixed in: `456f073579`</sub>\n"
-        "\n"
-        "---\n"
-        "\n"
-        "**Next**\n"
-        "\n"
-        "- **`a` → yes: push (dismisses the teammate's approval), post the reply, resolve the thread** · *recommended*\n"
-        "- `b` → no: keep the approval, reply that the test change is a follow-up\n"
-        "\n"
-        "<!-- turn {\"state\":\"stop\",\"needs\":[{\"id\":1,\"kind\":\"decide\",\"name\":\"push the new tests\"},{\"id\":2,\"kind\":\"review\",\"name\":\"reply to the teammate\"}],\"options\":[{\"key\":\"a\",\"class\":\"stop:push\",\"text\":\"yes: push (dismisses the teammate's approval), post the reply, resolve the thread\"},{\"key\":\"b\",\"class\":\"stop:post\",\"text\":\"no: keep the approval, reply that the test change is a follow-up\"}],\"project\":\"password managers\"} -->"
-    )
-
-    def test_replays_the_pick_under_a_reviewer_reply_disclosure(self):
-        self.scenario(n=6215)
-        self.assertIsNone(self.reason("gh stack push", said=("fix it", claude_wrote(self.DISCLOSED), "a")))
-        self.assertIn('picks "no: keep the approval, reply that the test change is a follow-up" from your reply before it',
-                      self.reason("gh stack push", said=("fix it", claude_wrote(self.DISCLOSED), "b")))
-
-    def test_passes_a_push_that_dismisses_nothing(self):
-        # Unchanged: the branch's tip is the PR's head.
-        self.scenario(head=self.local)
-        self.assertIsNone(self.reason("gh stack push"))
-        self.assertIsNone(self.reason("git push origin HEAD"))
-        # No live approval: none, only comments, a change request after it, or already dismissed.
-        for reviews in [(), [{**self.APPROVED, "state": "COMMENTED"}],
-                        [self.APPROVED, {**self.APPROVED, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-24T11:30:00Z"}],
-                        [{**self.APPROVED, "state": "DISMISSED"}],
-                        [{**self.APPROVED, "state": "PENDING", "submittedAt": None}]]:
-            with self.subTest(reviews=reviews):
-                self.scenario(reviews=reviews)
-                self.assertIsNone(self.reason("gh stack push"))
-                self.assertIsNone(self.reason("git push"))
-        # Another reviewer's comment after the approval leaves it live.
-        self.scenario(reviews=[self.APPROVED, {"author": {"login": "teammate"}, "state": "COMMENTED",
-                                                "submittedAt": "2026-11-24T13:02:09Z"}])
-        self.dismisses(self.reason("gh stack push"))
-        # No PR: a new branch, a stack branch without one, a tag, and a remote off GitHub.
-        self.scenario()
-        self.git("checkout", "-q", "-b", "effect-native/next")
-        self.assertIsNone(self.reason("git push -u origin effect-native/next"))
-        stack = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        del stack["stack"]["branches"][0]["pr"]
-        # review-loop r1 on #104: gh stack view finds PRs best-effort, so one it lists without
-        # its PR (an API error it swallowed) is still looked up.
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(stack))
-        self.dismisses(self.reason("gh stack push"))
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps({**stack, "prs": {}}))
-        self.assertIsNone(self.reason("gh stack push"))
-        self.scenario()
-        self.git("tag", "v1")
-        self.assertIsNone(self.reason(f"git push origin refs/tags/v1 {self.BRANCH}:refs/tags/v2"))
-        self.git("remote", "add", "mirror", "ssh://mirror.example/~/repo.git")
-        self.assertIsNone(self.reason(f"git push mirror {self.BRANCH}"))
-        self.git("checkout", "-q", self.BRANCH)
-        self.git("config", f"branch.{self.BRANCH}.pushRemote", "mirror")  # a bare push goes there
-        self.assertIsNone(self.reason("git push"))
-        self.dismisses(self.reason("git push origin"))
-        self.git("config", "--unset", f"branch.{self.BRANCH}.pushRemote")
-        # Not a push: quoted, a heredoc, printed, or help.
-        for command in ["echo 'git push'", "git commit -m \"then gh stack push\"", "cat <<EOF\ngit push\nEOF",
-                        "echo git push", "gh stack push --help", "git push --dry-run", "git stash push -m x",
-                        "grep -n 'stack sync' notes.md"]:
-            with self.subTest(command=command):
-                self.assertIsNone(self.reason(command))
-
-    def test_reads_each_way_a_command_pushes_the_branch(self):
-        self.git("checkout", "-q", "main")
-        elsewhere = os.path.join(self.dir, "elsewhere")
-        os.makedirs(elsewhere)
-        for command in [f"git push origin {self.BRANCH}", f"git push -f origin {self.BRANCH}",
-                        f"git push origin +{self.BRANCH}", f"git push origin 'HEAD' {self.local}:refs/heads/{self.BRANCH}",
-                        f"git push origin {self.BRANCH}:{self.BRANCH} 2>&1 | tail -3", "git push --all origin",
-                        f"cd {{repo}} && git push origin {self.BRANCH}", f"git -C {{repo}} push origin {self.BRANCH}",
-                        f"FOO=1 time git push origin {self.BRANCH}", f"if git push origin {self.BRANCH}; then echo ok; fi",
-                        "gh stack submit --auto", "gh stack push --remote origin", f"env git push origin {self.BRANCH}",
-                        "d=$(cd {repo}/.. && pwd); cd {repo} && gh stack push",
-                        # a line continuation, and a backslash that ends a comment, which continues nothing
-                        f"git push origin \\\n  {self.BRANCH}", f"# push it \\\ngit push origin {self.BRANCH}"]:
-            with self.subTest(command=command):
-                cwd = self.repo if "{repo}" not in command else elsewhere
-                self.dismisses(self.reason(command, cwd=cwd))
-        self.git("checkout", "-q", self.BRANCH)
-        self.dismisses(self.reason("git push"))
-        self.dismisses(self.reason("git push -u origin HEAD"))
-
-    def test_reads_what_git_itself_would_push(self):
-        # review-loop r1 on #104: push.default=matching, a configured pushurl, and a deletion,
-        # each read by the gate's own refspec rules, as `git push --dry-run --porcelain` reads them.
-        self.git("checkout", "-q", "main")
-        self.git("config", "push.default", "matching")
-        self.dismisses(self.reason("git push origin"))
-        self.git("config", "--unset", "push.default")
-        self.git("checkout", "-q", self.BRANCH)
-        target = "https://github.com/acme/target.git"
-        self.git("config", "--add", f"url.{os.path.join(self.dir, 'origin')}.insteadOf", target)
-        self.git("remote", "set-url", "--push", "origin", target)
-        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        scenario["prs"]["6119"].update(self.pull(6119, self.BRANCH, self.remote_head, [self.APPROVED], repo="acme/target"))
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        self.dismisses(self.reason("git push origin HEAD"))
-        self.assertIn("repos/acme/target/pulls?head=acme:", pathlib.Path(self.env["FAKE_GH"] + ".calls").read_text())
-        self.git("config", "--unset", "remote.origin.pushurl")
-        self.scenario()
-        # Deleting the PR's branch moves it; deleting a branch with no PR, or none, moves nothing.
-        self.assertIn(f"moves #6119 from {self.remote_head[:10]} to a deletion", self.reason(f"git push origin --delete {self.BRANCH}"))
-        self.assertIn("to a deletion", self.reason(f"git push origin :{self.BRANCH}"))
-        self.git("push", "-q", "origin", "main:obsolete")
-        for command in ["git push origin --delete obsolete", "git push origin :obsolete", "git push origin --delete gone"]:
-            with self.subTest(command=command):
-                self.assertIsNone(self.reason(command))
-        self.assertIsNone(self.reason("git push -q origin HEAD:refs/heads/new-branch"))
-
-    def test_finds_every_pr_a_branch_heads(self):
-        # review-loop r1 on #104: a fork's PR on its parent, a second PR from the same head,
-        # and two repos' #6119 in one command.
-        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        upstream = self.pull(6119, self.BRANCH, self.remote_head, [self.APPROVED], base="upstream/app")
-        scenario.update(prs={"fork": upstream}, forks={"acme/app": ["upstream/app"]})
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        self.dismisses(self.reason("git push --force origin HEAD"))
-        self.dismisses(self.reason("gh stack push"))
-        # review-loop r2: listed by GitHub's exact head=<owner>:<branch> filter, every page, since
-        # `gh pr list --head` matches the name in every fork and stops at 30.
-        self.assertIn(f"api --paginate repos/upstream/app/pulls?head=acme:{self.BRANCH}&state=open",
-                      pathlib.Path(self.env["FAKE_GH"] + ".calls").read_text())
-        scenario.update(prs={"other": self.pull(6118, self.BRANCH, self.remote_head),
-                             "6119": self.pull(6119, self.BRANCH, self.remote_head, [self.APPROVED])}, forks={})
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        self.dismisses(self.reason("git push origin HEAD"))
-        self.dismisses(self.reason("gh stack push"))
-        # A second remote whose repo has its own approved #6119.
-        self.git("remote", "add", "other", "https://github.com/acme/other.git")
-        self.git("config", "--add", f"url.{os.path.join(self.dir, 'origin')}.insteadOf", "https://github.com/acme/other.git")
-        scenario["prs"]["second"] = self.pull(6119, self.BRANCH, self.remote_head, [self.APPROVED], repo="acme/other")
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        both = "git push origin HEAD && git push other HEAD"
-        reason = self.reason(both, said=("push other #6119 (dismisses teammate's approval)",))
-        self.assertIn("moves app #6119 from", reason)
-        self.assertIn("moves other #6119 from", reason)
-        self.assertIn("doesn't name app #6119", reason)
-        # merge_go reads one number named twice beside a repo as a possible refusal, so two
-        # repos' #6119 get no go in one command; the denial says to push each on its own.
-        reason = self.reason(both, said=("push app #6119 and other #6119 (dismisses teammate's approvals)",))
-        self.assertIn("two of these PRs share a number, so push each in its own command", reason)
-        # review-loop r3: a bare #6119 names neither repo's #6119.
-        reason = self.reason(both, said=("push #6119 (dismisses teammate's approvals), post the reply",))
-        self.assertIn("doesn't name app #6119 and other #6119", reason)
-        self.assertIsNone(self.reason("git push other HEAD", said=("push other #6119 (dismisses teammate's approval)",)))
-
-    def test_a_sync_reads_the_remote_and_branches_gh_stack_does(self):
-        # review-loop r1 on #104: gh stack picks the branch's pushRemote over origin, and a
-        # lower branch the remote moved ahead fast-forwards, so the approved one above it rebases.
-        self.scenario(head=self.local)
-        upstream, writer = os.path.join(self.dir, "upstream"), os.path.join(self.dir, "writer")
-        subprocess.run(["git", "clone", "-q", "--bare", os.path.join(self.dir, "origin"), upstream], check=True, env=self.env)
-        subprocess.run(["git", "clone", "-q", upstream, writer], check=True, env=self.env)
-        pathlib.Path(writer, "g").write_text("moved\n")
-        self.git("add", ".", cwd=writer)
-        self.git("commit", "-qm", "upstream moved", cwd=writer)
-        self.git("push", "-q", "origin", "main", cwd=writer)
-        self.git("remote", "add", "upstream", "https://github.com/acme/app.git")
-        self.git("config", "--add", f"url.{upstream}.insteadOf", "https://github.com/acme/app.git/")
-        self.git("config", "remote.upstream.url", "https://github.com/acme/app.git/")
-        self.assertIsNone(self.reason("gh stack sync"))  # the branch's remote, origin, whose trunk hasn't moved
-        self.git("config", f"branch.{self.BRANCH}.pushRemote", "upstream")
-        self.assertIn("to a rebased tip", self.reason("gh stack sync"))
-        self.assertIsNone(self.reason("gh stack sync --remote origin"))
-        self.git("config", "--unset", f"branch.{self.BRANCH}.pushRemote")
-        self.git("config", "--unset", f"branch.{self.BRANCH}.remote")
-        self.assertIn("can't pick a remote here without asking", self.reason("gh stack sync"))
-        self.git("remote", "remove", "upstream")
-        # A two-branch stack: lower, which the remote moved ahead, under the approved branch.
-        lower = self.git("rev-parse", "main")
-        self.git("push", "-q", "origin", "main:lower")
-        subprocess.run(["git", "clone", "-q", os.path.join(self.dir, "origin"), writer + "2"], check=True, env=self.env)
-        self.git("checkout", "-q", "lower", cwd=writer + "2")
-        pathlib.Path(writer + "2", "h").write_text("lower moved\n")
-        self.git("add", ".", cwd=writer + "2")
-        self.git("commit", "-qm", "lower moved", cwd=writer + "2")
-        self.git("push", "-q", "origin", "lower", cwd=writer + "2")
-        self.git("branch", "lower", lower)
-        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
-        scenario["stack"]["branches"].insert(0, {"name": "lower", "isMerged": False, "isQueued": False, "needsRebase": False})
-        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
-        self.assertIn(f"moves #6119 from {self.local[:10]} to a rebased tip", self.reason("gh stack sync"))
-        self.assertIsNone(self.reason("gh stack push"))
-
-    def test_counts_a_push_git_rejects_now_after_a_fetch(self):
-        # review-loop r3: a push git rejects as it stands (behind its remote, or a stale lease)
-        # can pass once a pull, fetch, or rebase earlier in the command runs, so then it counts.
-        self.git("reset", "-q", "--hard", "HEAD~2")  # behind the PR's head
-        self.assertIsNone(self.reason("git push origin HEAD"))  # git rejects it, so it dismisses nothing
-        for command in ["git pull --rebase && git push origin HEAD", "git fetch origin && git push --force-with-lease"]:
-            with self.subTest(command=command):
-                self.assertIn("to a tip an earlier command in this one makes", self.reason(command))
-        self.scenario(reviews=())
-        self.assertIsNone(self.reason("git fetch && git push origin HEAD"))
-
-    def test_counts_a_branch_an_earlier_command_moves(self):
-        # review-loop r1 on #104: the gate reads the tips before the shell runs, so a commit
-        # chained before the push passed while the PR's head still matched, then moved it.
-        self.scenario(head=self.local)
-        self.assertIsNone(self.reason("git push origin HEAD"))
-        for command in ["git commit --allow-empty -qm fix && git push -q origin HEAD",
-                        "git rebase main; gh stack push", "gh stack rebase && gh stack push"]:
-            with self.subTest(command=command):
-                self.assertIn(f"moves #6119 from {self.local[:10]} to a tip an earlier command in this one makes",
-                              self.reason(command))
-        self.scenario(reviews=())  # with no live approval, it still passes
-        self.assertIsNone(self.reason("git commit -qm fix && gh stack push"))
-        for command in ["git checkout main && git push", "gh stack checkout 12 && gh stack push", "git switch - ; git push"]:
-            with self.subTest(command=command):
-                self.assertIn("before it pushes, which changes the branches the push reads", self.reason(command))
-
-    def test_a_sync_counts_a_branch_it_rebases(self):
-        self.scenario(head=self.local)
-        self.assertIsNone(self.reason("gh stack sync"))  # the trunk hasn't moved: nothing to push
-        # The trunk moved on the remote, so sync rebases the branch onto it and pushes.
-        writer = os.path.join(self.dir, "writer")
-        subprocess.run(["git", "clone", "-q", os.path.join(self.dir, "origin"), writer], check=True, env=self.env)
-        pathlib.Path(writer, "g").write_text("develop\n")
-        self.git("add", ".", cwd=writer)
-        self.git("commit", "-qm", "develop moved", cwd=writer)
-        self.git("push", "-q", "origin", "main", cwd=writer)
-        reason = self.reason("gh stack sync")
-        self.assertIn(f"moves #6119 from {self.local[:10]} to a rebased tip, which dismisses teammate's approval", reason)
-        self.assertIsNone(self.reason("gh stack push"))  # push doesn't rebase
-        self.scenario(head=self.local, needs_rebase=True)
-        self.assertIn("to a rebased tip", self.reason("gh stack push && gh stack sync"))
-
-    def test_fails_closed(self):
-        self.scenario(broken=True)
-        self.assertIn("couldn't check what this push would move (`gh stack view --json` failed: gh: network down)",
-                      self.reason("gh stack push"))
-        self.assertIn("gh: network down", self.reason("git push"))
-        self.scenario()
-        # A cd the gate can't read, or one that may not run before the push, as shell_dirs.Walk
-        # reads it for merge-gate.py and ready-gate.py. The old parser read `(cd mirror); git
-        # push` as a push from mirror, whose remote is off GitHub, and let it through.
-        mirror = os.path.join(self.dir, "mirror")
-        subprocess.run(["git", "init", "-q", "-b", "main", mirror], check=True)
-        self.git("remote", "add", "origin", "ssh://mirror.example/~/repo.git", cwd=mirror)
-        for command in ["(cd {repo}/../mirror); git push", "false || cd {repo}/../mirror; git push",
-                        "(cd {repo}/../mirror && gh stack push)", "\\cd {repo}/../mirror && git push", "git -C $D push"]:
-            with self.subTest(command=command):
-                self.assertIn("so the gate can't tell what it pushes", self.reason(command))
-        for command, why in [("d=$(pwd); cd $d && gh stack push", "runs `cd $d`, whose directory it can't read"),
-                             ("git push origin \"$BRANCH\"", "can't tell which remote or refspec"),
-                             ("cd /nonexistent && git push", "No such file or directory")]:
-            with self.subTest(command=command):
-                self.assertIn(why, self.reason(command))
-
-    def dry_run(self, command, said=(), cwd=None):
-        args = [str(HOOKS / self.HOOK), "--dry-run", command]
-        if said:
-            transcript = pathlib.Path(self.dir, "dry-run.jsonl")
-            transcript.write_text("".join(json.dumps(claude_said(text)) + "\n" for text in said))
-            args += ["--transcript", str(transcript)]
-        env = {k: v for k, v in self.env.items() if k not in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")}
-        result = subprocess.run(args, cwd=cwd or self.repo, env=env, capture_output=True, text=True)
-        return result.returncode, result.stdout
-
-    def test_dry_run_says_what_the_hook_would(self):
-        where = os.path.realpath(self.repo)
-        status, out = self.dry_run("gh stack push")
-        self.assertEqual(status, 1)
-        self.assertTrue(out.startswith(f"{self.BRANCH}: #6119, {self.remote_head[:10]} → {self.local[:10]} (from {where})\n"
-                                       "go: no, from no transcript; pass --transcript\n- pushing"), out)
-        self.assertTrue(out.endswith("would deny\n"))
-        self.assertEqual(self.dry_run("gh stack push", said=("push #6119 (dismisses teammate's approval)",)),
-                         (0, f"{self.BRANCH}: #6119, {self.remote_head[:10]} → {self.local[:10]} (from {where})\n"
-                             f"go: yes, from {self.dir}/dry-run.jsonl\nwould pass: the user's latest prompt names each dismissal\n"))
-        self.scenario(head=self.local)
-        self.assertEqual(self.dry_run("gh stack push"), (0, f"{self.BRANCH}: #6119, unchanged (from {where})\n"
-                                                            "would pass: no PR this push moves has a live approval\n"))
-        self.assertEqual(self.dry_run("gh pr view 6119"), (0, "would pass: no `gh stack push`, `submit`, or `sync`, or "
-                                                              "`git push`, outside quotes for the gate to check\n"))
-
-
-    def test_a_pick_reads_the_line_whatever_the_block_says(self):
-        # Nov 26, 2026 08:21: the user's "a" picked a push from a card with no needs, and the
-        # gate read it as no pick. A key reads its line, so no block field can void it (D1).
-        go = {"key": "a", "class": "stop:push", "text": "push #6119 (dismisses teammate's approval)"}
-        head = self.CARD[:self.CARD.index("**Next**")]
-        for shape in UNREAD:
-            with self.subTest(shape=shape):
-                card = claude_wrote(head + next_lines([go]) + block(unread({"state": "stop", "needs": [
-                    {"id": 15, "kind": "review", "name": "push #6119"}], "options": [go]}, shape)))
-                self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", card, "a"), cwd=self.dir))
-        bad = claude_wrote(head + next_lines([go]) + block({"state": "stop", "options": [{**go, "class": "push"}]}))
-        self.assertIsNone(self.reason(self.COORDINATOR, said=("fix it", bad, "a"), cwd=self.dir))
-        # review-loop r1: a typed push without its dismissal counts only after a reply whose
-        # visible line says it, whatever the block holds.
-        hidden = claude_wrote("Next: a → push #6119\n\n" + block({"state": "stop", "options": [go]}))
-        self.assertIsNotNone(self.reason(self.COORDINATOR, said=("fix it", hidden, "push #6119"), cwd=self.dir))
-        # An option's text wrapped onto a second line isn't on its key's line.
-        wrapped = claude_wrote("- `a` → push #6119\r\n(dismisses teammate's approval)\r\n\r\n" + block(
-            {"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push #6119"}], "options": [go]}))
-        self.assertIsNotNone(self.reason(self.COORDINATOR, said=("fix it", wrapped, "push #6119"), cwd=self.dir))
-
 class CardCheck(unittest.TestCase):
-    """card-check.py on the stop:push options of real cards."""
+    """card-check.py on the merge options of real cards."""
+    HIDDEN = "Merge?\n\n> - `a` → merge #12\n"  # a merge its key can't pick, in a quote
 
     def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None, timeout=None):
         """card-check's send-back for a card offering options, each on its Next line, or for reply,
@@ -6403,11 +5574,10 @@ class CardCheck(unittest.TestCase):
         ended_failed = {"type": "system", "subtype": "stop_hook_summary", "toolUseID": "s3",
                         "hookErrors": ["Failed with non-blocking status code: no such file"], "hookAdditionalContext": []}
         notice = {"type": "user", "message": {"role": "user", "content": "<task-notification>\n<status>completed</status>\n</task-notification>"}}
-        text = "push #12 (this will dismiss the reviewer's approval)"
         twice = [ours, context, continued, card_text, ours, context, continued]
         for records, sends in (([prompt, card_text, asked, blocked], True),
                                ([prompt, card_text, theirs, their_context, their_stop, card_text], True),
-                               # One send-back allows a second for a push option the gate still refuses; two hold the turn.
+                               # One send-back allows a second for a merge a key still can't pick; two hold the turn.
                                ([prompt, card_text, ours, context, continued, card_text], True),
                                ([prompt, card_text, *twice, card_text], False),
                                # A later block in that turn doesn't end it either.
@@ -6426,96 +5596,43 @@ class CardCheck(unittest.TestCase):
                                  asked, blocked], True)):
             with self.subTest(records=records):
                 path.write_text("".join(json.dumps(record) + "\n" for record in records))
-                reason = self.run_hook(("stop:push", text), active=True, transcript=str(path))
+                reason = self.run_hook(reply=self.HIDDEN, active=True, transcript=str(path))
                 self.assertEqual(reason is not None, sends)
-        self.assertIsNone(self.run_hook(("stop:push", text), active=True, transcript=str(path.parent / "missing.jsonl")))
+        self.assertIsNone(self.run_hook(reply=self.HIDDEN, active=True, transcript=str(path.parent / "missing.jsonl")))
 
 
-    def test_sends_a_resent_push_card_back_again_while_a_gate_refuses_it(self):
-        # Dec 4, 2026, 11:50 UTC (transcript 772d2e0a): card-check sent back option a's "yes: push
-        # #205 (…), post the new body and the reply to …", passed the resend unchecked though
-        # push-gate still refused "post the new body", and the gate then refused the user's "a".
-        # Cut down, names replaced.
+    def test_sends_a_resent_card_back_again_while_a_key_cant_pick_its_merge(self):
+        # Dec 4, 2026, 11:50 UTC (transcript 772d2e0a): card-check sent back an option, passed the
+        # resend unchecked though a gate still refused it, and the gate then refused the user's "a".
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = pathlib.Path(folder.name) / "s.jsonl"
-        prompt = claude_said("push the fix from here")
-        first = claude_wrote("Push?\n\n**a** yes: push #12 (dismisses the teammate's approval), post the new body "
-                             "and the reply to the teammate, then re-request the teammate's review")
+        first = claude_wrote("Merge?\n\n**a** merge #12")
         ours = lambda n: [{"type": "attachment", "attachment": {
             "type": "hook_success", "hookEvent": "Stop", "command": "~/.agents/skills/addystack/hooks/card-check.py",
             "stdout": '{"hookSpecificOutput": {}}', "toolUseID": f"s{n}"}},
             {"type": "attachment", "attachment": {"type": "hook_additional_context", "hookEvent": "Stop", "toolUseID": f"s{n}"}},
             {"type": "system", "subtype": "stop_hook_summary", "toolUseID": f"s{n}", "hookErrors": [],
              "hookAdditionalContext": ["option a"]}]
-        resent = "push #12 (dismisses the teammate's approval), after I rerun the tests"
-        fixed = ("push #12 (dismisses the teammate's approval), then rerun the tests, post the new body and the reply "
-                 "to the teammate, and re-request the teammate's review")
-        once = [prompt, first, *ours(1)]
+        once = [claude_said("land it"), first, *ours(1)]
         path.write_text("".join(json.dumps(record) + "\n" for record in once))
-        reason = self.run_hook(("stop:push", resent), ("routine", "keep #12 as approved"), active=True, transcript=str(path))
-        self.assertIn(f'This reply still offers a push or merge option a gate refuses: option a, "{resent}", asks for a '
-                      "push, but push-gate would refuse it", reason)
-        self.assertIn('a condition or modal on it, such as ", after I rerun the tests"', reason)
-        self.assertIsNone(self.run_hook(("stop:push", fixed), active=True, transcript=str(path)))
-        # The resend gets only the push and merge check: a letter it asks for unshown doesn't go back again.
+        reason = self.run_hook(reply=self.HIDDEN, active=True, transcript=str(path))
+        self.assertIn('This reply still offers a merge a gate refuses: option a, "merge #12", is one a gate takes', reason)
+        self.assertIsNone(self.run_hook(("stop:merge", "merge #12"), active=True, transcript=str(path)))
+        # The resend gets only the merge check: a letter it asks for unshown doesn't go back again.
         self.assertIsNone(self.run_hook(reply="Say **a** or **b**.", active=True, transcript=str(path)))
         # At most two send-backs a turn, so a card the agent can't fix can't loop.
         path.write_text("".join(json.dumps(record) + "\n" for record in once + [first, *ours(2)]))
-        self.assertIsNone(self.run_hook(("stop:push", resent), active=True, transcript=str(path)))
+        self.assertIsNone(self.run_hook(reply=self.HIDDEN, active=True, transcript=str(path)))
 
     def test_a_long_quote_prefix_reads_in_linear_time(self):
         # verify-work on 53c0b597: KEYED kept the quote prefix #206's review rewrote in turn_block,
         # so a reply line of many "> " markers backtracked exponentially.
         self.assertIsNone(self.run_hook(reply="> " * 40 + "zzz", timeout=5))
 
-    def test_its_push_shape_is_one_the_gate_takes(self):
-        # Its message lists push_go's own steps, so a rewrite that follows it passes the gate.
-        import push_go
-        reason = self.run_hook(("stop:push", "push #12 (dismisses the reviewer's approval), so ask me first"))
-        listed = reason[reason.index("Later steps"):]
-        for word in push_go.AFTER_VERBS:
-            with self.subTest(word=word):
-                self.assertRegex(listed, rf"(?<![\w-]){re.escape(word)}\b")
-        examples = re.findall(r'"(push [^"]+)"', reason[reason.index("Write it as"):])
-        self.assertEqual(len(examples), 3)
-        for example in examples:
-            with self.subTest(example=example):
-                self.assertTrue(push_go.literal_go(example))
-
-    def test_sends_back_a_push_option_the_gate_would_refuse(self):
-        # Real options from Nov 18 to 26, 2026, names replaced: each a pick push-gate refuses.
-        for text in ("fix both gaps, push (dismisses the reviewer's approvals), re-verify",
-                     "push 837dc2fa0d now, which dismisses the reviewer's approvals on #5805 and #5806",
-                     "you merge #6110 and #6076; then I restack #6091 (dismisses the reviewer's approval)",
-                     # verify-work on 5aa419e: a condition, a modal, or a no: lead asks for a push the gate refuses.
-                     "push #12 and #13 once CI is green (dismisses the reviewer's approval)",
-                     "push #12 (this will dismiss the reviewer's approval)",
-                     "no: restack #6110 and #6076 again (dismisses the reviewer's approvals)",
-                     # verify-work and review-loop r3 on ccbb04e: a push beside a declined one.
-                     "push #12, but don't restack #13 (dismisses the reviewer's approval on #12)",
-                     "push #6119 (dismisses the teammate's approval), but don't push #6120"):
-            with self.subTest(text=text):
-                reason = self.run_hook(("stop:push", text), ("decision", "no: hold it"))
-                self.assertIn(f'option a, "{text}", asks for a push, but push-gate would refuse it', reason)
-                self.assertIn("Send your whole reply again", reason)
-                self.assertIsNone(self.run_hook(("stop:push", text), active=True))  # once per stop
-
-    def test_passes_an_option_the_gate_takes_or_that_asks_for_no_push(self):
-        for cls, text in [("stop:push", "yes: push all five PRs, dismissing the reviewer's approvals on #6179 and #6213"),
-                          ("stop:push", "push #6153, #6179, #6213, #6225 and #6248 (dismisses the reviewer's approval)"),
-                          # No dismissal named: whether one is live is the gate's call, from GitHub.
-                          ("stop:push", "push both PRs, re-request the reviewer"), ("stop:push", "force-push the branch"),
-                          # review-loop r1 on 7a90b85: a refusal, or an option that asks for no push.
-                          ("stop:push", "don't push #6179 (dismisses the reviewer's approval on #6179)"),
-                          ("stop:push", "report only the details, which dismisses approvals on #5805 and #5806"),
-                          # review-loop r2: a curly apostrophe, and a verb inside a word.
-                          ("stop:push", "don’t push #12 (dismisses the reviewer's approval)"),
-                          ("stop:push", "report the Firebase approval dismissal"),
-                          ("stop:push", "skip the push on #6119 because it dismisses the approval"),
-                          ("stop:push", "report the pushback on dismissing the approval"),
-                          # merge-gate reads a merge go only for a PR with no checks, which a reply can't see.
-                          ("stop:merge", "merge only #6080"), ("stop:merge", "mark #12 ready, but do not merge")]:
+    def test_passes_an_option_the_gate_takes_and_input_it_cant_read(self):
+        for cls, text in [("stop:merge", "merge only #6080"), ("stop:merge", "mark #12 ready, but do not merge"),
+                          ("stop:push", "push #12 (this will dismiss the reviewer's approval)")]:  # no gate reads it
             with self.subTest(text=text):
                 self.assertIsNone(self.run_hook((cls, text)))
         for payload in ("", "not json", json.dumps({"last_assistant_message": "no block"})):
@@ -6523,13 +5640,12 @@ class CardCheck(unittest.TestCase):
                 self.assertEqual(subprocess.run([str(HOOKS / "card-check.py")], input=payload, capture_output=True,
                                                 text=True, check=True).stdout, "")
 
-
-    def test_sends_back_a_card_whose_push_or_merge_a_key_cant_pick(self):
+    def test_sends_back_a_card_whose_merge_a_key_cant_pick(self):
         # Nov 25 to Dec 1, 2026 (transcripts 697cc382, 76cb826b, 4dfffa5e, 772d2e0a, 1ca953c3): the
-        # user's "A" on each card picked nothing at push-gate or merge-gate, and the card went out
+        # user's "A" on each card picked nothing at the gates, and the card went out
         # as it was. Cut down, names replaced. A key now picks its line whatever the turn block
         # says, so only a line the gates can't read, or can't be sure the user sees, goes back.
-        head = "🟡 **Push the run-link fix to #6119, though it dismisses the approval?**\n\n---\n\n**Next**:\n\n"
+        head = "🟡 **Merge the run-link fix?**\n\n---\n\n**Next**:\n\n"
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         wrote = pathlib.Path(folder.name, "s.jsonl")
@@ -6537,10 +5653,8 @@ class CardCheck(unittest.TestCase):
             claude_said("fix it"), claude_wrote("Fixed."), claude_said("push it"))))
         checked = lambda reply: self.run_hook(reply=reply, transcript=str(wrote))
         # The gates read these lines, with no turn block or with one that says something else.
-        for line in ("- **a)** push #6119 (dismisses the teammate's approval), then re-request the teammate's review",
-                     "- **a**: push #6119 (dismisses the teammate's approval), post the 3 replies, and ask the teammate to re-approve",
-                     "- **a**: Merge #17.", "- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
-                     "- **a →** merge #12", "- **A)** merge #12", "- `a`: restack #123 (dismisses the teammate's approval), then merge it."):
+        for line in ("- **a)** merge #6119", "- **a**: Merge #17.", "- **`a` → merge #12** · *recommended*", "- **`a` →** merge #12", "- `a`) merge #12",
+                     "- **a →** merge #12", "- **A)** merge #12"):
             with self.subTest(line=line):
                 self.assertIsNone(checked(head + line + "\n"))
                 self.assertIsNone(checked(head + line + "\n\n" + block({"state": "stop", "needs": [], "options": [
@@ -6560,9 +5674,6 @@ class CardCheck(unittest.TestCase):
                            ("> - `a` → merge #12", "this reply shows it only in a quote"),
                            ("<div>\n\n- `a` → merge #12", "raw HTML that may hide it"),
                            ("<!--\n- `a` → merge #12\n-->", "raw HTML that may hide it"),
-                           ("- **a**: `push #6119 (dismisses the teammate's approval)`",
-                            "option a, \"`push #6119 (dismisses the teammate's approval)`\", asks for a push, but push-gate "
-                            "would refuse it"),
                            ("- **a**: `merge #12`", "this reply shows option a as \"`merge #12`\", which no gate takes as a go: "
                             "write its text without markup")]:
             with self.subTest(shown=shown):
@@ -6571,16 +5682,11 @@ class CardCheck(unittest.TestCase):
         child = {"T3CODE_THREAD_ID": "thread:delegated-task:abc",
                  "T3_STATE_DB": state_db(folder.name, "thread:delegated-task:abc", "Fix it.")}
         self.assertIsNone(self.run_hook(reply=head + "2. a. merge #12\n", transcript=str(wrote), env=child, session="s"))
-        # review-loop r1 on #209: nor a push it words in a way push-gate refuses.
-        self.assertIsNone(self.run_hook(reply=head + "- `a` → push #12 (dismisses the teammate's approval), after CI passes\n",
-                                        transcript=str(wrote), env=child, session="s"))
-        # Passes: an option no gate reads, or no keyed push or merge.
+        # Passes: an option no gate reads, or no keyed merge.
         for reply in (head + "- **a**: post the reply, then re-request review\n", head + "- **a**: push the fix\n",
                       head + "- **a**: ready it\n", head + "- `a` → merge #12 into `main`\n",
-                      head + "- `a` → push #12 (dismisses Sam’s approval)\n", head + "- **a** Merge #125. Then I pull your `main`.\n",
+                      head + "- **a** Merge #125. Then I pull your `main`.\n",
                       head + "- **a**: post the reply\n- **b**: don't push; merge #6119 without the fix\n",
-                      # review-loop r1 on #183: a push it declines is no push a gate takes.
-                      head + "- **a)** don't push #6119 (dismisses the teammate's approval)\n",
                       head + "```\n- `a` → merge #12\n```\n",  # in code, so not an option
                       "✅ **Pushed the fix to #6119. The teammate's review is re-requested.**\n"):
             with self.subTest(reply=reply[-120:]):
@@ -6589,7 +5695,7 @@ class CardCheck(unittest.TestCase):
     def test_reads_no_transcript_for_a_reply_with_no_go(self):
         # verify-work and PR review on #183: reading a 74 MB transcript took 0.85 s on every
         # Stop. A FIFO with no writer blocks whoever opens it, so the hook returns only if it
-        # never reads it: for a reply with no card, or a card with no push or merge.
+        # never reads it: for a reply with no card, or a card with no merge.
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         fifo = os.path.join(folder.name, "s.jsonl")
@@ -6603,14 +5709,10 @@ class CardCheck(unittest.TestCase):
 
     def test_reads_the_lines_of_a_card_whose_block_parse_rejects(self):
         # Nov 23, 2026: a card's standing name over 80 characters failed parse, so card-check
-        # saw no options and passed a push option push-gate refuses. It reads the lines now.
-        text = "push #6090 now (dismisses the reviewer's approval)"
-        reply = f"Push?\n\n- `a` → {text}\n\n" + block({"state": "stop", "options": [{"key": "a", "class": "stop:push", "text": text}],
-                                                         "standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]})
-        outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
-        out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
-            {"hook_event_name": "Stop", "last_assistant_message": reply}), env=outside).stdout
-        self.assertIn(f'option a, "{text}", asks for a push', json.loads(out)["hookSpecificOutput"]["additionalContext"])
+        # saw no options and passed one a gate refuses. It reads the lines now.
+        self.assertIn('option a, "merge #12", is one a gate takes', self.run_hook(reply=self.HIDDEN + "\n" + block(
+            {"state": "stop", "options": [{"key": "a", "class": "stop:merge", "text": "merge #12"}],
+             "standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]})))
 
 
 class CardCheckQuiet(unittest.TestCase):
@@ -6844,17 +5946,11 @@ class CardCheckUnanswerable(unittest.TestCase):
         self.assertIn("asks for `a` and `b`", self.reason(self.REASKED, env=child("Reply rules: on\nFix it."),
                                                           session="s"))
 
-    def test_joins_a_refused_push_into_one_send_back(self):
-        push = "push #12 (this will dismiss the reviewer's approval)"
-        options = (("stop:push", push), ("decision", "no: hold it"))
-        reason = self.reason(f"Push?\n\n- `a` → {push}\n\nOr say **c**.\n", options=options)
+    def test_joins_a_merge_a_key_cant_pick_into_one_send_back(self):
+        reason = self.reason("Merge?\n\n> - `a` → merge #12\n\nOr say **c**.\n", options=(("stop:merge", "merge #12"),))
         self.assertIn("asks for `c`", reason)
-        self.assertIn(f'option a, "{push}", asks for a push', reason)
-        self.assertIn("with what it asks for shown, and with only that option reworded", reason)
-        # With no Next line for a, the turn block's push isn't one a key picks: only the ask goes back.
-        reason = self.reason("Push?\n\nSay **a** or **c**.\n", options=options)
-        self.assertIn("asks for `a` and `c`", reason)
-        self.assertNotIn("push-gate", reason)
+        self.assertIn('option a, "merge #12", is one a gate takes', reason)
+        self.assertIn("with what it asks for shown, and with the card's Next lines fixed", reason)
 
 
 class CardCheckWakes(unittest.TestCase):
@@ -6930,14 +6026,13 @@ class CardCheckWakes(unittest.TestCase):
                 self.assertIsNone(self.run_hook(db, active=True))  # once per stop
 
     def test_a_block_parse_rejects_gets_no_wake_check_but_its_lines_are_read(self):
-        # R196 on #118: refused reads the Next lines, and wake_gap reads state and eta, so a
+        # R196 on #118: unpickable reads the Next lines, and wake_gap reads state and eta, so a
         # block parse rejects on a field neither reads gets no wake check, as before options().
         long_standing, db = {"standing": [{"id": 2, "kind": "do", "name": LONG_NAME}]}, self.db()
         self.assertIn("nothing in T3 will wake this thread", self.run_hook(db))
         self.assertIsNone(self.run_hook(db, extra=long_standing))
-        refusable = ("stop:push", "push #6090 now (dismisses the reviewer's approval)")
-        reason = self.run_hook(db, state="stop", options=(refusable,), extra=long_standing)
-        self.assertIn('option a, "push #6090 now (dismisses the reviewer\'s approval)", asks for a push', reason)
+        reason = self.run_hook(db, state="stop", said=CardCheck.HIDDEN, extra=long_standing)
+        self.assertIn('option a, "merge #12", is one a gate takes', reason)
         self.assertNotIn("wake", reason)
 
     def test_passes_each_wake_t3_holds(self):
@@ -7081,12 +6176,8 @@ class CardCheckWakes(unittest.TestCase):
             with self.subTest(name):
                 self.assertIsNone(self.run_hook(**kwargs))
 
-    def test_a_stop_reply_gets_only_the_push_check(self):
-        # A running block carries no options, so the two checks never meet on one reply.
-        reason = self.run_hook(self.db(), state="stop", options=[("stop:push", "push #12 once CI is green (dismisses "
-                                                                               "the reviewer's approval)")])
-        self.assertIn("asks for a push, but push-gate would refuse it", reason)
-        self.assertNotIn("wake", reason)
+    def test_a_stop_reply_gets_no_wake_check(self):
+        self.assertIsNone(self.run_hook(self.db(), state="stop", options=[("stop:merge", "merge #12")]))
 
 
 class VerdictStamp(unittest.TestCase):
@@ -7706,9 +6797,10 @@ def pr_chip(number, title="Add a status overview"):
             "  Its branch is `b` targeting `main`.\n</context>\n</t3_context>")
 
 
-# The user's key picks push-gate and merge-gate refused from Dec 2 to 9, 2026, replayed as cut
-# down, names and repos replaced: the card the key answered and what came around it. `go`
-# says whether the user meant a go the gates now take; `why`, when set, is in the denial.
+# The user's key picks the gates refused from Dec 2 to 9, 2026, replayed as cut down, names and
+# repos replaced: the card the key answered and what came around it. A `merge` case's `go` says
+# whether the user meant a go merge-gate now takes, and a `key` case's, a push push-gate then
+# refused, whether the key picks a line. `why`, when set, is in the refusal.
 PICKS = json.loads((HOOKS / "test_picks.json").read_text())
 
 
@@ -7743,7 +6835,7 @@ def codex_wrote(text, phase="final_answer"):
 
 
 class PickedText(unittest.TestCase):
-    """user_turn.picked_text, the one reader push-gate, merge-gate, and unwatch-gate share."""
+    """user_turn.picked_text, the one reader merge-gate and unwatch-gate share."""
     REPLY = ("✅ **Verified.**\n\n**Next**\n\n- **`a` → push #202 (dismisses the owner's approval), post the comment** · "
              "*recommended*\n- `b` → don't push yet\n")
 
@@ -7781,6 +6873,58 @@ class PickedText(unittest.TestCase):
         self.assertIsNone(self.picks("`a` → ", chips="`a` → #203")[0])
         self.assertIsNone(self.picks("`a` → push ", chips="`a` → push [unread PR chip]")[0])
         self.assertEqual(self.picks("a ", chips="a #203")[0], text)  # a bare key beside a chip stays the key
+
+    def test_replays_the_push_picks_of_dec_2_to_9(self):
+        for case in (case for case in PICKS if case["gate"] == "key"):
+            with self.subTest(case=case["id"], note=case["note"]), tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "s.jsonl")
+                with open(path, "w") as transcript:
+                    for entry in replayed(case):
+                        transcript.write(json.dumps(claude_said(entry) if isinstance(entry, str) else entry) + "\n")
+                text, why = user_turn.picked_text(transcripts.exchanges(path))
+                self.assertEqual(text is not None, case["go"])
+                self.assertIn(case["why"] or "", why or "")
+
+    def test_reads_each_spelling_of_a_key(self):
+        # Nov 30 and Dec 1, 2026 (transcripts 4dfffa5e, 76cb826b, 697cc382, 9917f707): each card
+        # showed option a's exact text after a key spelled another way, and a gate refused the
+        # user's "A" until the agent wrote "- `a` → …". Cut down, names replaced.
+        text = "merge #17 and #18"
+        card = lambda line: f"🟡 **Merge?**\n\n---\n\n**Next**:\n\n{line}\n- **b)** Keep both open.\n\n"
+        for line in (f"- **a)** {text}", f"- `a`: {text}", f"- **a**: {text}", f"- **a:** {text}", f"- **`a`**: {text}",
+                     f"- a) {text}", f"- **a**) {text}", f"- `a` → {text}"):
+            with self.subTest(line=line):
+                self.assertEqual(self.picks("A", reply=card(line)), (text, None))
+        # Still no line of its own: no key, no separator, or not a list item.
+        for line in (f"- {text}", f"- **a** {text}", f"Next: a → {text}", f"- a -> {text}", f"- **c)** {text}"):
+            with self.subTest(line=line):
+                picked, why = self.picks("A", reply=card(line))
+                self.assertIsNone(picked)
+                self.assertRegex(why, "shows no line for option a|a shape the gates don't read")
+
+    def test_picks_only_a_line_the_user_surely_sees_once(self):
+        # The kit owner's conditions for reading the line: exactly one line for the key, outside code,
+        # folds, comments, and quotes.
+        text = "merge #17"
+        line = f"- `a` → {text}"
+        for shown in (line, f"Run `Vec<T>` <sub>x</sub><br>\n\n{line}"):
+            with self.subTest(shown=shown):
+                self.assertEqual(self.picks("a", reply=shown), (text, None))
+        for shown, why in [(f"> {line}", "only in a quote"),
+                           (f"{line}\n- `a`: merge #18", "shows 2 lines for option a"),
+                           (f"<details><summary>Next</summary>\n\n{line}\n\n</details>", "where the user may not see it, such as a fold"),
+                           (f"```text\n{line}\n```", "shows no line for option a"),
+                           (f"<!--\n{line}\n-->", "raw HTML that may hide it"),
+                           (f"<!-- note -->\n{line}", "raw HTML that may hide it"),
+                           (f"<div>\n\n{line}", "raw HTML that may hide it"),
+                           (f"- notes\n  ```\n{line}\n  ```", "a fence line the gate can't place"),
+                           # review-loop r2 on #209: a next line that runs on as the option's text.
+                           (f"{line}\n  once CI passes", "running on past its line"),
+                           (f"{line}\nonce CI passes", "running on past its line")]:
+            with self.subTest(shown=shown):
+                picked, said = self.picks("a", reply=shown)
+                self.assertIsNone(picked)
+                self.assertIn(why, said)
 
 
 class Exchanges(unittest.TestCase):

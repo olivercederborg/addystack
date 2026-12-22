@@ -23,7 +23,7 @@ outside makes the reply Malformed. It starts at column 0 of its own line, which 
 CommonMark 0.31.2 puts it at the top level, since `<!--` starts an HTML block that
 interrupts a paragraph.
 
-The gates that take a key as a go (merge-gate.py, push-gate.py, unwatch-gate.py) don't read
+The gates that take a key as a go (merge-gate.py, unwatch-gate.py) don't read
 the block: a key picks the text of the one line the user sees offering it (option_line), as
 "- `a` → merge #12", so a block that is missing, malformed, or says something else can't
 change what a key means. From Dec 2 to 9, 2026 they refused the user's key 26 times; 12 of
@@ -375,7 +375,7 @@ def key_pattern(key, text):
     the views write it, "- **`a` → text** · *recommended*" or "- `b` → text", or with the key
     in the other spellings cards use, "- **a**: text", "- **a)** text", "- **a**) text", or
     "- `a`: text": the key, plain, bold, or in code, then →, a colon, or a parenthesis. On Nov
-    30 and Dec 1, 2026 push-gate refused four picks over such a key. Its marker is one that
+    30 and Dec 1, 2026 a gate refused four picks over such a key. Its marker is one that
     always interrupts a paragraph, so a definition's title above it can't swallow it: a
     bullet or 1., not 2. (CommonMark §5.2), indented under 4 spaces, past which it's code, with
     one space after it, since five make the item's text indented code. Its

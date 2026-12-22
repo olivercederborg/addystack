@@ -11,7 +11,7 @@ another worktree than the stack's, on a work repo and on this kit's own repo.
 local stack, so it covers that case. It takes the whole stack, bottom first, and puts the
 bottom on the default branch unless `--base` names another, so the denial names that order,
 not the base alone.
-It reads the command as push-gate.py does, without the heredoc bodies, quoted strings,
+It reads the command without the heredoc bodies, quoted strings,
 redirections, and comments, and each create's checkout through shell_dirs.Walk. It passes
 when it can't tell: a base or repo only the shell can expand, a checkout it can't place, or a
 default branch or base PR gh can't read. `--dry-run '<command>'` prints the verdict."""

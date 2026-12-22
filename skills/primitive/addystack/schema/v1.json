@@ -183,7 +183,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "markdownDescription": "Hooks to remove from the preset, by id. The gates that stop an unverified merge, ready, or push (`merge-gate`, `verdict-stamp`, `ready-gate`, `push-gate`) are locked: they stay installed, and `addystack doctor` notes the disable it ignored."
+          "markdownDescription": "Hooks to remove from the preset, by id. The gates that stop an unverified merge or ready (`merge-gate`, `verdict-stamp`, `ready-gate`) are locked: they stay installed, and `addystack doctor` notes the disable it ignored."
         }
       }
     },

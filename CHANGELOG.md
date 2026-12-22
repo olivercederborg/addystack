@@ -5,6 +5,23 @@ you had.
 
 ## Unreleased
 
+- **push-gate is gone, and a one-time reminder takes its place**: push-gate denied every
+  push that would dismiss an approval until the user's latest message matched its grammar.
+  On one user's two machines it denied 133 pushes from Nov 25 to Dec 13, 2026: 55 because
+  it couldn't read the command, 20 on a failed GitHub lookup, 17 over a GitHub App's
+  approval alone, and 41 over a person's, 26 of them after the user had already agreed.
+  Now `approval-reminder`, a git pre-push hook, stops an agent's push once when a person's
+  approval would go, names the PR and who approved it, and lets the next push through. It
+  reads no command and none of your words, so any yes counts, one a coordinator passes on
+  included. Your own pushes, a GitHub App's approval, a repo that keeps approvals on a
+  push, and a failed lookup all pass. An agent could push again without asking, so the
+  rule that such a push waits for you still stands in the instructions. Turn it off with
+  `hooks.disable`; it needs a git that runs hooks from config, as `git-identity` does.
+  card-check no longer checks a push option's wording. After updating, run
+  `addystack install`. In Codex, the hook after push-gate moves up a place, so trust it
+  again in `/hooks`; `addystack doctor` names it until you do. `push-gate.py` stays for
+  one release as a file that does nothing, so settings from before the install don't block
+  every command.
 - **named-links-check reads Linear's current write tools**: Linear's hosted MCP server
   renamed its tools in December 2026, so `save_issue`, `save_comment`, and `save_project`
   became tools such as `CreateIssue`, `UpdateIssue`, `PostComment`, `EditComment`, and
@@ -38,9 +55,9 @@ you had.
   after every other hook, so Codex keeps trusting the ones before it, yours included; trust
   the new one in Codex's `/hooks`, which `addystack doctor` names until you do.
 - **The merge gates can't be turned off by config, and doctor says when they can't run**:
-  `hooks.disable` no longer removes `merge-gate`, `verdict-stamp`, `ready-gate`, or
-  `push-gate`, the hooks that stop an unverified merge, ready, or push; `addystack doctor`
-  notes a disable it ignored. `git-identity` keeps your choice. Doctor now fails when
+  `hooks.disable` no longer removes `merge-gate`, `verdict-stamp`, or `ready-gate`, the
+  hooks that stop an unverified merge or ready; `addystack doctor` notes a disable it
+  ignored. `git-identity` keeps your choice. Doctor now fails when
   Claude Code's `~/.claude/settings.json` sets `disableAllHooks`, as it already did for
   kit hooks Codex won't run, and warns when `claude` or `codex` is on PATH while `hosts`
   turns it off, since an agent run there gets no gates. In Codex, which trusts a hook by

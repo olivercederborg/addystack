@@ -8,7 +8,7 @@ such as `replies.rules`, or `path=value` for one that must equal a string, such 
 Selection runs in this order and keeps manifest order, since Codex trusts a hook by its
 position:
 
-0. a `locked` entry, one of the gates that stop an unverified merge, ready, or push, is
+0. a `locked` entry, one of the gates that stop an unverified merge or ready, is
    always chosen, whatever the preset or `hooks.disable` says (ignored_disables() names
    each disable that names one);
 1. the hook preset's tags: `recommended` is safety and workflow, `all` adds replies and
@@ -50,12 +50,15 @@ _FIELDS = ("matcher", "timeout", "onFailure")
 # folder, an earlier kit's, or an older install's link folder. Drift reports it as extra,
 # and an install removes it, with or without a ledger entry. reply-card.py went with
 # reply-shape's UI cards (Nov 2026), and the rest with r165's cut to the hooks that guard
-# hard-to-undo steps (Nov 18, 2026).
+# hard-to-undo steps (Nov 18, 2026). push-gate.py went for approval-reminder.py (Dec 2026).
 RETIRED = ("reply-card.py", "bash-rewrite.py", "no-foreground-waits.py", "ssh-signing-blocked.py",
            "unparsed-bash-rewrite.py", "bug-route.py", "coordinator-light.py", "existing_work.py",
            "gh-stack-only.py", "require-writing-for-agents.py", "t3-children-only.py",
            "thread-titles.py", "bare_references.py", "coordinator_queue.py", "pr_watch.py",
-           "reply_budget.py", "routine_stop.py", "upload_handoff.py")
+           "reply_budget.py", "routine_stop.py", "upload_handoff.py", "push-gate.py")
+# The RETIRED scripts that stay as files that do nothing for a release, since settings with
+# `onFailure: "block"` on one deny every call once its file is gone.
+STUBS = ("push-gate.py",)
 
 
 @dataclass(frozen=True)

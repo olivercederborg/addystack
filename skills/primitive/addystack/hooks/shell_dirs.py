@@ -1,6 +1,6 @@
 """Where a shell command's working directory stands as bash runs it, piece by piece, for the
-gates that check what a command reaches from where it runs (ready-gate.py, merge-gate.py,
-push-gate.py), and the parts of a command that are data, which those gates and
+gates that check what a command reaches from where it runs (ready-gate.py and
+merge-gate.py), and the parts of a command that are data, which those gates and
 watch-reminder.py take out the same way, gh's flags as ready-gate.py and posted_text.py
 read them, and whether a checkout's origin is a PR's repo (`same_repo`), as ready-gate.py and
 unwatch-gate.py check it.
@@ -50,7 +50,7 @@ def code_of(command):
 MERGE = re.compile(r"\bgh\s+(pr|stack)\s+merge\b([^;&|\n]*)")
 NOT_A_MERGE = {"-h", "--help", "--disable-auto"}
 # A piece that may move a branch or a PR's head, so a gate that read the heads before the
-# command ran can't trust them past it (ready-gate.py, push-gate.py).
+# command ran can't trust them past it (ready-gate.py).
 BRANCH_MOVES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|pull|rebase|reset|merge|cherry-pick|am|revert|checkout|switch)\b"
                    r"|\bgh\s+stack\s+(?:push|submit|rebase|sync|add|modify|checkout|switch|up|down|top|bottom|merge)\b")
 
