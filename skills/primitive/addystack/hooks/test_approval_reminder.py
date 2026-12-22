@@ -153,27 +153,34 @@ class Push(unittest.TestCase):
         self.passed(self.push())
         self.git("commit", "-q", "--allow-empty", "--amend", "-m", "reworded")
         self.passed(self.push("--force", "origin", "one"))
+        self.git("commit", "-q", "--allow-empty", "--amend", "-m", "reworded again")
         for message in ("rerun CI", "and again"):
             self.git("commit", "-q", "--allow-empty", "-m", message)
-        self.passed(self.push())
+        self.passed(self.push("--force", "origin", "one"))
         self.assertEqual(self.calls(), 0)
         self.commit("one")
         self.stopped(self.push())
 
-    def test_a_merge_that_leaves_every_file_as_it_was_is_checked(self):
-        # Merging the base in shrinks the PR's diff when both sides made the same change.
-        self.git("branch", "base", "one")
+    def test_the_same_files_over_a_new_base_are_checked(self):
+        # The base makes the PR's change too, so each push keeps every file and shrinks the diff.
+        self.git("branch", "base", "one~1")
         for branch in ("one", "base"):
             self.git("checkout", "-q", branch)
             (self.repo / "same").write_text("same\n")
             self.git("add", "same")
             self.git("commit", "-q", "-m", f"the same change on {branch}")
         self.git("push", "-q", "origin", "one")
-        self.git("checkout", "-q", "one")
-        self.git("merge", "-q", "-m", "merge the base in", "base")
-        self.git("diff", "--exit-code", "one~1", "one")
         self.github([pr(12, review("ana"))])
-        self.stopped(self.push())
+        merge = "merge", "-q", "-m", "merge the base in", "base"
+        for session, steps in (("merged", [merge]),
+                               ("merged after an empty commit", [("commit", "-q", "--allow-empty", "-m", "rerun CI"), merge]),
+                               ("rebased", [("rebase", "-q", "base")])):
+            with self.subTest(session):
+                self.git("checkout", "-q", "-B", "one", "origin/one")
+                for step in steps:
+                    self.git(*step)
+                self.git("diff", "--exit-code", "origin/one", "one")
+                self.stopped(self.push("--force", "origin", "one", CLAUDE_CODE_SESSION_ID=session))
 
     def test_an_approval_taken_back_doesnt_bring_the_others_reminder_again(self):
         self.commit("one")
