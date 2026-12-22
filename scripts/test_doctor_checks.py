@@ -337,14 +337,13 @@ for line in sys.stdin:
         # so removing the entries above merge-gate and ready-gate passes both theirs.
         self.cli("install")
         source = str(self.codex_hooks.resolve())
-        [(merge, ready, push, stack, t3_merge)] = [[hook["command"] for group in groups for hook in group["hooks"]]
+        [(merge, ready, stack, t3_merge)] = [[hook["command"] for group in groups for hook in group["hooks"]]
                                          for event, groups in self.json(self.codex_hooks)["hooks"].items()]
         kit = {"eventName": "preToolUse", "sourcePath": source}
         self.codex_lists([{**kit, "key": "0", "command": merge, "trustStatus": "modified", "enabled": True},
                           {**kit, "key": "1", "command": ready, "trustStatus": "trusted", "enabled": False},
-                          {**kit, "key": "2", "command": push, "trustStatus": "trusted", "enabled": True},
-                          {**kit, "key": "3", "command": stack, "trustStatus": "trusted", "enabled": True},
-                          {**kit, "key": "4", "command": t3_merge, "trustStatus": "trusted", "enabled": True},
+                          {**kit, "key": "2", "command": stack, "trustStatus": "trusted", "enabled": True},
+                          {**kit, "key": "3", "command": t3_merge, "trustStatus": "trusted", "enabled": True},
                           # The user's own hook on a kit script, disabled, and an admin's: not the kit's entries.
                           {**kit, "key": "u", "command": merge, "trustStatus": "trusted", "enabled": False,
                            "sourcePath": str(self.home / ".codex/config.toml")},
@@ -362,7 +361,7 @@ for line in sys.stdin:
         self.codex_lists([])
         line, fix = self.check("hooks")
         self.assertEqual([part.rsplit("/", 1)[-1] for part in line.removeprefix("FAIL  hooks: ").split("; ")],
-                         ["merge-gate.py isn't loaded", "ready-gate.py isn't loaded", "push-gate.py isn't loaded",
+                         ["merge-gate.py isn't loaded", "ready-gate.py isn't loaded",
                           "stack-gate.py isn't loaded", "merge-gate.py --t3 isn't loaded"])
         self.assertEqual(fix, self.CODEX_FIX)
 
@@ -389,11 +388,12 @@ class GitHooks(Doctor):
                         line)
         self.assertEqual(fix, "fix: addystack install")
         self.cli("install")
-        self.assertEqual(self.check("git hooks"), ("ok    git hooks: git-identity on pre-commit and pre-push", None))
+        self.assertEqual(self.check("git hooks"), ("ok    git hooks: git-identity on pre-commit and pre-push; "
+                                                    "approval-reminder on pre-push", None))
 
     def test_not_needed_when_none_is_selected_and_nothing_is_installed(self):
         self.cli("install")
-        self.write(self.config, '{ "hooks": { "disable": ["git-identity"] } }')
+        self.write(self.config, '{ "hooks": { "disable": ["git-identity", "approval-reminder"] } }')
         line, fix = self.check("git hooks")
         self.assertTrue(line.startswith("FAIL  git hooks: - hook.addystack-git-identity-pre-commit.event pre-commit; "),
                         line)
@@ -433,7 +433,8 @@ class GitHooks(Doctor):
         version = subprocess.run([shutil.which("git"), "--version"], capture_output=True, text=True,
                                  env=self.env).stdout.strip().replace("git version ", "", 1)
         self.assertEqual(self.check("git hooks"), (
-            f"ok    git hooks: off: git {version} doesn't run hooks from config; upgrade git to turn git-identity on",
+            f"ok    git hooks: off: git {version} doesn't run hooks from config; upgrade git to turn git-identity and "
+            "approval-reminder on",
             None))
 
 

@@ -24,11 +24,15 @@ THEIRS = "# mine\n[user]\n\tname = t\n\temail = t@acme.com\n[hook \"lint\"]\n\te
          "\tcommand = ~/bin/lint\n[alias]\n\tst = status\n"
 
 
-def section(event, kit=KIT):
-    """The kit's section for git-identity on event, as `git config --get-regexp` lists it."""
-    name = f"hook.addystack-git-identity-{event}"
-    script = f"{kit}/hooks/git-identity.py"
+def section(event, kit=KIT, id_="git-identity"):
+    """The kit's section for a hook on event, as `git config --get-regexp` lists it."""
+    name = f"hook.addystack-{id_}-{event}"
+    script = f"{kit}/hooks/{id_}.py"
     return [(f"{name}.event", event), (f"{name}.command", f"test -f {script} && test -x {script} || exit 0; {script} {event}")]
+
+
+# Every section after git-identity's pre-commit, in the manifest's order.
+PUSH = section("pre-push") + section("pre-push", id_="approval-reminder")
 
 
 class GitHooks(Home):
@@ -60,7 +64,7 @@ class GitHooks(Home):
                          f'exit 0; fi\nexec {shlex.quote(GIT)} "$@"')
 
     def test_a_fresh_sync_writes_each_selected_section_and_a_second_changes_nothing(self):
-        wanted = section("pre-commit") + section("pre-push")
+        wanted = section("pre-commit") + PUSH
         self.assertEqual(githooks.drift(self.resolved), [f"+ {key} {value}" for key, value in wanted])
         githooks.sync(self.resolved)
         self.assertEqual(self.listed(), wanted)
@@ -75,8 +79,8 @@ class GitHooks(Home):
         self.assertEqual(self.listed()[:7], [("user.name", "t"), ("user.email", "t@acme.com"),
                                              ("hook.lint.event", "pre-commit"), ("hook.lint.command", "~/bin/lint"),
                                              ("alias.st", "status"), *section("pre-commit")])
-        off = resolve('{ "hooks": { "disable": ["git-identity"] } }')
-        self.assertEqual(githooks.drift(off), [f"- {key} {value}" for key, value in section("pre-commit") + section("pre-push")])
+        off = resolve('{ "hooks": { "disable": ["git-identity", "approval-reminder"] } }')
+        self.assertEqual(githooks.drift(off), [f"- {key} {value}" for key, value in section("pre-commit") + PUSH])
         githooks.sync(off)
         self.assertEqual(self.gitconfig.read_text(), THEIRS)
         self.assertEqual(githooks.drift(off), [])
@@ -90,8 +94,8 @@ class GitHooks(Home):
         self.assertIn("addystack-git-identity-pre-commit", xdg.read_text())
         self.write(home, "[alias]\n\tco = checkout\n")
         self.assertEqual(githooks.config_file(), home)
-        wanted = section("pre-commit") + section("pre-push")
-        off = resolve('{ "hooks": { "disable": ["git-identity"] } }')
+        wanted = section("pre-commit") + PUSH
+        off = resolve('{ "hooks": { "disable": ["git-identity", "approval-reminder"] } }')
         self.assertEqual(githooks.drift(off), [f"- {key} {value} (in {xdg})" for key, value in wanted])
         self.assertEqual(githooks.drift(self.resolved), [f"+ {key} {value}" for key, value in wanted]
                          + [f"- {key} {value} (in {xdg})" for key, value in wanted])
@@ -113,7 +117,7 @@ class GitHooks(Home):
                 link.symlink_to(file)
                 githooks.sync(self.resolved)
                 self.assertEqual(githooks.drift(self.resolved), [])
-                self.assertEqual(self.listed()[5:], section("pre-commit") + section("pre-push"))
+                self.assertEqual(self.listed()[5:], section("pre-commit") + PUSH)
 
     def test_replaces_a_section_that_differs_and_removes_one_no_longer_selected(self):
         moved = section("pre-commit", kit="/old/kit")
@@ -122,7 +126,7 @@ class GitHooks(Home):
                    "[hook \"addystack-retired-post-commit\"]\n\tevent = post-commit\n\tcommand = /old/kit/hooks/r.py\n")
         self.assertEqual(githooks.drift(self.resolved), [
             f"+ {section('pre-commit')[1][0]} {section('pre-commit')[1][1]}",
-            *(f"+ {key} {value}" for key, value in section("pre-push")),
+            *(f"+ {key} {value}" for key, value in PUSH),
             f"- {moved[1][0]} {moved[1][1]}",
             "- hook.addystack-git-identity-pre-commit.enabled false",
             "- hook.addystack-git-identity-pre-commit.parallel",
@@ -142,7 +146,8 @@ class GitHooks(Home):
         # The kit is under HOME, so the command names it as `~/kit`, which the shell expands.
         self.assertEqual(githooks.missing(gone), [
             f"pre-commit ~/kit/hooks/git-identity.py pre-commit: {kit}/hooks/git-identity.py doesn't exist",
-            f"pre-push ~/kit/hooks/git-identity.py pre-push: {kit}/hooks/git-identity.py doesn't exist"])
+            f"pre-push ~/kit/hooks/git-identity.py pre-push: {kit}/hooks/git-identity.py doesn't exist",
+            f"pre-push ~/kit/hooks/approval-reminder.py pre-push: {kit}/hooks/approval-reminder.py doesn't exist"])
         script = kit / "hooks" / "git-identity.py"
         repo = self.repo()
         # A file the shell can't run, then a folder, which `test -x` alone would pass.

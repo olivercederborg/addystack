@@ -5,6 +5,24 @@ you had.
 
 ## Unreleased
 
+- **push-gate is gone, and a one-time reminder takes its place**: push-gate denied every
+  push that would dismiss an approval until the user's latest message matched its grammar.
+  On one user's two machines it denied 133 pushes from Nov 25 to Dec 13, 2026: 55 because
+  it couldn't read the command, 20 on a failed GitHub lookup, 17 over a GitHub App's
+  approval alone, and 41 over a person's, 26 of them after the user had already agreed.
+  Now `approval-reminder`, a git pre-push hook, stops an agent's push once when a person's
+  approval would go, names the PR and who approved it, and lets the next push through. It
+  reads no command and none of your words, so any yes counts, one a coordinator passes on
+  included. Your own pushes, a GitHub App's approval, a repo that keeps approvals on a
+  push, empty commits, and a failed lookup all pass. An agent could push again without
+  asking, so the rule that such a push waits for you still stands in the instructions. Turn
+  it off with `hooks.disable`; it needs a git that runs hooks from config, as
+  `git-identity` does.
+  card-check no longer checks a push option's wording. After updating, run
+  `addystack install`. In Codex, hooks after push-gate can move up a place, so trust
+  each one `addystack doctor` names again in `/hooks`. `push-gate.py` stays for
+  one release as a file that does nothing, so settings from before the install don't block
+  every command.
 - **named-links-check reads Linear's current write tools**: Linear's hosted MCP server
   renamed its tools in December 2026, so `save_issue`, `save_comment`, and `save_project`
   became tools such as `CreateIssue`, `UpdateIssue`, `PostComment`, `EditComment`, and
@@ -38,9 +56,9 @@ you had.
   after every other hook, so Codex keeps trusting the ones before it, yours included; trust
   the new one in Codex's `/hooks`, which `addystack doctor` names until you do.
 - **The merge gates can't be turned off by config, and doctor says when they can't run**:
-  `hooks.disable` no longer removes `merge-gate`, `verdict-stamp`, `ready-gate`, or
-  `push-gate`, the hooks that stop an unverified merge, ready, or push; `addystack doctor`
-  notes a disable it ignored. `git-identity` keeps your choice. Doctor now fails when
+  `hooks.disable` no longer removes `merge-gate`, `verdict-stamp`, or `ready-gate`, the
+  hooks that stop an unverified merge or ready; `addystack doctor` notes a disable it
+  ignored. `git-identity` keeps your choice. Doctor now fails when
   Claude Code's `~/.claude/settings.json` sets `disableAllHooks`, as it already did for
   kit hooks Codex won't run, and warns when `claude` or `codex` is on PATH while `hosts`
   turns it off, since an agent run there gets no gates. In Codex, which trusts a hook by
@@ -69,20 +87,18 @@ you had.
   `fallback`. Skills read them through `addystack print-config`, so you can run project
   threads on GPT 6.3 Astra while owners, writers, and reviewers keep their own models.
   Without a setting, every role keeps today's model. CONFIG.md's Agent roles shows how.
-- **A key picks the line the user sees, not the hidden turn block**: merge-gate,
-  push-gate, and unwatch-gate took a key as a go only when the reply's turn block listed
-  that option, in the right class, with the text its Next line showed, and when no raw HTML
-  anywhere in the reply could hide the block. From Dec 2 to 9, 2026 they refused the user's
-  key 26 times; 12 of those keys meant a go the card's line showed, over a block that was
-  missing, broken, or listed no options, or a push line with steps after it. A key now
+- **A key picks the line the user sees, not the hidden turn block**: merge-gate and
+  unwatch-gate took a key as a go only when the reply's turn block listed that option, in
+  the right class, with the text its Next line showed, and when no raw HTML anywhere in the
+  reply could hide the block. From Dec 2 to 9, 2026 they and the since removed push-gate
+  refused the user's key 26 times; 12 of those keys meant a go the card's line showed, half
+  over a block that was missing, broken, or listed no options. A key now
   picks the text of the one Next line the user sees offering it: outside code, folds, and
   quotes, and below no raw HTML other than a fold's tags or plain formatting tags. A
   second line for the key in any shape or container outside fenced code, as "- a. do not
-  merge #12", gives no pick. A key may carry the start of its line, as "a push #202"
-  or "`a` → merge #205". A push line may carry later steps after the dismissal, opening on
-  "then" or a step verb, such as "…, then post the reply", never a condition such as "…,
-  after I rerun the tests", and a dismissal that names more PRs than the push moves now
-  counts. card-check reads a card's push wording and pickability from the same lines.
+  merge #12", gives no pick. A key may carry the start of its line, as "a merge #202"
+  or "`a` → merge #205". card-check reads whether a key can pick a card's option from the
+  same lines.
   **Breaking for code that imports `turn_block`**: `picked`, `shows`, `certain`,
   `key_line`, `as_shown`, `echoes`, `prompt_key`, `echo_pattern`, `ECHO`, `PICK`,
   `QUESTIONS`, `AROUND`, `UNSAFE`, `FOLD_LINE`, `BLOCK_NAMES`, `ATTRIBUTE`, `HTML_START`,
@@ -90,8 +106,7 @@ you had.
   pattern string, and `scan` now says only whether every fence line can be placed; use
   `option_line(reply, key)`, `offers(reply)`, `HIDES`, and `KEYED`, card-check's key-line
   grammar, now shared. `user_turn.pick` and
-  `letter_miss` give way to `user_turn.picked_text`, and `push_go` drops `AFTER_OBJECTS`,
-  `NOUN`, `NAME`, and `AFTER_STEP`.
+  `letter_miss` give way to `user_turn.picked_text`, and `push_go` is gone with push-gate.
 - **request-human-review and review-decisions removed**: their only users now ask the
   people a PR needs for input with a skill of their own, outside the kit. An installed
   copy stays until you remove it.

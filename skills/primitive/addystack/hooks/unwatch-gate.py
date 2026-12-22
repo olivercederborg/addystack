@@ -40,8 +40,8 @@ delegated child, whose watches are its own: the thread it reports to keeps the u
 go, which passes a due draft too, is the user's own latest prompt
 (user_turn.py) that asks to stop watching or unwatch, typed or as the text of the line its
 key picks in the reply it answered (user_turn.picked_text): at most 200 characters, and the whole text a request to stop watching
-(unwatch, stop watching, don't watch) with its PRs, naming this one or none, as
-push-gate.py reads a push go; a URL names it on its host, owner, repo, and number, and an
+(unwatch, stop watching, don't watch) with its PRs, naming this one or none;
+a URL names it on its host, owner, repo, and number, and an
 owner/repo#N on its owner, repo, and number.
 "stop watching #6226", "can you unwatch PR #6226?", or "don't watch it" is one, and
 "why did you unwatch it?", "don’t unwatch it", or "the unwatch was a bug" isn't, nor is
@@ -65,8 +65,8 @@ else:
     payload = json.load(sys.stdin)
 tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
 
-# A go is the whole prompt: a request to stop watching, its PRs, and nothing else, as
-# push-gate.py's literal_go reads a push go, so a question, refusal, condition, or remark
+# A go is the whole prompt: a request to stop watching, its PRs, and nothing else,
+# so a question, refusal, condition, or remark
 # that mentions unwatching ("why did you unwatch #6226?", "the unwatch was a bug") isn't one.
 import merge_go  # noqa: E402
 # A PR as #N, owner/repo#N, or its URL.

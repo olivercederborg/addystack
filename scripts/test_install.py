@@ -746,7 +746,8 @@ class GitHooks(Home):
                       out)
         self.assertEqual([key for key, _ in self.sections()], [
             "hook.addystack-git-identity-pre-commit.event", "hook.addystack-git-identity-pre-commit.command",
-            "hook.addystack-git-identity-pre-push.event", "hook.addystack-git-identity-pre-push.command"])
+            "hook.addystack-git-identity-pre-push.event", "hook.addystack-git-identity-pre-push.command",
+            "hook.addystack-approval-reminder-pre-push.event", "hook.addystack-approval-reminder-pre-push.command"])
         before = self.gitconfig.read_bytes()
         self.assertNotIn("git-hooks", self.ok("install").stdout)
         self.assertEqual(self.gitconfig.read_bytes(), before)
@@ -755,7 +756,7 @@ class GitHooks(Home):
         self.write(self.gitconfig, self.THEIRS)
         self.ok("install")
         self.assertTrue(self.gitconfig.read_text().startswith(self.THEIRS))
-        self.write(self.config, '{ "hooks": { "disable": ["git-identity"] } }')
+        self.write(self.config, '{ "hooks": { "disable": ["git-identity", "approval-reminder"] } }')
         out = self.ok("install").stdout
         self.assertIn(f"changed {self.gitconfig} (git-hooks)\n  - hook.addystack-git-identity-pre-commit.event pre-commit\n",
                       out)

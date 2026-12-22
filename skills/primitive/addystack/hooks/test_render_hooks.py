@@ -121,7 +121,7 @@ class Render(unittest.TestCase):
         names = {event: [pathlib.PurePath(c.split()[0]).name for c in commands({event: groups})]
                  for event, groups in hooks.items()}
         # A new hook goes after the trusted ones, so their positions hold.
-        self.assertEqual(names["PreToolUse"], ["merge-gate.py", "ready-gate.py", "push-gate.py",
+        self.assertEqual(names["PreToolUse"], ["merge-gate.py", "ready-gate.py",
                                                "agent-memory-guard-notice.py", "named-links-check.py",
                                                "stack-gate.py", "merge-gate.py"])
         self.assertEqual([len(groups) for groups in hooks.values()], [1, 4, 1])

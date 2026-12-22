@@ -5,7 +5,7 @@ manifest but its trial hooks (plan check 1); render() groups by event and matche
 hooks addystack installs."""
 from __future__ import annotations
 
-import dataclasses, json, os, pathlib, shlex, shutil, sys, tempfile, unittest, unittest.mock
+import dataclasses, json, os, pathlib, shlex, shutil, subprocess, sys, tempfile, unittest, unittest.mock
 
 KIT = pathlib.Path(__file__).resolve().parent.parent / "skills" / "primitive" / "addystack"
 sys.path[:0] = [str(KIT / "lib"), str(KIT / "hooks")]
@@ -92,10 +92,12 @@ class GitRows(unittest.TestCase):
             with self.subTest(config=text):
                 self.assertEqual(hookset.git_hooks(resolved, "linux"), [
                     hookset.GitHook("git-identity", "pre-commit", f"{kit}/hooks/git-identity.py pre-commit"),
-                    hookset.GitHook("git-identity", "pre-push", f"{kit}/hooks/git-identity.py pre-push")])
+                    hookset.GitHook("git-identity", "pre-push", f"{kit}/hooks/git-identity.py pre-push"),
+                    hookset.GitHook("approval-reminder", "pre-push", f"{kit}/hooks/approval-reminder.py pre-push")])
 
     def test_disable_turns_off_every_event_of_an_id(self):
-        self.assertEqual(hookset.git_hooks(resolve('{ "hooks": { "disable": ["git-identity"] } }')), [])
+        self.assertEqual([hook.id for hook in hookset.git_hooks(resolve('{ "hooks": { "disable": ["git-identity"] } }'))],
+                         ["approval-reminder"])
 
     def test_a_git_row_is_selected_as_a_hosts_is(self):
         rows = [{"id": "trial", "tags": ["trial"], "event": "pre-commit", "command": "{{kit}}/hooks/t.py"},
@@ -165,26 +167,26 @@ class Select(unittest.TestCase):
                 self.assertNotIn("stack-gate", selected)
                 self.assertNotIn("keychain-home-guard", selected)
 
-    def test_the_locked_gates_are_the_four_merge_safety_hooks(self):
+    def test_the_locked_gates_are_the_three_merge_safety_hooks(self):
         # Every row of a locked id is locked, so no host or event of one can be turned off.
         locked = {entry["id"] for rows in MANIFEST.values() for entry in rows if entry.get("locked")}
-        self.assertEqual(locked, {"merge-gate", "verdict-stamp", "ready-gate", "push-gate"})
+        self.assertEqual(locked, {"merge-gate", "verdict-stamp", "ready-gate"})
         for runtime, rows in MANIFEST.items():
             for entry in rows:
                 if entry["id"] in locked:
                     self.assertIs(entry.get("locked"), True, (runtime, entry["command"]))
 
     def test_disable_cant_turn_a_locked_gate_off(self):
-        gates = '["merge-gate", "verdict-stamp", "ready-gate", "push-gate", "git-identity", "stack-gate"]'
+        gates = '["merge-gate", "verdict-stamp", "ready-gate", "git-identity", "approval-reminder", "stack-gate"]'
         resolved = resolve('{ "hooks": { "preset": "recommended", "disable": ' + gates + ' } }')
-        self.assertEqual(hookset.ignored_disables(resolved), ["merge-gate", "verdict-stamp", "ready-gate", "push-gate"])
+        self.assertEqual(hookset.ignored_disables(resolved), ["merge-gate", "verdict-stamp", "ready-gate"])
         for runtime in hookset.RUNTIMES:
             with self.subTest(runtime=runtime):
                 selected = ids(hookset.select(resolved, runtime, "linux"))
-                wanted = {"merge-gate", "ready-gate", "push-gate"} | ({"verdict-stamp"} if runtime == "claude" else set())
+                wanted = {"merge-gate", "ready-gate"} | ({"verdict-stamp"} if runtime == "claude" else set())
                 self.assertEqual(wanted - set(selected), set())
                 self.assertNotIn("stack-gate", selected)
-        # git-identity is a safety hook too, but the user's preference holds.
+        # The git hooks are safety hooks too, but the user's preference holds.
         self.assertEqual(hookset.git_hooks(resolved, "linux"), [])
         self.assertEqual(hookset.ignored_disables(resolve("{}")), [])
 
@@ -427,18 +429,27 @@ class Merge(unittest.TestCase):
                    "bug-route.py", "coordinator-light.py", "existing_work.py", "gh-stack-only.py",
                    "require-writing-for-agents.py", "t3-children-only.py", "thread-titles.py",
                    "bare_references.py", "coordinator_queue.py", "pr_watch.py", "reply_budget.py",
-                   "routine_stop.py", "upload_handoff.py"}
+                   "routine_stop.py", "upload_handoff.py", "push-gate.py"}
         self.assertLessEqual(removed, set(hookset.RETIRED))
         resolved = resolve("{}")
         owned = hookset.owner(resolved)
         for name in hookset.RETIRED:
             with self.subTest(name=name):
                 command = f"{hookset._kit(resolved)}/hooks/{name}"
-                self.assertFalse((KIT / "hooks" / name).exists())
+                self.assertEqual((KIT / "hooks" / name).exists(), name in hookset.STUBS)
                 self.assertTrue(owned("Stop", command))
                 stale = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": command, "timeout": 10}]}]}}
                 self.assertNotIn(name, json.dumps(hookset.merge(stale, hookset.select(resolved, "claude"), owned,
                                                                        keep_places=False)))
+
+    def test_a_stub_lets_every_call_through(self):
+        # Settings from before an install still run it, and a missing file would deny each call.
+        for name in hookset.STUBS:
+            with self.subTest(name=name):
+                self.assertIn(name, hookset.RETIRED)
+                payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})
+                done = subprocess.run([str(KIT / "hooks" / name)], input=payload, capture_output=True, text=True)
+                self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
 
     def test_owner_doesnt_name_a_users_hook_on_a_kit_script_no_manifest_entry_runs(self):
         resolved = resolve("{}")

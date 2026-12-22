@@ -65,8 +65,8 @@ Stop before the next action when it is one of these:
   issue or ticket. Draft it and stop. Replies to bots go out, and so does one request:
   the kit owner's review, when {{user}}'s PR to the kit's own repo is marked ready at
   `gate`.
-- **A push to a branch someone else owns**, or one that would dismiss someone's
-  approval.
+- **A push to a branch someone else owns**, or one that would dismiss a person's
+  approval. A GitHub App's doesn't count: it reviews the new head itself.
 - **A missing credential**, account, or secret you can't create, once the next action
   needs it.
 - **A check that still fails** after the fix attack-the-premise's test pointed to.
