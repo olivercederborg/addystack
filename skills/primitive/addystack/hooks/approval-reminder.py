@@ -25,11 +25,13 @@ the same PR gets its own reminder. Empty commits and a reworded last commit pass
 GitHub keeps an approval while the PR's diff stays the same. It replaced push-gate, which
 denied each such push until the user's own words matched its grammar.
 
-Limits: it checks the PRs of the branches a push moves, not one stacked on them that the push
-leaves behind, whose diff can change too. `--no-verify` skips it, and so does a git too old to
-run hooks from config. A remote behind an ssh host alias isn't read as GitHub. Classic branch
-protection shows only to a repo's admins, so for anyone else a repo that uses it instead of a
-ruleset gets no reminder. A `git push --dry-run` runs the hook too, and uses up the reminder
+Limits: a PR's diff also changes when its base branch moves into its history, and it doesn't
+look for that. So a lower stack branch can shrink the diff of the PR above it with no
+reminder, when the upper branch isn't in the push or gets only empty commits or a reworded
+tip. A commit pushed with its revert gets a reminder it doesn't need. `--no-verify` skips it,
+and so does a git too old to run hooks from config. A remote behind an ssh host alias isn't
+read as GitHub. Classic branch protection shows only to a repo's admins, so for anyone else a
+repo that uses it instead of a ruleset gets no reminder. A `git push --dry-run` runs the hook too, and uses up the reminder
 it prints."""
 import json, os, pathlib, re, subprocess, sys
 from typing import Dict, List, Optional, Tuple
@@ -69,7 +71,7 @@ def moved(lines: str) -> List[str]:
 
 def same_diff(new: str, old: str) -> bool:
     """Whether new only adds empty commits to old, or to old reworded, so a PR's diff can't
-    change. The same files at the tip don't show that: a merge of the base, or a rebase onto
+    change unless its base moves too (the docstring's Limits). The same files at the tip don't show that: a merge of the base, or a rebase onto
     it, can keep them and still shrink the diff, so every added commit has to hold old's
     files, in a straight line. False when this repository lacks either commit."""
     log = "log", "--topo-order", "--no-show-signature", "--format=%T %P"
