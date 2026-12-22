@@ -6,9 +6,13 @@ a work repo's develop ruleset, then dismisses it. A PR counts only when its bran
 local tip differs from the PR's head, or a sync would rebase it: an unchanged branch
 dismisses nothing. A reviewer's latest review is the last that isn't COMMENTED or
 pending, so an approval already dismissed, or followed by a change request, isn't live.
-The router lists "a push that would dismiss someone's approval" as a Stop, and the prose
-rule failed twice on Nov 24, 2026, on a work repo's #6119; PushGate in test_hooks.py
-replays both.
+Only a person's approval counts: a GitHub App's, such as a review App's, is given again
+on the next head, and from Dec 10 to 22, 2026 every one of the gate's 43 refusals on a
+work repo was for a review App's approval alone. GitHub's REST list of a PR's reviews
+says which author is a Bot, since `gh pr view` names an author by a login a User could
+also hold. The router lists "a push that would dismiss a person's approval" as a Stop,
+and the prose rule failed twice on Nov 24, 2026, on a work repo's #6119; PushGate in
+test_hooks.py replays both.
 
 Only the user's latest prompt allows such a push (user_turn.py): a key that picks the line
 of the reply it answers offering that key (user_turn.picked_text), whose text is a go, or
@@ -287,7 +291,7 @@ def git_targets(argv, where, earlier):
     return found, repos
 
 
-FIELDS = "number,url,state,headRefOid,reviews"
+FIELDS = "number,url,state,headRefOid,reviews"  # each review's id matches the REST list's node_id
 FORKED = {}  # repo: the repos it forks, which take PRs from it
 
 
@@ -308,14 +312,21 @@ def pull_requests(where, branch, repo):
     return [pr for pr in found if pr.get("state") == "OPEN"]
 
 
-def approvals(pr):
-    """(login, submittedAt) for each reviewer whose latest review that isn't COMMENTED or
-    pending is APPROVED."""
+def approvals(pr, where):
+    """(login, submittedAt) for each person whose latest review that isn't COMMENTED or
+    pending is APPROVED. A GitHub App's approval isn't one: the App gives it again on the
+    next head."""
     latest = {}
     for review in sorted(pr.get("reviews") or [], key=lambda review: review.get("submittedAt") or ""):
         if review.get("submittedAt") and review.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             latest[(review.get("author") or {}).get("login") or "a reviewer"] = review
-    return [(login, review["submittedAt"]) for login, review in latest.items() if review["state"] == "APPROVED"]
+    approved = [review for review in latest.values() if review["state"] == "APPROVED"]
+    if approved:  # only then ask GitHub which authors are Apps
+        base = re.search(r"github\.com/([^/]+/[^/]+)/pull/", pr["url"]).group(1)
+        apps = set(run(where, "gh", "api", "--paginate", f"repos/{base}/pulls/{pr['number']}/reviews",
+                       "--jq", '.[] | select(.user.type == "Bot") | .node_id').split())
+        approved = [review for review in approved if review.get("id") not in apps]
+    return [((review.get("author") or {}).get("login") or "a reviewer", review["submittedAt"]) for review in approved]
 
 
 try:
@@ -337,7 +348,7 @@ try:
                     print(f"{branch}: #{pr['number']}, " + ("unchanged" if not changed else
                           f"{pr['headRefOid'][:10]} → {local[:10] if local else how}") + f" (from {where})")
                 moved.update({pr["url"]: pr} if changed else {})
-                approved = approvals(pr) if changed else []
+                approved = approvals(pr, where) if changed else []
                 if approved:
                     live[pr["url"]] = (pr, branch, local[:10] if local else how, approved)
 except Exception as error:

@@ -5539,6 +5539,12 @@ elif a[:1] == ["api"] and "/pulls?" in a[-3]:  # --paginate repos/<base>/pulls?h
     print("\n".join(str(pr["number"]) for pr in s["prs"].values() if pr["headRefName"] == branch
                     and pr["headRepositoryOwner"]["login"] == owner and pr["state"] == "OPEN"
                     and f"github.com/{base}/pull/" in pr["url"]))
+elif a[:1] == ["api"] and a[-3].endswith("/reviews"):  # --paginate repos/<base>/pulls/<n>/reviews --jq '<Bots' ids>'
+    if s.get("reviews_broken"):
+        sys.exit("gh: HTTP 502")
+    base, n = a[-3][len("repos/"):-len("/reviews")].rsplit("/pulls/", 1)
+    pr = next(pr for pr in s["prs"].values() if pr["url"] == f"https://github.com/{base}/pull/{n}")
+    print("\n".join(review["id"] for review in pr["reviews"] if review["author"].get("type") == "Bot"))
 elif a[:1] == ["api"]:  # repos/<repo> --jq '<its parent and source>'
     print(" ".join(s.get("forks", {}).get(a[1][len("repos/"):], [])))
 elif a[:2] == ["pr", "view"]:
@@ -6116,6 +6122,29 @@ class PushGate(unittest.TestCase):
                         "grep -n 'stack sync' notes.md"]:
             with self.subTest(command=command):
                 self.assertIsNone(self.reason(command))
+
+    def test_passes_a_push_that_dismisses_only_an_apps_approval(self):
+        # A work repo's #7214, Dec 22, 2026: a review App approved b08588a50f, the fix's
+        # push would dismiss it, and the gate refused "push #7214" and "fix it" for it. Of
+        # the gate's 43 refusals from Dec 10 to 22, every one was for that App's approval
+        # alone, which it gives again on the next head.
+        app = {"id": "PRR_app", "author": {"login": "review-app", "type": "Bot"}, "state": "APPROVED",
+               "submittedAt": "2026-12-22T08:04:13Z"}
+        self.scenario(reviews=[app])
+        for command in ["gh stack push", "git push", "gh stack sync"]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.reason(command, said=("fix it",)))
+        # The REST list's user type decides, not the login: a User may hold an App's login.
+        self.scenario(reviews=[{**app, "author": {"login": "review-app"}}])
+        self.assertIn("dismisses review-app's approval", self.reason("gh stack push"))
+        # A person's approval beside the App's still waits for the user, and names only theirs.
+        self.scenario(reviews=[app, {**self.APPROVED, "id": "PRR_teammate"}])
+        reason = self.reason("gh stack push")
+        self.dismisses(reason)
+        self.assertNotIn("review-app", reason)
+        # The App's type comes from GitHub, so a failed lookup denies.
+        self.scenario(reviews=[app], reviews_broken=True)
+        self.assertIn("couldn't check what this push would move", self.reason("gh stack push"))
 
     def test_reads_each_way_a_command_pushes_the_branch(self):
         self.git("checkout", "-q", "main")
