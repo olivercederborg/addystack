@@ -389,11 +389,12 @@ class GitHooks(Doctor):
                         line)
         self.assertEqual(fix, "fix: addystack install")
         self.cli("install")
-        self.assertEqual(self.check("git hooks"), ("ok    git hooks: git-identity on pre-commit and pre-push", None))
+        self.assertEqual(self.check("git hooks"), ("ok    git hooks: git-identity on pre-commit and pre-push; "
+                                                    "approval-reminder on pre-push", None))
 
     def test_not_needed_when_none_is_selected_and_nothing_is_installed(self):
         self.cli("install")
-        self.write(self.config, '{ "hooks": { "disable": ["git-identity"] } }')
+        self.write(self.config, '{ "hooks": { "disable": ["git-identity", "approval-reminder"] } }')
         line, fix = self.check("git hooks")
         self.assertTrue(line.startswith("FAIL  git hooks: - hook.addystack-git-identity-pre-commit.event pre-commit; "),
                         line)
@@ -433,7 +434,8 @@ class GitHooks(Doctor):
         version = subprocess.run([shutil.which("git"), "--version"], capture_output=True, text=True,
                                  env=self.env).stdout.strip().replace("git version ", "", 1)
         self.assertEqual(self.check("git hooks"), (
-            f"ok    git hooks: off: git {version} doesn't run hooks from config; upgrade git to turn git-identity on",
+            f"ok    git hooks: off: git {version} doesn't run hooks from config; upgrade git to turn git-identity and "
+            "approval-reminder on",
             None))
 
 

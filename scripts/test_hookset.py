@@ -92,10 +92,12 @@ class GitRows(unittest.TestCase):
             with self.subTest(config=text):
                 self.assertEqual(hookset.git_hooks(resolved, "linux"), [
                     hookset.GitHook("git-identity", "pre-commit", f"{kit}/hooks/git-identity.py pre-commit"),
-                    hookset.GitHook("git-identity", "pre-push", f"{kit}/hooks/git-identity.py pre-push")])
+                    hookset.GitHook("git-identity", "pre-push", f"{kit}/hooks/git-identity.py pre-push"),
+                    hookset.GitHook("approval-reminder", "pre-push", f"{kit}/hooks/approval-reminder.py pre-push")])
 
     def test_disable_turns_off_every_event_of_an_id(self):
-        self.assertEqual(hookset.git_hooks(resolve('{ "hooks": { "disable": ["git-identity"] } }')), [])
+        self.assertEqual([hook.id for hook in hookset.git_hooks(resolve('{ "hooks": { "disable": ["git-identity"] } }'))],
+                         ["approval-reminder"])
 
     def test_a_git_row_is_selected_as_a_hosts_is(self):
         rows = [{"id": "trial", "tags": ["trial"], "event": "pre-commit", "command": "{{kit}}/hooks/t.py"},
@@ -175,7 +177,7 @@ class Select(unittest.TestCase):
                     self.assertIs(entry.get("locked"), True, (runtime, entry["command"]))
 
     def test_disable_cant_turn_a_locked_gate_off(self):
-        gates = '["merge-gate", "verdict-stamp", "ready-gate", "push-gate", "git-identity", "stack-gate"]'
+        gates = '["merge-gate", "verdict-stamp", "ready-gate", "push-gate", "git-identity", "approval-reminder", "stack-gate"]'
         resolved = resolve('{ "hooks": { "preset": "recommended", "disable": ' + gates + ' } }')
         self.assertEqual(hookset.ignored_disables(resolved), ["merge-gate", "verdict-stamp", "ready-gate", "push-gate"])
         for runtime in hookset.RUNTIMES:
@@ -184,7 +186,7 @@ class Select(unittest.TestCase):
                 wanted = {"merge-gate", "ready-gate", "push-gate"} | ({"verdict-stamp"} if runtime == "claude" else set())
                 self.assertEqual(wanted - set(selected), set())
                 self.assertNotIn("stack-gate", selected)
-        # git-identity is a safety hook too, but the user's preference holds.
+        # The git hooks are safety hooks too, but the user's preference holds.
         self.assertEqual(hookset.git_hooks(resolved, "linux"), [])
         self.assertEqual(hookset.ignored_disables(resolve("{}")), [])
 

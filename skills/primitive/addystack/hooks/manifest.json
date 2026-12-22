@@ -39,6 +39,7 @@
   ],
   "git": [
     {"id": "git-identity", "tags": ["safety"], "event": "pre-commit", "command": "{{kit}}/hooks/git-identity.py pre-commit"},
-    {"id": "git-identity", "tags": ["safety"], "event": "pre-push", "command": "{{kit}}/hooks/git-identity.py pre-push"}
+    {"id": "git-identity", "tags": ["safety"], "event": "pre-push", "command": "{{kit}}/hooks/git-identity.py pre-push"},
+    {"id": "approval-reminder", "tags": ["safety"], "event": "pre-push", "command": "{{kit}}/hooks/approval-reminder.py pre-push"}
   ]
 }
