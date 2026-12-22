@@ -66,17 +66,17 @@ def moved(lines: str) -> List[str]:
 
 
 def same_diff(new: str, old: str) -> bool:
-    """Whether new holds old's files and is a straight line of commits on old, or on what old
-    was on (old reworded), so a PR's diff can't change. The same files alone don't show that:
-    a merge of the base, or a rebase onto it, can leave every file as it was and still shrink
-    the diff. False when this repository lacks either commit."""
-    held = git("log", "--no-walk=unsorted", "--no-show-signature", "--format=%T %P", new, old)
+    """Whether new only adds empty commits to old, or to old reworded, so a PR's diff can't
+    change. The same files at the tip don't show that: a merge of the base, or a rebase onto
+    it, can keep them and still shrink the diff, so every added commit has to hold old's
+    files, in a straight line. False when this repository lacks either commit."""
+    log = "log", "--topo-order", "--no-show-signature", "--format=%T %P"
+    held = git(*log, "-1", old)
     if not held:
         return False
-    (tree, *_), (old_tree, *old_parents) = held
-    # Each added commit's parents, newest first. One parent each down to the first is a line.
-    added = [parents for _, *parents in git("rev-list", "--topo-order", "--parents", f"{old}..{new}")]
-    return tree == old_tree and all(len(parents) == 1 for parents in added[:-1]) and added[-1:] in ([[old]], [old_parents])
+    files, *parents = held[0]
+    *line, first = git(*log, f"{old}..{new}") or [[]]
+    return all(len(commit) == 2 and commit[0] == files for commit in line) and first in ([files, old], [files, *parents])
 
 
 def git(*args: str) -> List[List[str]]:

@@ -182,6 +182,23 @@ class Push(unittest.TestCase):
                 self.git("diff", "--exit-code", "origin/one", "one")
                 self.stopped(self.push("--force", "origin", "one", CLAUDE_CODE_SESSION_ID=session))
 
+    def test_one_commit_rebased_over_part_of_itself_is_checked(self):
+        self.git("checkout", "-q", "-B", "one", "main")
+        for name in ("part", "own"):
+            (self.repo / name).write_text(name)
+        self.git("add", "part", "own")
+        self.git("commit", "-q", "-m", "both")
+        self.git("push", "-q", "--force", "origin", "one")
+        self.git("checkout", "-q", "main")
+        (self.repo / "part").write_text("part")
+        self.git("add", "part")
+        self.git("commit", "-q", "-m", "part of it, landed")
+        self.git("checkout", "-q", "one")
+        self.git("rebase", "-q", "main")
+        self.git("diff", "--exit-code", "origin/one", "one")
+        self.github([pr(12, review("ana"))])
+        self.stopped(self.push("--force", "origin", "one"))
+
     def test_an_approval_taken_back_doesnt_bring_the_others_reminder_again(self):
         self.commit("one")
         self.github([pr(12, review("ana"), review("bo"))])
