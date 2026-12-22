@@ -2,7 +2,7 @@
 """PreToolUse, in Claude Code and Codex: before a PR body or comment, or a Linear issue,
 comment, or project, goes out (posted_text.py), denies it once when its text cites an issue
 or PR id without a link whose text names it (named_links.py), listing the ids. The agent
-looks up the titles and posts again; an identical retry passes (denied_posts.py), so an id
+looks up the titles and posts again; an identical retry passes (denied_once.py), so an id
 it can't name never holds it. A reminder, not a guardrail: any error or doubt passes."""
 import json, pathlib, sys
 from typing import List, Tuple
@@ -27,10 +27,10 @@ def main() -> None:
     found = posted_text.posts(event.get("tool_name"), event.get("tool_input"), event.get("cwd"))
     if not found:
         return
-    import denied_posts, named_links
+    import denied_once, named_links
     flagged = [(post, cited) for post in found for cited in [named_links.unnamed(post.text)] if cited]
     fresh = [(post, cited) for post, cited in flagged
-             if denied_posts.first(event.get("session_id"), post.target, post.text)]
+             if denied_once.first("named-links", event.get("session_id"), post.target, post.text)]
     if fresh:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",

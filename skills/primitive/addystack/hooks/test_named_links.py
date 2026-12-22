@@ -3,7 +3,7 @@ example replies and named-links-check.py on posts, and for the modules only the
 check uses."""
 import json, os, pathlib, re, shutil, subprocess, sys, tempfile, unittest, unittest.mock
 
-import denied_posts, merge_go, named_links, posted_text, turn_block
+import denied_once, merge_go, named_links, posted_text, turn_block
 from test_hooks import HOOKS, block
 
 NAMED = "[DEV-4024, Close split exports](https://linear.app/acme/issue/DEV-4024)"
@@ -391,28 +391,28 @@ class DeniedPosts(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_a_repeat_passes_and_another_session_or_target_is_new(self):
-        self.assertTrue(denied_posts.first("s1", "gh pr create", "see #12"))
-        self.assertFalse(denied_posts.first("s1", "gh pr create", "see #12"))
-        self.assertTrue(denied_posts.first("s2", "gh pr create", "see #12"))
-        self.assertTrue(denied_posts.first("s1", "gh pr comment 3", "see #12"))
-        self.assertTrue(denied_posts.first("s1", "gh pr create", "see #13"))
+        self.assertTrue(denied_once.first("named-links", "s1", "gh pr create", "see #12"))
+        self.assertFalse(denied_once.first("named-links", "s1", "gh pr create", "see #12"))
+        self.assertTrue(denied_once.first("named-links", "s2", "gh pr create", "see #12"))
+        self.assertTrue(denied_once.first("named-links", "s1", "gh pr comment 3", "see #12"))
+        self.assertTrue(denied_once.first("named-links", "s1", "gh pr create", "see #13"))
         record = pathlib.Path(self.folder, "named-links-denied.json").read_text()
         self.assertNotIn("#12", record)
 
     def test_the_record_keeps_the_newest_200(self):
         for number in range(205):
-            denied_posts.first("s", "t", str(number))
+            denied_once.first("named-links", "s", "t", str(number))
         self.assertEqual(len(json.loads(pathlib.Path(self.folder, "named-links-denied.json").read_text())), 200)
-        self.assertFalse(denied_posts.first("s", "t", "204"))
-        self.assertTrue(denied_posts.first("s", "t", "0"))
+        self.assertFalse(denied_once.first("named-links", "s", "t", "204"))
+        self.assertTrue(denied_once.first("named-links", "s", "t", "0"))
 
     def test_no_session_or_an_unusable_record_passes(self):
-        self.assertFalse(denied_posts.first(None, "t", "x"))
-        self.assertFalse(denied_posts.first("", "t", "x"))
+        self.assertFalse(denied_once.first("named-links", None, "t", "x"))
+        self.assertFalse(denied_once.first("named-links", "", "t", "x"))
         pathlib.Path(self.folder, "named-links-denied.json").write_text("not json")
-        self.assertFalse(denied_posts.first("s", "t", "x"))
+        self.assertFalse(denied_once.first("named-links", "s", "t", "x"))
         os.environ["ADDYSTACK_STATE"] = os.path.join(self.folder, "named-links-denied.json", "under-a-file")
-        self.assertFalse(denied_posts.first("s", "t", "y"))
+        self.assertFalse(denied_once.first("named-links", "s", "t", "y"))
 
 
 class NamedLinksCheck(unittest.TestCase):
