@@ -14,9 +14,10 @@ you had.
   approval would go, names the PR and who approved it, and lets the next push through. It
   reads no command and none of your words, so any yes counts, one a coordinator passes on
   included. Your own pushes, a GitHub App's approval, a repo that keeps approvals on a
-  push, an empty commit, and a failed lookup all pass. An agent could push again without asking, so the
-  rule that such a push waits for you still stands in the instructions. Turn it off with
-  `hooks.disable`; it needs a git that runs hooks from config, as `git-identity` does.
+  push, an empty commit, and a failed lookup all pass. An agent could push again without
+  asking, so the rule that such a push waits for you still stands in the instructions. Turn
+  it off with `hooks.disable`; it needs a git that runs hooks from config, as
+  `git-identity` does.
   card-check no longer checks a push option's wording. After updating, run
   `addystack install`. In Codex, hooks after push-gate can move up a place, so trust
   each one `addystack doctor` names again in `/hooks`. `push-gate.py` stays for
@@ -86,20 +87,18 @@ you had.
   `fallback`. Skills read them through `addystack print-config`, so you can run project
   threads on GPT 6.3 Astra while owners, writers, and reviewers keep their own models.
   Without a setting, every role keeps today's model. CONFIG.md's Agent roles shows how.
-- **A key picks the line the user sees, not the hidden turn block**: merge-gate,
-  push-gate, and unwatch-gate took a key as a go only when the reply's turn block listed
-  that option, in the right class, with the text its Next line showed, and when no raw HTML
-  anywhere in the reply could hide the block. From Dec 2 to 9, 2026 they refused the user's
-  key 26 times; 12 of those keys meant a go the card's line showed, over a block that was
-  missing, broken, or listed no options, or a push line with steps after it. A key now
+- **A key picks the line the user sees, not the hidden turn block**: merge-gate and
+  unwatch-gate took a key as a go only when the reply's turn block listed that option, in
+  the right class, with the text its Next line showed, and when no raw HTML anywhere in the
+  reply could hide the block. From Dec 2 to 9, 2026 they and the since removed push-gate
+  refused the user's key 26 times; 12 of those keys meant a go the card's line showed, most
+  over a block that was missing, broken, or listed no options. A key now
   picks the text of the one Next line the user sees offering it: outside code, folds, and
   quotes, and below no raw HTML other than a fold's tags or plain formatting tags. A
   second line for the key in any shape or container outside fenced code, as "- a. do not
-  merge #12", gives no pick. A key may carry the start of its line, as "a push #202"
-  or "`a` → merge #205". A push line may carry later steps after the dismissal, opening on
-  "then" or a step verb, such as "…, then post the reply", never a condition such as "…,
-  after I rerun the tests", and a dismissal that names more PRs than the push moves now
-  counts. card-check reads a card's push wording and pickability from the same lines.
+  merge #12", gives no pick. A key may carry the start of its line, as "a merge #202"
+  or "`a` → merge #205". card-check reads whether a key can pick a card's option from the
+  same lines.
   **Breaking for code that imports `turn_block`**: `picked`, `shows`, `certain`,
   `key_line`, `as_shown`, `echoes`, `prompt_key`, `echo_pattern`, `ECHO`, `PICK`,
   `QUESTIONS`, `AROUND`, `UNSAFE`, `FOLD_LINE`, `BLOCK_NAMES`, `ATTRIBUTE`, `HTML_START`,
@@ -107,8 +106,7 @@ you had.
   pattern string, and `scan` now says only whether every fence line can be placed; use
   `option_line(reply, key)`, `offers(reply)`, `HIDES`, and `KEYED`, card-check's key-line
   grammar, now shared. `user_turn.pick` and
-  `letter_miss` give way to `user_turn.picked_text`, and `push_go` drops `AFTER_OBJECTS`,
-  `NOUN`, `NAME`, and `AFTER_STEP`.
+  `letter_miss` give way to `user_turn.picked_text`, and `push_go` is gone with push-gate.
 - **request-human-review and review-decisions removed**: their only users now ask the
   people a PR needs for input with a skill of their own, outside the kit. An installed
   copy stays until you remove it.

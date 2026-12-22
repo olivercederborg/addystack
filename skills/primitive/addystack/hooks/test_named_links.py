@@ -382,7 +382,7 @@ class PostedText(unittest.TestCase):
             self.assertFalse(re.fullmatch(posted_text.MATCHER, tool), tool)
 
 
-class DeniedPosts(unittest.TestCase):
+class DeniedOnce(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.folder)

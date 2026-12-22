@@ -274,7 +274,7 @@
   ],
   "go": true,
   "why": null,
-  "note": "compound option: 'post the new body' is not one of push_go's after-dismissal steps",
+  "note": "compound option: a push that also posts the new body",
   "said": [
    {
     "user": "fix it"
