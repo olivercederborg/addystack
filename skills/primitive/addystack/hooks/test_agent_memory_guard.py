@@ -1,6 +1,6 @@
 """Tests for agent_memory_guard.py on synthetic process snapshots and a few real processes.
 Run from hooks/: python3 -m unittest test_agent_memory_guard"""
-import contextlib, io, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, time, unittest
+import contextlib, dataclasses, io, itertools, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, time, unittest
 from unittest import mock
 
 import agent_memory_guard as guard
@@ -1054,29 +1054,36 @@ class CheckQueue(unittest.TestCase):
         q.tick(q.check(1), gb=21)
         self.assertEqual(q.stopped(), {211})
 
-    def test_memory_alone_never_kills_and_a_check_runs_after_15_minutes(self):
-        q = Queue(self, cap=1)
+    def test_after_15_minutes_memory_holds_no_check_that_has_a_slot(self):
+        q = Queue(self, cap=4)
+        checks = [q.check(n, 1000) for n in range(1, 7)]
         for _ in range(guard.HOLD_SECONDS // 5):
-            q.tick(q.check(1, 1000), q.check(2, 1000), gb=27, seconds=5)
-        self.assertEqual((q.stopped(), q.killed()), ({211, 221}, set()))
-        q.tick(q.check(1, 1000), q.check(2, 1000), gb=27)
-        # Check 1 takes the one slot. Check 2 waited for memory, not a slot, so it isn't killed.
-        self.assertEqual((q.stopped(), q.killed()), ({221}, set()))
-        for _ in range(2):
-            q.tick(q.check(2, 1000), gb=27)
-        self.assertEqual((q.stopped(), q.killed()), (set(), set()))
+            q.tick(*checks, gb=27, seconds=5)
+        self.assertEqual((len(q.stopped()), q.killed()), (6, set()))
+        q.tick(*checks, gb=27)
+        self.assertEqual(q.killed(), {251, 261})  # four slots, taken oldest first
+        self.assertEqual(q.stopped(), set())
 
-    def test_time_memory_alone_held_a_check_does_not_count_toward_a_kill(self):
-        # Held 14 min by memory; then a woken check fills the cap of one for 15 min more.
-        q = Queue(self, cap=1)
-        for _ in range(14 * 12):
-            q.tick(q.check(2, 1000), gb=27, seconds=5)
-        busy = lambda cpu: [q.check(1, 900, cpu=cpu * BUSY), q.check(2, 1000)]
-        for i in range(guard.HOLD_SECONDS // 5):
-            q.tick(*busy(i), gb=27, seconds=5)
-        self.assertEqual((q.stopped(), q.killed()), ({221}, set()))
-        q.tick(*busy(guard.HOLD_SECONDS // 5), gb=27)
-        self.assertEqual(q.killed(), {221})
+    def test_the_15_minutes_never_restart_when_the_reason_changes(self):
+        # Each pair of reasons, swapped once 5 s before the limit, or every minute.
+        def apply(q, reason):
+            q.config = dataclasses.replace(q.config, maxChecks=1 if reason == "slots" else 4,
+                                           maxCores=0 if reason == "cores" else 100)
+            q.governor.last_admit = q.now if reason == "spacing" else None
+            return 27 if reason == "memory" else 0
+
+        for first, second in itertools.permutations(("slots", "cores", "memory", "spacing"), 2):
+            for swapped in (lambda t: t >= 895, lambda t: t // 60 % 2):
+                with self.subTest(first=first, second=second):
+                    q = Queue(self)
+                    q.tick(q.check(1))
+                    since = q.now
+                    while q.now - since <= guard.HOLD_SECONDS:
+                        self.assertEqual(q.stopped(), {221} if q.now > since else set())
+                        gb = apply(q, second if swapped(q.now - since) else first)
+                        q.tick(q.check(1, 1000, cpu=int(q.now * 1e9)), q.check(2, 1000.5), gb=gb, seconds=5)
+                    self.assertEqual((q.stopped(), q.killed()),
+                                     (set(), {221} if second in ("slots", "cores") else set()))
 
     def test_memory_never_holds_a_check_a_test_run_started(self):
         q = Queue(self)

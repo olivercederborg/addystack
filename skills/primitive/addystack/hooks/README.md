@@ -195,7 +195,7 @@ never held, since a stop past a test's 5-second timeout fails a test that would 
 type check or lint that a vitest, jest, or `node --test` run started isn't held either, for
 the same reason; under `node --test` it still counts toward the cap. On macOS a new check also waits while
 agents' commands together use over 20 GB, the 28 GB total less the 8 GB a big check can
-need. Memory alone never kills it: after 15 minutes it runs once it has a slot. Every waiting check
+need; after 15 minutes it runs if a slot is free, whatever the memory. Every waiting check
 resumes when the guard starts or
 stops, on `"checkQueue": { "enabled": false }`, which applies after `addystack build`
 without a restart, and on any queue error. Stops and resumes go to the guard's log with an

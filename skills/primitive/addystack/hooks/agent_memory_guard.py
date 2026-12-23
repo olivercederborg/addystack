@@ -57,9 +57,8 @@ like any other. Until Dec 23, 2026 test runs counted toward maxChecks too, so te
 Vitest runs held one-second type checks for minutes on a Mac 63% idle.
 
 On macOS a new check also waits while agent commands together use more than the total budget
-less CHECK_FOOTPRINT, since a killed command costs more than a wait. Memory alone never
-kills a waiting check: once it has waited 15 minutes, only the cap and the cores hold it,
-neither memory nor the 2 seconds between admissions.
+less CHECK_FOOTPRINT, since a killed command costs more than a wait. A check that has waited
+15 minutes is decided once: it runs if a slot is free, whatever the memory, and dies if not.
 
 Known limits:
 - A checker started outside an agent's commands, in the user's own terminal, isn't
@@ -961,8 +960,7 @@ class Governor:
         self.enabled = True
         self.running = {}  # top -> scans missed in a row
         self.tests = set()  # the tops in running that are test runs
-        self.held = {}  # top -> {"members": {ident: Proc}, "since": now, "full": now, "head", "text"},
-        # oldest first; "full" is when the 15 minutes before a kill began
+        self.held = {}  # top -> {"members": {ident: Proc}, "since": now, "head", "text"}, oldest first
         # top -> (last, debt, began, [(now, total ns)], when its reading was last incomplete)
         self.cpu = {}
         self.last_admit = None  # monotonic time a unit was last admitted, at its start or from held
@@ -1068,17 +1066,12 @@ class Governor:
             self._run(unit.top, unit.members, now, wall)
             new.remove(unit)
         # 4. Resume held units, oldest first, while there's room. One held HOLD_SECONDS needs
-        # only a free slot: neither memory nor the spacing holds it longer. Time memory alone
-        # held them doesn't count toward a kill.
+        # only a free slot: neither memory nor the spacing holds it longer.
         crowded = footprint > MAX_TOTAL_FOOTPRINT - CHECK_FOOTPRINT
         while self.held and self._slot(config, now):
             top, oldest = next(iter(self.held.items()))
-            if now - oldest["since"] < HOLD_SECONDS:
-                if crowded:
-                    for unit in self.held.values():
-                        unit["full"] = now
-                if crowded or self._spaced(now):
-                    break
+            if now - oldest["since"] < HOLD_SECONDS and (crowded or self._spaced(now)):
+                break
             self._resume(top, units, now, wall, "a slot freed")
             self.last_admit = now
         # 5. Admit new units only when none wait; hold the rest.
@@ -1093,10 +1086,9 @@ class Governor:
             else:
                 self._hold(owners, unit, commands[unit.head], now, wall)
         self.versions = {proc.ident: proc.version for members in commands.values() for proc in members}
-        # 6. Kill a unit held too long while the queue is still full.
-        full = not self._slot(config, now)
+        # 6. Kill a unit held too long: step 4 found it no slot.
         for top, unit in list(self.held.items()):
-            if full and now - unit["full"] >= HOLD_SECONDS:
+            if now - unit["since"] >= HOLD_SECONDS:
                 self._kill(owners, top, unit, len(self.running))
 
     def _attended(self, top, members, agents):
@@ -1194,7 +1186,7 @@ class Governor:
         members = {proc.ident: proc for proc in unit.members}
         # The notice matches a Claude kill by the agent's pid, the head's parent.
         head = next((proc for proc in command if proc.ident == unit.head), None)
-        held = {"members": members, "since": now, "full": now, "head": unit.head,
+        held = {"members": members, "since": now, "head": unit.head,
                 "agent_pid": head.ppid if head is not None and head.ppid > 1 else None,
                 "text": " ".join(os.path.basename(arg) for arg in
                                  next(p for p in unit.members if p.ident == unit.top).argv[:4])[:70],

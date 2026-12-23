@@ -13,7 +13,7 @@ you had.
   `maxChecks` among themselves. A type check or lint that a `node --test` run started is
   no longer held either, since the stop can time out its test. On macOS a new type check
   or lint also waits while agents' commands together use over 20 GB, 8 GB under the
-  guard's total, for up to 15 minutes; memory alone never kills it. After updating, run
+  guard's total, for up to 15 minutes. After updating, run
   `addystack install`, which restarts the guard.
 - **push-gate is gone, and a one-time reminder takes its place**: push-gate denied every
   push that would dismiss an approval until the user's latest message matched its grammar.
