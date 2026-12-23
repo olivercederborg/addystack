@@ -1055,13 +1055,15 @@ class CheckQueue(unittest.TestCase):
         self.assertEqual(q.stopped(), {211})
 
     def test_memory_alone_never_kills_and_a_check_runs_after_15_minutes(self):
-        q = Queue(self, cap=4)
+        q = Queue(self, cap=1)
         for _ in range(guard.HOLD_SECONDS // 5):
             q.tick(q.check(1, 1000), q.check(2, 1000), gb=27, seconds=5)
         self.assertEqual((q.stopped(), q.killed()), ({211, 221}, set()))
-        q.tick(q.check(1, 1000), q.check(2, 1000), gb=27, seconds=2)
-        self.assertEqual(q.stopped(), {221})  # one at a time, as for any admission
         q.tick(q.check(1, 1000), q.check(2, 1000), gb=27)
+        # Check 1 takes the one slot. Check 2 waited for memory, not a slot, so it isn't killed.
+        self.assertEqual((q.stopped(), q.killed()), ({221}, set()))
+        for _ in range(2):
+            q.tick(q.check(2, 1000), gb=27)
         self.assertEqual((q.stopped(), q.killed()), (set(), set()))
 
     def test_time_memory_alone_held_a_check_does_not_count_toward_a_kill(self):
@@ -1094,6 +1096,31 @@ class CheckQueue(unittest.TestCase):
                            now=lambda: 0.0, wall=lambda: 1000.0)
                 self.assertEqual(q.stopped(), stopped)
 
+    def test_test_runs_starting_every_second_never_postpone_a_held_check(self):
+        for name, start in (("vitest", lambda q, n: q.vitest(n, q.wall)),
+                            ("node --test's tsc", lambda q, n: self.node_test(q, n))):
+            with self.subTest(name):
+                q = Queue(self, cap=4)
+                q.tick(q.check(1), q.check(2))
+                self.assertEqual(q.stopped(), {221})
+                for n in range(3, 10):
+                    q.tick(q.check(2, 1000), start(q, n), seconds=1)
+                self.assertEqual(q.stopped(), set())
+
+    def test_a_held_check_whose_shell_is_gone_does_not_postpone_the_others(self):
+        q = Queue(self, cap=4)
+        q.tick(q.check(1), q.check(2), q.check(3), seconds=1.5)
+        q.tick(q.check(1, 1000), q.check(2, 1000, shell=False), q.check(3, 1000))
+        self.assertEqual(q.stopped(), {231})
+        q.tick(q.check(1, 1000), q.check(2, 1000, shell=False), q.check(3, 1000))
+        self.assertEqual(q.stopped(), set())  # 2 seconds after check 1, the last admission
+
+    def node_test(self, q, n, argv=("node", "--test")):
+        """Test run n: a shell, argv, and the tsc it starts now."""
+        return [proc(200 + 10 * n, 100, argv=("/bin/zsh", "-lc", "npm test")),
+                proc(201 + 10 * n, 200 + 10 * n, argv=argv),
+                proc(202 + 10 * n, 201 + 10 * n, argv=TSC, start=q.wall)]
+
     def test_a_check_vitest_started_is_part_of_its_run(self):
         q = Queue(self, cap=1)
         q.tick(q.check(1), seconds=2)
@@ -1101,12 +1128,11 @@ class CheckQueue(unittest.TestCase):
         self.assertEqual(q.sent, [])
         self.assertEqual(sorted(q.governor.running), [211, 221])
 
-    def test_a_check_arriving_with_a_test_run_waits_for_the_cpu_gate(self):
+    def test_a_test_run_starting_with_a_check_does_not_delay_it(self):
         q = Queue(self, cap=4, cores=1)
-        q.tick(q.vitest(1), q.check(2))
-        for i in range(1, 6):  # the run at 2 cores from here on
-            q.tick(q.vitest(1, cpu=int(i * 1e9)), q.check(2, 1000))
-        self.assertEqual(q.stopped(), {221})
+        q.tick(seconds=3)
+        q.tick(q.vitest(1, q.wall), q.check(2))
+        self.assertEqual(q.sent, [])
 
     def test_a_held_check_stays_held_when_a_test_run_starts_as_a_slot_frees(self):
         # Cap 1: check 1 runs, check 2 waits. Check 1 exits in the scan a vitest run starts:
@@ -1119,15 +1145,6 @@ class CheckQueue(unittest.TestCase):
         for _ in range(4):
             q.tick(q.check(2, 1000), q.vitest(5, 1000.0))
         self.assertEqual(q.stopped(), set())
-
-    def test_a_check_that_started_just_before_a_test_run_waits_for_it(self):
-        # A tsc and a vitest run first seen in one scan, the tsc started first: the run is
-        # counted first, so the tsc waits for the CPU gate's spacing.
-        q = Queue(self, cap=4, cores=1)
-        q.tick()
-        born = q.wall
-        q.tick(q.vitest(5, born - .1), q.check(2, born - .2))
-        self.assertEqual(q.stopped(), {221})
 
     def test_checker_names_the_check(self):
         self.assertEqual(guard.checker(["node", "/x/node_modules/vitest/vitest.mjs", "run"]), "vitest")
@@ -1519,14 +1536,16 @@ class CheckQueue(unittest.TestCase):
         self.assertFalse(q.governor._idle(211, q.now - .5))
 
     def test_the_fifteen_minute_kill_counts_only_busy_checks(self):
-        # Cap 2, checks 1 and 2 idle, 3 and 4 held 15 min: 3 resumes and the spacing keeps 4
-        # waiting, but with one busy check under the cap, 4 isn't killed.
+        # Cap 2, checks 1 and 2 idle, 3 and 4 held 15 min: neither idle one fills a slot, so
+        # both held ones run.
         q = Queue(self, cap=2)
-        q.tick(q.check(1), q.check(2))
+        q.tick(q.check(1), seconds=2)
+        q.tick(q.check(1, 1000), q.check(2))
         q.tick(q.check(1, 1000), q.check(2, 1000), q.check(3), q.check(4))
+        self.assertEqual(q.stopped(), {231, 241})
         q.now += guard.HOLD_SECONDS
         q.tick(q.check(1, 1000), q.check(2, 1000), q.check(3, 1000), q.check(4, 1000))
-        self.assertEqual(q.killed(), set())
+        self.assertEqual((q.stopped(), q.killed()), (set(), set()))
 
     def test_an_idle_blocker_lets_a_held_unit_resume_instead_of_dying(self):
         q = Queue(self, cap=1)

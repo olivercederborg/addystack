@@ -58,7 +58,8 @@ Vitest runs held one-second type checks for minutes on a Mac 63% idle.
 
 On macOS a new check also waits while agent commands together use more than the total budget
 less CHECK_FOOTPRINT, since a killed command costs more than a wait. Memory alone never
-kills a waiting check: once it has waited 15 minutes, only the cap and the cores hold it.
+kills a waiting check: once it has waited 15 minutes, only the cap and the cores hold it,
+neither memory nor the 2 seconds between admissions.
 
 Known limits:
 - A checker started outside an agent's commands, in the user's own terminal, isn't
@@ -71,6 +72,8 @@ Known limits:
   --config v.ts watch` counts as a test run.
 - A check admitted under the memory limit isn't counted until it grows, so big ones
   admitted seconds apart, or a test run growing beside one, can still pass the total budget.
+- A command whose binary or script is named vitest or jest is taken for a test run, so
+  checks it starts are held by nothing and count only toward the cores.
 - A check started by a test runner other than vitest, jest, or `node --test`, or by a
   watching one, can be held, which can time out its test.
 - A worker launchd reaps, never one of its command's processes, such as one whose parent
@@ -942,7 +945,7 @@ class Governor:
         # oldest first; "full" is when the 15 minutes before a kill began
         # top -> (last, debt, began, [(now, total ns)], when its reading was last incomplete)
         self.cpu = {}
-        self.last_admit = None  # monotonic time a unit last started or resumed
+        self.last_admit = None  # monotonic time a unit was last admitted, at its start or from held
         self.versions = {}  # ident -> exec version of each agent process the last tick saw
         self.error = None
         self._resume_saved()
@@ -1041,36 +1044,37 @@ class Governor:
                 self.tests.add(unit.top)
             elif not in_node_test(tops[unit.top], commands[unit.head]):
                 continue
+            # Not an admission: runs that keep starting would postpone every held check.
             self._run(unit.top, unit.members, now, wall)
-            if fresh(tops[unit.top]):
-                self.last_admit = now  # a new run: the gate reads it before the next admission
             new.remove(unit)
-        # 4. Resume held units, oldest first, while there's room. One held HOLD_SECONDS runs
-        # whatever the memory, and time memory alone held them doesn't count toward a kill.
+        # 4. Resume held units, oldest first, while there's room. One held HOLD_SECONDS needs
+        # only a free slot: neither memory nor the spacing holds it longer. Time memory alone
+        # held them doesn't count toward a kill.
         crowded = footprint > MAX_TOTAL_FOOTPRINT - CHECK_FOOTPRINT
-        while self.held and self._room(config, now):
+        while self.held and self._slot(config, now):
             top, oldest = next(iter(self.held.items()))
-            if crowded and now - oldest["since"] < HOLD_SECONDS:
-                for unit in self.held.values():
-                    unit["full"] = now
-                break
+            if now - oldest["since"] < HOLD_SECONDS:
+                if crowded:
+                    for unit in self.held.values():
+                        unit["full"] = now
+                if crowded or self._spaced(now):
+                    break
             self._resume(top, units, now, wall, "a slot freed")
+            self.last_admit = now
         # 5. Admit new units only when none wait; hold the rest.
         for unit in sorted(new, key=lambda unit: tops[unit.top].start):
             top = tops[unit.top]
             holdable = fresh(top) and self._attended(unit.top, commands[unit.head], agents)
             if not holdable:
                 self._run(unit.top, unit.members, now, wall)  # already running: never stopped
-            elif not self.held and not crowded and self._room(config, now):
+            elif not self.held and not crowded and self._slot(config, now) and not self._spaced(now):
                 self._run(unit.top, unit.members, now, wall)
                 self.last_admit = now
             else:
                 self._hold(owners, unit, commands[unit.head], now, wall)
         self.versions = {proc.ident: proc.version for members in commands.values() for proc in members}
-        # 6. Kill a unit held too long while the queue is still full. One held only by the
-        # admission spacing gets its turn within GATE_WINDOW_SECONDS instead.
-        busy = self._busy(now)
-        full = busy >= config.maxChecks or (bool(self.running) and self._cores(now) >= config.maxCores)
+        # 6. Kill a unit held too long while the queue is still full.
+        full = not self._slot(config, now)
         for top, unit in list(self.held.items()):
             if full and now - unit["full"] >= HOLD_SECONDS:
                 self._kill(owners, top, unit, len(self.running))
@@ -1089,17 +1093,16 @@ class Governor:
             proc = parent if parent is not None and parent.pid == proc.ppid else None
         return False
 
-    def _room(self, config, now):
-        """Whether one more unit may run: busy units under the cap, and when any unit runs,
-        idle ones included, nothing admitted within the gate's window and running units
-        under maxCores over it."""
-        if self._busy(now) >= config.maxChecks:
-            return False
-        if not self.running:
-            return True
-        if self.last_admit is not None and now - self.last_admit < GATE_WINDOW_SECONDS:
-            return False
-        return self._cores(now) < config.maxCores
+    def _slot(self, config, now):
+        """Whether the queue has room for one more unit: busy units under the cap, and
+        running ones, idle ones included, under maxCores over the gate's window."""
+        return self._busy(now) < config.maxChecks and (
+            not self.running or self._cores(now) < config.maxCores)
+
+    def _spaced(self, now):
+        """Whether a unit was admitted within the gate's window, so its CPU isn't read yet."""
+        return bool(self.running) and (
+            self.last_admit is not None and now - self.last_admit < GATE_WINDOW_SECONDS)
 
     def _measure(self, units, now, wall):
         """Adds each running unit's CPU since the last tick to its marks."""
@@ -1198,7 +1201,6 @@ class Governor:
         self._forget(top)  # only once it runs, so a failed write can't strand it
         # This scan's readings, not the ones saved when it was held.
         self._run(top, units[top].members if top in units else members, now, wall)
-        self.last_admit = now
         self._log("cont", unit, why=why, waited=round(now - unit["since"], 1))
 
     def _kill(self, owners, top, unit, running):
