@@ -7,6 +7,46 @@ import agent_memory_guard as guard
 from agent_memory_guard import GB, Owners, Proc
 
 
+class RealEffect(BaseException):
+    """A test reached the user's own log, notifications, or processes. Not an Exception, so
+    no handler in the guard can swallow it, and the test fails."""
+
+
+class RealLog:
+    """Stands in for guard.LOG: opening it fails the test."""
+
+    def __fspath__(self):
+        raise RealEffect("the real log")
+
+
+def real_notify(*args):
+    raise RealEffect("a real notification")
+
+
+os_kill = os.kill
+
+
+def own_child_only(pid, sig):
+    """os.kill for Popen, which signals only the child it started."""
+    if sys._getframe(1).f_globals["__name__"] != "subprocess":
+        raise RealEffect(f"os.kill({pid}, {sig})")
+    os_kill(pid, sig)
+
+
+def setUpModule():
+    """Any test that forgets a fake fails instead of acting on this machine. Defaults are
+    bound when the guard is imported, so they're replaced too."""
+    fakes = {os_kill: own_child_only, guard.notify: real_notify}
+    patches = [mock.patch.object(os, "kill", own_child_only),
+               mock.patch.multiple(guard, LOG=RealLog(), notify=real_notify)]
+    for function in (guard.signal_all, guard.kill, guard.Governor.__init__):
+        defaults = tuple(fakes.get(value, value) if callable(value) else value for value in function.__defaults__)
+        patches.append(mock.patch.object(function, "__defaults__", defaults))
+    for patch in patches:
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
+
+
 def proc(pid, ppid, pgid=None, footprint=0, argv=("sleep",), ident=None, marked=False,
          parent_ident=None, cpu=0, start=0, reaped=0):
     return Proc(pid, ppid, pgid or pid, ident or pid, 1, parent_ident or ppid, footprint,
@@ -25,6 +65,21 @@ MACOS = unittest.skipUnless(sys.platform == "darwin", "libproc is macOS-only")
 LINUX = unittest.skipUnless(sys.platform.startswith("linux"), "/proc is Linux's")
 # Tests of the kill rules, which run on macOS only, on any system.
 KILL_RULES = mock.patch.object(guard, "KILL_RULES", True)
+
+
+class SafetyNet(unittest.TestCase):
+    def test_a_test_without_fakes_fails(self):
+        # Signal 0 and a fake subprocess keep this harmless even with the net broken.
+        me = proc(os.getpid(), 1)
+        bound = guard.Governor.__init__.__defaults__
+        with mock.patch.object(guard, "subprocess"):
+            for name, reach in (("log", lambda: guard.record({})), ("notify", lambda: guard.notify("", "", "")),
+                                ("kill", lambda: os.kill(me.pid, 0)),
+                                ("default kill", lambda: guard.signal_all([me], 0, current=lambda pid: pid))):
+                with self.subTest(name), self.assertRaises(RealEffect):
+                    reach()
+        self.assertIn(own_child_only, bound)
+        self.assertIn(real_notify, bound)
 
 
 class Attribution(unittest.TestCase):
@@ -1096,7 +1151,9 @@ class CheckQueue(unittest.TestCase):
         big = lambda gb: [proc(300, 100, argv=("/bin/zsh", "-lc", "build"), footprint=int(gb * GB)),
                           proc(400, 100, argv=("/x/mcp-server",), footprint=GB)]
         for gb, kill_rules, stopped in ((20, True, set()), (20.5, True, {211}), (20.5, False, set())):
-            with self.subTest(gb=gb, kill_rules=kill_rules), mock.patch.object(guard, "KILL_RULES", kill_rules):
+            with self.subTest(gb=gb, kill_rules=kill_rules), mock.patch.multiple(
+                    guard, KILL_RULES=kill_rules, notify=lambda *args: None, record=lambda line: None,
+                    kill=lambda *args, **kwargs: ([], [])):
                 q = Queue(self)
                 guard.tick(q.owners, lambda: snapshot(AGENT, *big(gb), *q.check(1)), governor=q.governor,
                            now=lambda: 0.0, wall=lambda: 1000.0)
