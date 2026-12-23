@@ -875,12 +875,32 @@ def ancestors(proc, by_ident):
         yield proc
 
 
+# Node's options that take the next argument as their value, among those used beside --test.
+NODE_VALUE_OPTIONS = {"-r", "--require", "--import", "--loader", "--experimental-loader",
+                      "-C", "--conditions", "--env-file"}
+
+
+def is_node_test(argv):
+    """Whether argv is Node running tests: `--test` as Node's own option, before any script,
+    so `node build.js --test` isn't. `tsx --test` starts Node this way. A value of an option
+    not in NODE_VALUE_OPTIONS reads as the script, so a check under that run can be held."""
+    if not argv or os.path.basename(argv[0]) != "node":
+        return False
+    args = iter(argv[1:])
+    for arg in args:
+        if arg == "--test":
+            return True
+        if arg in NODE_VALUE_OPTIONS:
+            next(args, None)
+        elif arg in {"-", "--"} or not arg.startswith("-"):
+            return False
+    return False
+
+
 def in_node_test(top, members):
-    """Whether a `node --test` run among members started top. A `--test` anywhere counts,
-    since `node --import tsx --test` and `tsx --test` put it after another argument."""
+    """Whether a `node --test` run among members started top."""
     by_ident = {proc.ident: proc for proc in members}
-    return any(proc.argv and os.path.basename(proc.argv[0]) == "node" and "--test" in proc.argv
-               for proc in ancestors(top, by_ident))
+    return any(is_node_test(proc.argv) for proc in ancestors(top, by_ident))
 
 
 def heavy_units(commands):

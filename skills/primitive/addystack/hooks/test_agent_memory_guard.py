@@ -1121,6 +1121,21 @@ class CheckQueue(unittest.TestCase):
                 proc(201 + 10 * n, 200 + 10 * n, argv=argv),
                 proc(202 + 10 * n, 201 + 10 * n, argv=TSC, start=q.wall)]
 
+    def test_only_nodes_own_test_option_exempts_the_checks_under_it(self):
+        node = "/x/bin/node"
+        for exempt, argv in (
+                (True, [node, "--test"]), (True, [node, "--test-timeout=9", "--test", "a.test.js"]),
+                (True, [node, "--import", "tsx", "--test"]), (True, [node, "-r", "./setup.cjs", "--test"]),
+                (False, [node, "build.js", "--test"]), (False, [node, "--enable-source-maps", "build.js", "--test"]),
+                (False, [node, "--import", "tsx", "build.ts", "--test"]), (False, [node, "--", "build.js", "--test"]),
+                (False, [node, "-", "--test"]), (False, [node, "-e", "run()", "--test"]),
+                (False, [node, "--import", "--test", "build.js"]), (False, ["bun", "--test"])):
+            with self.subTest(argv=argv):
+                q = Queue(self, cap=1)
+                q.tick(q.check(1), seconds=3)
+                q.tick(q.check(1, 1000), self.node_test(q, 2, argv))
+                self.assertEqual(q.stopped(), set() if exempt else {222})
+
     def test_a_check_vitest_started_is_part_of_its_run(self):
         q = Queue(self, cap=1)
         q.tick(q.check(1), seconds=2)
