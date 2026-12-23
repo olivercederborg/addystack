@@ -180,19 +180,22 @@ memory, and logs to `~/.local/state/addystack/agent-memory-guard.log`. A sandbox
 (`SBX_SANDBOX=1`) gets the hook and no service. Its stderr goes to the user journal:
 `journalctl --user -u addystack.agent-memory-guard`.
 
-It also queues heavy checks across every agent: at most `checkQueue.maxChecks` (4) busy
-tsc, tsgo, tsgolint, oxlint, eslint, jest, or vitest runs at once, and a new one waits while
-running checks use `checkQueue.maxCores` (10) cores or more over 2 seconds, one admitted
-every 2 seconds. On Nov 27, 2026 five agents' type checks and turbo's eight-task lint runs
+It also queues type checks and lints across every agent: at most `checkQueue.maxChecks` (4)
+busy tsc, tsgo, tsgolint, oxlint, or eslint runs at once, and a new one waits while running
+checks and test runs use `checkQueue.maxCores` (10) cores or more over 2 seconds, one
+admitted every 2 seconds. On Nov 27, 2026 five agents' type checks and turbo's eight-task lint runs
 used all 18 cores and throttled the Mac. A waiting check is stopped within a tick of its
 start, never mid-run, saved to `~/.local/state/addystack/check-queue.json` first, and
 resumed oldest first when one finishes or goes idle, or when its agent's shell is gone; one still waiting after 15
 minutes with the queue full is killed. A running check idle for 30 seconds (under 0.1
 cores) stops counting toward `checkQueue.maxChecks`, so a watcher misread as a check can't
 hold a slot; one that wakes counts again without being stopped, so the count can pass the
-cap for a while. Test runs (vitest, jest) count toward the cap and the CPU gate but are
-never held, since a stop past a test's 5-second timeout fails a test that would pass; so
-test runs can pass the cap, and type checks and lints wait behind them. Every waiting check
+cap for a while. Test runs (vitest, jest) count toward the cores, not the cap, and are
+never held, since a stop past a test's 5-second timeout fails a test that would pass. A
+type check or lint that a vitest, jest, or `node --test` run started isn't held either, for
+the same reason; under `node --test` it still counts toward the cap. On macOS a new check also waits while
+agents' commands together use over 20 GB, the 28 GB total less the 8 GB a big check can
+need; after 15 minutes it runs if a slot is free, whatever the memory. Every waiting check
 resumes when the guard starts or
 stops, on `"checkQueue": { "enabled": false }`, which applies after `addystack build`
 without a restart, and on any queue error. Stops and resumes go to the guard's log with an

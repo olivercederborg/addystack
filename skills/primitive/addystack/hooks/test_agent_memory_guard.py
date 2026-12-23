@@ -1,10 +1,50 @@
 """Tests for agent_memory_guard.py on synthetic process snapshots and a few real processes.
 Run from hooks/: python3 -m unittest test_agent_memory_guard"""
-import contextlib, io, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, time, unittest
+import contextlib, dataclasses, io, itertools, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, time, unittest
 from unittest import mock
 
 import agent_memory_guard as guard
 from agent_memory_guard import GB, Owners, Proc
+
+
+class RealEffect(BaseException):
+    """A test reached the user's own log, notifications, or processes. Not an Exception, so
+    no handler in the guard can swallow it, and the test fails."""
+
+
+class RealLog:
+    """Stands in for guard.LOG: opening it fails the test."""
+
+    def __fspath__(self):
+        raise RealEffect("the real log")
+
+
+def real_notify(*args):
+    raise RealEffect("a real notification")
+
+
+os_kill = os.kill
+
+
+def own_child_only(pid, sig):
+    """os.kill for Popen, which signals only the child it started."""
+    if sys._getframe(1).f_globals["__name__"] != "subprocess":
+        raise RealEffect(f"os.kill({pid}, {sig})")
+    os_kill(pid, sig)
+
+
+def setUpModule():
+    """Any test that forgets a fake fails instead of acting on this machine. Defaults are
+    bound when the guard is imported, so they're replaced too."""
+    fakes = {os_kill: own_child_only, guard.notify: real_notify}
+    patches = [mock.patch.object(os, "kill", own_child_only),
+               mock.patch.multiple(guard, LOG=RealLog(), notify=real_notify)]
+    for function in (guard.signal_all, guard.kill, guard.Governor.__init__):
+        defaults = tuple(fakes.get(value, value) if callable(value) else value for value in function.__defaults__)
+        patches.append(mock.patch.object(function, "__defaults__", defaults))
+    for patch in patches:
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
 
 
 def proc(pid, ppid, pgid=None, footprint=0, argv=("sleep",), ident=None, marked=False,
@@ -25,6 +65,21 @@ MACOS = unittest.skipUnless(sys.platform == "darwin", "libproc is macOS-only")
 LINUX = unittest.skipUnless(sys.platform.startswith("linux"), "/proc is Linux's")
 # Tests of the kill rules, which run on macOS only, on any system.
 KILL_RULES = mock.patch.object(guard, "KILL_RULES", True)
+
+
+class SafetyNet(unittest.TestCase):
+    def test_a_test_without_fakes_fails(self):
+        # Signal 0 and a fake subprocess keep this harmless even with the net broken.
+        me = proc(os.getpid(), 1)
+        bound = guard.Governor.__init__.__defaults__
+        with mock.patch.object(guard, "subprocess"):
+            for name, reach in (("log", lambda: guard.record({})), ("notify", lambda: guard.notify("", "", "")),
+                                ("kill", lambda: os.kill(me.pid, 0)),
+                                ("default kill", lambda: guard.signal_all([me], 0, current=lambda pid: pid))):
+                with self.subTest(name), self.assertRaises(RealEffect):
+                    reach()
+        self.assertIn(own_child_only, bound)
+        self.assertIn(real_notify, bound)
 
 
 class Attribution(unittest.TestCase):
@@ -526,7 +581,7 @@ class CommandLine(unittest.TestCase):
         return len(argv).to_bytes(4, "little") + body
 
     def test_empty_argument_does_not_shift_the_environment(self):
-        args, marked, tool_call = guard.parse_procargs(
+        args, marked, tool_call, _ = guard.parse_procargs(
             self.procargs(b"python3", b"worker.py", b"", env=[b"CLAUDECODE=1", b"HOME=/x"]))
         self.assertEqual(args, ["python3", "worker.py", ""])
         self.assertTrue(marked)
@@ -534,7 +589,12 @@ class CommandLine(unittest.TestCase):
 
     def test_codex_tool_call_id_is_read(self):
         env = [b"CODEX_THREAD_ID=t1", b"CODEX_TOOL_CALL_ID=call_abc123", b"HOME=/x"]
-        self.assertEqual(guard.parse_procargs(self.procargs(b"node", b"tsc", env=env))[1:], (True, "call_abc123"))
+        self.assertEqual(guard.parse_procargs(self.procargs(b"node", b"tsc", env=env))[1:], (True, "call_abc123", False))
+
+    def test_a_node_test_run_marks_what_it_starts(self):
+        env = [b"NODE_TEST_CONTEXT=child-v8", b"HOME=/x"]
+        self.assertIs(guard.parse_procargs(self.procargs(b"tsc", env=env))[3], True)
+        self.assertIs(guard.parse_procargs(self.procargs(b"node", b"NODE_TEST_CONTEXT=child-v8", env=env[1:]))[3], False)
 
     def test_unmarked_environment(self):
         self.assertIs(guard.parse_procargs(self.procargs(b"node", env=[b"HOME=/x"]))[1], False)
@@ -953,11 +1013,11 @@ class Queue:
                 proc(201 + 10 * n, 200 + 10 * n, argv=("node", "/x/node_modules/vitest/vitest.mjs", "run"),
                      start=born, cpu=cpu)]
 
-    def tick(self, *checks, seconds=0.5):
+    def tick(self, *checks, seconds=0.5, gb=0):
         procs = snapshot(AGENT, *[p for check in checks for p in check])
         commands = self.owners.attribute(procs)
         agents = {pid: p.ident for pid, p in procs.items() if guard.is_agent(p)}
-        self.governor.tick(self.owners, commands, agents, self.now, self.wall)
+        self.governor.tick(self.owners, commands, agents, self.now, self.wall, int(gb * GB))
         self.now += seconds
         self.wall += seconds
 
@@ -985,7 +1045,7 @@ class CheckQueue(unittest.TestCase):
             q.tick(q.check(1, 1000), q.check(2, 1000), q.check(3, 1000))
         self.assertEqual(q.stopped(), {231})
 
-    def test_a_test_runner_counts_toward_the_cap_but_is_never_stopped(self):
+    def test_test_runs_take_no_check_slot_and_are_never_stopped(self):
         vitest = ("node", "/x/node_modules/vitest/vitest.mjs", "run")
         jest = ("node", "/x/node_modules/jest/bin/jest.js")
         q = Queue(self, cap=1)
@@ -994,34 +1054,160 @@ class CheckQueue(unittest.TestCase):
         q.tick(*runners)
         self.assertEqual(q.sent, [])
         self.assertEqual(sorted(q.governor.running), [211, 221])
-        q.tick(*runners, q.check(3))
-        self.assertEqual(q.stopped(), {231})  # a type check waits behind the test runs
+        q.tick(*runners, seconds=2)
+        q.tick(*runners, q.check(3), seconds=2)
+        self.assertEqual(q.sent, [])  # both runs are busy, and the cap of one is still free
+        q.tick(*runners, q.check(3, 1000), q.check(4))
+        self.assertEqual(q.stopped(), {241})  # a second type check waits for the first
+        for _ in range(2):
+            q.tick()
+        self.assertEqual((q.governor.running, q.governor.tests), ({}, set()))
 
-    def test_a_check_arriving_with_a_test_run_waits_for_the_cpu_gate(self):
-        q = Queue(self, cap=4, cores=1)
-        q.tick(q.vitest(1), q.check(2))
-        for i in range(1, 6):  # the run at 2 cores from here on
-            q.tick(q.vitest(1, cpu=int(i * 1e9)), q.check(2, 1000))
+    def test_ten_idle_test_runs_and_a_lint_storm_never_run_more_than_the_cap(self):
+        # Dec 23, 2026's ten Vitest runs with Nov 27's load: five agents, eight lints each.
+        q = Queue(self, cap=4, cores=10)
+        runs = [q.vitest(n) for n in range(1, 11)]
+        q.tick(*runs, seconds=2)
+        born, ran, most = q.wall, dict.fromkeys(range(11, 51), 0), 0  # check -> ticks it ran
+        for _ in range(400):
+            q.tick(*runs, *[q.check(n, born, cpu=int(ticks * 1e9)) for n, ticks in ran.items()])
+            going = {n for n in ran if 201 + 10 * n not in q.stopped()}
+            most = max(most, len(going))
+            ran = {n: ticks + (n in going) for n, ticks in ran.items() if ticks < 20}
+        self.assertEqual((most, ran), (4, {}))
+
+    def test_test_runs_at_max_cores_hold_a_check_with_the_cap_free(self):
+        q = Queue(self, cap=4, cores=10)
+        for i in range(6):
+            q.tick(*[q.vitest(n, cpu=int(i * .5 * 2e9)) for n in range(1, 6)])  # 2 cores each
+        q.tick(*[q.vitest(n, cpu=int(6 * .5 * 2e9)) for n in range(1, 6)], q.check(6))
+        self.assertEqual(q.stopped(), {261})
+
+    def test_a_check_a_node_test_run_started_is_never_held_but_counts(self):
+        q = Queue(self, cap=1)
+        q.tick(q.check(1), seconds=2)
+        suite = self.node_test(q, 2)
+        q.tick(q.check(1, 1000), suite, q.check(3))
+        self.assertEqual(q.stopped(), {231})
+        q.tick(suite, q.check(3, 1000), seconds=5)
+        q.tick(suite, q.check(3, 1000))
+        self.assertEqual(q.stopped(), {231})  # the suite's tsc holds the one slot
+
+    def test_a_check_waits_while_agents_use_too_much_memory(self):
+        q = Queue(self, cap=4)
+        q.tick(gb=20)
+        q.tick(q.check(1), gb=20, seconds=2)
+        self.assertEqual(q.sent, [])  # exactly 8 GB left is enough
+        q.tick(q.check(1, 1000), q.check(2), gb=20.1, seconds=2)
         self.assertEqual(q.stopped(), {221})
+        q.tick(q.check(1, 1000), q.check(2, 1000), gb=21, seconds=2)
+        self.assertEqual(q.stopped(), {221})
+        q.tick(q.check(1, 1000), q.check(2, 1000), gb=19)
+        self.assertEqual(q.stopped(), set())
+
+    def test_memory_holds_a_check_when_nothing_else_runs(self):
+        q = Queue(self)
+        q.tick(q.check(1), gb=21)
+        self.assertEqual(q.stopped(), {211})
+
+    def test_after_15_minutes_memory_holds_no_check_that_has_a_slot(self):
+        q = Queue(self, cap=4)
+        checks = [q.check(n, 1000) for n in range(1, 7)]
+        for _ in range(guard.HOLD_SECONDS // 5):
+            q.tick(*checks, gb=27, seconds=5)
+        self.assertEqual((len(q.stopped()), q.killed()), (6, set()))
+        q.tick(*checks, gb=27)
+        self.assertEqual(q.killed(), {251, 261})  # four slots, taken oldest first
+        self.assertEqual(q.stopped(), set())
+
+    def test_the_15_minutes_never_restart_when_the_reason_changes(self):
+        # Each pair of reasons, swapped once 5 s before the limit, or every minute.
+        def apply(q, reason):
+            q.config = dataclasses.replace(q.config, maxChecks=1 if reason == "slots" else 4,
+                                           maxCores=0 if reason == "cores" else 100)
+            q.governor.last_admit = q.now if reason == "spacing" else None
+            return 27 if reason == "memory" else 0
+
+        for first, second in itertools.permutations(("slots", "cores", "memory", "spacing"), 2):
+            for swapped in (lambda t: t >= 895, lambda t: t // 60 % 2):
+                with self.subTest(first=first, second=second):
+                    q = Queue(self)
+                    q.tick(q.check(1))
+                    since = q.now
+                    while q.now - since <= guard.HOLD_SECONDS:
+                        self.assertEqual(q.stopped(), {221} if q.now > since else set())
+                        gb = apply(q, second if swapped(q.now - since) else first)
+                        q.tick(q.check(1, 1000, cpu=int(q.now * 1e9)), q.check(2, 1000.5), gb=gb, seconds=5)
+                    self.assertEqual((q.stopped(), q.killed()),
+                                     (set(), {221} if second in ("slots", "cores") else set()))
+
+    def test_memory_never_holds_a_check_a_test_run_started(self):
+        q = Queue(self)
+        q.tick(self.node_test(q, 2), q.vitest(3) + [proc(232, 231, argv=TSC, start=1000.0)], gb=27)
+        self.assertEqual(q.sent, [])
+
+    def test_the_queue_reads_the_total_the_memory_budget_counts(self):
+        # A service's idle allowance is left out, and Linux, which keeps no budget, reads 0.
+        big = lambda gb: [proc(300, 100, argv=("/bin/zsh", "-lc", "build"), footprint=int(gb * GB)),
+                          proc(400, 100, argv=("/x/mcp-server",), footprint=GB)]
+        for gb, kill_rules, stopped in ((20, True, set()), (20.5, True, {211}), (20.5, False, set())):
+            with self.subTest(gb=gb, kill_rules=kill_rules), mock.patch.multiple(
+                    guard, KILL_RULES=kill_rules, notify=lambda *args: None, record=lambda line: None,
+                    kill=lambda *args, **kwargs: ([], [])):
+                q = Queue(self)
+                guard.tick(q.owners, lambda: snapshot(AGENT, *big(gb), *q.check(1)), governor=q.governor,
+                           now=lambda: 0.0, wall=lambda: 1000.0)
+                self.assertEqual(q.stopped(), stopped)
+
+    def test_test_runs_starting_every_second_never_postpone_a_held_check(self):
+        for name, start in (("vitest", lambda q, n: q.vitest(n, q.wall)),
+                            ("node --test's tsc", lambda q, n: self.node_test(q, n))):
+            with self.subTest(name):
+                q = Queue(self, cap=4)
+                q.tick(q.check(1), q.check(2))
+                self.assertEqual(q.stopped(), {221})
+                for n in range(3, 10):
+                    q.tick(q.check(2, 1000), start(q, n), seconds=1)
+                self.assertEqual(q.stopped(), set())
+
+    def test_a_held_check_whose_shell_is_gone_does_not_postpone_the_others(self):
+        q = Queue(self, cap=4)
+        q.tick(q.check(1), q.check(2), q.check(3), seconds=1.5)
+        q.tick(q.check(1, 1000), q.check(2, 1000, shell=False), q.check(3, 1000))
+        self.assertEqual(q.stopped(), {231})
+        q.tick(q.check(1, 1000), q.check(2, 1000, shell=False), q.check(3, 1000))
+        self.assertEqual(q.stopped(), set())  # 2 seconds after check 1, the last admission
+
+    def node_test(self, q, n):
+        """Test run n: a shell, `node --test`, and the tsc its test starts now."""
+        tsc = proc(202 + 10 * n, 201 + 10 * n, argv=TSC, start=q.wall)
+        return [proc(200 + 10 * n, 100, argv=("/bin/zsh", "-lc", "npm test")),
+                proc(201 + 10 * n, 200 + 10 * n, argv=("node", "--test")), tsc._replace(in_test=True)]
+
+    def test_a_check_vitest_started_is_part_of_its_run(self):
+        q = Queue(self, cap=1)
+        q.tick(q.check(1), seconds=2)
+        q.tick(q.check(1, 1000), q.vitest(2) + [proc(222, 221, argv=TSC, start=q.wall)])
+        self.assertEqual(q.sent, [])
+        self.assertEqual(sorted(q.governor.running), [211, 221])
+
+    def test_a_test_run_starting_with_a_check_does_not_delay_it(self):
+        q = Queue(self, cap=4, cores=1)
+        q.tick(seconds=3)
+        q.tick(q.vitest(1, q.wall), q.check(2))
+        self.assertEqual(q.sent, [])
 
     def test_a_held_check_stays_held_when_a_test_run_starts_as_a_slot_frees(self):
         # Cap 1: check 1 runs, check 2 waits. Check 1 exits in the scan a vitest run starts:
-        # the run takes the slot, so check 2 keeps waiting.
+        # check 2 waits for the CPU gate's spacing, then takes the slot.
         q = Queue(self, cap=1)
         q.tick(q.check(1), q.check(2))
         q.tick(q.check(2, 1000))
         q.tick(q.check(2, 1000), q.vitest(5, q.wall))
         self.assertEqual(q.stopped(), {221})
-        self.assertEqual(q.governor._busy(q.now - .5), 1)
-
-    def test_a_check_that_started_just_before_a_test_run_waits_for_it(self):
-        # A tsc and a vitest run first seen in one scan, the tsc started first: the run is
-        # counted first, so the tsc waits for the CPU gate's spacing.
-        q = Queue(self, cap=4, cores=1)
-        q.tick()
-        born = q.wall
-        q.tick(q.vitest(5, born - .1), q.check(2, born - .2))
-        self.assertEqual(q.stopped(), {221})
+        for _ in range(4):
+            q.tick(q.check(2, 1000), q.vitest(5, 1000.0))
+        self.assertEqual(q.stopped(), set())
 
     def test_checker_names_the_check(self):
         self.assertEqual(guard.checker(["node", "/x/node_modules/vitest/vitest.mjs", "run"]), "vitest")
@@ -1413,14 +1599,16 @@ class CheckQueue(unittest.TestCase):
         self.assertFalse(q.governor._idle(211, q.now - .5))
 
     def test_the_fifteen_minute_kill_counts_only_busy_checks(self):
-        # Cap 2, checks 1 and 2 idle, 3 and 4 held 15 min: 3 resumes and the spacing keeps 4
-        # waiting, but with one busy check under the cap, 4 isn't killed.
+        # Cap 2, checks 1 and 2 idle, 3 and 4 held 15 min: neither idle one fills a slot, so
+        # both held ones run.
         q = Queue(self, cap=2)
-        q.tick(q.check(1), q.check(2))
+        q.tick(q.check(1), seconds=2)
+        q.tick(q.check(1, 1000), q.check(2))
         q.tick(q.check(1, 1000), q.check(2, 1000), q.check(3), q.check(4))
+        self.assertEqual(q.stopped(), {231, 241})
         q.now += guard.HOLD_SECONDS
         q.tick(q.check(1, 1000), q.check(2, 1000), q.check(3, 1000), q.check(4, 1000))
-        self.assertEqual(q.killed(), set())
+        self.assertEqual((q.stopped(), q.killed()), (set(), set()))
 
     def test_an_idle_blocker_lets_a_held_unit_resume_instead_of_dying(self):
         q = Queue(self, cap=1)
@@ -1439,7 +1627,7 @@ class CheckQueue(unittest.TestCase):
         with mock.patch.multiple(guard, notify=lambda *args: None, record=lambda line: None,
                                  kill=lambda owners, head, scan, log: log([]) or killed.append(head) or ([], [])):
             guard.tick(q.owners, scan, governor=q.governor, now=lambda: 0.0, wall=lambda: 1000.0)
-        self.assertEqual(q.stopped(), {221})
+        self.assertEqual(q.stopped(), {211, 221})  # 30 GB holds both new checks
         self.assertEqual(killed, [220])
 
     def test_a_resolved_json_change_applies_without_a_restart(self):
@@ -1513,14 +1701,14 @@ class ProcScan(unittest.TestCase):
         tree, ticks = self.tree, guard.CLOCK_TICKS
         shell = tree.add(200, 100, ["/bin/bash", "-c", "tsc"])
         tsc = tree.add(201, 200, ["node", "/x/tsc"], start=650, cpu=(150, 50), reaped=(30, 20), pgid=200,
-                       pages=10, env=(b"HOME=/x", b"CLAUDECODE=1", b"CODEX_TOOL_CALL_ID=call_1"))
+                       pages=10, env=(b"HOME=/x", b"CLAUDECODE=1", b"CODEX_TOOL_CALL_ID=call_1", b"NODE_TEST_CONTEXT=child-v8"))
         got = tree.scan()[201]
         self.assertEqual((got.pid, got.ppid, got.pgid, got.ident, got.parent_ident),
                          (201, 200, 200, tsc, shell))
         self.assertEqual((got.cpu, got.reaped), (200 * 10 ** 9 // ticks, 50 * 10 ** 9 // ticks))
         self.assertEqual(got.start, BOOT + 650 / ticks)
         self.assertEqual(got.footprint, 10 * guard.PAGE_SIZE)
-        self.assertEqual((got.argv, got.marked, got.tool_call), (["node", "/x/tsc"], True, "call_1"))
+        self.assertEqual((got.argv, got.marked, got.tool_call, got.in_test), (["node", "/x/tsc"], True, "call_1", True))
         self.assertEqual(tree.identity(201), tsc)
         self.assertIsNone(tree.identity(999))
 

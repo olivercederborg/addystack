@@ -37,10 +37,10 @@ and total budgets and the CPU rule above, run on macOS only (KILL_RULES): there 
 such as the slice T3 Code runs agents in, bounds memory, and no rule kills a spinning
 leftover. Nothing notifies; the log and agent-memory-guard-notice.py carry every kill.
 
-It also queues heavy checks (tsc, tsgo, tsgolint, oxlint, eslint, jest, vitest not
-watching): at most checkQueue.maxChecks busy ones run at once across every agent's
-commands, and a new one waits while running checks use checkQueue.maxCores cores or more
-(Governor).
+It also queues type checks and lints (tsc, tsgo, tsgolint, oxlint, eslint): at most
+checkQueue.maxChecks busy ones run at once across every agent's commands, and a new one
+waits while running checks and test runs (jest, vitest not watching) use
+checkQueue.maxCores cores or more (Governor).
 Added after Nov 27, 2026: five agents' type checks and lint runs, turbo's eight lint tasks
 each, used all 18 cores and throttled the Mac. A waiting check is SIGSTOPped within a tick
 of its start, never mid-run, saved to ~/.local/state/addystack/check-queue.json first, and
@@ -50,9 +50,15 @@ does for every kill here. The next guard start, a SIGTERM,
 `"checkQueue": {"enabled": false}`, or any governor error resumes every waiting check. A
 running check idle for 30 seconds (under 0.1 cores) stops counting toward maxChecks, so a
 watcher can't hold a slot; one that wakes counts again without being stopped, so the count
-can pass maxChecks for a while. Test runs (vitest, jest) count toward maxChecks and the CPU
-gate but are never held, since a stop past a test's timeout fails it, so they can pass the
-cap, and type checks and lints wait behind them.
+can pass maxChecks for a while. Test runs count toward the CPU gate only, and are never
+held, since a stop past a test's timeout fails it. Nor is a check a test run started: under
+vitest or jest it's part of that run, and under `node --test` it counts toward maxChecks
+like any other. Until Dec 23, 2026 test runs counted toward maxChecks too, so ten idle
+Vitest runs held one-second type checks for minutes on a Mac 63% idle.
+
+On macOS a new check also waits while agent commands together use more than the total budget
+less CHECK_FOOTPRINT, since a killed command costs more than a wait. A check that has waited
+15 minutes is decided once: it runs if a slot is free, whatever the memory, and dies if not.
 
 Known limits:
 - A checker started outside an agent's commands, in the user's own terminal, isn't
@@ -62,7 +68,14 @@ Known limits:
 - A checker is the binary, or the first argument an interpreter gets that isn't an
   option, so one after an option's own argument, as in `node --require x.cjs tsc`, isn't
   queued. A watcher is told only by its first argument or a watch flag, so `vitest
-  --config v.ts watch` counts as a check and holds a slot until it idles for 30 seconds.
+  --config v.ts watch` counts as a test run.
+- A check admitted under the memory limit isn't counted until it grows, so big ones
+  admitted seconds apart, or a test run growing beside one, can still pass the total budget.
+- A command whose binary or script is named vitest or jest is taken for a test run, so
+  checks it starts are held by nothing and count only toward the cores.
+- A check started by a watching test runner, by one other than vitest, jest, or
+  `node --test`, or by a test that clears NODE_TEST_CONTEXT or runs with
+  `--test-isolation=none`, can be held, which can time out its test.
 - A worker launchd reaps, never one of its command's processes, such as one whose parent
   exited in the same half second, leaves the CPU it had counted as a debt no process
   repays (cpu_gained), which hides that ancestor's later reaped CPU, so a busy check can
@@ -141,9 +154,10 @@ KILL_RULES = sys.platform == "darwin"
 # the parent's ident, so a parent link survives pid reuse.
 # cpu is the process's own user plus system time and reaped its reaped children's, in
 # nanoseconds, or None when the read failed; start is when it started, in seconds since
-# the epoch. tool_call is the CODEX_TOOL_CALL_ID Codex gives each command, or None.
+# the epoch. tool_call is the CODEX_TOOL_CALL_ID Codex gives each command, or None, and
+# in_test is whether a `node --test` run started it.
 Proc = namedtuple("Proc", "pid ppid pgid ident version parent_ident footprint argv marked "
-                  "cpu start reaped tool_call", defaults=(0, 0, 0, None))
+                  "cpu start reaped tool_call in_test", defaults=(0, 0, 0, None, False))
 
 
 class BsdInfo(ctypes.Structure):  # struct proc_bsdinfo, <sys/proc_info.h>
@@ -212,14 +226,16 @@ if sys.platform == "darwin":
 AGENT_ENV = (b"CLAUDECODE=", b"CODEX_INTERNAL_ORIGINATOR_OVERRIDE=", b"CODEX_THREAD_ID=")
 # Codex 0.172 sets it to the exec call's id, which its PostToolUse hook gets as tool_use_id.
 TOOL_CALL_ENV = b"CODEX_TOOL_CALL_ID="
+# `node --test` gives it to each test file's process, and what that starts inherits it.
+NODE_TEST_ENV = b"NODE_TEST_CONTEXT="
 command_lines = {}
 
 
 def parse_procargs(raw):
     """KERN_PROCARGS2 is argc, the exec path, NUL padding, argv, then the environment.
     Returns argv, whether the environment marks the process as agent work, or None when
-    the environment is hidden or empty, as macOS hides Apple binaries', and its
-    CODEX_TOOL_CALL_ID or None."""
+    the environment is hidden or empty, as macOS hides Apple binaries', its
+    CODEX_TOOL_CALL_ID or None, and whether a `node --test` run started it."""
     argc = struct.unpack("i", raw[:4])[0]
     body = raw[4:]
     start = body.find(b"\0")
@@ -233,21 +249,22 @@ def parse_procargs(raw):
 
 def env_marks(env):
     """Whether environment variables env (bytes, NAME=value) mark agent work, or None
-    when there are none, and its CODEX_TOOL_CALL_ID or None."""
+    when there are none, its CODEX_TOOL_CALL_ID or None, and whether it has NODE_TEST_ENV."""
     tool_call = next((var[len(TOOL_CALL_ENV):].decode(errors="replace") for var in env
                       if var.startswith(TOOL_CALL_ENV)), None)
-    return any(var.startswith(AGENT_ENV) for var in env) if env else None, tool_call
+    return (any(var.startswith(AGENT_ENV) for var in env) if env else None, tool_call,
+            any(var.startswith(NODE_TEST_ENV) for var in env))
 
 
 def command_line(pid, ident, version):
-    """The process's argv, agent mark, and Codex tool call, read once per exec. The kernel hides argv from
+    """The process's argv and env_marks, read once per exec. The kernel hides argv from
     other users and the environment of Apple's own binaries (sleep, zsh), so either can
     come back empty; a failed read is retried next tick."""
     key = (ident, version)
     if key not in command_lines:
         raw = sysctl([CTL_KERN, KERN_PROCARGS2, pid], args_buffer)
         if not raw:
-            return [], False, None
+            return [], False, None, False
         command_lines[key] = parse_procargs(raw)
     return command_lines[key]
 
@@ -269,10 +286,10 @@ def libproc_processes():
             cpu = int((usage.user_time + usage.system_time) * NS_PER_TICK)
             reaped = int((usage.child_user_time + usage.child_system_time) * NS_PER_TICK)
         ident, version = info.ids.ident, info.ids.version
-        argv, marked, tool_call = command_line(pid, ident, version)
+        argv, marked, *marks = command_line(pid, ident, version)
         result[pid] = Proc(pid, info.bsd.ppid, info.bsd.pgid, ident, version,
                            info.ids.parent_ident, footprint, argv, marked, cpu,
-                           info.bsd.start_sec + info.bsd.start_usec / 1e6, reaped, tool_call)
+                           info.bsd.start_sec + info.bsd.start_usec / 1e6, reaped, *marks)
     live = {(p.ident, p.version) for p in result.values()}
     for key in [key for key in command_lines if key not in live]:
         del command_lines[key]
@@ -350,12 +367,12 @@ def proc_processes(root="/proc", wall=time.time):
                 env = []
             command_lines[key] = (argv, *env_marks(env))
         live.add(key)
-        _, marked, tool_call = command_lines[key]
+        _, marked, *marks = command_lines[key]
         # The parent's ident comes from this scan, so a parent that started after the
         # child is another process with its exited parent's pid.
         result[pid] = Proc(pid, ppid, pgid, ident, version, ppid, pages * PAGE_SIZE, argv, marked,
                            cpu * 10 ** 9 // CLOCK_TICKS, boot + start / CLOCK_TICKS,
-                           reaped * 10 ** 9 // CLOCK_TICKS, tool_call)
+                           reaped * 10 ** 9 // CLOCK_TICKS, *marks)
     for pid, proc in result.items():
         parent = result.get(proc.ppid)
         started = parent is not None and parent.ident >> PID_BITS <= proc.ident >> PID_BITS
@@ -520,28 +537,34 @@ def counted(head, members, services):
             max(0, footprint(members) - SERVICE_IDLE_FOOTPRINT))
 
 
-def runaway(commands, services=frozenset()):
+def usage(commands, services):
+    """{head: what counted() says that command adds to the total}."""
+    return {head: counted(head, members, services) for head, members in commands.items()}
+
+
+def runaway(commands, services=frozenset(), used=None):
     """Return (head, reason) for the command to kill, or None. A service gets the
     per-command budgets, and only its use past the idle allowance counts toward the
     total: on Nov 8, 2026 one Codex server's 54 sessions kept 19 GB of idle MCP servers,
-    and the total killed real work all evening."""
+    and the total killed real work all evening. `used` is usage()'s answer, when the caller
+    has it."""
     for head, members in commands.items():
         if len(members) > MAX_PROCESSES:
             return head, f"{len(members)} processes, over the per-command {MAX_PROCESSES}"
         if footprint(members) > MAX_FOOTPRINT:
             return head, (f"{footprint(members) / GB:.1f} GB, over the per-command "
                           f"{MAX_FOOTPRINT / GB:g} GB")
-    usage = {head: counted(head, members, services) for head, members in commands.items()}
-    if not usage:
+    used = usage(commands, services) if used is None else used
+    if not used:
         return None
-    total_processes = sum(processes for processes, _ in usage.values())
-    total_footprint = sum(size for _, size in usage.values())
+    total_processes = sum(processes for processes, _ in used.values())
+    total_footprint = sum(size for _, size in used.values())
     if total_processes > MAX_TOTAL_PROCESSES:
-        head = max(usage, key=lambda h: usage[h][0])
+        head = max(used, key=lambda h: used[h][0])
         return head, (f"agent commands at {total_processes} processes, over the total "
                       f"{MAX_TOTAL_PROCESSES}; this is the biggest")
     if total_footprint > MAX_TOTAL_FOOTPRINT:
-        head = max(usage, key=lambda h: usage[h][1])
+        head = max(used, key=lambda h: used[h][1])
         return head, (f"agent commands at {total_footprint / GB:.1f} GB, over the total "
                       f"{MAX_TOTAL_FOOTPRINT / GB:g} GB; this is the biggest")
     return None
@@ -769,9 +792,9 @@ def notify(title, subtitle, text):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-# The check queue: at most checkQueue.maxChecks busy heavy checks run across every agent's
-# commands, and a new one other than a test run waits, stopped, until a slot frees and
-# running checks use under checkQueue.maxCores. A unit is the topmost heavy process with
+# The check queue: at most checkQueue.maxChecks busy type checks and lints run across every
+# agent's commands, and a new one waits, stopped, until a slot frees and running checks and
+# test runs use under checkQueue.maxCores. A unit is the topmost heavy process with
 # its descendants, so turbo's eight lint tasks are eight units while oxlint's own tsgolint
 # child shares oxlint's slot: a child waiting on a slot its parent holds would deadlock.
 HOLD_SECONDS = 15 * 60  # a unit still held this long, with the queue still full, dies
@@ -780,6 +803,9 @@ GATE_WINDOW_SECONDS = 2  # the CPU gate's window, and the least time between adm
 # into timeouts, and a unit started before the governor, or before it was re-enabled, is
 # never held either. Three seconds covers a scan delayed by a loaded Mac.
 NEW_UNIT_SECONDS = 3
+# Memory a new check may need: it waits while agent commands use more than the total budget
+# less this. The biggest measured on Dec 23, 2026, a large web app's tsc, peaked at 7.9 GB.
+CHECK_FOOTPRINT = 8 * GB
 QUEUE = os.path.join(STATE, "check-queue.json")
 # A checker's binary, or the script an interpreter runs: node_modules/.bin/tsc,
 # typescript/bin/tsc, vitest.mjs, eslint.js, a native tsgolint.
@@ -790,7 +816,7 @@ INTERPRETERS = {"node", "bun", "bunx", "deno", "npx"}
 WATCH_FLAGS = {"tsc": {"--watch", "-w"}, "tsgo": {"--watch", "-w"}, "vitest": {"--watch", "-w"},
                "jest": {"--watch", "--watchAll"}}
 UNIT_IDLE_TICKS = 2  # a running unit missing this many scans in a row has finished
-# Test runners count toward maxChecks and the CPU gate but are never held: a test's timers
+# Test runners count toward the CPU gate, not maxChecks, and are never held: a test's timers
 # count wall time, and vitest's first test starts about 200 ms in, before a 0.5 s scan
 # can be sure to see it, so a stop of more than 5 s fails a test that would pass ("Test
 # timed out in 5000ms", vitest 5.1.0; the research's node probe: a 1 s test read
@@ -893,11 +919,11 @@ def settings():
 class Governor:
     """Every check-queue decision and side effect: units, the cap, the CPU gate, tick
     order, the hold limit, signals, QUEUE, and its log lines. Each tick it drops finished
-    units, counts new test runs, resumes held ones oldest first, admits new units only when
-    none wait, then kills a unit held HOLD_SECONDS with the queue still full. A unit is
-    written to QUEUE before it's stopped, and only a unit first seen within NEW_UNIT_SECONDS
-    of its start, after the governor started or was re-enabled, is ever held. Memory and CPU
-    rules in tick() still run, and win."""
+    units, counts new test runs and the checks they started, resumes held ones oldest first,
+    admits new units only when none wait, then kills a unit held HOLD_SECONDS with the queue
+    still full. A unit is written to QUEUE before it's stopped, and only a unit first seen
+    within NEW_UNIT_SECONDS of its start, after the governor started or was re-enabled, is
+    ever held. Memory and CPU rules in tick() still run, and win."""
 
     def __init__(self, settings=settings, state=QUEUE, send=os.kill, current=identity,
                  record=record, notify=notify, wall=time.time):
@@ -908,20 +934,22 @@ class Governor:
         self.started = wall()  # units that started before this are never held
         self.enabled = True
         self.running = {}  # top -> scans missed in a row
+        self.tests = set()  # the tops in running that are test runs
         self.held = {}  # top -> {"members": {ident: Proc}, "since": now, "head", "text"}, oldest first
         # top -> (last, debt, began, [(now, total ns)], when its reading was last incomplete)
         self.cpu = {}
-        self.last_admit = None  # monotonic time a unit last started or resumed
+        self.last_admit = None  # monotonic time a unit was last admitted, at its start or from held
         self.versions = {}  # ident -> exec version of each agent process the last tick saw
         self.error = None
         self._resume_saved()
 
-    def tick(self, owners, commands, agents, now, wall):
+    def tick(self, owners, commands, agents, now, wall, footprint=0):
         """One pass over commands ({head: [Proc]}) with agents ({pid: ident}), `now` on
-        the monotonic clock and `wall` the epoch. Never raises: on an error it resumes
-        every held unit and reports the error once."""
+        the monotonic clock and `wall` the epoch. `footprint` is what the total memory
+        budget counts, in bytes, or 0 where that budget isn't kept. Never raises: on an
+        error it resumes every held unit and reports the error once."""
         try:
-            self._tick(owners, commands, agents, now, wall)
+            self._tick(owners, commands, agents, now, wall, footprint)
             self.error = None
         except Exception as error:  # the memory rules must still run this tick
             self.release(f"the check queue failed: {error!r}")
@@ -944,13 +972,14 @@ class Governor:
             print(f"{time.strftime('%H:%M:%S')} check queue release failed: {error!r}",
                   file=sys.stderr, flush=True)
 
-    def _tick(self, owners, commands, agents, now, wall):
+    def _tick(self, owners, commands, agents, now, wall, footprint):
         config = self.settings()
         if not config.enabled:
             if self.held:
                 self.release("the check queue is off")
             self.enabled = False
             self.running.clear()
+            self.tests.clear()
             self.cpu.clear()
             self.versions.clear()
             return
@@ -965,6 +994,7 @@ class Governor:
                 self.running[top] += 1
                 if self.running[top] >= UNIT_IDLE_TICKS:
                     del self.running[top]
+                    self.tests.discard(top)
                     self.cpu.pop(top, None)
         alive = {proc.ident for members in commands.values() for proc in members}
         for top in [top for top in self.held if top not in units]:
@@ -1000,34 +1030,40 @@ class Governor:
             execed = self.versions.get(top.ident, top.version) != top.version
             return (top.start >= self.started and wall - top.start <= NEW_UNIT_SECONDS) or execed
 
-        # 3. Count new test runs first: they're never held, so a check resumed or admitted
-        # in this scan must find them running.
-        for unit in [unit for unit in new if checker(tops[unit.top].argv) in TEST_RUNNERS]:
+        # 3. Count new test runs, and the checks they started, first: they're never held, so
+        # a check resumed or admitted in this scan must find them running.
+        for unit in list(new):
+            if checker(tops[unit.top].argv) in TEST_RUNNERS:
+                self.tests.add(unit.top)
+            elif not tops[unit.top].in_test:
+                continue
+            # Not an admission: runs that keep starting would postpone every held check.
             self._run(unit.top, unit.members, now, wall)
-            if fresh(tops[unit.top]):
-                self.last_admit = now  # a new run: the gate reads it before the next admission
             new.remove(unit)
-        # 4. Resume held units, oldest first, while there's room.
-        while self.held and self._room(config, now):
-            self._resume(next(iter(self.held)), units, now, wall, "a slot freed")
+        # 4. Resume held units, oldest first, while there's room. One held HOLD_SECONDS needs
+        # only a free slot: neither memory nor the spacing holds it longer.
+        crowded = footprint > MAX_TOTAL_FOOTPRINT - CHECK_FOOTPRINT
+        while self.held and self._slot(config, now):
+            top, oldest = next(iter(self.held.items()))
+            if now - oldest["since"] < HOLD_SECONDS and (crowded or self._spaced(now)):
+                break
+            self._resume(top, units, now, wall, "a slot freed")
+            self.last_admit = now
         # 5. Admit new units only when none wait; hold the rest.
         for unit in sorted(new, key=lambda unit: tops[unit.top].start):
             top = tops[unit.top]
             holdable = fresh(top) and self._attended(unit.top, commands[unit.head], agents)
             if not holdable:
                 self._run(unit.top, unit.members, now, wall)  # already running: never stopped
-            elif not self.held and self._room(config, now):
+            elif not self.held and not crowded and self._slot(config, now) and not self._spaced(now):
                 self._run(unit.top, unit.members, now, wall)
                 self.last_admit = now
             else:
                 self._hold(owners, unit, commands[unit.head], now, wall)
         self.versions = {proc.ident: proc.version for members in commands.values() for proc in members}
-        # 6. Kill a unit held too long while the queue is still full. One held only by the
-        # admission spacing gets its turn within GATE_WINDOW_SECONDS instead.
-        busy = self._busy(now)
-        full = busy >= config.maxChecks or (bool(self.running) and self._cores(now) >= config.maxCores)
+        # 6. Kill a unit held too long: step 4 found it no slot.
         for top, unit in list(self.held.items()):
-            if full and now - unit["since"] >= HOLD_SECONDS:
+            if now - unit["since"] >= HOLD_SECONDS:
                 self._kill(owners, top, unit, len(self.running))
 
     def _attended(self, top, members, agents):
@@ -1044,17 +1080,16 @@ class Governor:
             proc = parent if parent is not None and parent.pid == proc.ppid else None
         return False
 
-    def _room(self, config, now):
-        """Whether one more unit may run: busy units under the cap, and when any unit runs,
-        idle ones included, nothing admitted within the gate's window and running units
-        under maxCores over it."""
-        if self._busy(now) >= config.maxChecks:
-            return False
-        if not self.running:
-            return True
-        if self.last_admit is not None and now - self.last_admit < GATE_WINDOW_SECONDS:
-            return False
-        return self._cores(now) < config.maxCores
+    def _slot(self, config, now):
+        """Whether the queue has room for one more unit: busy units under the cap, and
+        running ones, idle ones included, under maxCores over the gate's window."""
+        return self._busy(now) < config.maxChecks and (
+            not self.running or self._cores(now) < config.maxCores)
+
+    def _spaced(self, now):
+        """Whether a unit was admitted within the gate's window, so its CPU isn't read yet."""
+        return bool(self.running) and (
+            self.last_admit is not None and now - self.last_admit < GATE_WINDOW_SECONDS)
 
     def _measure(self, units, now, wall):
         """Adds each running unit's CPU since the last tick to its marks."""
@@ -1081,8 +1116,8 @@ class Governor:
             self.cpu[top] = (last, debt, began, marks, unread)
 
     def _busy(self, now):
-        """How many running units count toward maxChecks: those not idle."""
-        return sum(1 for top in self.running if not self._idle(top, now))
+        """How many running units count toward maxChecks: those neither test runs nor idle."""
+        return sum(1 for top in self.running if top not in self.tests and not self._idle(top, now))
 
     def _idle(self, top, now):
         """Whether the unit, tracked at least IDLE_SECONDS, used under IDLE_CORES since its
@@ -1153,7 +1188,6 @@ class Governor:
         self._forget(top)  # only once it runs, so a failed write can't strand it
         # This scan's readings, not the ones saved when it was held.
         self._run(top, units[top].members if top in units else members, now, wall)
-        self.last_admit = now
         self._log("cont", unit, why=why, waited=round(now - unit["since"], 1))
 
     def _kill(self, owners, top, unit, running):
@@ -1220,11 +1254,13 @@ def tick(owners, scan=processes, abandoned=None, now=time.monotonic, wall=time.t
     procs = scan()
     commands = owners.attribute(procs)
     agents = {pid: proc.ident for pid, proc in procs.items() if is_agent(proc)}
+    used = usage(commands, owners.services) if KILL_RULES else {}
     if governor is not None:
-        governor.tick(owners, commands, agents, now(), wall())  # never raises
+        governor.tick(owners, commands, agents, now(), wall(),  # never raises
+                      sum(size for _, size in used.values()))
     if not KILL_RULES:
         return None
-    found = runaway(commands, owners.services)
+    found = runaway(commands, owners.services, used)
     if not found and abandoned is not None:
         found = abandoned.busy(commands, agents, now(), wall())
     if not found:
