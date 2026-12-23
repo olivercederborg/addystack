@@ -56,6 +56,10 @@ vitest or jest it's part of that run, and under `node --test` it counts toward m
 like any other. Until Dec 23, 2026 test runs counted toward maxChecks too, so ten idle
 Vitest runs held one-second type checks for minutes on a Mac 63% idle.
 
+On macOS a new check also waits while agent commands together use more than the total budget
+less CHECK_FOOTPRINT, since a killed command costs more than a wait. Memory alone never
+kills a waiting check: once it has waited 15 minutes, only the cap and the cores hold it.
+
 Known limits:
 - A checker started outside an agent's commands, in the user's own terminal, isn't
   queued, and its CPU doesn't count toward the gate.
@@ -65,6 +69,8 @@ Known limits:
   option, so one after an option's own argument, as in `node --require x.cjs tsc`, isn't
   queued. A watcher is told only by its first argument or a watch flag, so `vitest
   --config v.ts watch` counts as a test run.
+- A check admitted under the memory limit isn't counted until it grows, so big ones
+  admitted seconds apart, or a test run growing beside one, can still pass the total budget.
 - A check started by a test runner other than vitest, jest, or `node --test`, or by a
   watching one, can be held, which can time out its test.
 - A worker launchd reaps, never one of its command's processes, such as one whose parent
@@ -524,28 +530,34 @@ def counted(head, members, services):
             max(0, footprint(members) - SERVICE_IDLE_FOOTPRINT))
 
 
-def runaway(commands, services=frozenset()):
+def usage(commands, services):
+    """{head: what counted() says that command adds to the total}."""
+    return {head: counted(head, members, services) for head, members in commands.items()}
+
+
+def runaway(commands, services=frozenset(), used=None):
     """Return (head, reason) for the command to kill, or None. A service gets the
     per-command budgets, and only its use past the idle allowance counts toward the
     total: on Nov 8, 2026 one Codex server's 54 sessions kept 19 GB of idle MCP servers,
-    and the total killed real work all evening."""
+    and the total killed real work all evening. `used` is usage()'s answer, when the caller
+    has it."""
     for head, members in commands.items():
         if len(members) > MAX_PROCESSES:
             return head, f"{len(members)} processes, over the per-command {MAX_PROCESSES}"
         if footprint(members) > MAX_FOOTPRINT:
             return head, (f"{footprint(members) / GB:.1f} GB, over the per-command "
                           f"{MAX_FOOTPRINT / GB:g} GB")
-    usage = {head: counted(head, members, services) for head, members in commands.items()}
-    if not usage:
+    used = usage(commands, services) if used is None else used
+    if not used:
         return None
-    total_processes = sum(processes for processes, _ in usage.values())
-    total_footprint = sum(size for _, size in usage.values())
+    total_processes = sum(processes for processes, _ in used.values())
+    total_footprint = sum(size for _, size in used.values())
     if total_processes > MAX_TOTAL_PROCESSES:
-        head = max(usage, key=lambda h: usage[h][0])
+        head = max(used, key=lambda h: used[h][0])
         return head, (f"agent commands at {total_processes} processes, over the total "
                       f"{MAX_TOTAL_PROCESSES}; this is the biggest")
     if total_footprint > MAX_TOTAL_FOOTPRINT:
-        head = max(usage, key=lambda h: usage[h][1])
+        head = max(used, key=lambda h: used[h][1])
         return head, (f"agent commands at {total_footprint / GB:.1f} GB, over the total "
                       f"{MAX_TOTAL_FOOTPRINT / GB:g} GB; this is the biggest")
     return None
@@ -784,6 +796,9 @@ GATE_WINDOW_SECONDS = 2  # the CPU gate's window, and the least time between adm
 # into timeouts, and a unit started before the governor, or before it was re-enabled, is
 # never held either. Three seconds covers a scan delayed by a loaded Mac.
 NEW_UNIT_SECONDS = 3
+# Memory a new check may need: it waits while agent commands use more than the total budget
+# less this. The biggest measured on Dec 23, 2026, a large web app's tsc, peaked at 7.9 GB.
+CHECK_FOOTPRINT = 8 * GB
 QUEUE = os.path.join(STATE, "check-queue.json")
 # A checker's binary, or the script an interpreter runs: node_modules/.bin/tsc,
 # typescript/bin/tsc, vitest.mjs, eslint.js, a native tsgolint.
@@ -923,7 +938,8 @@ class Governor:
         self.enabled = True
         self.running = {}  # top -> scans missed in a row
         self.tests = set()  # the tops in running that are test runs
-        self.held = {}  # top -> {"members": {ident: Proc}, "since": now, "head", "text"}, oldest first
+        self.held = {}  # top -> {"members": {ident: Proc}, "since": now, "full": now, "head", "text"},
+        # oldest first; "full" is when the 15 minutes before a kill began
         # top -> (last, debt, began, [(now, total ns)], when its reading was last incomplete)
         self.cpu = {}
         self.last_admit = None  # monotonic time a unit last started or resumed
@@ -931,12 +947,13 @@ class Governor:
         self.error = None
         self._resume_saved()
 
-    def tick(self, owners, commands, agents, now, wall):
+    def tick(self, owners, commands, agents, now, wall, footprint=0):
         """One pass over commands ({head: [Proc]}) with agents ({pid: ident}), `now` on
-        the monotonic clock and `wall` the epoch. Never raises: on an error it resumes
-        every held unit and reports the error once."""
+        the monotonic clock and `wall` the epoch. `footprint` is what the total memory
+        budget counts, in bytes, or 0 where that budget isn't kept. Never raises: on an
+        error it resumes every held unit and reports the error once."""
         try:
-            self._tick(owners, commands, agents, now, wall)
+            self._tick(owners, commands, agents, now, wall, footprint)
             self.error = None
         except Exception as error:  # the memory rules must still run this tick
             self.release(f"the check queue failed: {error!r}")
@@ -959,7 +976,7 @@ class Governor:
             print(f"{time.strftime('%H:%M:%S')} check queue release failed: {error!r}",
                   file=sys.stderr, flush=True)
 
-    def _tick(self, owners, commands, agents, now, wall):
+    def _tick(self, owners, commands, agents, now, wall, footprint):
         config = self.settings()
         if not config.enabled:
             if self.held:
@@ -1028,16 +1045,23 @@ class Governor:
             if fresh(tops[unit.top]):
                 self.last_admit = now  # a new run: the gate reads it before the next admission
             new.remove(unit)
-        # 4. Resume held units, oldest first, while there's room.
+        # 4. Resume held units, oldest first, while there's room. One held HOLD_SECONDS runs
+        # whatever the memory, and time memory alone held them doesn't count toward a kill.
+        crowded = footprint > MAX_TOTAL_FOOTPRINT - CHECK_FOOTPRINT
         while self.held and self._room(config, now):
-            self._resume(next(iter(self.held)), units, now, wall, "a slot freed")
+            top, oldest = next(iter(self.held.items()))
+            if crowded and now - oldest["since"] < HOLD_SECONDS:
+                for unit in self.held.values():
+                    unit["full"] = now
+                break
+            self._resume(top, units, now, wall, "a slot freed")
         # 5. Admit new units only when none wait; hold the rest.
         for unit in sorted(new, key=lambda unit: tops[unit.top].start):
             top = tops[unit.top]
             holdable = fresh(top) and self._attended(unit.top, commands[unit.head], agents)
             if not holdable:
                 self._run(unit.top, unit.members, now, wall)  # already running: never stopped
-            elif not self.held and self._room(config, now):
+            elif not self.held and not crowded and self._room(config, now):
                 self._run(unit.top, unit.members, now, wall)
                 self.last_admit = now
             else:
@@ -1048,7 +1072,7 @@ class Governor:
         busy = self._busy(now)
         full = busy >= config.maxChecks or (bool(self.running) and self._cores(now) >= config.maxCores)
         for top, unit in list(self.held.items()):
-            if full and now - unit["since"] >= HOLD_SECONDS:
+            if full and now - unit["full"] >= HOLD_SECONDS:
                 self._kill(owners, top, unit, len(self.running))
 
     def _attended(self, top, members, agents):
@@ -1147,7 +1171,7 @@ class Governor:
         members = {proc.ident: proc for proc in unit.members}
         # The notice matches a Claude kill by the agent's pid, the head's parent.
         head = next((proc for proc in command if proc.ident == unit.head), None)
-        held = {"members": members, "since": now, "head": unit.head,
+        held = {"members": members, "since": now, "full": now, "head": unit.head,
                 "agent_pid": head.ppid if head is not None and head.ppid > 1 else None,
                 "text": " ".join(os.path.basename(arg) for arg in
                                  next(p for p in unit.members if p.ident == unit.top).argv[:4])[:70],
@@ -1241,11 +1265,13 @@ def tick(owners, scan=processes, abandoned=None, now=time.monotonic, wall=time.t
     procs = scan()
     commands = owners.attribute(procs)
     agents = {pid: proc.ident for pid, proc in procs.items() if is_agent(proc)}
+    used = usage(commands, owners.services) if KILL_RULES else {}
     if governor is not None:
-        governor.tick(owners, commands, agents, now(), wall())  # never raises
+        governor.tick(owners, commands, agents, now(), wall(),  # never raises
+                      sum(size for _, size in used.values()))
     if not KILL_RULES:
         return None
-    found = runaway(commands, owners.services)
+    found = runaway(commands, owners.services, used)
     if not found and abandoned is not None:
         found = abandoned.busy(commands, agents, now(), wall())
     if not found:

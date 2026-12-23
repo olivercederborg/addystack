@@ -193,7 +193,9 @@ hold a slot; one that wakes counts again without being stopped, so the count can
 cap for a while. Test runs (vitest, jest) count toward the cores, not the cap, and are
 never held, since a stop past a test's 5-second timeout fails a test that would pass. A
 type check or lint that a vitest, jest, or `node --test` run started isn't held either, for
-the same reason; under `node --test` it still counts toward the cap. Every waiting check
+the same reason; under `node --test` it still counts toward the cap. On macOS a new check also waits while
+agents' commands together use over 20 GB, the 28 GB total less the 8 GB a big check can
+need. Memory alone never kills it: after 15 minutes it runs once it has a slot. Every waiting check
 resumes when the guard starts or
 stops, on `"checkQueue": { "enabled": false }`, which applies after `addystack build`
 without a restart, and on any queue error. Stops and resumes go to the guard's log with an

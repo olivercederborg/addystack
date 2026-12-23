@@ -953,11 +953,11 @@ class Queue:
                 proc(201 + 10 * n, 200 + 10 * n, argv=("node", "/x/node_modules/vitest/vitest.mjs", "run"),
                      start=born, cpu=cpu)]
 
-    def tick(self, *checks, seconds=0.5):
+    def tick(self, *checks, seconds=0.5, gb=0):
         procs = snapshot(AGENT, *[p for check in checks for p in check])
         commands = self.owners.attribute(procs)
         agents = {pid: p.ident for pid, p in procs.items() if guard.is_agent(p)}
-        self.governor.tick(self.owners, commands, agents, self.now, self.wall)
+        self.governor.tick(self.owners, commands, agents, self.now, self.wall, int(gb * GB))
         self.now += seconds
         self.wall += seconds
 
@@ -1036,6 +1036,63 @@ class CheckQueue(unittest.TestCase):
                 q.tick(suite, q.check(3, 1000), seconds=5)
                 q.tick(suite, q.check(3, 1000))
                 self.assertEqual(q.stopped(), {231})  # the suite's tsc holds the one slot
+
+    def test_a_check_waits_while_agents_use_too_much_memory(self):
+        q = Queue(self, cap=4)
+        q.tick(gb=20)
+        q.tick(q.check(1), gb=20, seconds=2)
+        self.assertEqual(q.sent, [])  # exactly 8 GB left is enough
+        q.tick(q.check(1, 1000), q.check(2), gb=20.1, seconds=2)
+        self.assertEqual(q.stopped(), {221})
+        q.tick(q.check(1, 1000), q.check(2, 1000), gb=21, seconds=2)
+        self.assertEqual(q.stopped(), {221})
+        q.tick(q.check(1, 1000), q.check(2, 1000), gb=19)
+        self.assertEqual(q.stopped(), set())
+
+    def test_memory_holds_a_check_when_nothing_else_runs(self):
+        q = Queue(self)
+        q.tick(q.check(1), gb=21)
+        self.assertEqual(q.stopped(), {211})
+
+    def test_memory_alone_never_kills_and_a_check_runs_after_15_minutes(self):
+        q = Queue(self, cap=4)
+        for _ in range(guard.HOLD_SECONDS // 5):
+            q.tick(q.check(1, 1000), q.check(2, 1000), gb=27, seconds=5)
+        self.assertEqual((q.stopped(), q.killed()), ({211, 221}, set()))
+        q.tick(q.check(1, 1000), q.check(2, 1000), gb=27, seconds=2)
+        self.assertEqual(q.stopped(), {221})  # one at a time, as for any admission
+        q.tick(q.check(1, 1000), q.check(2, 1000), gb=27)
+        self.assertEqual((q.stopped(), q.killed()), (set(), set()))
+
+    def test_time_memory_alone_held_a_check_does_not_count_toward_a_kill(self):
+        # Held 14 min by memory; then a woken check fills the cap of one for 15 min more.
+        q = Queue(self, cap=1)
+        for _ in range(14 * 12):
+            q.tick(q.check(2, 1000), gb=27, seconds=5)
+        busy = lambda cpu: [q.check(1, 900, cpu=cpu * BUSY), q.check(2, 1000)]
+        for i in range(guard.HOLD_SECONDS // 5):
+            q.tick(*busy(i), gb=27, seconds=5)
+        self.assertEqual((q.stopped(), q.killed()), ({221}, set()))
+        q.tick(*busy(guard.HOLD_SECONDS // 5), gb=27)
+        self.assertEqual(q.killed(), {221})
+
+    def test_memory_never_holds_a_check_a_test_run_started(self):
+        q = Queue(self)
+        suite = [proc(220, 100, argv=("/bin/zsh", "-lc", "npm test")), proc(221, 220, argv=("node", "--test")),
+                 proc(222, 221, argv=TSC, start=1000.0)]
+        q.tick(suite, q.vitest(3) + [proc(232, 231, argv=TSC, start=1000.0)], gb=27)
+        self.assertEqual(q.sent, [])
+
+    def test_the_queue_reads_the_total_the_memory_budget_counts(self):
+        # A service's idle allowance is left out, and Linux, which keeps no budget, reads 0.
+        big = lambda gb: [proc(300, 100, argv=("/bin/zsh", "-lc", "build"), footprint=int(gb * GB)),
+                          proc(400, 100, argv=("/x/mcp-server",), footprint=GB)]
+        for gb, kill_rules, stopped in ((20, True, set()), (20.5, True, {211}), (20.5, False, set())):
+            with self.subTest(gb=gb, kill_rules=kill_rules), mock.patch.object(guard, "KILL_RULES", kill_rules):
+                q = Queue(self)
+                guard.tick(q.owners, lambda: snapshot(AGENT, *big(gb), *q.check(1)), governor=q.governor,
+                           now=lambda: 0.0, wall=lambda: 1000.0)
+                self.assertEqual(q.stopped(), stopped)
 
     def test_a_check_vitest_started_is_part_of_its_run(self):
         q = Queue(self, cap=1)
@@ -1488,7 +1545,7 @@ class CheckQueue(unittest.TestCase):
         with mock.patch.multiple(guard, notify=lambda *args: None, record=lambda line: None,
                                  kill=lambda owners, head, scan, log: log([]) or killed.append(head) or ([], [])):
             guard.tick(q.owners, scan, governor=q.governor, now=lambda: 0.0, wall=lambda: 1000.0)
-        self.assertEqual(q.stopped(), {221})
+        self.assertEqual(q.stopped(), {211, 221})  # 30 GB holds both new checks
         self.assertEqual(killed, [220])
 
     def test_a_resolved_json_change_applies_without_a_restart(self):
