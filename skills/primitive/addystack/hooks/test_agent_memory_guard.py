@@ -526,7 +526,7 @@ class CommandLine(unittest.TestCase):
         return len(argv).to_bytes(4, "little") + body
 
     def test_empty_argument_does_not_shift_the_environment(self):
-        args, marked, tool_call = guard.parse_procargs(
+        args, marked, tool_call, _ = guard.parse_procargs(
             self.procargs(b"python3", b"worker.py", b"", env=[b"CLAUDECODE=1", b"HOME=/x"]))
         self.assertEqual(args, ["python3", "worker.py", ""])
         self.assertTrue(marked)
@@ -534,7 +534,12 @@ class CommandLine(unittest.TestCase):
 
     def test_codex_tool_call_id_is_read(self):
         env = [b"CODEX_THREAD_ID=t1", b"CODEX_TOOL_CALL_ID=call_abc123", b"HOME=/x"]
-        self.assertEqual(guard.parse_procargs(self.procargs(b"node", b"tsc", env=env))[1:], (True, "call_abc123"))
+        self.assertEqual(guard.parse_procargs(self.procargs(b"node", b"tsc", env=env))[1:], (True, "call_abc123", False))
+
+    def test_a_node_test_run_marks_what_it_starts(self):
+        env = [b"NODE_TEST_CONTEXT=child-v8", b"HOME=/x"]
+        self.assertIs(guard.parse_procargs(self.procargs(b"tsc", env=env))[3], True)
+        self.assertIs(guard.parse_procargs(self.procargs(b"node", b"NODE_TEST_CONTEXT=child-v8", env=env[1:]))[3], False)
 
     def test_unmarked_environment(self):
         self.assertIs(guard.parse_procargs(self.procargs(b"node", env=[b"HOME=/x"]))[1], False)
@@ -1024,18 +1029,14 @@ class CheckQueue(unittest.TestCase):
         self.assertEqual(q.stopped(), {261})
 
     def test_a_check_a_node_test_run_started_is_never_held_but_counts(self):
-        # npm test: shell, `node --test`, its process for one test file, and that test's tsc.
-        for argv in (["node", "--test", "--test-timeout=10000"], ["/x/bin/node", "--import", "tsx", "--test"]):
-            with self.subTest(argv=argv):
-                q = Queue(self, cap=1)
-                q.tick(q.check(1), seconds=2)
-                suite = [proc(220, 100, argv=("/bin/zsh", "-lc", "npm test")), proc(221, 220, argv=argv),
-                         proc(222, 221, argv=("node", "/x/a.test.ts")), proc(223, 222, argv=TSC, start=q.wall)]
-                q.tick(q.check(1, 1000), suite, q.check(3))
-                self.assertEqual(q.stopped(), {231})
-                q.tick(suite, q.check(3, 1000), seconds=5)
-                q.tick(suite, q.check(3, 1000))
-                self.assertEqual(q.stopped(), {231})  # the suite's tsc holds the one slot
+        q = Queue(self, cap=1)
+        q.tick(q.check(1), seconds=2)
+        suite = self.node_test(q, 2)
+        q.tick(q.check(1, 1000), suite, q.check(3))
+        self.assertEqual(q.stopped(), {231})
+        q.tick(suite, q.check(3, 1000), seconds=5)
+        q.tick(suite, q.check(3, 1000))
+        self.assertEqual(q.stopped(), {231})  # the suite's tsc holds the one slot
 
     def test_a_check_waits_while_agents_use_too_much_memory(self):
         q = Queue(self, cap=4)
@@ -1087,9 +1088,7 @@ class CheckQueue(unittest.TestCase):
 
     def test_memory_never_holds_a_check_a_test_run_started(self):
         q = Queue(self)
-        suite = [proc(220, 100, argv=("/bin/zsh", "-lc", "npm test")), proc(221, 220, argv=("node", "--test")),
-                 proc(222, 221, argv=TSC, start=1000.0)]
-        q.tick(suite, q.vitest(3) + [proc(232, 231, argv=TSC, start=1000.0)], gb=27)
+        q.tick(self.node_test(q, 2), q.vitest(3) + [proc(232, 231, argv=TSC, start=1000.0)], gb=27)
         self.assertEqual(q.sent, [])
 
     def test_the_queue_reads_the_total_the_memory_budget_counts(self):
@@ -1122,26 +1121,11 @@ class CheckQueue(unittest.TestCase):
         q.tick(q.check(1, 1000), q.check(2, 1000, shell=False), q.check(3, 1000))
         self.assertEqual(q.stopped(), set())  # 2 seconds after check 1, the last admission
 
-    def node_test(self, q, n, argv=("node", "--test")):
-        """Test run n: a shell, argv, and the tsc it starts now."""
+    def node_test(self, q, n):
+        """Test run n: a shell, `node --test`, and the tsc its test starts now."""
+        tsc = proc(202 + 10 * n, 201 + 10 * n, argv=TSC, start=q.wall)
         return [proc(200 + 10 * n, 100, argv=("/bin/zsh", "-lc", "npm test")),
-                proc(201 + 10 * n, 200 + 10 * n, argv=argv),
-                proc(202 + 10 * n, 201 + 10 * n, argv=TSC, start=q.wall)]
-
-    def test_only_nodes_own_test_option_exempts_the_checks_under_it(self):
-        node = "/x/bin/node"
-        for exempt, argv in (
-                (True, [node, "--test"]), (True, [node, "--test-timeout=9", "--test", "a.test.js"]),
-                (True, [node, "--import", "tsx", "--test"]), (True, [node, "-r", "./setup.cjs", "--test"]),
-                (False, [node, "build.js", "--test"]), (False, [node, "--enable-source-maps", "build.js", "--test"]),
-                (False, [node, "--import", "tsx", "build.ts", "--test"]), (False, [node, "--", "build.js", "--test"]),
-                (False, [node, "-", "--test"]), (False, [node, "-e", "run()", "--test"]),
-                (False, [node, "--import", "--test", "build.js"]), (False, ["bun", "--test"])):
-            with self.subTest(argv=argv):
-                q = Queue(self, cap=1)
-                q.tick(q.check(1), seconds=3)
-                q.tick(q.check(1, 1000), self.node_test(q, 2, argv))
-                self.assertEqual(q.stopped(), set() if exempt else {222})
+                proc(201 + 10 * n, 200 + 10 * n, argv=("node", "--test")), tsc._replace(in_test=True)]
 
     def test_a_check_vitest_started_is_part_of_its_run(self):
         q = Queue(self, cap=1)
@@ -1660,14 +1644,14 @@ class ProcScan(unittest.TestCase):
         tree, ticks = self.tree, guard.CLOCK_TICKS
         shell = tree.add(200, 100, ["/bin/bash", "-c", "tsc"])
         tsc = tree.add(201, 200, ["node", "/x/tsc"], start=650, cpu=(150, 50), reaped=(30, 20), pgid=200,
-                       pages=10, env=(b"HOME=/x", b"CLAUDECODE=1", b"CODEX_TOOL_CALL_ID=call_1"))
+                       pages=10, env=(b"HOME=/x", b"CLAUDECODE=1", b"CODEX_TOOL_CALL_ID=call_1", b"NODE_TEST_CONTEXT=child-v8"))
         got = tree.scan()[201]
         self.assertEqual((got.pid, got.ppid, got.pgid, got.ident, got.parent_ident),
                          (201, 200, 200, tsc, shell))
         self.assertEqual((got.cpu, got.reaped), (200 * 10 ** 9 // ticks, 50 * 10 ** 9 // ticks))
         self.assertEqual(got.start, BOOT + 650 / ticks)
         self.assertEqual(got.footprint, 10 * guard.PAGE_SIZE)
-        self.assertEqual((got.argv, got.marked, got.tool_call), (["node", "/x/tsc"], True, "call_1"))
+        self.assertEqual((got.argv, got.marked, got.tool_call, got.in_test), (["node", "/x/tsc"], True, "call_1", True))
         self.assertEqual(tree.identity(201), tsc)
         self.assertIsNone(tree.identity(999))
 

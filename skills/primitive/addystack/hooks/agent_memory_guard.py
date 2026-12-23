@@ -73,8 +73,9 @@ Known limits:
   admitted seconds apart, or a test run growing beside one, can still pass the total budget.
 - A command whose binary or script is named vitest or jest is taken for a test run, so
   checks it starts are held by nothing and count only toward the cores.
-- A check started by a test runner other than vitest, jest, or `node --test`, or by a
-  watching one, can be held, which can time out its test.
+- A check started by a watching test runner, by one other than vitest, jest, or
+  `node --test`, or by a test that clears NODE_TEST_CONTEXT or runs with
+  `--test-isolation=none`, can be held, which can time out its test.
 - A worker launchd reaps, never one of its command's processes, such as one whose parent
   exited in the same half second, leaves the CPU it had counted as a debt no process
   repays (cpu_gained), which hides that ancestor's later reaped CPU, so a busy check can
@@ -153,9 +154,10 @@ KILL_RULES = sys.platform == "darwin"
 # the parent's ident, so a parent link survives pid reuse.
 # cpu is the process's own user plus system time and reaped its reaped children's, in
 # nanoseconds, or None when the read failed; start is when it started, in seconds since
-# the epoch. tool_call is the CODEX_TOOL_CALL_ID Codex gives each command, or None.
+# the epoch. tool_call is the CODEX_TOOL_CALL_ID Codex gives each command, or None, and
+# in_test is whether a `node --test` run started it.
 Proc = namedtuple("Proc", "pid ppid pgid ident version parent_ident footprint argv marked "
-                  "cpu start reaped tool_call", defaults=(0, 0, 0, None))
+                  "cpu start reaped tool_call in_test", defaults=(0, 0, 0, None, False))
 
 
 class BsdInfo(ctypes.Structure):  # struct proc_bsdinfo, <sys/proc_info.h>
@@ -224,14 +226,16 @@ if sys.platform == "darwin":
 AGENT_ENV = (b"CLAUDECODE=", b"CODEX_INTERNAL_ORIGINATOR_OVERRIDE=", b"CODEX_THREAD_ID=")
 # Codex 0.172 sets it to the exec call's id, which its PostToolUse hook gets as tool_use_id.
 TOOL_CALL_ENV = b"CODEX_TOOL_CALL_ID="
+# `node --test` gives it to each test file's process, and what that starts inherits it.
+NODE_TEST_ENV = b"NODE_TEST_CONTEXT="
 command_lines = {}
 
 
 def parse_procargs(raw):
     """KERN_PROCARGS2 is argc, the exec path, NUL padding, argv, then the environment.
     Returns argv, whether the environment marks the process as agent work, or None when
-    the environment is hidden or empty, as macOS hides Apple binaries', and its
-    CODEX_TOOL_CALL_ID or None."""
+    the environment is hidden or empty, as macOS hides Apple binaries', its
+    CODEX_TOOL_CALL_ID or None, and whether a `node --test` run started it."""
     argc = struct.unpack("i", raw[:4])[0]
     body = raw[4:]
     start = body.find(b"\0")
@@ -245,21 +249,22 @@ def parse_procargs(raw):
 
 def env_marks(env):
     """Whether environment variables env (bytes, NAME=value) mark agent work, or None
-    when there are none, and its CODEX_TOOL_CALL_ID or None."""
+    when there are none, its CODEX_TOOL_CALL_ID or None, and whether it has NODE_TEST_ENV."""
     tool_call = next((var[len(TOOL_CALL_ENV):].decode(errors="replace") for var in env
                       if var.startswith(TOOL_CALL_ENV)), None)
-    return any(var.startswith(AGENT_ENV) for var in env) if env else None, tool_call
+    return (any(var.startswith(AGENT_ENV) for var in env) if env else None, tool_call,
+            any(var.startswith(NODE_TEST_ENV) for var in env))
 
 
 def command_line(pid, ident, version):
-    """The process's argv, agent mark, and Codex tool call, read once per exec. The kernel hides argv from
+    """The process's argv and env_marks, read once per exec. The kernel hides argv from
     other users and the environment of Apple's own binaries (sleep, zsh), so either can
     come back empty; a failed read is retried next tick."""
     key = (ident, version)
     if key not in command_lines:
         raw = sysctl([CTL_KERN, KERN_PROCARGS2, pid], args_buffer)
         if not raw:
-            return [], False, None
+            return [], False, None, False
         command_lines[key] = parse_procargs(raw)
     return command_lines[key]
 
@@ -281,10 +286,10 @@ def libproc_processes():
             cpu = int((usage.user_time + usage.system_time) * NS_PER_TICK)
             reaped = int((usage.child_user_time + usage.child_system_time) * NS_PER_TICK)
         ident, version = info.ids.ident, info.ids.version
-        argv, marked, tool_call = command_line(pid, ident, version)
+        argv, marked, *marks = command_line(pid, ident, version)
         result[pid] = Proc(pid, info.bsd.ppid, info.bsd.pgid, ident, version,
                            info.ids.parent_ident, footprint, argv, marked, cpu,
-                           info.bsd.start_sec + info.bsd.start_usec / 1e6, reaped, tool_call)
+                           info.bsd.start_sec + info.bsd.start_usec / 1e6, reaped, *marks)
     live = {(p.ident, p.version) for p in result.values()}
     for key in [key for key in command_lines if key not in live]:
         del command_lines[key]
@@ -362,12 +367,12 @@ def proc_processes(root="/proc", wall=time.time):
                 env = []
             command_lines[key] = (argv, *env_marks(env))
         live.add(key)
-        _, marked, tool_call = command_lines[key]
+        _, marked, *marks = command_lines[key]
         # The parent's ident comes from this scan, so a parent that started after the
         # child is another process with its exited parent's pid.
         result[pid] = Proc(pid, ppid, pgid, ident, version, ppid, pages * PAGE_SIZE, argv, marked,
                            cpu * 10 ** 9 // CLOCK_TICKS, boot + start / CLOCK_TICKS,
-                           reaped * 10 ** 9 // CLOCK_TICKS, tool_call)
+                           reaped * 10 ** 9 // CLOCK_TICKS, *marks)
     for pid, proc in result.items():
         parent = result.get(proc.ppid)
         started = parent is not None and parent.ident >> PID_BITS <= proc.ident >> PID_BITS
@@ -865,43 +870,6 @@ def _switched_on(arg, flags):
     return name in flags and not (assigned and value.lower() in ("false", "0"))
 
 
-def ancestors(proc, by_ident):
-    """The processes above proc in by_ident ({ident: Proc}), nearest first."""
-    seen = set()
-    while proc.parent_ident in by_ident and proc.parent_ident not in seen:
-        seen.add(proc.parent_ident)
-        proc = by_ident[proc.parent_ident]
-        yield proc
-
-
-# Node's options that take the next argument as their value, among those used beside --test.
-NODE_VALUE_OPTIONS = {"-r", "--require", "--import", "--loader", "--experimental-loader",
-                      "-C", "--conditions", "--env-file"}
-
-
-def is_node_test(argv):
-    """Whether argv is Node running tests: `--test` as Node's own option, before any script,
-    so `node build.js --test` isn't. `tsx --test` starts Node this way. A value of an option
-    not in NODE_VALUE_OPTIONS reads as the script, so a check under that run can be held."""
-    if not argv or os.path.basename(argv[0]) != "node":
-        return False
-    args = iter(argv[1:])
-    for arg in args:
-        if arg == "--test":
-            return True
-        if arg in NODE_VALUE_OPTIONS:
-            next(args, None)
-        elif arg in {"-", "--"} or not arg.startswith("-"):
-            return False
-    return False
-
-
-def in_node_test(top, members):
-    """Whether a `node --test` run among members started top."""
-    by_ident = {proc.ident: proc for proc in members}
-    return any(is_node_test(proc.argv) for proc in ancestors(top, by_ident))
-
-
 def heavy_units(commands):
     """{top ident: Unit} for every heavy unit in commands ({head: [Proc]})."""
     units = {}
@@ -914,8 +882,15 @@ def heavy_units(commands):
         for proc in members:
             children.setdefault(proc.parent_ident, []).append(proc)
 
+        def ancestors(proc):
+            seen = set()
+            while proc.parent_ident in by_ident and proc.parent_ident not in seen:
+                seen.add(proc.parent_ident)
+                proc = by_ident[proc.parent_ident]
+                yield proc.ident
+
         for top in (by_ident[ident] for ident in hot):
-            if any(proc.ident in hot for proc in ancestors(top, by_ident)):
+            if any(ident in hot for ident in ancestors(top)):
                 continue
             tree, stack = [], [top]
             while stack:
@@ -1060,7 +1035,7 @@ class Governor:
         for unit in list(new):
             if checker(tops[unit.top].argv) in TEST_RUNNERS:
                 self.tests.add(unit.top)
-            elif not in_node_test(tops[unit.top], commands[unit.head]):
+            elif not tops[unit.top].in_test:
                 continue
             # Not an admission: runs that keep starting would postpone every held check.
             self._run(unit.top, unit.members, now, wall)
