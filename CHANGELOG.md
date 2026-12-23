@@ -5,6 +5,12 @@ you had.
 
 ## Unreleased
 
+- **Test runs no longer fill the check queue**: Vitest and Jest runs counted toward
+  `checkQueue.maxChecks` (4), so a few idle ones held every type check and lint: on
+  Dec 23, 2026 ten of them kept one-second type checks stopped for minutes on a Mac 63% idle.
+  Now they count toward `checkQueue.maxCores` only, and type checks and lints share
+  `maxChecks` among themselves. After updating, run `addystack install`, which restarts the
+  guard.
 - **push-gate is gone, and a one-time reminder takes its place**: push-gate denied every
   push that would dismiss an approval until the user's latest message matched its grammar.
   On one user's two machines it denied 133 pushes from Nov 25 to Dec 13, 2026: 55 because

@@ -37,10 +37,10 @@ and total budgets and the CPU rule above, run on macOS only (KILL_RULES): there 
 such as the slice T3 Code runs agents in, bounds memory, and no rule kills a spinning
 leftover. Nothing notifies; the log and agent-memory-guard-notice.py carry every kill.
 
-It also queues heavy checks (tsc, tsgo, tsgolint, oxlint, eslint, jest, vitest not
-watching): at most checkQueue.maxChecks busy ones run at once across every agent's
-commands, and a new one waits while running checks use checkQueue.maxCores cores or more
-(Governor).
+It also queues type checks and lints (tsc, tsgo, tsgolint, oxlint, eslint): at most
+checkQueue.maxChecks busy ones run at once across every agent's commands, and a new one
+waits while running checks and test runs (jest, vitest not watching) use
+checkQueue.maxCores cores or more (Governor).
 Added after Nov 27, 2026: five agents' type checks and lint runs, turbo's eight lint tasks
 each, used all 18 cores and throttled the Mac. A waiting check is SIGSTOPped within a tick
 of its start, never mid-run, saved to ~/.local/state/addystack/check-queue.json first, and
@@ -50,9 +50,9 @@ does for every kill here. The next guard start, a SIGTERM,
 `"checkQueue": {"enabled": false}`, or any governor error resumes every waiting check. A
 running check idle for 30 seconds (under 0.1 cores) stops counting toward maxChecks, so a
 watcher can't hold a slot; one that wakes counts again without being stopped, so the count
-can pass maxChecks for a while. Test runs (vitest, jest) count toward maxChecks and the CPU
-gate but are never held, since a stop past a test's timeout fails it, so they can pass the
-cap, and type checks and lints wait behind them.
+can pass maxChecks for a while. Test runs count toward the CPU gate only, and are never
+held, since a stop past a test's timeout fails it. Until Dec 23, 2026 test runs counted toward maxChecks too, so ten idle
+Vitest runs held one-second type checks for minutes on a Mac 63% idle.
 
 Known limits:
 - A checker started outside an agent's commands, in the user's own terminal, isn't
@@ -62,7 +62,7 @@ Known limits:
 - A checker is the binary, or the first argument an interpreter gets that isn't an
   option, so one after an option's own argument, as in `node --require x.cjs tsc`, isn't
   queued. A watcher is told only by its first argument or a watch flag, so `vitest
-  --config v.ts watch` counts as a check and holds a slot until it idles for 30 seconds.
+  --config v.ts watch` counts as a test run.
 - A worker launchd reaps, never one of its command's processes, such as one whose parent
   exited in the same half second, leaves the CPU it had counted as a debt no process
   repays (cpu_gained), which hides that ancestor's later reaped CPU, so a busy check can
@@ -769,9 +769,9 @@ def notify(title, subtitle, text):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-# The check queue: at most checkQueue.maxChecks busy heavy checks run across every agent's
-# commands, and a new one other than a test run waits, stopped, until a slot frees and
-# running checks use under checkQueue.maxCores. A unit is the topmost heavy process with
+# The check queue: at most checkQueue.maxChecks busy type checks and lints run across every
+# agent's commands, and a new one waits, stopped, until a slot frees and running checks and
+# test runs use under checkQueue.maxCores. A unit is the topmost heavy process with
 # its descendants, so turbo's eight lint tasks are eight units while oxlint's own tsgolint
 # child shares oxlint's slot: a child waiting on a slot its parent holds would deadlock.
 HOLD_SECONDS = 15 * 60  # a unit still held this long, with the queue still full, dies
@@ -790,7 +790,7 @@ INTERPRETERS = {"node", "bun", "bunx", "deno", "npx"}
 WATCH_FLAGS = {"tsc": {"--watch", "-w"}, "tsgo": {"--watch", "-w"}, "vitest": {"--watch", "-w"},
                "jest": {"--watch", "--watchAll"}}
 UNIT_IDLE_TICKS = 2  # a running unit missing this many scans in a row has finished
-# Test runners count toward maxChecks and the CPU gate but are never held: a test's timers
+# Test runners count toward the CPU gate, not maxChecks, and are never held: a test's timers
 # count wall time, and vitest's first test starts about 200 ms in, before a 0.5 s scan
 # can be sure to see it, so a stop of more than 5 s fails a test that would pass ("Test
 # timed out in 5000ms", vitest 5.1.0; the research's node probe: a 1 s test read
@@ -844,6 +844,15 @@ def _switched_on(arg, flags):
     return name in flags and not (assigned and value.lower() in ("false", "0"))
 
 
+def ancestors(proc, by_ident):
+    """The processes above proc in by_ident ({ident: Proc}), nearest first."""
+    seen = set()
+    while proc.parent_ident in by_ident and proc.parent_ident not in seen:
+        seen.add(proc.parent_ident)
+        proc = by_ident[proc.parent_ident]
+        yield proc
+
+
 def heavy_units(commands):
     """{top ident: Unit} for every heavy unit in commands ({head: [Proc]})."""
     units = {}
@@ -856,15 +865,8 @@ def heavy_units(commands):
         for proc in members:
             children.setdefault(proc.parent_ident, []).append(proc)
 
-        def ancestors(proc):
-            seen = set()
-            while proc.parent_ident in by_ident and proc.parent_ident not in seen:
-                seen.add(proc.parent_ident)
-                proc = by_ident[proc.parent_ident]
-                yield proc.ident
-
         for top in (by_ident[ident] for ident in hot):
-            if any(ident in hot for ident in ancestors(top)):
+            if any(proc.ident in hot for proc in ancestors(top, by_ident)):
                 continue
             tree, stack = [], [top]
             while stack:
@@ -893,11 +895,11 @@ def settings():
 class Governor:
     """Every check-queue decision and side effect: units, the cap, the CPU gate, tick
     order, the hold limit, signals, QUEUE, and its log lines. Each tick it drops finished
-    units, counts new test runs, resumes held ones oldest first, admits new units only when
-    none wait, then kills a unit held HOLD_SECONDS with the queue still full. A unit is
-    written to QUEUE before it's stopped, and only a unit first seen within NEW_UNIT_SECONDS
-    of its start, after the governor started or was re-enabled, is ever held. Memory and CPU
-    rules in tick() still run, and win."""
+    units, counts new test runs, resumes held ones oldest first,
+    admits new units only when none wait, then kills a unit held HOLD_SECONDS with the queue
+    still full. A unit is written to QUEUE before it's stopped, and only a unit first seen
+    within NEW_UNIT_SECONDS of its start, after the governor started or was re-enabled, is
+    ever held. Memory and CPU rules in tick() still run, and win."""
 
     def __init__(self, settings=settings, state=QUEUE, send=os.kill, current=identity,
                  record=record, notify=notify, wall=time.time):
@@ -908,6 +910,7 @@ class Governor:
         self.started = wall()  # units that started before this are never held
         self.enabled = True
         self.running = {}  # top -> scans missed in a row
+        self.tests = set()  # the tops in running that are test runs
         self.held = {}  # top -> {"members": {ident: Proc}, "since": now, "head", "text"}, oldest first
         # top -> (last, debt, began, [(now, total ns)], when its reading was last incomplete)
         self.cpu = {}
@@ -951,6 +954,7 @@ class Governor:
                 self.release("the check queue is off")
             self.enabled = False
             self.running.clear()
+            self.tests.clear()
             self.cpu.clear()
             self.versions.clear()
             return
@@ -965,6 +969,7 @@ class Governor:
                 self.running[top] += 1
                 if self.running[top] >= UNIT_IDLE_TICKS:
                     del self.running[top]
+                    self.tests.discard(top)
                     self.cpu.pop(top, None)
         alive = {proc.ident for members in commands.values() for proc in members}
         for top in [top for top in self.held if top not in units]:
@@ -1003,6 +1008,7 @@ class Governor:
         # 3. Count new test runs first: they're never held, so a check resumed or admitted
         # in this scan must find them running.
         for unit in [unit for unit in new if checker(tops[unit.top].argv) in TEST_RUNNERS]:
+            self.tests.add(unit.top)
             self._run(unit.top, unit.members, now, wall)
             if fresh(tops[unit.top]):
                 self.last_admit = now  # a new run: the gate reads it before the next admission
@@ -1081,8 +1087,8 @@ class Governor:
             self.cpu[top] = (last, debt, began, marks, unread)
 
     def _busy(self, now):
-        """How many running units count toward maxChecks: those not idle."""
-        return sum(1 for top in self.running if not self._idle(top, now))
+        """How many running units count toward maxChecks: those neither test runs nor idle."""
+        return sum(1 for top in self.running if top not in self.tests and not self._idle(top, now))
 
     def _idle(self, top, now):
         """Whether the unit, tracked at least IDLE_SECONDS, used under IDLE_CORES since its

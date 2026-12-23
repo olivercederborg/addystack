@@ -985,7 +985,7 @@ class CheckQueue(unittest.TestCase):
             q.tick(q.check(1, 1000), q.check(2, 1000), q.check(3, 1000))
         self.assertEqual(q.stopped(), {231})
 
-    def test_a_test_runner_counts_toward_the_cap_but_is_never_stopped(self):
+    def test_test_runs_take_no_check_slot_and_are_never_stopped(self):
         vitest = ("node", "/x/node_modules/vitest/vitest.mjs", "run")
         jest = ("node", "/x/node_modules/jest/bin/jest.js")
         q = Queue(self, cap=1)
@@ -994,8 +994,41 @@ class CheckQueue(unittest.TestCase):
         q.tick(*runners)
         self.assertEqual(q.sent, [])
         self.assertEqual(sorted(q.governor.running), [211, 221])
-        q.tick(*runners, q.check(3))
-        self.assertEqual(q.stopped(), {231})  # a type check waits behind the test runs
+        q.tick(*runners, seconds=2)
+        q.tick(*runners, q.check(3), seconds=2)
+        self.assertEqual(q.sent, [])  # both runs are busy, and the cap of one is still free
+        q.tick(*runners, q.check(3, 1000), q.check(4))
+        self.assertEqual(q.stopped(), {241})  # a second type check waits for the first
+        for _ in range(2):
+            q.tick()
+        self.assertEqual((q.governor.running, q.governor.tests), ({}, set()))
+
+    def test_ten_idle_test_runs_and_a_lint_storm_never_run_more_than_the_cap(self):
+        # Dec 23, 2026's ten Vitest runs with Nov 27's load: five agents, eight lints each.
+        q = Queue(self, cap=4, cores=10)
+        runs = [q.vitest(n) for n in range(1, 11)]
+        q.tick(*runs, seconds=2)
+        born, ran, most = q.wall, dict.fromkeys(range(11, 51), 0), 0  # check -> ticks it ran
+        for _ in range(400):
+            q.tick(*runs, *[q.check(n, born, cpu=int(ticks * 1e9)) for n, ticks in ran.items()])
+            going = {n for n in ran if 201 + 10 * n not in q.stopped()}
+            most = max(most, len(going))
+            ran = {n: ticks + (n in going) for n, ticks in ran.items() if ticks < 20}
+        self.assertEqual((most, ran), (4, {}))
+
+    def test_test_runs_at_max_cores_hold_a_check_with_the_cap_free(self):
+        q = Queue(self, cap=4, cores=10)
+        for i in range(6):
+            q.tick(*[q.vitest(n, cpu=int(i * .5 * 2e9)) for n in range(1, 6)])  # 2 cores each
+        q.tick(*[q.vitest(n, cpu=int(6 * .5 * 2e9)) for n in range(1, 6)], q.check(6))
+        self.assertEqual(q.stopped(), {261})
+
+    def test_a_check_vitest_started_is_part_of_its_run(self):
+        q = Queue(self, cap=1)
+        q.tick(q.check(1), seconds=2)
+        q.tick(q.check(1, 1000), q.vitest(2) + [proc(222, 221, argv=TSC, start=q.wall)])
+        self.assertEqual(q.sent, [])
+        self.assertEqual(sorted(q.governor.running), [211, 221])
 
     def test_a_check_arriving_with_a_test_run_waits_for_the_cpu_gate(self):
         q = Queue(self, cap=4, cores=1)
@@ -1006,13 +1039,15 @@ class CheckQueue(unittest.TestCase):
 
     def test_a_held_check_stays_held_when_a_test_run_starts_as_a_slot_frees(self):
         # Cap 1: check 1 runs, check 2 waits. Check 1 exits in the scan a vitest run starts:
-        # the run takes the slot, so check 2 keeps waiting.
+        # check 2 waits for the CPU gate's spacing, then takes the slot.
         q = Queue(self, cap=1)
         q.tick(q.check(1), q.check(2))
         q.tick(q.check(2, 1000))
         q.tick(q.check(2, 1000), q.vitest(5, q.wall))
         self.assertEqual(q.stopped(), {221})
-        self.assertEqual(q.governor._busy(q.now - .5), 1)
+        for _ in range(4):
+            q.tick(q.check(2, 1000), q.vitest(5, 1000.0))
+        self.assertEqual(q.stopped(), set())
 
     def test_a_check_that_started_just_before_a_test_run_waits_for_it(self):
         # A tsc and a vitest run first seen in one scan, the tsc started first: the run is
