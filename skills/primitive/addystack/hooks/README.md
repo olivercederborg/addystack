@@ -191,7 +191,9 @@ minutes with the queue full is killed. A running check idle for 30 seconds (unde
 cores) stops counting toward `checkQueue.maxChecks`, so a watcher misread as a check can't
 hold a slot; one that wakes counts again without being stopped, so the count can pass the
 cap for a while. Test runs (vitest, jest) count toward the cores, not the cap, and are
-never held, since a stop past a test's 5-second timeout fails a test that would pass. Every waiting check
+never held, since a stop past a test's 5-second timeout fails a test that would pass. A
+type check or lint that a vitest, jest, or `node --test` run started isn't held either, for
+the same reason; under `node --test` it still counts toward the cap. Every waiting check
 resumes when the guard starts or
 stops, on `"checkQueue": { "enabled": false }`, which applies after `addystack build`
 without a restart, and on any queue error. Stops and resumes go to the guard's log with an

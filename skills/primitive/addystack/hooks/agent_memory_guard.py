@@ -51,7 +51,9 @@ does for every kill here. The next guard start, a SIGTERM,
 running check idle for 30 seconds (under 0.1 cores) stops counting toward maxChecks, so a
 watcher can't hold a slot; one that wakes counts again without being stopped, so the count
 can pass maxChecks for a while. Test runs count toward the CPU gate only, and are never
-held, since a stop past a test's timeout fails it. Until Dec 23, 2026 test runs counted toward maxChecks too, so ten idle
+held, since a stop past a test's timeout fails it. Nor is a check a test run started: under
+vitest or jest it's part of that run, and under `node --test` it counts toward maxChecks
+like any other. Until Dec 23, 2026 test runs counted toward maxChecks too, so ten idle
 Vitest runs held one-second type checks for minutes on a Mac 63% idle.
 
 Known limits:
@@ -63,6 +65,8 @@ Known limits:
   option, so one after an option's own argument, as in `node --require x.cjs tsc`, isn't
   queued. A watcher is told only by its first argument or a watch flag, so `vitest
   --config v.ts watch` counts as a test run.
+- A check started by a test runner other than vitest, jest, or `node --test`, or by a
+  watching one, can be held, which can time out its test.
 - A worker launchd reaps, never one of its command's processes, such as one whose parent
   exited in the same half second, leaves the CPU it had counted as a debt no process
   repays (cpu_gained), which hides that ancestor's later reaped CPU, so a busy check can
@@ -853,6 +857,14 @@ def ancestors(proc, by_ident):
         yield proc
 
 
+def in_node_test(top, members):
+    """Whether a `node --test` run among members started top. A `--test` anywhere counts,
+    since `node --import tsx --test` and `tsx --test` put it after another argument."""
+    by_ident = {proc.ident: proc for proc in members}
+    return any(proc.argv and os.path.basename(proc.argv[0]) == "node" and "--test" in proc.argv
+               for proc in ancestors(top, by_ident))
+
+
 def heavy_units(commands):
     """{top ident: Unit} for every heavy unit in commands ({head: [Proc]})."""
     units = {}
@@ -895,7 +907,7 @@ def settings():
 class Governor:
     """Every check-queue decision and side effect: units, the cap, the CPU gate, tick
     order, the hold limit, signals, QUEUE, and its log lines. Each tick it drops finished
-    units, counts new test runs, resumes held ones oldest first,
+    units, counts new test runs and the checks they started, resumes held ones oldest first,
     admits new units only when none wait, then kills a unit held HOLD_SECONDS with the queue
     still full. A unit is written to QUEUE before it's stopped, and only a unit first seen
     within NEW_UNIT_SECONDS of its start, after the governor started or was re-enabled, is
@@ -1005,10 +1017,13 @@ class Governor:
             execed = self.versions.get(top.ident, top.version) != top.version
             return (top.start >= self.started and wall - top.start <= NEW_UNIT_SECONDS) or execed
 
-        # 3. Count new test runs first: they're never held, so a check resumed or admitted
-        # in this scan must find them running.
-        for unit in [unit for unit in new if checker(tops[unit.top].argv) in TEST_RUNNERS]:
-            self.tests.add(unit.top)
+        # 3. Count new test runs, and the checks they started, first: they're never held, so
+        # a check resumed or admitted in this scan must find them running.
+        for unit in list(new):
+            if checker(tops[unit.top].argv) in TEST_RUNNERS:
+                self.tests.add(unit.top)
+            elif not in_node_test(tops[unit.top], commands[unit.head]):
+                continue
             self._run(unit.top, unit.members, now, wall)
             if fresh(tops[unit.top]):
                 self.last_admit = now  # a new run: the gate reads it before the next admission

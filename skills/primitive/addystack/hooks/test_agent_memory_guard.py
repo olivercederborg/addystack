@@ -1023,6 +1023,20 @@ class CheckQueue(unittest.TestCase):
         q.tick(*[q.vitest(n, cpu=int(6 * .5 * 2e9)) for n in range(1, 6)], q.check(6))
         self.assertEqual(q.stopped(), {261})
 
+    def test_a_check_a_node_test_run_started_is_never_held_but_counts(self):
+        # npm test: shell, `node --test`, its process for one test file, and that test's tsc.
+        for argv in (["node", "--test", "--test-timeout=10000"], ["/x/bin/node", "--import", "tsx", "--test"]):
+            with self.subTest(argv=argv):
+                q = Queue(self, cap=1)
+                q.tick(q.check(1), seconds=2)
+                suite = [proc(220, 100, argv=("/bin/zsh", "-lc", "npm test")), proc(221, 220, argv=argv),
+                         proc(222, 221, argv=("node", "/x/a.test.ts")), proc(223, 222, argv=TSC, start=q.wall)]
+                q.tick(q.check(1, 1000), suite, q.check(3))
+                self.assertEqual(q.stopped(), {231})
+                q.tick(suite, q.check(3, 1000), seconds=5)
+                q.tick(suite, q.check(3, 1000))
+                self.assertEqual(q.stopped(), {231})  # the suite's tsc holds the one slot
+
     def test_a_check_vitest_started_is_part_of_its_run(self):
         q = Queue(self, cap=1)
         q.tick(q.check(1), seconds=2)
