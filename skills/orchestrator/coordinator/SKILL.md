@@ -24,8 +24,8 @@ change to `project.md` before the turn ends.
 
 ## 1. Start or resume
 
-- **Resume**: when this thread's title is `◆ <project>`, even behind a status emoji an
-  older run put in front, or the folder already exists, read `project.md` and pick up
+- **Resume**: when this thread's title is `◆ <project>`, even behind a status emoji, or
+  the folder already exists, read `project.md` and pick up
   from its Workers table. A parked project wakes on the user's message, as
   [phases](references/phases.md) says.
 - **Start**: on the machine [across machines](references/across-machines.md) picks,
@@ -44,7 +44,7 @@ thread is pinned under its `◆` title.
 
 ## 2. Plan the units
 
-Stay within the project's goal across repos unless the user explicitly changes scope.
+Stay within the project's goal across repos unless the user changes scope.
 Before proposing closure, reopening a design or briefing a unit,
 [check commitments](references/project.md#commitments) by topic.
 Cite each decision's source in the brief.
@@ -72,7 +72,7 @@ and Reviewers row), `isolation: "worktree"`, `mode: "async"`, a stable
 Work on another machine follows [across machines](references/across-machines.md).
 
 The brief follows orchestrate's The brief, with `standing-rules.md` pasted in full and
-these lines, the `Worker of:` link bare, with no prose or brackets around it. A research
+these lines, the `Worker of:` link bare, with no prose or brackets. A research
 brief names the question and the evidence that decides it, and leaves the answer to the
 worker: a guess it must include is marked a hypothesis to refute.
 
@@ -84,8 +84,9 @@ Proof: <the unit's evidence>
 Decisions:
 <the project.md decisions this unit needs, one `D<n>. …` line each, ending
 `[assumed]` on any the user didn't make>
-You own this stack: run the user's router flow (autopilot for code), push each layer
-as soon as it builds so checks start on it, and restack it yourself. The coordinator
+You own this stack: run the user's router flow (autopilot for code), review and fix
+each layer's diff before its heavy checks, push it as soon as it builds so checks start
+on it, and restack it yourself. The coordinator
 owns every PR watch.
 At a call you can't make, end with it as a decision card and leave it undecided.
 List each lesson a sibling worker should know under `## Learnings` in your report.
