@@ -131,16 +131,16 @@ the layer's mark picks, with `role: "implementation"`, `mode: "wait"`, and
 Its `task` carries the `Mode:` line, the plan or brief, the contract, the layer's scope
 and checks, the decision log's path for its `--pr agent` calls, and the limits every
 writer in this skill gets: follow `build` for this layer only, commit each step, run
-only focused checks, in the foreground, leave the stacking tool, rebase, and every push to the parent
-task, and return a card instead of deciding when a step needs an interface change, a
-scope change, or a product call. It ends with
-t3-delegation's report block. Log the writer and its effort.
+only focused checks, in the foreground, leave the stacking tool, rebase, and every push
+to the parent task, and return a card instead of deciding when a step needs an interface
+change, a scope change, or a product call. It ends with t3-delegation's report block.
+Log the writer and its effort.
 
-Review the child's diff against the plan and the lenses, and fix what it finds, as
-step 4 makes fixes. Only then run the layer's heavy checks, its full suites and timing
-or benchmark runs, once: a fix after them reruns them. When the child fails, report the layer as
-not built and go on to the layers that don't depend on it. Answer each card it returns,
-then send a fresh writer with the answer and the scope so far:
+Review the child's diff against the plan and the lenses, and fix what it finds, as step
+4 makes fixes. Only then run the layer's heavy checks, its full suites and timing or
+benchmark runs, once: a fix after them reruns them. When the child fails, report the
+layer as not built and go on to the layers that don't depend on it. Answer each card it
+returns, then send a fresh writer with the answer and the scope so far:
 
 - **Decision card** within the plan's decisions and bar: take its recommendation and
   log it. Outside them: gate. With autonomy for the scope gate, take it and log it too,
