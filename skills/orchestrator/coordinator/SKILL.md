@@ -44,20 +44,20 @@ thread is pinned under its `◆` title.
 
 ## 2. Plan the units
 
-Stay within the project's goal across repos unless the user changes scope.
+Stay within the project's goal across repos unless the user explicitly changes scope.
 Before proposing closure, reopening a design or briefing a unit,
 [check commitments](references/project.md#commitments) by topic.
 Cite each decision's source in the brief.
 
 One unit per PR stack or research question. Start none without naming its **proof**
-(a passing check at a head SHA, a PR state or a report's finding).
+(a check at a head SHA, a PR state or a report's finding).
 
 **Pilot** a shared brief on one unit. Refine it at the report or, for code, the draft
 PR with verify-work Done, without waiting for merge. Then start siblings. A unique
 brief skips the pilot.
 
 Wait for another branch only if today's base prevents building or checking the unit.
-If rerunning a step (like a codemod) resolves conflicts, build now and include both
+If rerunning a step (a codemod) resolves conflicts, build now and include both
 merge orders in the unit's proof.
 
 **Done when:** Workers lists each unit and proof, siblings are `queued` behind their
