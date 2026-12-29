@@ -162,8 +162,7 @@ fold, give each option:
 - **A second PR**: when the plan's size passes ~20 files or one migration plus its
   callers, say so and propose a split into vertical slices, each shipping a working part of the outcome. A
   wide rename or contract change goes expand → migrate → contract.
-- **A removed premise**: when a decision removes the reason behind an earlier pick, such
-  as a tool that makes a feared conflict cheap, reopen that pick in the next round.
+- **A removed premise**: when a decision removes the reason behind an earlier pick, reopen that pick in the next round.
 - **A rule across code**, such as "every query reads only the authorized tenant's
   rows": search the code for every place it applies, and list each as `file:line` in
   the fold, its **audit list**. The checks cover each place.
@@ -210,6 +209,7 @@ When the cross-review is settled, finish with:
 - **Checks**: one observable behavior per must-have that the build can prove with a
   test or the project's `verify-<app>` skill, such as "the March export has 12 rows".
   The build is done when every check passes.
+- **Audit list**: step 4's, or none.
 - **Test seams**: where the tests hook in. Use the highest seam that covers the
   behavior, ideally one.
 - **Docs**: `+N terms · N ADRs` written, or none.
@@ -224,7 +224,7 @@ The fold holds the exact text to save, copied verbatim from any draft the sessio
 already wrote, with every artifact that draft carries, such as an email. Its target is
 the repo's issue tracker (one issue per
 milestone, a sub-issue per PR), or a Markdown file in the repo's plans folder when it
-has no tracker. The saved plan holds the goal, bar, decisions, checks, For architect,
+has no tracker. The saved plan holds the goal, bar, decisions, audit list, checks, For architect,
 Not in scope and milestone map. Write nothing before approval. If saving issues wasn't
 requested this session, approval continues without saving, and dropping the additions
 stays open; ask for issue creation separately.

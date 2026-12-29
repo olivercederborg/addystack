@@ -62,7 +62,7 @@ pushing the stack and opening its draft PRs in step 5, and nothing past that.
 
 ## 1. Load
 
-- **Plan**: the saved plan's goal, bar, decisions, checks, Not in scope, and milestone,
+- **Plan**: the saved plan's goal, bar, decisions, audit list, checks, Not in scope, and milestone,
   plus `architect`'s contract commit. A plan that skipped `architect` (no interface
   changes and an empty For architect list) has no contract: the base's interfaces are
   the contract.
@@ -161,8 +161,7 @@ pass.
   plan's goal and Not in scope. Never run them side by side: a review fix voids the
   verdict.
 - **Fix** every Blocker and Cleanup inside the plan yourself, with `build`, on the
-  layer that owns it, one commit per fix, since the session that holds the findings
-  fixes them without a cold start. Skip build's push, submit, and report (its step 4),
+  layer that owns it, one commit per fix. Skip build's push, submit, and report (its step 4),
   since step 5 pushes and reports the whole stack. Then rebase the layers above. Queue
   Optional findings for the report.
 - **Re-check** a fix after `verify-work`: `review-loop`'s next round, under the cap,
