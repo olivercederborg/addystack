@@ -136,7 +136,7 @@ to the parent task, and return a card instead of deciding when a step needs an i
 change, a scope change, or a product call. It ends with t3-delegation's report block.
 Log the writer and its effort.
 
-Review the child's diff against the plan and the lenses, and fix what it finds, as step
+Review the child's diff yourself against the plan and the lenses, and fix what it finds, as step
 4 makes fixes. Only then run the layer's heavy checks, its full suites and timing or
 benchmark runs, once: a fix after them reruns them. When the child fails, report the
 layer as not built and go on to the layers that don't depend on it. Answer each card it
