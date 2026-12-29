@@ -42,8 +42,7 @@ Not in scope, so a later run picks it up.
 - **Decisions that change the code only: what, not how.** Ask only what changes what
   gets built: behavior, must-haves, scope, and order. Park everything else in **Not in
   scope**, one line each, and a question about how modules are shaped, named, or call
-  each other on a **For architect** list, with the decision it depends on, such as how
-  a job is registered or wired in. Name the file or module it concerns. When the goal
+  each other on a **For architect** list, with the decision it depends on. Name the file or module it concerns. When the goal
   is a restructure or rename, the target module list and what goes where are the
   *what*: ask them as a round-1 question.
 - **Skip the obvious.** When a question's options add no scope, are easy to undo, and
@@ -191,7 +190,7 @@ If there are none, say so.
 ```
 
 Verify each point with [grounding](references/grounding.md). A point that holds and
-changes a decision reopens it the same way; the rest go in the summary. If the reviewer
+changes a decision reopens it the same way; the rest go in the summary. A missed place joins the audit list with its check. If the reviewer
 and any fallback fail (auth or timeout), say so and continue.
 
 ## 6. Summary
