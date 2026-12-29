@@ -5,6 +5,12 @@ you had.
 
 ## Unreleased
 
+- **scope-grill lists every place a cross-cutting rule applies**: a plan decision such as
+  "every query reads only the authorized tenant's rows" named the rule but not where it
+  holds, so the build kept finding new places mid-run, and the final review found three
+  more. Now scope-grill searches the code for each place, lists it as `file:line` in the
+  fold as the rule's audit list, has the checks cover each one, and hands the list to
+  the cross-review.
 - **Autopilot reviews a layer before its heavy checks**: a writer ran the full suites,
   and only then did autopilot review its diff, so any finding sent the layer through a
   second round of heavy checks, once for each layer of a stack. In one run, three review

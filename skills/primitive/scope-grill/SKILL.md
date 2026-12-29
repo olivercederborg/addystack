@@ -23,7 +23,7 @@ Item kind here: **Decide**: each ❓ question is one, in place of a decision car
 
 Before asking anything, read the request, the linked issue, the code involved, the
 domain docs (the area's `CONTEXT.md` and ADRs), and any spec, ticket, or PR you start
-from, with a PR's diff against its base. A brain dump (loose thoughts in any order) is a
+from, with a PR's diff against its base. A brain dump is a
 fine request: draw the goal, the must-haves, and the open questions out of it.
 
 Take the Bar from the request, or ask whether the smallest working pilot or lasting
@@ -53,15 +53,14 @@ Not in scope, so a later run picks it up.
 - **Work the design tree.** A round asks only the **frontier**: decisions whose
   prerequisites are settled. Recompute it after each answer.
 - **Rounds** have one to three open frontier questions, the one whose options differ
-  most in size first. Ask only decisions that need the user's input; don't add a
-  question to fill the round.
+  most in size first. Leave a round short rather than pad it.
 - **Decisions are the user's.** Check facts in code, config or tools. Run independent
   lookups in parallel with sub-agents. Only dependent questions wait.
 
 ## 3. Ask the round
 
 Every grill reply, a clarification too, is a round in this order, as plain
-text. Aim for about 150 words above the fold, as in the example, and fold the rest by
+text. Aim for about 150 words above the fold and fold the rest by
 name, such as `+4 more in the fold`:
 
 1. **Headline**: `🟡 **Round N: <what this round decides>?**`, then question 1, with only a
@@ -105,8 +104,7 @@ The other option is shared components, about 8 files with one user each.
 - Transactions reuses its table-row and filter skeletons.
 - *My suggestion:* prove it with a production build and a slow server.
 - Not building: connections, export tabs, Cache Components.
-- Assuming (say if wrong): prefetching is fine, since each loading screen stays cached
-  for 5 minutes.
+- Assuming (say if wrong): prefetching is fine; loading screens stay cached 5 minutes.
 
 <details><summary>Options, costs, sources</summary>
 
@@ -140,8 +138,7 @@ fold, give each option:
   - **Size**: files touched, counted from a codebase search. Mark estimates with `≈`.
     When the code doesn't exist yet, estimate from what the option adds, such as
     `≈3 new files`; always give a count, never `unknown`.
-  - **Undo**: `easy to undo`, or `hard to undo: <why>`, such as a migration or a
-    public API.
+  - **Undo**: `easy to undo`, or `hard to undo: <why>`.
 - **ADR conflicts**: flag any option that contradicts an existing ADR.
 
 - **Recommend** what best meets the must-haves at the **Bar**. Before proposing custom
@@ -167,6 +164,9 @@ fold, give each option:
   wide rename or contract change goes expand → migrate → contract.
 - **A removed premise**: when a decision removes the reason behind an earlier pick, such
   as a tool that makes a feared conflict cheap, reopen that pick in the next round.
+- **A rule across code**, such as "every query reads only the authorized tenant's
+  rows": search the code for every place it applies, and list each as `file:line` in
+  the fold, its **audit list**. The checks cover each place.
 - **Challenges**: "are you sure?" asks for a re-check. Change a recommendation only on
   new evidence, and name that evidence.
 
@@ -185,6 +185,7 @@ Review this plan before it is built. Read-only: do not edit, commit, push, or co
 Goal: <goal>
 Decisions: <one line each>
 Not in scope: <list>
+Audit list: <file:line each, or none>
 Report only gaps that would make the build wrong or incomplete, risks with a concrete
 failure, and a simpler option that meets the same goal, each with file:line evidence.
 If there are none, say so.
@@ -192,8 +193,7 @@ If there are none, say so.
 
 Verify each point with [grounding](references/grounding.md). A point that holds and
 changes a decision reopens it the same way; the rest go in the summary. If the reviewer
-and its fallback fail (auth or timeout), or it fails with no fallback set, say so and
-continue.
+and any fallback fail (auth or timeout), say so and continue.
 
 ## 6. Summary
 
