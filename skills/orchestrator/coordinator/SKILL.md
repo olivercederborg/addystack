@@ -50,7 +50,7 @@ Before proposing closure, reopening a design or briefing a unit,
 Cite each decision's source in the brief.
 
 One unit per PR stack or research question. Start none without naming its **proof**
-(a check at a head SHA, a PR state or a report's finding).
+(a passing check at a head SHA, a PR state or a report's finding).
 
 **Pilot** a shared brief on one unit. Refine it at the report or, for code, the draft
 PR with verify-work Done, without waiting for merge. Then start siblings. A unique
@@ -159,7 +159,7 @@ inputs or one of Parallel by default's three reasons.
   [tick](references/tick.md) timer then checks the project every 10 minutes. Its
   message opens `<coordinator-tick>`: handle each line as this step says and fix its
   row, or the line repeats. When you set `tick`, run `project.py <folder> tick` once. A
-  wait for a time, such as a rate-limit reset, gets a `once` `schedule_task` then, and
+  wait for a time gets a `once` `schedule_task` then, and
   an `eta`.
 - **A duty tick**, a `duty <name>` row's result, or the user starting, changing, or
   stopping a recurring check: follow [duties](references/duties.md).
