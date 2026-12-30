@@ -72,7 +72,14 @@ def owe(session, thread, root=None):
     if files:
         path = record(session)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps([SKILL, *files]))
+        publish(path, [SKILL, *files])
+
+
+def publish(path, owed):
+    """Replaces the record whole, so the gate, which reads it without the lock, never sees it half-written."""
+    temporary = path.with_suffix(f".{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(owed))
+    os.replace(temporary, path)
 
 
 def paid(tool, args):
@@ -106,7 +113,7 @@ def pay(event):
         if not left:
             path.unlink()
         elif left != owed:
-            path.write_text(json.dumps(left))
+            publish(path, left)
 
 
 def gate(event):
