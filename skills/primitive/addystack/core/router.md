@@ -37,7 +37,8 @@ Find the policy once for each target repo, the checkout the work lands in. Take
 `planning`, `trust`, and `mergeWhenApproved` from your brief's `Mode:` line, or for any
 it doesn't name, run `{{addystack}} policy --repo <target>` and read them from its JSON.
 Start every child task's brief with `Mode: planning <gated|autonomous>, trust
-<draft|gate|merge-on-go>`, then `, merge on approval` when `mergeWhenApproved` is on.
+<draft|gate|merge-on-go>`, then `, merge on approval` when `mergeWhenApproved` is on at
+`merge-on-go`.
 
 - **Autonomous** (`planning` is `autonomous`): `plan` is empty, and autopilot writes its
   own brief from the request.

@@ -235,6 +235,6 @@ Decisions logged: 14, the 3 that shaped behavior listed here. Optional findings:
   **Decide**.
 - **The fold**: the checks line, the decision log summary, and queued Optional findings.
 
-**Done when:** each layer is a draft PR, or at `gate` or with `mergeWhenApproved` a
-ready one, with its evidence, every open PR is at maintenance done or watched, the
+**Done when:** each layer is a draft PR, or a ready one where its trust marks ready,
+with its evidence, every open PR is at maintenance done or watched, the
 handoff is written, and the report names what's unverified or open.
