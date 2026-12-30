@@ -23,7 +23,9 @@ you had.
   who can push, with no request for changes, stands in for the user's merge go once its
   checks pass: at `merge-on-go`, which then marks a verified stack ready with no go, and
   in merge-gate for a PR with no checks, which used to wait for a typed go even after its
-  reviewer approved. `draft` ignores it, and merge-gate's other checks still hold. A coordinator merges on the approval too, and a child's `Mode:` line adds `, merge on approval` when the setting is on. Set it per repo in your config's `policy.repos`; a repo's own file can't turn it
+  reviewer approved. `draft` ignores it, and merge-gate's other checks still hold.
+  At `merge-on-go`, a coordinator merges on the approval too, and a child's `Mode:`
+  line adds `, merge on approval`. Set it per repo in your config's `policy.repos`; a repo's own file can't turn it
   on. After updating, run `addystack build`.
 - **A push that dismisses only an App's approval goes out with no card**: the rules already
   said a GitHub App's approval needs no go, yet on Dec 28 and 30, 2026 a coordinator held
