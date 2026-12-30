@@ -4088,6 +4088,16 @@ class MergeGate(unittest.TestCase):
                 self.assertNotIn("restack #13", reason)
                 self.doCleanups()
 
+    def test_a_config_change_reverted_after_the_done_asks_for_no_restack(self):
+        # verify-work: the base's config ends where the Done saw it, so a restack would check nothing new.
+        self.main = self.land(["tsconfig.json"], text="strict=true\n")
+        self.pr(12, ["x.ts"])
+        self.verify(12)
+        self.land(["tsconfig.json"], text="strict=false\n")
+        self.land(["tsconfig.json"], text="strict=true\n")
+        self.scenario()
+        self.assertIsNone(self.reason("gh pr merge 12"))
+
     def stale_upper_layer(self, config):
         lines = [f"{i}\n" for i in range(20)]
         self.main = self.land(["x.ts", "y.ts"], text="".join(lines))
