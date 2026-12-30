@@ -4046,6 +4046,42 @@ class MergeGate(unittest.TestCase):
         # Review round 2: a config change named #12, whose Done already saw it, instead of #13.
         self.stale_upper_layer(config=True)
 
+    def test_a_stack_names_the_lower_layers_own_config_change_first_even_once_reverted(self):
+        # Review round 3: with #13 stale, the stack compared from the fork, so a config change
+        # #12's Done held, then reverted, vanished, and a new one sent the restack to #13 first.
+        for reverted in (False, True):
+            with self.subTest(reverted=reverted):
+                self.setUp()
+                lines = [f"{i}\n" for i in range(20)]
+                self.main = self.land(["x.ts", "y.ts"], text="".join(lines))
+                if reverted:
+                    self.main = self.land(["tsconfig.json"], text="strict=true\n")
+                old = self.pr(12, {"x.ts": "".join(lines[:-1] + ["12\n"])})
+                self.git("push", "-q", "origin", f"{old}:refs/heads/layer-12")
+                self.git("checkout", "-q", "--detach", old)
+                pathlib.Path(self.writer, "y.ts").write_text("".join(lines[:-1] + ["13\n"]))
+                self.git("commit", "-qam", "13")
+                self.git("push", "-q", "origin", "HEAD:refs/pull/13/head")
+                self.heads[13] = self.git("rev-parse", "HEAD").strip()
+                self.git("checkout", "-q", "main")
+                verified = (self.land(["tsconfig.json"], text="strict=false\n") if reverted
+                            else self.land(["x.ts", "y.ts"], text="".join(["base\n"] + lines[1:])))
+                self.verify(12, base=verified, head=self.restacked(12))
+                self.land(["tsconfig.json"], text="strict=true\n")
+                self.current(12)
+                data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+                data["repository"]["p13"] = {**data["repository"]["p12"], "number": 13, "baseRefName": "layer-12",
+                                             "baseRefOid": old, "headRefOid": self.pr(13), "commits": {"nodes": [
+                                                 {"commit": {"oid": self.pr(13), "statusCheckRollup": {"state": "SUCCESS"}}}]}}
+                data["stack"]["branches"].append({"pr": {"number": 13, "state": "OPEN"}, "isMerged": False})
+                pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+                self.verify(13, since=old, base=old, head=self.pr(13))
+                reason = self.reason("gh stack merge") or ""
+                self.assertIn("#12's base `main` changed lint, typecheck, CI, or baseline config since its verdict "
+                              "(`tsconfig.json`)", reason)
+                self.assertNotIn("restack #13", reason)
+                self.doCleanups()
+
     def stale_upper_layer(self, config):
         lines = [f"{i}\n" for i in range(20)]
         self.main = self.land(["x.ts", "y.ts"], text="".join(lines))

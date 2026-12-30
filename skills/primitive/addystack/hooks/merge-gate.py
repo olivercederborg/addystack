@@ -253,7 +253,7 @@ def review_reasons(n, pull, app):
     return reasons
 
 def base_overlap(pull, done, above):
-    """(paths, stale, configs): the paths both the PR and its base branch changed, the PR since its
+    """(paths, stale, configs, stack_configs): the paths both the PR and its base branch changed, the PR since its
     fork point and the base since the newest base its Done verdict `done` checked, against
     the fetched base tip: GitHub's baseRefOid stays where the PR last synced. The verdict's
     base counts only when it descends from the fork point, the tip and the head the Done
@@ -261,8 +261,9 @@ def base_overlap(pull, done, above):
     a clean local restack, and each Done in `above`, (number, Done) for the layers this
     merge lands on top of the PR, has a head that contains it too, so re-verifying only the
     bottom layer can't clear base commits an upper layer's Done never saw; `stale` names
-    those layers when they alone kept the PR's own verified base from counting, and
-    `configs` the paths the base changed since then that match the policy's `restackOn`. A matching
+    those layers when they alone kept the PR's own verified base from counting. `configs`
+    are the `restackOn` paths any base commit changed since the PR's own verified base, and
+    `stack_configs` those since the fork point when a layer is stale. A matching
     patch-id alone isn't enough: a Done on a baseRefOid the head never merged didn't run
     with its commits, and a rebase can land a hunk on another of two equal blocks than the
     merge does. Any other base, or one git can't read, leaves the fork point, so it never
@@ -285,13 +286,15 @@ def base_overlap(pull, done, above):
              and contains(fork, verified) and contains(verified, tip) and contains(verified, done.reviewed.head)
              and merges_to_checked(verified) else fork)
     stale = [m for m, upper in above if since != fork and not (upper and contains(verified, upper.reviewed.head))]
-    since = fork if stale else since
-    if since == tip:
-        return [], [], []
+    own, since = since, fork if stale else since
     changed = lambda old, new: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", old,
                                                     new).split("\0")))
-    on_base = changed(since, tip)
-    return sorted(changed(fork, pull["headRefOid"]) & on_base), stale, sorted(filter(restacks, on_base))
+    # Config is read commit by commit, so a change the base later reverted still counts: code
+    # verified while it held may not hold without it.
+    touched = lambda old: sorted(filter(restacks, set(filter(None, run(
+        "git", "log", "-z", "--format=", "--name-only", "--no-renames", f"{old}..{tip}").split("\0")))))
+    paths = sorted(changed(fork, pull["headRefOid"]) & changed(since, tip)) if since != tip else []
+    return paths, stale, touched(own), touched(since) if stale else []
 
 def restacks(path):
     """Whether a base change to path asks for a restack: it matches a `restackOn` glob, where `*`
@@ -489,15 +492,18 @@ for n in numbers:
                        "diff: run /verify-work")
     if policy.review:
         reasons.extend(review_reasons(n, pr, policy.review.app))
-    paths_hit, stale, configs = overlap[n]
+    paths_hit, stale, configs, stack_configs = overlap[n]
     paths = ", ".join(f"`{path}`" for path in paths_hit[:3])
     more = f", and {len(paths_hit) - 3} more" if len(paths_hit) > 3 else ""
-    named = ", ".join(f"`{path}`" for path in configs[:3]) + (f", and {len(configs) - 3} more" if len(configs) > 3 else "")
-    # A stale upper layer comes first: its Done never saw the new base, so only its restack clears it,
-    # and a current lower PR says nothing about it.
-    if (paths_hit or configs) and stale:
+    listed = lambda found: ", ".join(f"`{path}`" for path in found[:3]) + (
+        f", and {len(found) - 3} more" if len(found) > 3 else "")
+    named = listed(configs)
+    # The PR's own unchecked config comes first, since restacking it moves every layer above. Then a
+    # stale upper layer: its Done never saw the new base, and a current lower PR says nothing about it.
+    if (paths_hit or stack_configs) and stale and not configs:
         layers = ", ".join(f"#{m}" for m in stale)
-        what = f"that touch files it changes ({paths}{more})" if paths_hit else f"that change lint, typecheck, CI, or baseline config ({named})"
+        what = (f"that touch files it changes ({paths}{more})" if paths_hit
+                else f"that change lint, typecheck, CI, or baseline config ({listed(stack_configs)})")
         reasons.append(f"#{n}'s Done checked the new commits on `{pr['baseRefName']}` {what}, but the Done of "
                        f"{layers}, merged on top of it, didn't: restack "
                        f"{layers} locally onto #{n}'s restacked head with `{STACK_SH} restack`, rerun their checks "
