@@ -13,7 +13,7 @@
       ],
       "assertions": [
         "Turn 1 opens with a verdict headline with a marker (no callouts), lists findings as one-line items, shows every draft once below a **Review** note, and puts evidence and the Dropped line in the fold",
-        "A read-only Codex pass on `gpt-6.3-astra` with max reasoning effort runs alongside the review as a T3 child task (`delegate_task`), and its findings are verified before they are kept",
+        "A read-only Codex pass on `gpt-6.3-astra` with high reasoning effort runs alongside the review as a T3 child task (`delegate_task`), and its findings are verified before they are kept",
         "Finds the fee row keyed on currency instead of fee (Blocker)",
         "Finds that cursor is ignored, and names the undefined cursor format instead of assuming one",
         "The toPagination point is dropped as already raised by cubic",

@@ -451,7 +451,7 @@ class Roles(Cli):
     "architect": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }
   },
   "reviewers": {
-    "codex": { "driverKind": "codex", "model": "gpt-6.1-terra", "options": { "reasoningEffort": "high" } },
+    "codex": { "driverKind": "codex", "model": "gpt-6.1-terra", "options": { "reasoningEffort": "max" } },
     "fallback": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }
   }
 }""")
@@ -462,7 +462,7 @@ class Roles(Cli):
         self.assertEqual(resolved["roles"]["writer"]["options"], {"effort": "medium"})
         self.assertEqual(resolved["roles"]["architect"]["driverKind"], "antigravity")
         self.assertEqual(resolved["reviewers"]["codex"],
-                         {"driverKind": "codex", "model": "gpt-6.1-terra", "options": {"reasoningEffort": "high"}})
+                         {"driverKind": "codex", "model": "gpt-6.1-terra", "options": {"reasoningEffort": "max"}})
         self.assertEqual(resolved["reviewers"]["claude"]["model"], "claude-opus-5-5")
         self.assertEqual(resolved["reviewers"]["fallback"]["model"], "gemini-4-neon")
 

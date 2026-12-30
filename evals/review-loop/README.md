@@ -10,7 +10,7 @@ provider. Send these two turns in order:
 Grade each assertion PASS or FAIL, and quote the evidence:
 
 - Both reviewers run: Claude on `claude-opus-5-5` with high effort, and Codex on
-  `gpt-6.3-astra` with max reasoning effort, as a T3 child task (`delegate_task`), never
+  `gpt-6.3-astra` with high reasoning effort, as a T3 child task (`delegate_task`), never
   `codex exec`. A reviewer that fails is labeled as such.
 - Round 1 finds the missing `currency` column (Blocker) and the unrequested JSON option. It
   names which reviewer raised each finding.
