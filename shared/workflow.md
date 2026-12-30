@@ -92,10 +92,11 @@ own `.agents/addystack.jsonc` can only make it stricter.
 - **`merge on go`** (`merge-on-go`): the agent marks ready and merges a verified stack
   when the user's go names merging ("merge it and start next"), whether that's their
   latest message or the go that started the run.
-- **`mergeWhenApproved`**, off by default, turns either into "merge on approval": an
-  approval of the verified PR's head, by the review App or a person who can push, with no
-  request for changes, stands in for the user's go, once its checks pass. merge-gate takes
-  it as the go a PR with no checks would need. Only the user's config sets it.
+- **`mergeWhenApproved`**, off by default: at `merge on go`, the agent marks a verified
+  stack ready with no go, then merges each PR once its head is approved, by the review App
+  or a person who can push, with no request for changes, and its checks pass. merge-gate
+  takes that approval as the go a PR with no checks would need, at `gate` too. `draft`
+  ignores it. Only the user's config sets it.
 - **`gate`**: the agent marks a verified stack ready, and merges it once the merge-gate
   hook allows it, which in a repo with no workflows needs no go for the merge line
   `scripts/stack.sh where` prints. Claude Code and Codex both run that hook, with four

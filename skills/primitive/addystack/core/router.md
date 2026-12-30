@@ -58,7 +58,8 @@ Stop before the next action when it is one of these:
   `gate` marks a verified stack ready, and merges it once the merge-gate hook allows it.
   `merge-on-go` marks ready and merges when {{user}}'s go names merging, in the latest
   message or the go that started the run; asking to merge covers marking ready. With
-  `mergeWhenApproved` on, a verified PR's approval of its head stands in for that go.
+  `mergeWhenApproved` on, it marks a verified stack ready with no go, and an approval of
+  a PR's head stands in for the merge go.
 - **A production write**, or a migration on shared data.
 - **A force-push** to a shared branch: the default branch, or one someone else pushed to.
 - **A message to a person**: Slack, a comment on someone else's PR, approving or

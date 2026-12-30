@@ -14,7 +14,7 @@ and none followed a prompt of the user's that asked to stop watching.
 
 An open draft the user wrote is denied too once it's due for ready: the hook's checkout
 (the payload's `cwd`) is a clone of the PR's repo, by its origin, whose policy resolves
-`trust: gate`, the PR isn't a fork's, and its current diff (`git diff base...head`, fetched
+`trust: gate`, or `merge-on-go` with `mergeWhenApproved`, the PR isn't a fork's, and its current diff (`git diff base...head`, fetched
 from origin) has a verify-work Done verdict. In a repo a person other than the user owns,
 it's due only once the default branch's rules require an approving review, so a ready PR
 waits on an approval. In the kit's own repo (the origin of a checkout of the kit itself, else the
@@ -202,7 +202,8 @@ def due(pr, me):
     policy = resolved.policy(checkout)  # an unresolved policy can still read gate, so it never counts
     if "unresolved" in policy.matched:
         return "this repo's policy is unresolved, so its trust can't count as `gate`"
-    if policy.trust != "gate":
+    # merge-on-go with mergeWhenApproved marks a verified PR ready with no go, as gate does.
+    if policy.trust != "gate" and not (policy.trust == "merge-on-go" and policy.mergeWhenApproved):
         return f"this repo's trust is `{policy.trust}`, not `gate`"
     if pr.get("isCrossRepository"):
         return "it comes from a fork, whose maintainer marks it ready"

@@ -944,6 +944,18 @@ class UnwatchGateDue(unittest.TestCase):
                 self.trust(trust)
                 self.passes(f"this repo's trust is `{trust}`, not `gate`")
 
+    def test_merge_on_go_with_merge_when_approved_marks_a_verified_draft_ready(self):
+        # Review round 1: a review App reviews on ready, so an approval that stands in for the
+        # go needs the draft marked ready first.
+        self.done()
+        self.reviewed()
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+            {"policy": {"defaults": {"trust": "merge-on-go", "mergeWhenApproved": True}}}))
+        self.assertIn("so it's due for ready", self.reason())
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+            {"policy": {"defaults": {"trust": "draft", "mergeWhenApproved": True}}}))
+        self.passes("this repo's trust is `draft`, not `gate`")
+
     def test_a_fork_pr_passes(self):
         self.done()
         self.reviewed()
@@ -3658,16 +3670,17 @@ class MergeGate(unittest.TestCase):
     def test_merge_when_approved_lets_an_approval_of_the_head_stand_in_for_the_go(self):
         # Dec 30, 2026: the user asked that an approved, green PR merge at once, with the
         # setting off by default; a PR with no checks waited on their typed go.
-        def policy(on):
+        def policy(on, trust="merge-on-go"):
             os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
             resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
-                {"policy": {"defaults": {"trust": "merge-on-go", "mergeWhenApproved": on}}}))
+                {"policy": {"defaults": {"trust": trust, "mergeWhenApproved": on}}}))
 
-        def reviews(*nodes):
+        def reviews(*nodes, requested=()):
             self.scenario(prs={12: None})
             data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
             data["repository"]["p12"].update({
-                "reviewRequests": {"totalCount": 0}, "timelineItems": {"nodes": []},
+                "reviewRequests": {"totalCount": len(requested)}, "timelineItems": {"nodes": [
+                    {"__typename": "ReviewRequestedEvent", "requestedReviewer": {"login": login}} for login in requested]},
                 "latestOpinionatedReviews": {"nodes": [
                     {"state": state, "authorCanPushToRepository": can_push, "author": {"__typename": "User", "login": login},
                      "commit": {"oid": oid or self.pr(12)}} for state, login, can_push, oid in nodes]}})
@@ -3676,6 +3689,16 @@ class MergeGate(unittest.TestCase):
         policy(True)
         reviews(("APPROVED", "sam", True, None))
         self.assertIsNone(self.reason("gh pr merge 12"))
+        with self.subTest("another review still requested"):
+            # Review round 1: with no review App, a pending request isn't part of the approval.
+            reviews(("APPROVED", "sam", True, None), requested=("alex",))
+            self.assertIsNone(self.reason("gh pr merge 12"))
+        with self.subTest("a draft repo"):
+            # Review round 1: draft ends at a draft stack, whatever the setting says.
+            policy(True, trust="draft")
+            reviews(("APPROVED", "sam", True, None))
+            self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+            policy(True)
         for name, nodes in [("no review", []), ("an approval of an older head", [("APPROVED", "sam", True, self.main)]),
                             ("an approval from someone who can't push", [("APPROVED", "stranger", False, None)]),
                             ("a request for changes", [("APPROVED", "sam", True, None),

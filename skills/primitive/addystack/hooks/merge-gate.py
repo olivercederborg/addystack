@@ -8,8 +8,9 @@ unless
   shared/workflow.md); a checkout whose trust is `gate` (resolved.py) needs no go for a
   merge line of the form `stack.sh where` prints (merge_call.BOUND) when no workflow exists at the
   PR's base, head, or default branch, since the fresh Done below is enough; and a checkout
-  whose policy sets `mergeWhenApproved` needs no go for a PR whose head is approved, as the
-  review check below reads an approval, by the review App or by a person who can push,
+  whose policy sets `mergeWhenApproved`, at a trust other than `draft`, needs no go for a PR
+  whose head is approved, by the review App or by a person who can push, with no request
+  for changes from either,
 - the repo's default branch is green: its latest checks passed, or it has none,
 - a fresh work-verifier's latest verdict for that exact diff is Done (verdicts.py),
 - the PR's base branch gained no commits that touch files the PR changes since the newest
@@ -21,7 +22,7 @@ unless
   require up-to-date branches here, and owner threads build and merge PRs in parallel.
   A clean local restack and a fresh Done on the new base pass with no push, which a
   repo that dismisses stale approvals would charge an approval for. The overlap needs no
-  restack when the PR is current: its head approved (the review check's terms), its checks
+  restack when the PR is current: its head approved as `mergeWhenApproved` reads it, its checks
   passed, its Done for its diff as it stands, and GitHub reports it CLEAN. But a base
   change since that newest base to a lint, typecheck, CI, or baseline config file, a glob
   of the policy's `restackOn`, always asks for the restack and a fresh Done, whatever the
@@ -190,6 +191,20 @@ def user_go(numbers, owner, repo):
     except Exception:
         return False, None
 
+def counted_reviews(pull, app):
+    """Each latest review that counts: the review App's (a Bot GitHub names by its slug), or a
+    person's who can push to the repo, since on a public repo anyone can approve."""
+    return [review for review in pull["latestOpinionatedReviews"]["nodes"] if review["author"]
+            and (review["author"]["__typename"] == "User" and review["authorCanPushToRepository"]
+                 or review["author"]["__typename"] == "Bot" and review["author"]["login"] == app)]
+
+def approved(pull, app):
+    """Whether pull's head is approved by a counted reviewer, with no request for changes from one."""
+    counted = counted_reviews(pull, app)
+    return (not any(review["state"] == "CHANGES_REQUESTED" for review in counted)
+            and any(review["state"] == "APPROVED" and (review["commit"] or {}).get("oid") == pull["headRefOid"]
+                    for review in counted))
+
 def review_reasons(n, pull, app):
     """Why PR n can't merge yet in a checkout whose policy names the review App app: each
     reviewer's latest approval or request for changes counts when it's the App's (a Bot
@@ -200,9 +215,7 @@ def review_reasons(n, pull, app):
     as the timeline records it: as the user decided for requested reviews, an approval a
     later push dismissed still counts until that person is requested again."""
     head = pull["headRefOid"]
-    counted = [review for review in pull["latestOpinionatedReviews"]["nodes"] if review["author"]
-               and (review["author"]["__typename"] == "User" and review["authorCanPushToRepository"]
-                    or review["author"]["__typename"] == "Bot" and review["author"]["login"] == app)]
+    counted = counted_reviews(pull, app)
     timeline = pull["timelineItems"]["nodes"]
     was_approval = {event["review"]["id"] for event in timeline if event["__typename"] == "ReviewDismissedEvent"
                     and event["review"] and event["previousReviewState"] == "APPROVED"}
@@ -289,9 +302,9 @@ def restacks(path):
 def current(n, pull, state):
     """Whether PR n needs no restack for a file overlap: its checks passed, its Done holds for
     its diff as it stands (found by its patch-id), GitHub reports it CLEAN, and its head is
-    approved on the review check's terms."""
+    approved (approved)."""
     return (state == "SUCCESS" and bool(done[n]) and pull.get("mergeStateStatus") == "CLEAN"
-            and not review_reasons(n, pull, policy.review.app if policy.review else None))
+            and approved(pull, policy.review.app if policy.review else None))
 
 def ci_skips(n, pull, default):
     """Whether every workflow at the PR's base, head, merge commit, and the default branch
@@ -459,8 +472,9 @@ for n in numbers:
     if state is None and has_ci[n] and not skipped[n]:
         reasons.append(f"#{n} has no checks yet at {commit['oid'][:8]}: wait for CI to register")
     elif state is None and not no_ci[n] and not (
-            # An approval of the head stands in for the go, held to the review check's terms.
-            policy.mergeWhenApproved and not review_reasons(n, pr, policy.review.app if policy.review else None)):
+            # An approval of the head stands in for the go, outside a draft repo, which never merges itself.
+            policy.mergeWhenApproved and policy.trust != "draft"
+            and approved(pr, policy.review.app if policy.review else None)):
         if go is None:
             go, note = user_go(numbers, owner, name)
         if not go:
