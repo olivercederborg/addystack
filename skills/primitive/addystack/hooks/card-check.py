@@ -65,9 +65,10 @@ send-back.
 It also sends back a `stop:push` option whose text says the push dismisses only a GitHub
 App's approval, as in "push #7221 (dismisses frankie-reviewer's approvals)": that push
 needs no go (router.md's Stops), yet on Dec 28 and 30, 2026 a coordinator held two such
-cards for the user, 24.5 hours in all. Every name the option's text gives an `'s` must be
-an App's: one that ends in `[bot]`, or the checkout's review App (resolved.policy) by its
-slug. A force-push, a stop of its own, never goes back. The send-back says who pushes: the
+cards for the user, 24.5 hours in all. It reads one shape only (APP_PUSH): "push #12 and #13
+(dismisses X's and Y's approvals)", with nothing before or after, so a force-push, a branch
+someone else owns, or a person named another way keeps its card. Each name must be an App's:
+one that ends in `[bot]`, or the checkout's review App (resolved.policy) by its slug. The send-back says who pushes: the
 agent for its own branch, or, for a push a worker stopped at, that worker, told no go is
 needed.
 """
@@ -116,10 +117,11 @@ def unpickable(reply):
     return missed
 
 
-DISMISSES = re.compile(r"\bdismiss(?:es|ing)?\b.*\bapprovals?\b", re.I)
-# Each name the text gives an 's, as "frankie-reviewer's" or "coderabbitai[bot]’s"; any other
-# word with one, such as "it's", reads as a person, so the card stays.
-OWNER = re.compile(r"([\w.\[\]-]+)['’]s?(?!\w)")
+# The one shape it reads, so a person named another way or another stop keeps the card:
+# "push #12 and #13 (dismisses frankie-reviewer's approvals)", nothing before or after.
+NAME = r"`?([\w.-]+(?:\[bot\])?)`?['’]s?"
+APP_PUSH = re.compile(rf"push(?:es)?\??(?:\s+#\d+(?:(?:,\s*|,?\s+and\s+)#\d+)*)?\s+"
+                      rf"\(dismiss(?:es|ing)\s+{NAME}((?:(?:,\s*|,?\s+and\s+){NAME})*)\s+approvals?\)[.?]?", re.I)
 
 
 def app_push(turn, cwd):
@@ -133,10 +135,11 @@ def app_push(turn, cwd):
     apps = {app.app, f"{app.app}[bot]"} if app else set()
     found = []
     for option in turn.options if turn else ():
-        if option.cls != "stop:push" or not DISMISSES.search(option.text) or re.search(r"\bforce", option.text, re.I):
+        shape = APP_PUSH.fullmatch(option.text.strip()) if option.cls == "stop:push" else None
+        if not shape:
             continue
-        names = [name for name in OWNER.findall(option.text.replace("`", "").replace("*", ""))]
-        if names and all(name.lower().endswith("[bot]") or name.lower() in apps for name in names):
+        names = [shape.group(1), *re.findall(NAME, shape.group(2))]
+        if all(name.lower().endswith("[bot]") or name.lower() in apps for name in names):
             found.append((option.key, option.text, names))
     return found
 
