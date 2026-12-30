@@ -5,6 +5,15 @@ you had.
 
 ## Unreleased
 
+- **A compacted coordinator reloads its project before it acts**: after a compaction, a
+  hook reminded the coordinator to read `project.md` and `standing-rules.md`, and on Dec
+  30, 2026 one skipped the reminder: its second call pushed a worker's stack, and it went
+  on doing workers' fixes, restacks, and pushes itself. Now the compaction also records
+  what the thread owes, and until a Skill call has loaded the coordinator skill and the
+  Read tool has read both files of each project it coordinates, its calls other than
+  reading are denied, each denial naming what's left. Workers, subagents, and threads that
+  coordinate nothing are unaffected. In Claude Code only. After updating, run
+  `addystack install`.
 - **scope-grill lists every place a cross-cutting rule applies**: a plan decision such as
   "every query reads only the authorized tenant's rows" named the rule but not where it
   holds, so the build kept finding new places mid-run, and the final review found three

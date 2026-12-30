@@ -262,12 +262,59 @@ class CoordinatorCompactContext(unittest.TestCase):
             "| Worker | Thread |\n|---|---|\n| paging | [paging](t3-thread://v2/local/worker-1) |\n")
         (folder / "standing-rules.md").write_text("1. Never merge without the user's go.\n")
 
-    def run_hook(self, thread, source="compact"):
+    def env(self, thread=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}
         env["ADDYSTACK_ORCHESTRATE"] = str(self.root)
+        env["ADDYSTACK_STATE"] = str(self.root / "state")
         if thread:
             env["T3CODE_THREAD_ID"] = thread
-        return run_hook("coordinator-compact-context.py", {"session_id": "s", "source": source}, env)
+        return env
+
+    def run_hook(self, thread, source="compact", session="s"):
+        return run_hook("coordinator-compact-context.py", {"session_id": session, "source": source}, self.env(thread))
+
+    def call(self, tool, session="s", **tool_input):
+        """The deny reason the gate gives a call of tool, or "" when it lets the call run."""
+        payload = {"session_id": session, "tool_name": tool, "tool_input": tool_input}
+        payload.update(tool_input.pop("_extra", {}))
+        payload["tool_input"] = tool_input
+        out = subprocess.run([str(HOOKS / "coordinator-compact-context.py"), "--gate"], input=json.dumps(payload),
+                             capture_output=True, text=True, check=True, env=self.env()).stdout
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
+
+    def test_after_compaction_only_reading_runs_until_the_project_is_reloaded(self):
+        # Dec 30, 2026: a coordinator's second call after a compaction pushed a worker's stack.
+        folder = self.root / "exports"
+        self.run_hook(self.COORDINATOR)
+        reason = self.call("Bash", command="gh stack push")
+        self.assertIn("only reading runs", reason)
+        for owed in ("load the coordinator skill", str(folder / "project.md"), str(folder / "standing-rules.md")):
+            self.assertIn(owed, reason)
+        self.assertEqual(self.call("Grep", pattern="Workers"), "")
+        self.assertEqual(self.call("Read", file_path=str(folder / "project.md"), offset=1, limit=2000), "")
+        self.assertNotIn("project.md", self.call("Edit", file_path="/c/a.ts"))
+        self.assertIn("standing-rules.md", self.call("mcp__t3-code__t3_thread_send", message="go"))
+        self.assertEqual(self.call("Skill", skill="coordinator"), "")
+        self.assertEqual(self.call("Read", file_path=str(folder / "standing-rules.md")), "")
+        self.assertEqual(self.call("Bash", command="gh stack push"), "")
+        self.assertEqual(list((self.root / "state" / "coordinator-compact").glob("*.json")), [])
+
+    def test_a_skill_other_than_the_coordinator_pays_nothing(self):
+        self.run_hook(self.COORDINATOR)
+        self.assertEqual(self.call("Skill", skill="verify-work"), "")
+        self.assertIn("load the coordinator skill", self.call("Bash", command="ls"))
+
+    def test_the_gate_passes_every_other_session_and_a_subagent(self):
+        self.run_hook(self.COORDINATOR)
+        self.run_hook("worker-1", session="w")
+        cases = [
+            ("another session", self.call("Bash", session="other", command="ls")),
+            ("a worker's session after its own compaction", self.call("Bash", session="w", command="ls")),
+            ("a subagent of the coordinator", self.call("Bash", command="ls", _extra={"agent_id": "a1"})),
+        ]
+        for name, reason in cases:
+            with self.subTest(name):
+                self.assertEqual(reason, "")
 
     def test_loads_the_rules_and_points_at_project_md_in_the_coordinator_thread(self):
         context = self.run_hook(self.COORDINATOR)

@@ -11,8 +11,18 @@ worker, a child, or a session T3 didn't start, gets nothing. It injects
 standing-rules.md in full and points at project.md, which can pass 100,000 characters,
 far over the 10,000-character hook limit. When the rules don't fit under that limit,
 where Claude Code shows the model only a 2,000-character preview, it names both files
-of every project to read instead. ADDYSTACK_ORCHESTRATE overrides the projects folder."""
-import json, os, pathlib, sys
+of every project to read instead. ADDYSTACK_ORCHESTRATE overrides the projects folder.
+
+The reminder alone didn't hold: on Dec 30, 2026 a coordinator's second call after a
+compaction was a `gh stack push` of a worker's stack, and it went on doing workers' work.
+So the compaction also records what the thread owes ($ADDYSTACK_STATE/coordinator-compact/,
+by default under ~/.local/state/addystack): the coordinator skill and each project's
+project.md and standing-rules.md. Run with --gate as PreToolUse on every tool, it denies
+the session's calls other than reading (READERS) until a Skill call has loaded the
+coordinator skill and the Read tool has read each file, at any offset, then removes the
+record. A subagent's call (`agent_id` in its input) passes, since a verifier started before
+the compaction isn't the coordinator. Any error or doubt passes."""
+import fcntl, hashlib, json, os, pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import project_md  # noqa: E402
@@ -42,18 +52,87 @@ def context(thread, root=None):
             f"coordinator skill. Read each of these files before anything else:\n\n{files}")
 
 
+# The tools a coordinator may call before it has reloaded its project: they only read.
+READERS = {"Read", "Grep", "Glob", "LS", "Skill", "ToolSearch"}
+SKILL = "the coordinator skill"
+
+
+def record(session):
+    """The file that holds what session owes after its compaction."""
+    folder = pathlib.Path(os.environ.get("ADDYSTACK_STATE", "~/.local/state/addystack")).expanduser()
+    return folder / "coordinator-compact" / f"{hashlib.sha256(session.encode()).hexdigest()[:32]}.json"
+
+
+def owe(session, thread, root=None):
+    """Records that session owes the coordinator skill and each project file of thread."""
+    files = [str(path.parent / name) for path, _, _ in project_md.coordinated(thread, root)
+             for name in ("project.md", "standing-rules.md") if (path.parent / name).is_file()]
+    if files:
+        path = record(session)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps([SKILL, *files]))
+
+
+def paid(tool, args):
+    """What a call loads of what a compacted coordinator owes: the coordinator skill, or a file it reads."""
+    if tool == "Skill" and str(args.get("skill", "")).split(":")[-1] == "coordinator":
+        return SKILL
+    if tool == "Read" and isinstance(args.get("file_path"), str):
+        return os.path.realpath(args["file_path"])
+    return None
+
+
+def gate(event):
+    """The deny reason for this call while its session still owes part of its project, else None."""
+    session, tool = event.get("session_id"), event.get("tool_name")
+    if not isinstance(session, str) or not session or event.get("agent_id"):
+        return None
+    path = record(session)
+    if not path.exists():
+        return None
+    with open(f"{path}.lock", "a") as lock:  # parallel reads each pay their own part
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        owed = json.loads(path.read_text())
+        loaded = paid(tool, event.get("tool_input") or {})
+        left = [item for item in owed if item != loaded and os.path.realpath(item) != loaded]
+        if not left:
+            path.unlink()
+            return None
+        if left != owed:
+            path.write_text(json.dumps(left))
+    if tool in READERS:
+        return None
+    steps = [("load the coordinator skill with the Skill tool" if item == SKILL
+              else f"read {item} with the Read tool, in parts if it's long") for item in left]
+    return ("This coordinator thread was compacted, so until it has reloaded its project only reading runs. "
+            f"Still to do: {'; '.join(steps)}. Then make this call again, and leave workers' work to their threads.")
+
+
 def main():
     try:
         event = json.loads(sys.stdin.read())
     except ValueError:
         return
-    if not isinstance(event, dict) or event.get("source") != "compact":
+    if not isinstance(event, dict):
+        return
+    if sys.argv[1:2] == ["--gate"]:
+        reason = gate(event)
+        if reason:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                     "permissionDecisionReason": reason}}))
+        return
+    if event.get("source") != "compact":
         return
     thread = os.environ.get("T3CODE_THREAD_ID", "").strip()
     loaded = thread and context(thread)
     if loaded:
+        if isinstance(event.get("session_id"), str) and event["session_id"]:
+            owe(event["session_id"], thread)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": loaded}}))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        pass
