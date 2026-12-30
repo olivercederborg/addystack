@@ -347,7 +347,7 @@ class Merge(Workspace):
             "architect": {"driverKind": "claudeAgent", "model": "claude-fable-5-2", "options": {"effort": "high"}},
         })
         self.assertEqual(resolved["reviewers"], {
-            "codex": {"driverKind": "codex", "model": "gpt-6.1-terra", "options": {"reasoningEffort": "max"}},
+            "codex": {"driverKind": "codex", "model": "gpt-6.3-astra", "options": {"reasoningEffort": "max"}},
             "claude": {**OPUS, "options": {"effort": "high"}},
             "fallback": None,
         })

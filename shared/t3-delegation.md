@@ -80,7 +80,7 @@ skill or the user names another model:
 | Claude | `claude` |
 
 Give a reviewer `role: "review"`, the title `◎ <PR #N or unit> r<round> · <reviewer
-model>`, such as `◎ #312 r1 · gpt-6.1-terra`, and `timeoutMs: 1800000`, since `max`
+model>`, such as `◎ #312 r1 · gpt-6.3-astra`, and `timeoutMs: 1800000`, since `max`
 effort can run long. A child that reviews nothing, such as a grader or a sketcher, takes
 another role.
 
