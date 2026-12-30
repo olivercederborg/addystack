@@ -5798,15 +5798,20 @@ class CardCheck(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         env = resolved_state(folder.name, json.dumps({"policy": {"defaults": {"review": {"app": "frankie-reviewer"}}}}))
         app_only = ["push #7221, #7222 and #7223 (dismisses frankie-reviewer's approvals)",
-                    "push #12 (dismisses Frankie's approval), then post the reply",
+                    "push #12 (dismisses `frankie-reviewer[bot]`’s approval), then post the reply",
                     "push #12 (dismisses coderabbitai[bot]'s and frankie-reviewer's approvals)"]
         for text in app_only:
             with self.subTest(text):
                 sent = self.run_hook(("stop:push", text), env=env, cwd=folder.name)
                 self.assertIn("needs no go", sent or "")
-                self.assertIn("after making that push yourself", sent)
+                self.assertIn("by that worker, once you've told it the push needs no go", sent)
+        # Review round 1: a person named after the App's approval, the slug's first word, and a
+        # force-push, a stop of its own, all still stop.
         people = ["push #12 (dismisses the reviewer's approval)",
                   "push #12 (dismisses frankie-reviewer's and sam's approvals)",
+                  "push #12 (dismisses coderabbitai[bot]'s approval) and #13 (sam's)",
+                  "push #12 (dismisses Frankie's approval)",
+                  "force-push to the shared main branch (dismisses coderabbitai[bot]'s approval)",
                   "force-push #12 onto develop"]
         for text in people:
             with self.subTest(text):

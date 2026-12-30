@@ -28,8 +28,9 @@ you had.
   said a GitHub App's approval needs no go, yet on Dec 28 and 30, 2026 a coordinator held
   "push (dismisses frankie-reviewer's approvals)" for the user twice, 24.5 hours of a
   50-hour stack. Now card-check sends back a `stop:push` option whose text names only
-  Apps as the approvals it dismisses: a name ending in `[bot]`, or the checkout's review
-  App by its slug or the slug's first word. The agent pushes, then writes the reply again.
+  Apps: every name its text gives an `'s` ends in `[bot]` or is the checkout's review
+  App's slug, and it isn't a force-push. The push is made with no card, by a worker for
+  its own branch, and the reply is written again.
 - **A compacted coordinator reloads its project before it acts**: after a compaction, a
   hook reminded the coordinator to read `project.md` and `standing-rules.md`, and on Dec
   30, 2026 one skipped the reminder: its second call pushed a worker's stack, and it went

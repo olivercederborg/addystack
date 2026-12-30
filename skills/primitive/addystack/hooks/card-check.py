@@ -65,8 +65,11 @@ send-back.
 It also sends back a `stop:push` option whose text says the push dismisses only a GitHub
 App's approval, as in "push #7221 (dismisses frankie-reviewer's approvals)": that push
 needs no go (router.md's Stops), yet on Dec 28 and 30, 2026 a coordinator held two such
-cards for the user, 24.5 hours in all. A name counts as an App's when it ends in `[bot]`,
-or is the checkout's review App (resolved.policy) by its slug or the slug's first word.
+cards for the user, 24.5 hours in all. Every name the option's text gives an `'s` must be
+an App's: one that ends in `[bot]`, or the checkout's review App (resolved.policy) by its
+slug. A force-push, a stop of its own, never goes back. The send-back says who pushes: the
+agent for its own branch, or, for a push a worker stopped at, that worker, told no go is
+needed.
 """
 import json, os, re, sys, time
 from datetime import datetime
@@ -113,25 +116,26 @@ def unpickable(reply):
     return missed
 
 
-# "dismisses X's approval", "dismisses X's and Y's approvals", "dismissing X' approvals".
-DISMISSED = re.compile(r"\bdismiss(?:es|ing)?\s+(.+?)(?:'s?|’s?)\s+approvals?\b", re.I)
+DISMISSES = re.compile(r"\bdismiss(?:es|ing)?\b.*\bapprovals?\b", re.I)
+# Each name the text gives an 's, as "frankie-reviewer's" or "coderabbitai[bot]’s"; any other
+# word with one, such as "it's", reads as a person, so the card stays.
+OWNER = re.compile(r"([\w.\[\]-]+)['’]s?(?!\w)")
 
 
 def app_push(turn, cwd):
-    """(key, text, names) for each stop:push option of turn whose text names only GitHub Apps as
-    the approvals it dismisses: a push that needs no go."""
+    """(key, text, names) for each stop:push option of turn that dismisses an approval, isn't a
+    force-push, and names only GitHub Apps with an 's: a push that needs no go."""
     try:
         import resolved
         app = (resolved.policy(cwd).review or None) if cwd else None
     except Exception:
         app = None
-    apps = {app.app, f"{app.app}[bot]", app.app.split("-")[0]} if app else set()
+    apps = {app.app, f"{app.app}[bot]"} if app else set()
     found = []
     for option in turn.options if turn else ():
-        if option.cls != "stop:push":
+        if option.cls != "stop:push" or not DISMISSES.search(option.text) or re.search(r"\bforce", option.text, re.I):
             continue
-        names = [name.strip(" `*") for match in DISMISSED.finditer(option.text)
-                 for name in re.split(r",|\band\b|’s|'s", match.group(1)) if name.strip(" `*")]
+        names = [name for name in OWNER.findall(option.text.replace("`", "").replace("*", ""))]
         if names and all(name.lower().endswith("[bot]") or name.lower() in apps for name in names):
             found.append((option.key, option.text, names))
     return found
@@ -502,7 +506,8 @@ def main():
             f'Option {key}, "{text}", stops for a push that dismisses only {" and ".join(names)}\'s approval, a '
             "GitHub App's, which needs no go: the App reviews the new head itself (router.md's Stops)"
             for key, text, names in bot_push))
-        steps.append("after making that push yourself, with no card for it")
+        steps.append("after that push is made with no card: by you when it's your own branch, or, for a push a "
+                     "worker stopped at, by that worker, once you've told it the push needs no go")
     if mismatch:
         reasons.append(upper(mismatch))
         steps.append("as the card or as its block")
