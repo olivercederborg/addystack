@@ -19,7 +19,9 @@ So the compaction also records what the thread owes ($ADDYSTACK_STATE/coordinato
 by default under ~/.local/state/addystack): the coordinator skill and each project's
 project.md and standing-rules.md. Run with --gate as PreToolUse on every tool, it denies
 the session's calls other than reading (READERS) until a Skill call has loaded the
-coordinator skill and the Read tool has read each file, at any offset. With --paid as
+coordinator skill and the Read tool has read each file, at any offset; a file moved or
+deleted since the compaction is owed no more, so a thread can't stay stuck on it, and each
+denial names the record. With --paid as
 PostToolUse on Skill and Read, it strikes each from the record once its call succeeded,
 so a call still running or one that failed pays nothing, and removes the record when
 nothing is left. A subagent's call (`agent_id` in its input) passes, since a verifier started before
@@ -121,11 +123,18 @@ def gate(event):
     path = owed_record(event)
     if not path or event.get("tool_name") in READERS:
         return None
-    left = json.loads(path.read_text())
+    owed = json.loads(path.read_text())
+    # A file moved or deleted since the compaction can't be read, so it's owed no more; the
+    # skill, which a Skill call always loads, and the files still there are.
+    left = [item for item in owed if item == SKILL or os.path.isfile(item)]
+    if not left:
+        path.unlink(missing_ok=True)
+        return None
     steps = [("load the coordinator skill with the Skill tool" if item == SKILL
               else f"read {item} with the Read tool, in parts if it's long") for item in left]
     return ("This coordinator thread was compacted, so until it has reloaded its project only reading runs. "
-            f"Still to do: {'; '.join(steps)}. Then make this call again, and leave workers' work to their threads.")
+            f"Still to do: {'; '.join(steps)}. Then make this call again, and leave workers' work to their threads. "
+            f"The record of what's owed is {path}.")
 
 
 def main():

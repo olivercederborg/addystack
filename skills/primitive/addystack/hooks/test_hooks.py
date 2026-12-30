@@ -313,6 +313,19 @@ class CoordinatorCompactContext(unittest.TestCase):
         self.assertEqual(self.call("Bash", command="gh stack push"), "")
         self.assertEqual(list((self.root / "state" / "coordinator-compact").glob("*.json")), [])
 
+    def test_a_file_moved_or_deleted_since_the_compaction_is_owed_no_more(self):
+        # Kit owner's review of #240: a project folder renamed after the compaction left every
+        # call denied for good, naming the old path.
+        folder = self.root / "exports"
+        self.run_hook(self.COORDINATOR)
+        folder.rename(self.root / "exports-renamed")
+        reason = self.call("Bash", command="ls")
+        self.assertNotIn(str(folder / "project.md"), reason)
+        self.assertIn("load the coordinator skill", reason)
+        self.assertIn(str(self.root / "state" / "coordinator-compact"), reason)
+        self.assertEqual(self.call("Skill", skill="coordinator"), "")
+        self.assertEqual(self.call("Bash", command="ls"), "")
+
     def test_a_skill_other_than_the_coordinator_pays_nothing(self):
         self.run_hook(self.COORDINATOR)
         self.assertEqual(self.call("Skill", skill="verify-work"), "")
