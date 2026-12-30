@@ -7,7 +7,9 @@ unless
   (workflow_triggers.py), the user's latest prompt asks for the merge (`merge on go` in
   shared/workflow.md); a checkout whose trust is `gate` (resolved.py) needs no go for a
   merge line of the form `stack.sh where` prints (merge_call.BOUND) when no workflow exists at the
-  PR's base, head, or default branch, since the fresh Done below is enough,
+  PR's base, head, or default branch, since the fresh Done below is enough; and a checkout
+  whose policy sets `mergeWhenApproved` needs no go for a PR whose head is approved, as the
+  review check below reads an approval, by the review App or by a person who can push,
 - the repo's default branch is green: its latest checks passed, or it has none,
 - a fresh work-verifier's latest verdict for that exact diff is Done (verdicts.py),
 - the PR's base branch gained no commits that touch files the PR changes since the newest
@@ -434,7 +436,9 @@ for n in numbers:
     state = (commit.get("statusCheckRollup") or {}).get("state")
     if state is None and has_ci[n] and not skipped[n]:
         reasons.append(f"#{n} has no checks yet at {commit['oid'][:8]}: wait for CI to register")
-    elif state is None and not no_ci[n]:  # a gate repo with no CI needs only the Done checked below
+    elif state is None and not no_ci[n] and not (
+            # An approval of the head stands in for the go, held to the review check's terms.
+            policy.mergeWhenApproved and not review_reasons(n, pr, policy.review.app if policy.review else None)):
         if go is None:
             go, note = user_go(numbers, owner, name)
         if not go:

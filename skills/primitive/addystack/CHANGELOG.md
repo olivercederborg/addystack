@@ -6,6 +6,13 @@ you had.
 
 ## Unreleased
 
+- **`mergeWhenApproved` merges an approved PR with no go**: a policy setting, off by
+  default. When on, an approval of a verified PR's head, by the review App or by a person
+  who can push, with no request for changes, stands in for the user's merge go once its
+  checks pass: at `merge-on-go`, and in merge-gate for a PR with no checks, which used to
+  wait for a typed go even after its reviewer approved. merge-gate's other checks still
+  hold. Set it per repo in your config's `policy.repos`; a repo's own file can't turn it
+  on. After updating, run `addystack build`.
 - **A push that dismisses only an App's approval goes out with no card**: the rules already
   said a GitHub App's approval needs no go, yet on Dec 28 and 30, 2026 a coordinator held
   "push (dismisses frankie-reviewer's approvals)" for the user twice, 24.5 hours of a

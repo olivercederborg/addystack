@@ -15,7 +15,8 @@
       "lenses": [],
       "verifySkill": null,
       "decisionsSection": false,
-      "review": null
+      "review": null,
+      "mergeWhenApproved": false
     },
     "repos": []
   },

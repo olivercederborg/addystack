@@ -31,6 +31,9 @@ for checkouts matched by `path` or `remote`. The first value listed is the defau
 - `planning`: `gated` waits for your approval of the plan, `autonomous` doesn't.
 - `trust`: `draft` stops at draft PRs, `gate` merges once the merge gate allows it, and
   `merge-on-go` merges when you say so.
+- `mergeWhenApproved`: `false`, or `true` to merge a verified PR as soon as its head is
+  approved, by the review App or a person who can push, and its checks pass, with no go
+  from you. The merge gate's other checks still hold. Only your config sets it.
 - `pushVia`: `git`, or `gh-stack` to push through `gh stack`.
 
 A repo can commit `.agents/addystack.jsonc` to make these stricter, never looser. It can

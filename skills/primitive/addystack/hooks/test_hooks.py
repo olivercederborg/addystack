@@ -3641,6 +3641,39 @@ class MergeGate(unittest.TestCase):
         reviews()
         self.assertIsNone(self.reason("gh pr merge 12"))
 
+    def test_merge_when_approved_lets_an_approval_of_the_head_stand_in_for_the_go(self):
+        # Dec 30, 2026: the user asked that an approved, green PR merge at once, with the
+        # setting off by default; a PR with no checks waited on their typed go.
+        def policy(on):
+            os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
+            resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+                {"policy": {"defaults": {"trust": "merge-on-go", "mergeWhenApproved": on}}}))
+
+        def reviews(*nodes):
+            self.scenario(prs={12: None})
+            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+            data["repository"]["p12"].update({
+                "reviewRequests": {"totalCount": 0}, "timelineItems": {"nodes": []},
+                "latestOpinionatedReviews": {"nodes": [
+                    {"state": state, "authorCanPushToRepository": can_push, "author": {"__typename": "User", "login": login},
+                     "commit": {"oid": oid or self.pr(12)}} for state, login, can_push, oid in nodes]}})
+            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+        self.verify(12)
+        policy(True)
+        reviews(("APPROVED", "sam", True, None))
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        for name, nodes in [("no review", []), ("an approval of an older head", [("APPROVED", "sam", True, self.main)]),
+                            ("an approval from someone who can't push", [("APPROVED", "stranger", False, None)]),
+                            ("a request for changes", [("APPROVED", "sam", True, None),
+                                                       ("CHANGES_REQUESTED", "alex", True, None)])]:
+            with self.subTest(name):
+                reviews(*nodes)
+                self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+        with self.subTest("the setting off"):
+            policy(False)
+            reviews(("APPROVED", "sam", True, None))
+            self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+
     def test_a_gate_repo_merges_a_pr_without_checks_on_a_fresh_done_alone(self):
         # Nov 8, 2026: the user asked twice for prefrontal, a repo with no CI, to merge on
         # its own, then still answered 56 merge cards that week.

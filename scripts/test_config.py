@@ -13,7 +13,7 @@ from config import Issue, Layer  # noqa: E402
 SCHEMA = json.loads((KIT / "schema" / "v1.json").read_text())
 DEFAULTS = config.load_layers(KIT / "missing")[0]
 LOOSE = {"planning": "autonomous", "trust": "merge-on-go", "pushVia": "git", "issues": "none", "lenses": [],
-         "verifySkill": None, "decisionsSection": False, "review": None}
+         "verifySkill": None, "decisionsSection": False, "review": None, "mergeWhenApproved": False}
 
 ASTRA = {"driverKind": "codex", "model": "gpt-6.3-astra", "options": {"reasoningEffort": "high"}}
 OPUS = {"driverKind": "claudeAgent", "model": "claude-opus-5-5"}
@@ -399,7 +399,7 @@ class Merge(Workspace):
     def test_unresolved_takes_the_strictest_value_of_each_field(self):
         team = {"match": {"remote": "team"}, "planning": "gated", "trust": "draft", "pushVia": "gh-stack",
                 "issues": "linear", "lenses": ["team-lens"], "verifySkill": "verify-team", "decisionsSection": True,
-                "review": {"app": "team-reviewer"}}
+                "review": {"app": "team-reviewer"}, "mergeWhenApproved": True}
         mine = {"match": {"remote": "mine"}, "trust": "gate", "issues": "github", "lenses": ["my-lens"]}
         resolved = config.merge([self.kit({"policy": {"defaults": {**LOOSE, "lenses": ["base"]}}}),
                                 Layer("user", self.dir, {"policy": {"repos": [mine, team]}})], KIT)
@@ -408,7 +408,9 @@ class Merge(Workspace):
             "planning": "gated", "trust": "draft", "pushVia": "gh-stack", "issues": "linear",
             "lenses": ["base", "my-lens", "team-lens"], "verifySkill": "verify-team", "decisionsSection": True,
             # A rule's review App names one repo's reviewer, so a failed lookup doesn't wait for it.
-            "review": None})
+            "review": None,
+            # Merging without a go loosens, so it holds only where every rule turns it on.
+            "mergeWhenApproved": False})
 
     def test_without_rules_unresolved_is_the_defaults(self):
         resolved = self.merge(Layer("user", self.dir, {"policy": {"defaults": LOOSE}}))

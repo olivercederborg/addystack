@@ -82,7 +82,8 @@
             "lenses": { "$ref": "#/definitions/lenses" },
             "verifySkill": { "$ref": "#/definitions/verifySkill" },
             "decisionsSection": { "$ref": "#/definitions/decisionsSection" },
-            "review": { "$ref": "#/definitions/review" }
+            "review": { "$ref": "#/definitions/review" },
+            "mergeWhenApproved": { "$ref": "#/definitions/mergeWhenApproved" }
           }
         },
         "repos": {
@@ -408,6 +409,11 @@
       "default": false,
       "markdownDescription": "PR descriptions carry a Decisions section."
     },
+    "mergeWhenApproved": {
+      "type": "boolean",
+      "default": false,
+      "markdownDescription": "Merge a verified PR as soon as it's approved and its checks pass, with no merge go from you: an approval of its head by the review App or by a person who can push stands in for the go that `merge-on-go`, or a PR with no checks, would wait for. Off by default."
+    },
     "review": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -480,7 +486,8 @@
         "lenses": { "$ref": "#/definitions/lenses" },
         "verifySkill": { "$ref": "#/definitions/verifySkill" },
         "decisionsSection": { "$ref": "#/definitions/decisionsSection" },
-        "review": { "$ref": "#/definitions/review" }
+        "review": { "$ref": "#/definitions/review" },
+        "mergeWhenApproved": { "$ref": "#/definitions/mergeWhenApproved" }
       }
     }
   }
