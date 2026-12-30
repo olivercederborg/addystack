@@ -19,8 +19,10 @@ So the compaction also records what the thread owes ($ADDYSTACK_STATE/coordinato
 by default under ~/.local/state/addystack): the coordinator skill and each project's
 project.md and standing-rules.md. Run with --gate as PreToolUse on every tool, it denies
 the session's calls other than reading (READERS) until a Skill call has loaded the
-coordinator skill and the Read tool has read each file, at any offset, then removes the
-record. A subagent's call (`agent_id` in its input) passes, since a verifier started before
+coordinator skill and the Read tool has read each file, at any offset. With --paid as
+PostToolUse on Skill and Read, it strikes each from the record once its call succeeded,
+so a call still running or one that failed pays nothing, and removes the record when
+nothing is left. A subagent's call (`agent_id` in its input) passes, since a verifier started before
 the compaction isn't the coordinator. Any error or doubt passes."""
 import fcntl, hashlib, json, os, pathlib, sys
 
@@ -82,26 +84,37 @@ def paid(tool, args):
     return None
 
 
-def gate(event):
-    """The deny reason for this call while its session still owes part of its project, else None."""
-    session, tool = event.get("session_id"), event.get("tool_name")
+def owed_record(event):
+    """The record of what this call's session owes, or None: none recorded, or a subagent's call."""
+    session = event.get("session_id")
     if not isinstance(session, str) or not session or event.get("agent_id"):
         return None
     path = record(session)
-    if not path.exists():
-        return None
+    return path if path.exists() else None
+
+
+def pay(event):
+    """Strikes what a succeeded call loaded from its session's record."""
+    path = owed_record(event)
+    loaded = path and paid(event.get("tool_name"), event.get("tool_input") or {})
+    if not loaded:
+        return
     with open(f"{path}.lock", "a") as lock:  # parallel reads each pay their own part
         fcntl.flock(lock, fcntl.LOCK_EX)
         owed = json.loads(path.read_text())
-        loaded = paid(tool, event.get("tool_input") or {})
         left = [item for item in owed if item != loaded and os.path.realpath(item) != loaded]
         if not left:
             path.unlink()
-            return None
-        if left != owed:
+        elif left != owed:
             path.write_text(json.dumps(left))
-    if tool in READERS:
+
+
+def gate(event):
+    """The deny reason for this call while its session still owes part of its project, else None."""
+    path = owed_record(event)
+    if not path or event.get("tool_name") in READERS:
         return None
+    left = json.loads(path.read_text())
     steps = [("load the coordinator skill with the Skill tool" if item == SKILL
               else f"read {item} with the Read tool, in parts if it's long") for item in left]
     return ("This coordinator thread was compacted, so until it has reloaded its project only reading runs. "
@@ -114,6 +127,9 @@ def main():
     except ValueError:
         return
     if not isinstance(event, dict):
+        return
+    if sys.argv[1:2] == ["--paid"]:
+        pay(event)
         return
     if sys.argv[1:2] == ["--gate"]:
         reason = gate(event)

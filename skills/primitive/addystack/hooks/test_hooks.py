@@ -273,14 +273,28 @@ class CoordinatorCompactContext(unittest.TestCase):
     def run_hook(self, thread, source="compact", session="s"):
         return run_hook("coordinator-compact-context.py", {"session_id": session, "source": source}, self.env(thread))
 
-    def call(self, tool, session="s", **tool_input):
-        """The deny reason the gate gives a call of tool, or "" when it lets the call run."""
+    def call(self, tool, session="s", ran=True, **tool_input):
+        """The deny reason the gate gives a call of tool, or "" when it lets the call run, which then
+        succeeds when ran, as PostToolUse reports it."""
         payload = {"session_id": session, "tool_name": tool, "tool_input": tool_input}
         payload.update(tool_input.pop("_extra", {}))
         payload["tool_input"] = tool_input
-        out = subprocess.run([str(HOOKS / "coordinator-compact-context.py"), "--gate"], input=json.dumps(payload),
-                             capture_output=True, text=True, check=True, env=self.env()).stdout
+        hook = lambda mode: subprocess.run([str(HOOKS / "coordinator-compact-context.py"), mode], input=json.dumps(
+            payload), capture_output=True, text=True, check=True, env=self.env()).stdout
+        out = hook("--gate")
+        if not out and ran:
+            hook("--paid")
         return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
+
+    def test_a_read_still_running_or_failed_pays_nothing(self):
+        # Review round 1: paid at PreToolUse, a Bash call in the same batch as the reads ran
+        # before their results reached the coordinator.
+        folder = self.root / "exports"
+        self.run_hook(self.COORDINATOR)
+        self.assertEqual(self.call("Skill", ran=False, skill="coordinator"), "")
+        self.assertEqual(self.call("Read", ran=False, file_path=str(folder / "project.md")), "")
+        self.assertEqual(self.call("Read", ran=False, file_path=str(folder / "standing-rules.md")), "")
+        self.assertIn("load the coordinator skill", self.call("Bash", command="gh stack push"))
 
     def test_after_compaction_only_reading_runs_until_the_project_is_reloaded(self):
         # Dec 30, 2026: a coordinator's second call after a compaction pushed a worker's stack.
