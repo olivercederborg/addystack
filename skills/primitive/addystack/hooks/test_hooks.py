@@ -1007,6 +1007,12 @@ class UnwatchGateDue(unittest.TestCase):
         self.assertNotIn("--add-reviewer", reason)
         self.assertIn(f"offer the user a request for {owner}'s review", reason)
         self.assertIn("in a `merge-on-go` repo", reason)
+        # Review round 3: with a review App, its review after ready is the wait, so no person is offered.
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps({"policy": {"defaults": {
+            "trust": "merge-on-go", "mergeWhenApproved": True, "review": {"app": "acme-reviewer"}}}}))
+        reason = self.reason()
+        self.assertNotIn("offer the user a request", reason)
+        self.assertIn("`gh pr ready 12`", reason)
 
     def test_a_kit_copy_inside_another_repo_isnt_the_kit(self):
         # A kit installed inside acme/app reads acme/app's origin from its enclosing checkout;
