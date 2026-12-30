@@ -216,9 +216,9 @@ or not run on a draft whose CI starts on ready. It fixes what
 the line `scripts/stack.sh where #N` prints until only a go or what ready starts is left.
 You run the line, since merge-gate takes no relayed go. A [push](references/push.md) a worker
 stops at goes back to it with the user's go.
-Run it once the repo's trust ([workflow](references/workflow.md)) allows: in a `gate` repo when the worker reports
-merge-ready, else in the turn the user gives the go, the `stop:merge` option's text, or
-one they already gave. First run `gh pr ready <N>` on each draft it merges, from
+Run it once the repo's trust ([workflow](references/workflow.md)) allows: in a `gate` repo, or with `mergeWhenApproved`
+once the PR is approved, when the worker reports merge-ready, else on the user's go: typed,
+a `stop:merge` pick, or given earlier. First run `gh pr ready <N>` on each draft it merges, from
 the checkout it `cd`s into. Watch what ready starts: its CI, a
 [review App](references/workflow.md#review-app)'s review, or a required approval
 (`BLOCKED`); run the line once each is done, asking again if merge-gate wants a go.
