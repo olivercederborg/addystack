@@ -221,7 +221,8 @@ def due(pr, me):
             return f"{login} owns {owner}/{name}, whose `{default}` requires no approving review, so {login} marks it ready"
         # Only the kit's owner is requested without asking (the router's one exception);
         # another person's repo gets the ready, and the request stays the user's call.
-        reviewer, person = (login, None) if same_repo(kit_repo(), home) else (None, login)
+        # The exception holds at gate only, so merge-on-go offers it like any other request.
+        reviewer, person = (login, None) if same_repo(kit_repo(), home) and policy.trust == "gate" else (None, login)
     subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", pr["baseRefName"], f"pull/{n}/head"],
                    cwd=checkout, capture_output=True, check=True)
     diff = verdicts.diff(checkout, pr["baseRefOid"], pr["headRefOid"])
@@ -234,13 +235,13 @@ def due(pr, me):
            [f"offer the user a request for {person}'s review, a message to a person, since {owner}/{name}'s "
             f"`{default}` requires an approval"] if person else [])
     if verdicts.find_review(checkout, diff) is None:
-        return [f"#{n} has a Done verdict for its current diff in a `gate` repo, so it's due for ready, not an unwatch, "
+        return [f"#{n} has a Done verdict for its current diff in a `{policy.trust}` repo, so it's due for ready, not an unwatch, "
                 "but no review-loop result: run review-loop on it first, since the ready gate denies a ready without "
                 "one, and verify-work's quick re-check if review-loop changes the diff",
                 f"then run this dry run again (`unwatch-gate.py --dry-run '{pr['url']}' --session none` from its "
                 "checkout), which names the ready only once a Done verdict and a review-loop result cover the same "
                 "diff, since the ready gate checks only the review-loop result"]
-    return [f"#{n} has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due "
+    return [f"#{n} has a Done verdict and a review-loop result for its current diff in a `{policy.trust}` repo, so it's due "
             "for ready, not an unwatch", *ask, f"then {ready}"]
 
 

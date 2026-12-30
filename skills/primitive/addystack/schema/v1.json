@@ -419,7 +419,7 @@
     "mergeWhenApproved": {
       "type": "boolean",
       "default": false,
-      "markdownDescription": "Merge a verified PR as soon as it's approved and its checks pass, with no merge go from you: an approval of its head by the review App or by a person who can push stands in for the go that `merge-on-go`, or a PR with no checks, would wait for. Off by default."
+      "markdownDescription": "Merge a verified PR as soon as it's approved and its checks pass, with no merge go from you, at trust `gate` or `merge-on-go` (`draft` ignores it): an approval of its head by the review App or by a person who can push stands in for the go that `merge-on-go`, or a PR with no checks, would wait for. Off by default."
     },
     "review": {
       "type": ["object", "null"],

@@ -473,7 +473,7 @@ for n in numbers:
         reasons.append(f"#{n} has no checks yet at {commit['oid'][:8]}: wait for CI to register")
     elif state is None and not no_ci[n] and not (
             # An approval of the head stands in for the go, outside a draft repo, which never merges itself.
-            policy.mergeWhenApproved and policy.trust != "draft"
+            policy.mergeWhenApproved and policy.trust != "draft" and "unresolved" not in policy.matched
             and approved(pr, policy.review.app if policy.review else None)):
         if go is None:
             go, note = user_go(numbers, owner, name)
@@ -492,8 +492,18 @@ for n in numbers:
     paths_hit, stale, configs = overlap[n]
     paths = ", ".join(f"`{path}`" for path in paths_hit[:3])
     more = f", and {len(paths_hit) - 3} more" if len(paths_hit) > 3 else ""
-    if configs:
-        named = ", ".join(f"`{path}`" for path in configs[:3]) + (f", and {len(configs) - 3} more" if len(configs) > 3 else "")
+    named = ", ".join(f"`{path}`" for path in configs[:3]) + (f", and {len(configs) - 3} more" if len(configs) > 3 else "")
+    # A stale upper layer comes first: its Done never saw the new base, so only its restack clears it,
+    # and a current lower PR says nothing about it.
+    if (paths_hit or configs) and stale:
+        layers = ", ".join(f"#{m}" for m in stale)
+        what = f"that touch files it changes ({paths}{more})" if paths_hit else f"that change lint, typecheck, CI, or baseline config ({named})"
+        reasons.append(f"#{n}'s Done checked the new commits on `{pr['baseRefName']}` {what}, but the Done of "
+                       f"{layers}, merged on top of it, didn't: restack "
+                       f"{layers} locally onto #{n}'s restacked head with `{STACK_SH} restack`, rerun their checks "
+                       "and /verify-work there, and push only when the restack changed a diff or GitHub reports a "
+                       "conflict or wants a branch up to date, since a push can dismiss approvals")
+    elif configs:
         reasons.append(f"#{n}'s base `{pr['baseRefName']}` changed lint, typecheck, CI, or baseline config since its "
                        f"verdict ({named}), which can fail code written without it: restack it locally onto "
                        f"`origin/{pr['baseRefName']}` with `{STACK_SH} restack`, rerun its checks and /verify-work there, "
@@ -501,13 +511,6 @@ for n in numbers:
                        "branch up to date, since a push can dismiss approvals")
     elif paths_hit and current(n, pr, state):
         pass  # approved, green, verified as it stands, and CLEAN: the overlap needs no restack
-    elif paths_hit and stale:
-        layers = ", ".join(f"#{m}" for m in stale)
-        reasons.append(f"#{n}'s Done checked the new commits on `{pr['baseRefName']}` that touch files it changes "
-                       f"({paths}{more}), but the Done of {layers}, merged on top of it, didn't: restack "
-                       f"{layers} locally onto #{n}'s restacked head with `{STACK_SH} restack`, rerun their checks "
-                       "and /verify-work there, and push only when the restack changed a diff or GitHub reports a "
-                       "conflict or wants a branch up to date, since a push can dismiss approvals")
     elif paths_hit:
         reasons.append(f"#{n}'s base `{pr['baseRefName']}` gained commits its verdict didn't check that touch files "
                        f"it changes ({paths}{more}): restack it locally onto `origin/{pr['baseRefName']}` with "

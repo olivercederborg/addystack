@@ -1000,6 +1000,13 @@ class UnwatchGateDue(unittest.TestCase):
         self.assertIn(f"request {owner}'s review with `gh pr edit 12 --add-reviewer {owner}`", reason)
         # The request comes before the ready and its "end the turn", so it isn't left undone.
         self.assertLess(reason.index("--add-reviewer"), reason.index("`gh pr ready 12`"))
+        # Review round 2: the exception holds at gate only, so merge-on-go offers the request.
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+            {"policy": {"defaults": {"trust": "merge-on-go", "mergeWhenApproved": True}}}))
+        reason = self.reason()
+        self.assertNotIn("--add-reviewer", reason)
+        self.assertIn(f"offer the user a request for {owner}'s review", reason)
+        self.assertIn("in a `merge-on-go` repo", reason)
 
     def test_a_kit_copy_inside_another_repo_isnt_the_kit(self):
         # A kit installed inside acme/app reads acme/app's origin from its enclosing checkout;
@@ -3699,6 +3706,13 @@ class MergeGate(unittest.TestCase):
             reviews(("APPROVED", "sam", True, None))
             self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
             policy(True)
+        with self.subTest("a policy that didn't resolve"):
+            # Review round 2: an unreadable repo file falls back to the strictest rule, which still read on.
+            policy(True, trust="gate")
+            pathlib.Path(self.repo, ".agents").mkdir()
+            pathlib.Path(self.repo, ".agents", "addystack.jsonc").write_text('{ "trust": "draft",')
+            reviews(("APPROVED", "sam", True, None))
+            self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
         for name, nodes in [("no review", []), ("an approval of an older head", [("APPROVED", "sam", True, self.main)]),
                             ("an approval from someone who can't push", [("APPROVED", "stranger", False, None)]),
                             ("a request for changes", [("APPROVED", "sam", True, None),
@@ -4023,6 +4037,46 @@ class MergeGate(unittest.TestCase):
         local("rebase", "-q", "--onto", restacked, old)
         self.verify(13, since=old, base=restacked, head=local("rev-parse", "HEAD"))
         self.assertIsNone(self.reason("gh stack merge"))
+
+    def test_a_stale_upper_layer_restacks_though_the_lower_pr_is_current(self):
+        # Review round 2: a current #12 skipped its overlap before the stale #13 was read.
+        self.stale_upper_layer(config=False)
+
+    def test_a_config_change_names_the_stale_upper_layer(self):
+        # Review round 2: a config change named #12, whose Done already saw it, instead of #13.
+        self.stale_upper_layer(config=True)
+
+    def stale_upper_layer(self, config):
+        lines = [f"{i}\n" for i in range(20)]
+        self.main = self.land(["x.ts", "y.ts"], text="".join(lines))
+        old = self.pr(12, {"x.ts": "".join(lines[:-1] + ["12\n"])})
+        self.git("push", "-q", "origin", f"{old}:refs/heads/layer-12")
+        self.git("checkout", "-q", "--detach", old)
+        pathlib.Path(self.writer, "y.ts").write_text("".join(lines[:-1] + ["13\n"]))
+        self.git("commit", "-qam", "13")
+        self.git("push", "-q", "origin", "HEAD:refs/pull/13/head")
+        self.heads[13] = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-q", "main")
+        landed = self.land(["x.ts", "y.ts"], text="".join(["base\n"] + lines[1:]))
+        if config:
+            landed = self.land(["tsconfig.json"], text="{}")
+        self.current(12)
+        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+        scenario["repository"]["p13"] = {**scenario["repository"]["p12"], "number": 13, "baseRefName": "layer-12",
+                                         "baseRefOid": old, "headRefOid": self.pr(13), "mergeStateStatus": "BLOCKED",
+                                         "latestOpinionatedReviews": {"nodes": []},
+                                         "commits": {"nodes": [{"commit": {"oid": self.pr(13),
+                                                                           "statusCheckRollup": {"state": "SUCCESS"}}}]}}
+        scenario["stack"]["branches"].append({"pr": {"number": 13, "state": "OPEN"}, "isMerged": False})
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
+        restacked = self.restacked(12)
+        self.verify(12, base=landed, head=restacked)
+        self.verify(13, since=old, base=old, head=self.pr(13))
+        reason = self.reason("gh stack merge")
+        self.assertIn("#12's Done checked the new commits on `main` that touch files it changes (`x.ts`), but the "
+                      "Done of #13, merged on top of it, didn't: restack #13", reason)
+        self.assertNotIn("restack it locally onto `origin/main`", reason)
+        self.assertIsNone(self.reason("gh pr merge 12"))
 
     def test_measures_from_the_fork_point_when_the_dones_base_is_off_the_base_branch(self):
         self.pr(12, ["x.ts"])
