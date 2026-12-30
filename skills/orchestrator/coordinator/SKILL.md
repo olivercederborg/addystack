@@ -24,8 +24,8 @@ change to `project.md` before the turn ends.
 
 ## 1. Start or resume
 
-- **Resume**: when this thread's title is `◆ <project>`, even behind a status emoji an
-  older run put in front, or the folder already exists, read `project.md` and pick up
+- **Resume**: when this thread's title is `◆ <project>`, even behind a status emoji, or
+  the folder already exists, read `project.md` and pick up
   from its Workers table. A parked project wakes on the user's message, as
   [phases](references/phases.md) says.
 - **Start**: on the machine [across machines](references/across-machines.md) picks,
@@ -57,7 +57,7 @@ PR with verify-work Done, without waiting for merge. Then start siblings. A uniq
 brief skips the pilot.
 
 Wait for another branch only if today's base prevents building or checking the unit.
-If rerunning a step (like a codemod) resolves conflicts, build now and include both
+If rerunning a step (a codemod) resolves conflicts, build now and include both
 merge orders in the unit's proof.
 
 **Done when:** Workers lists each unit and proof, siblings are `queued` behind their
@@ -72,7 +72,7 @@ and Reviewers row), `isolation: "worktree"`, `mode: "async"`, a stable
 Work on another machine follows [across machines](references/across-machines.md).
 
 The brief follows orchestrate's The brief, with `standing-rules.md` pasted in full and
-these lines, the `Worker of:` link bare, with no prose or brackets around it. A research
+these lines, the `Worker of:` link bare, with no prose or brackets. A research
 brief names the question and the evidence that decides it, and leaves the answer to the
 worker: a guess it must include is marked a hypothesis to refute.
 
@@ -84,8 +84,9 @@ Proof: <the unit's evidence>
 Decisions:
 <the project.md decisions this unit needs, one `D<n>. …` line each, ending
 `[assumed]` on any the user didn't make>
-You own this stack: run the user's router flow (autopilot for code), push each layer
-as soon as it builds so checks start on it, and restack it yourself. The coordinator
+You own this stack: run the user's router flow (autopilot for code), review and fix
+each layer's diff before its heavy checks, push it as soon as it builds so checks start
+on it, and restack it yourself. The coordinator
 owns every PR watch.
 At a call you can't make, end with it as a decision card and leave it undecided.
 List each lesson a sibling worker should know under `## Learnings` in your report.
@@ -158,7 +159,7 @@ inputs or one of Parallel by default's three reasons.
   [tick](references/tick.md) timer then checks the project every 10 minutes. Its
   message opens `<coordinator-tick>`: handle each line as this step says and fix its
   row, or the line repeats. When you set `tick`, run `project.py <folder> tick` once. A
-  wait for a time, such as a rate-limit reset, gets a `once` `schedule_task` then, and
+  wait for a time gets a `once` `schedule_task` then, and
   an `eta`.
 - **A duty tick**, a `duty <name>` row's result, or the user starting, changing, or
   stopping a recurring check: follow [duties](references/duties.md).

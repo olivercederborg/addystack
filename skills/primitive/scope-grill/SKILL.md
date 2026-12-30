@@ -23,7 +23,7 @@ Item kind here: **Decide**: each ❓ question is one, in place of a decision car
 
 Before asking anything, read the request, the linked issue, the code involved, the
 domain docs (the area's `CONTEXT.md` and ADRs), and any spec, ticket, or PR you start
-from, with a PR's diff against its base. A brain dump (loose thoughts in any order) is a
+from, with a PR's diff against its base. A brain dump is a
 fine request: draw the goal, the must-haves, and the open questions out of it.
 
 Take the Bar from the request, or ask whether the smallest working pilot or lasting
@@ -42,8 +42,7 @@ Not in scope, so a later run picks it up.
 - **Decisions that change the code only: what, not how.** Ask only what changes what
   gets built: behavior, must-haves, scope, and order. Park everything else in **Not in
   scope**, one line each, and a question about how modules are shaped, named, or call
-  each other on a **For architect** list, with the decision it depends on, such as how
-  a job is registered or wired in. Name the file or module it concerns. When the goal
+  each other on a **For architect** list, with the decision it depends on. Name the file or module it concerns. When the goal
   is a restructure or rename, the target module list and what goes where are the
   *what*: ask them as a round-1 question.
 - **Skip the obvious.** When a question's options add no scope, are easy to undo, and
@@ -53,15 +52,14 @@ Not in scope, so a later run picks it up.
 - **Work the design tree.** A round asks only the **frontier**: decisions whose
   prerequisites are settled. Recompute it after each answer.
 - **Rounds** have one to three open frontier questions, the one whose options differ
-  most in size first. Ask only decisions that need the user's input; don't add a
-  question to fill the round.
+  most in size first. Leave a round short rather than pad it.
 - **Decisions are the user's.** Check facts in code, config or tools. Run independent
   lookups in parallel with sub-agents. Only dependent questions wait.
 
 ## 3. Ask the round
 
 Every grill reply, a clarification too, is a round in this order, as plain
-text. Aim for about 150 words above the fold, as in the example, and fold the rest by
+text. Aim for about 150 words above the fold and fold the rest by
 name, such as `+4 more in the fold`:
 
 1. **Headline**: `🟡 **Round N: <what this round decides>?**`, then question 1, with only a
@@ -105,8 +103,7 @@ The other option is shared components, about 8 files with one user each.
 - Transactions reuses its table-row and filter skeletons.
 - *My suggestion:* prove it with a production build and a slow server.
 - Not building: connections, export tabs, Cache Components.
-- Assuming (say if wrong): prefetching is fine, since each loading screen stays cached
-  for 5 minutes.
+- Assuming (say if wrong): prefetching is fine; loading screens stay cached 5 minutes.
 
 <details><summary>Options, costs, sources</summary>
 
@@ -140,8 +137,7 @@ fold, give each option:
   - **Size**: files touched, counted from a codebase search. Mark estimates with `≈`.
     When the code doesn't exist yet, estimate from what the option adds, such as
     `≈3 new files`; always give a count, never `unknown`.
-  - **Undo**: `easy to undo`, or `hard to undo: <why>`, such as a migration or a
-    public API.
+  - **Undo**: `easy to undo`, or `hard to undo: <why>`.
 - **ADR conflicts**: flag any option that contradicts an existing ADR.
 
 - **Recommend** what best meets the must-haves at the **Bar**. Before proposing custom
@@ -165,8 +161,10 @@ fold, give each option:
 - **A second PR**: when the plan's size passes ~20 files or one migration plus its
   callers, say so and propose a split into vertical slices, each shipping a working part of the outcome. A
   wide rename or contract change goes expand → migrate → contract.
-- **A removed premise**: when a decision removes the reason behind an earlier pick, such
-  as a tool that makes a feared conflict cheap, reopen that pick in the next round.
+- **A removed premise**: when a decision removes the reason behind an earlier pick, reopen that pick in the next round.
+- **A rule across code**, such as "every query reads only the authorized tenant's
+  rows": search the code for every place it applies, and list each as `file:line` in
+  the fold, its **audit list**. The checks cover each place.
 - **Challenges**: "are you sure?" asks for a re-check. Change a recommendation only on
   new evidence, and name that evidence.
 
@@ -185,15 +183,15 @@ Review this plan before it is built. Read-only: do not edit, commit, push, or co
 Goal: <goal>
 Decisions: <one line each>
 Not in scope: <list>
+Audit list: <file:line each, or none>
 Report only gaps that would make the build wrong or incomplete, risks with a concrete
 failure, and a simpler option that meets the same goal, each with file:line evidence.
 If there are none, say so.
 ```
 
 Verify each point with [grounding](references/grounding.md). A point that holds and
-changes a decision reopens it the same way; the rest go in the summary. If the reviewer
-and its fallback fail (auth or timeout), or it fails with no fallback set, say so and
-continue.
+changes a decision reopens it the same way; the rest go in the summary. A missed place joins the audit list with its check. If the reviewer
+and any fallback fail (auth or timeout), say so and continue.
 
 ## 6. Summary
 
@@ -210,6 +208,7 @@ When the cross-review is settled, finish with:
 - **Checks**: one observable behavior per must-have that the build can prove with a
   test or the project's `verify-<app>` skill, such as "the March export has 12 rows".
   The build is done when every check passes.
+- **Audit list**: step 4's, or none.
 - **Test seams**: where the tests hook in. Use the highest seam that covers the
   behavior, ideally one.
 - **Docs**: `+N terms · N ADRs` written, or none.
@@ -224,7 +223,7 @@ The fold holds the exact text to save, copied verbatim from any draft the sessio
 already wrote, with every artifact that draft carries, such as an email. Its target is
 the repo's issue tracker (one issue per
 milestone, a sub-issue per PR), or a Markdown file in the repo's plans folder when it
-has no tracker. The saved plan holds the goal, bar, decisions, checks, For architect,
+has no tracker. The saved plan holds the goal, bar, decisions, audit list, checks, For architect,
 Not in scope and milestone map. Write nothing before approval. If saving issues wasn't
 requested this session, approval continues without saving, and dropping the additions
 stays open; ask for issue creation separately.

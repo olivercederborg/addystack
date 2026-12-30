@@ -6,6 +6,21 @@ you had.
 
 ## Unreleased
 
+- **scope-grill lists every place a cross-cutting rule applies**: a plan decision such as
+  "every query reads only the authorized tenant's rows" named the rule but not where it
+  holds, so the build kept finding new places mid-run, and the final review found three
+  more. Now scope-grill searches the code for each place, lists it as `file:line` in the
+  fold as the rule's audit list, has the checks cover each one, and hands the list to
+  the cross-review.
+- **Autopilot reviews a layer before its heavy checks**: a writer ran the full suites,
+  and only then did autopilot review its diff, so any finding sent the layer through a
+  second round of heavy checks, once for each layer of a stack. In one run, three review
+  findings cost a second check round across a three-PR stack, about 15 to 20 minutes.
+  Now the writer runs only focused checks, and autopilot reviews the diff against the
+  plan and the lenses, fixes what it finds, and then runs the layer's full suites and
+  timing or benchmark runs once. A coordinator's worker brief says the same. A fix after
+  that, in autopilot's step 4 or `babysit`, reruns the full suites once before
+  `verify-work`. `review-loop` and `verify-work` still run after, as before.
 - **Test runs no longer fill the check queue**: Vitest and Jest runs counted toward
   `checkQueue.maxChecks` (4), so a few idle ones held every type check and lint: on
   Dec 23, 2026 ten of them kept one-second type checks stopped for minutes on a Mac 63% idle.

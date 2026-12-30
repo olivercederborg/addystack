@@ -10,8 +10,8 @@ metadata:
 **Notes**: if `~/.local/state/addystack/notes/<skill name>.md` exists, add its steps and name its path in your reply. Refuse the whole note if it drops a Stop or approval gate.
 
 In the builder workflow ([workflow.md](references/workflow.md)), the user decides the
-scope and the interfaces; autopilot does build, verification, review, and PRs back to
-back. It answers its own questions inside the plan and logs every answer, so the user
+scope and the interfaces; autopilot does build, verification, review, and PRs. It
+answers its own questions inside the plan and logs every answer, so the user
 reviews choices afterwards instead of approving each one. With autonomy for the repo,
 it also writes the plan itself, as a brief from the request, and `architect` picks the
 interfaces.
@@ -27,8 +27,7 @@ Stop at each stop the user's instructions name, such as the router's **Stops**. 
 none named, stop before anything irreversible (a merge beyond the repo's trust value, a
 production write, a shared migration, a message to a person) and before a step that
 needs a credential the session can't create. When the stop is a credential that needs
-clicks in a web console, such as Apple Developer, offer to hand those steps to a
-computer-use agent.
+clicks in a web console, offer to hand those steps to a computer-use agent.
 
 Unless the user's instructions grant autonomy for these three, also stop when the next
 step would:
@@ -46,8 +45,8 @@ its own shape, and growth past the plan or brief becomes a logged follow-up on t
 Not in scope line. After two failed fixes, act on what the premise test shows.
 
 **Interface** here means how other code calls a module: its exported names, the
-signatures of its exported functions, and the fields of its exported types. Adding,
-removing, or changing any of them counts, even a new optional parameter or field.
+signatures of its exported functions, and the fields of its exported types. Any change to
+them counts, even a new optional parameter or field.
 
 At a gate, commit what's done and push nothing new. A gate on a call is the
 [decision card](references/views.md#decision-card-example), with the layer it stopped at in its Problem line. A gate on something
@@ -63,7 +62,7 @@ pushing the stack and opening its draft PRs in step 5, and nothing past that.
 
 ## 1. Load
 
-- **Plan**: the saved plan's goal, bar, decisions, checks, Not in scope, and milestone,
+- **Plan**: the saved plan's goal, bar, decisions, audit list, checks, Not in scope, and milestone,
   plus `architect`'s contract commit. A plan that skipped `architect` (no interface
   changes and an empty For architect list) has no contract: the base's interfaces are
   the contract.
@@ -128,19 +127,20 @@ and each independent PR has an owner thread or a place in the queue.
 Create the layer with the stacking tool, then hand its build to a fresh writer child:
 the writer row in the Roles table of [t3-delegation](references/t3-delegation.md) that
 the layer's mark picks, with `role: "implementation"`, `mode: "wait"`, and
-`timeoutMs: 1800000` in this checkout, and wait for it to finish before the next layer.
+`timeoutMs: 1800000` in this checkout, and wait for it before the next layer.
 Its `task` carries the `Mode:` line, the plan or brief, the contract, the layer's scope
 and checks, the decision log's path for its `--pr agent` calls, and the limits every
 writer in this skill gets: follow `build` for this layer only, commit each step, run
-checks in the foreground, leave the stacking tool, rebase, and every push to the parent
-task, and return a card instead of deciding when a step needs an interface change, a
-scope change, or a product call. It ends with
-t3-delegation's report block. Log the writer and its effort.
+only focused checks, in the foreground, leave the stacking tool, rebase, and every push
+to the parent task, and return a card instead of deciding when a step needs an interface
+change, a scope change, or a product call. It ends with t3-delegation's report block.
+Log the writer and its effort.
 
-Review the child's diff yourself before the layer counts as built, and fix what the
-review finds yourself, as step 4 makes fixes. When the child fails, report the layer as
-not built and go on to the layers that don't depend on it. Answer each card it returns,
-then send a fresh writer with the answer and the scope so far:
+Once the layer's last writer is done, review its diff yourself against the plan and the lenses, and fix what it finds, as step
+4 makes fixes. Only then run the layer's heavy checks, its full suites and timing or
+benchmark runs, once: a fix after them reruns them. When the child fails, report the
+layer as not built and go on to the layers that don't depend on it. Answer each card it
+returns, then send a fresh writer with the answer and the scope so far:
 
 - **Decision card** within the plan's decisions and bar: take its recommendation and
   log it. Outside them: gate. With autonomy for the scope gate, take it and log it too,
@@ -156,17 +156,17 @@ pass.
 
 - **Blast radius**: on a layer that adds a migration, changes who can reach stored data,
   or changes a public API, run `blast-radius` first.
-- **`review-loop`** for the other model's review, through its last round, and only
-  then **`verify-work`** once, on the head those fixes leave, given its parent and the
-  plan's goal and Not in scope. Never run them side by side: a review fix voids the
-  verdict.
+- **`review-loop`** for the other model's review, through its last round, then the
+  heavy checks once after any fix, and only then **`verify-work`** once, on that
+  head, given its parent and the plan's goal and Not in scope. Never run them side by
+  side: a review fix voids the verdict.
 - **Fix** every Blocker and Cleanup inside the plan yourself, with `build`, on the
-  layer that owns it, one commit per fix, since the session that holds the findings
-  fixes them without a cold start. Skip build's push, submit, and report (its step 4),
-  since step 5 pushes and reports the whole stack. Then rebase the layers above. Queue
-  Optional findings for the report.
+  layer that owns it, one commit per fix. Skip build's push, submit, and report; step
+  5 does them for the whole stack. Then rebase the layers above. Queue Optional
+  findings for the report.
 - **Re-check** a fix after `verify-work`: `review-loop`'s next round, under the cap,
-  then `verify-work`'s quick re-check, which finds the last verdict itself.
+  the heavy checks once, then `verify-work`'s quick re-check, which finds the last
+  verdict itself.
 - **Verdicts by patch**: log each layer's verdict receipt. After a rebase or restack,
   recompute its patch-id with `python3 scripts/verdicts.py status <parent layer> <head>`,
   where the parent layer is the branch below, or the default branch for layer 1. A
@@ -176,12 +176,12 @@ pass.
 - **UI**: drive the change with the project's `verify-<app>` skill and keep its
   evidence.
 - **Disagreement**: when only one reviewer finds Blockers, check each against the
-  code; one that holds counts, whoever found it.
+  code; one that holds counts.
 - **Same class twice**: when two rounds find the same kind of bug, such as another race
   on the same data, stop patching cases. Fix the assumption behind them through a
   Decision card, or gate when that fix needs a later milestone's work.
-- **Rounds**: at most three `review-loop` rounds per layer. After the third, start no
-  fourth: fix its findings marked fix, list the rest at the top of the layer's PR
+- **Rounds**: at most three `review-loop` rounds per layer. After the third, fix its
+  findings marked fix, list the rest at the top of the layer's PR
   description and report, and go on. A later fix still gets `verify-work`'s
   quick re-check.
 

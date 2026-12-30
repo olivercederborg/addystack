@@ -80,8 +80,8 @@ When a check still fails after one fix attempt, use `diagnosing-bugs` when it's
 installed: form a hypothesis you can disprove, then test it. Tag debug logs with a
 unique prefix (`[DEBUG-a4f2]`), and remove them before the step's commit.
 
-Run the full test suite once at the end. Then run `review-loop` once on the branch, unless
-this build is a writer child's or `review-loop`'s, since the caller reviews.
+Unless this build is a writer child's, a caller's fix, or `review-loop`'s, run the full
+test suite once at the end, then `review-loop` once on the branch; a caller runs both.
 
 ## 3. Stay in scope
 
