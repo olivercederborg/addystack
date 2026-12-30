@@ -156,16 +156,17 @@ pass.
 
 - **Blast radius**: on a layer that adds a migration, changes who can reach stored data,
   or changes a public API, run `blast-radius` first.
-- **`review-loop`** for the other model's review, through its last round, and only
-  then **`verify-work`** once, on the head those fixes leave, given its parent and the
-  plan's goal and Not in scope. Never run them side by side: a review fix voids the
-  verdict.
+- **`review-loop`** for the other model's review, through its last round, then the
+  heavy checks once after any fix, and only then **`verify-work`** once, on that
+  head, given its parent and the plan's goal and Not in scope. Never run them side by
+  side: a review fix voids the verdict.
 - **Fix** every Blocker and Cleanup inside the plan yourself, with `build`, on the
-  layer that owns it, one commit per fix, then its heavy checks once. Skip build's push,
-  submit, and report, since step 5 pushes and reports the whole stack. Then rebase the layers above. Queue
-  Optional findings for the report.
+  layer that owns it, one commit per fix. Skip build's push, submit, and report; step
+  5 does them for the whole stack. Then rebase the layers above. Queue Optional
+  findings for the report.
 - **Re-check** a fix after `verify-work`: `review-loop`'s next round, under the cap,
-  then `verify-work`'s quick re-check, which finds the last verdict itself.
+  the heavy checks once, then `verify-work`'s quick re-check, which finds the last
+  verdict itself.
 - **Verdicts by patch**: log each layer's verdict receipt. After a rebase or restack,
   recompute its patch-id with `python3 scripts/verdicts.py status <parent layer> <head>`,
   where the parent layer is the branch below, or the default branch for layer 1. A
