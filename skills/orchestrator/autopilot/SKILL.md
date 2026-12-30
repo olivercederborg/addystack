@@ -161,8 +161,8 @@ pass.
   plan's goal and Not in scope. Never run them side by side: a review fix voids the
   verdict.
 - **Fix** every Blocker and Cleanup inside the plan yourself, with `build`, on the
-  layer that owns it, one commit per fix. Skip build's push, submit, and report (its step 4),
-  since step 5 pushes and reports the whole stack. Then rebase the layers above. Queue
+  layer that owns it, one commit per fix, then its heavy checks once. Skip build's push,
+  submit, and report, since step 5 pushes and reports the whole stack. Then rebase the layers above. Queue
   Optional findings for the report.
 - **Re-check** a fix after `verify-work`: `review-loop`'s next round, under the cap,
   then `verify-work`'s quick re-check, which finds the last verdict itself.

@@ -18,7 +18,7 @@ you had.
   Now the writer runs only focused checks, and autopilot reviews the diff against the
   plan and the lenses, fixes what it finds, and then runs the layer's full suites and
   timing or benchmark runs once. A coordinator's worker brief says the same, and `babysit`
-  runs the full suites once after its fixes. `review-loop` and `verify-work` still run
+  and autopilot's own fixes run the full suites once after them. `review-loop` and `verify-work` still run
   after, as before.
 - **Test runs no longer fill the check queue**: Vitest and Jest runs counted toward
   `checkQueue.maxChecks` (4), so a few idle ones held every type check and lint: on
