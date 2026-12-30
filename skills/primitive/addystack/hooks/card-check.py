@@ -60,7 +60,14 @@ prose mentions ("the resent `a` matched") is no ask; its pointers are still read
 "**a** builds it, …", and "earlier" that points to no steps or options pass, as does a T3
 delegated child's reply, whose reader is its parent agent, unless its brief opts into reply
 rules (t3_child.rules_on). When another check also holds, both reasons go back in one
-send-back."""
+send-back.
+
+It also sends back a `stop:push` option whose text says the push dismisses only a GitHub
+App's approval, as in "push #7221 (dismisses frankie-reviewer's approvals)": that push
+needs no go (router.md's Stops), yet on Dec 28 and 30, 2026 a coordinator held two such
+cards for the user, 24.5 hours in all. A name counts as an App's when it ends in `[bot]`,
+or is the checkout's review App (resolved.policy) by its slug or the slug's first word.
+"""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -104,6 +111,30 @@ def unpickable(reply):
         if why and key not in {miss[0] for miss in missed}:
             missed.append((key, text, f"this reply {why}"))
     return missed
+
+
+# "dismisses X's approval", "dismisses X's and Y's approvals", "dismissing X' approvals".
+DISMISSED = re.compile(r"\bdismiss(?:es|ing)?\s+(.+?)(?:'s?|’s?)\s+approvals?\b", re.I)
+
+
+def app_push(turn, cwd):
+    """(key, text, names) for each stop:push option of turn whose text names only GitHub Apps as
+    the approvals it dismisses: a push that needs no go."""
+    try:
+        import resolved
+        app = (resolved.policy(cwd).review or None) if cwd else None
+    except Exception:
+        app = None
+    apps = {app.app, f"{app.app}[bot]", app.app.split("-")[0]} if app else set()
+    found = []
+    for option in turn.options if turn else ():
+        if option.cls != "stop:push":
+            continue
+        names = [name.strip(" `*") for match in DISMISSED.finditer(option.text)
+                 for name in re.split(r",|\band\b|’s|'s", match.group(1)) if name.strip(" `*")]
+        if names and all(name.lower().endswith("[bot]") or name.lower() in apps for name in names):
+            found.append((option.key, option.text, names))
+    return found
 
 
 # T3's work that outlives the run and wakes the thread when it ends (pendingBackgroundTurnItems).
@@ -460,8 +491,18 @@ def main():
     # A running block that parses carries no options, and one that doesn't gets no wake check, so the wake
     # check and the merge check never both hold; a quiet card that isn't the one on screen goes first. An
     # unanswerable reply joins any of them.
+    try:
+        bot_push = app_push(turn, event.get("cwd"))
+    except Exception:
+        bot_push = []
     upper = lambda reason: reason[0].upper() + reason[1:]
     reasons, steps = [upper(blind)] if blind else [], ["with what it asks for shown"] if blind else []
+    if bot_push:
+        reasons.append("; ".join(
+            f'Option {key}, "{text}", stops for a push that dismisses only {" and ".join(names)}\'s approval, a '
+            "GitHub App's, which needs no go: the App reviews the new head itself (router.md's Stops)"
+            for key, text, names in bot_push))
+        steps.append("after making that push yourself, with no card for it")
     if mismatch:
         reasons.append(upper(mismatch))
         steps.append("as the card or as its block")

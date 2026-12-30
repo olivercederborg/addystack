@@ -5675,7 +5675,8 @@ class CardCheck(unittest.TestCase):
     """card-check.py on the merge options of real cards."""
     HIDDEN = "Merge?\n\n> - `a` → merge #12\n"  # a merge its key can't pick, in a quote
 
-    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None, timeout=None):
+    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None, timeout=None,
+                 cwd=None):
         """card-check's send-back for a card offering options, each on its Next line, or for reply,
         outside T3 unless env says otherwise."""
         offered = [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]
@@ -5685,9 +5686,36 @@ class CardCheck(unittest.TestCase):
         outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
-             **({"transcript_path": transcript} if transcript else {}), **({"session_id": session} if session else {})}),
+             **({"transcript_path": transcript} if transcript else {}), **({"session_id": session} if session else {}),
+             **({"cwd": cwd} if cwd else {})}),
             env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite", **(env or {})}, timeout=timeout).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
+
+    def test_sends_back_a_push_card_that_dismisses_only_an_apps_approval(self):
+        # Dec 28 and 30, 2026: a coordinator held "push (dismisses frankie-reviewer's approvals)"
+        # for the user's go twice, 24.5 hours in all, though an App's approval needs none.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = resolved_state(folder.name, json.dumps({"policy": {"defaults": {"review": {"app": "frankie-reviewer"}}}}))
+        app_only = ["push #7221, #7222 and #7223 (dismisses frankie-reviewer's approvals)",
+                    "push #12 (dismisses Frankie's approval), then post the reply",
+                    "push #12 (dismisses coderabbitai[bot]'s and frankie-reviewer's approvals)"]
+        for text in app_only:
+            with self.subTest(text):
+                sent = self.run_hook(("stop:push", text), env=env, cwd=folder.name)
+                self.assertIn("needs no go", sent or "")
+                self.assertIn("after making that push yourself", sent)
+        people = ["push #12 (dismisses the reviewer's approval)",
+                  "push #12 (dismisses frankie-reviewer's and sam's approvals)",
+                  "force-push #12 onto develop"]
+        for text in people:
+            with self.subTest(text):
+                self.assertIsNone(self.run_hook(("stop:push", text), env=env, cwd=folder.name))
+        with self.subTest("a routine option"):
+            self.assertIsNone(self.run_hook(("routine", "push #12 (dismisses frankie-reviewer's approval)"),
+                                            env=env, cwd=folder.name))
+        with self.subTest("an App named by slug only where the policy names it"):
+            self.assertIsNone(self.run_hook(("stop:push", "push #12 (dismisses frankie-reviewer's approval)")))
 
     def test_checks_a_card_written_again_after_another_hooks_block(self):
         # What Claude Code 2.1.332 writes when another Stop hook blocks: the reason as meta, then a
