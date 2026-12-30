@@ -5821,7 +5821,8 @@ class CardCheck(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         env = resolved_state(folder.name, json.dumps({"policy": {"defaults": {"review": {"app": "frankie-reviewer"}}}}))
         app_only = ["push #7221, #7222 and #7223 (dismisses frankie-reviewer's approvals)",
-                    "push #12 (dismisses `frankie-reviewer[bot]`’s approval), then post the reply",
+                    "push #12 (dismisses `frankie-reviewer[bot]`’s approval)",
+                    "push? (dismisses frankie-reviewer's approvals)",
                     "push #12 (dismisses coderabbitai[bot]'s and frankie-reviewer's approvals)"]
         for text in app_only:
             with self.subTest(text):
@@ -5835,7 +5836,11 @@ class CardCheck(unittest.TestCase):
                   "push #12 (dismisses coderabbitai[bot]'s approval) and #13 (sam's)",
                   "push #12 (dismisses Frankie's approval)",
                   "force-push to the shared main branch (dismisses coderabbitai[bot]'s approval)",
-                  "force-push #12 onto develop"]
+                  "force-push #12 onto develop",
+                  # Review round 2: a person named without an 's, or a branch someone else owns.
+                  "push #12 (dismisses frankie-reviewer's approval and one from sam)",
+                  "push #12, a branch owned by sam (dismisses frankie-reviewer's approval)",
+                  "push #12 (dismisses frankie-reviewer's approval), then post the reply"]
         for text in people:
             with self.subTest(text):
                 self.assertIsNone(self.run_hook(("stop:push", text), env=env, cwd=folder.name))
