@@ -99,7 +99,8 @@ Push nothing in this step. Work the lowest PR first, in this order:
 as autopilot's step 4 does, on the lowest branch that owns the code, one commit per fix.
 Without autonomy, fix after the user's pick, as address-review does.
 
-**Reverify.** After the fixes and any restack, recompute each layer's patch-id with
+**Reverify.** After the fixes and any restack, run each changed layer's full suites once,
+since `build` leaves them to its caller. Then recompute each layer's patch-id with
 `python3 scripts/verdicts.py status <parent> <head>`. A changed one gets autopilot's
 step 4 **Re-check**, under review-loop's round cap. An unchanged one keeps its verdict
 and reruns its checks at the new head.

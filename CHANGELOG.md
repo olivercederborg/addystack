@@ -17,8 +17,9 @@ you had.
   findings cost a second check round across a three-PR stack, about 15 to 20 minutes.
   Now the writer runs only focused checks, and autopilot reviews the diff against the
   plan and the lenses, fixes what it finds, and then runs the layer's full suites and
-  timing or benchmark runs once. A coordinator's worker brief says the same. `review-loop`
-  and `verify-work` still run after, as before.
+  timing or benchmark runs once. A coordinator's worker brief says the same, and `babysit`
+  runs the full suites once after its fixes. `review-loop` and `verify-work` still run
+  after, as before.
 - **Test runs no longer fill the check queue**: Vitest and Jest runs counted toward
   `checkQueue.maxChecks` (4), so a few idle ones held every type check and lint: on
   Dec 23, 2026 ten of them kept one-second type checks stopped for minutes on a Mac 63% idle.
