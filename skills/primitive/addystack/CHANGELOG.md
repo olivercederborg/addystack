@@ -6,6 +6,18 @@ you had.
 
 ## Unreleased
 
+- **merge-gate skips the restack for a current PR, and asks for one when lint or CI
+  config moved**: a file overlap between a PR and its moved base asked for a restack and
+  a fresh Done, and the push after it cost an approval: on one 3-PR stack, 14 of 31
+  pushes only restacked unchanged code. Yet in 6 weeks of that repo, 10 of the 19 merges
+  that broke its default branch were a new lint, typecheck, CI, or baseline rule landing
+  beside code written without it, and 9 of the 19 shared no file at all. Now an overlap
+  needs no restack when the PR is approved, its checks passed, its Done holds for its
+  diff as it stands, and GitHub reports it `CLEAN`. A base change since its Done to a
+  file in the new policy field `restackOn` asks for the restack whatever the PR changes.
+  It lists lint, typecheck, CI, and baseline config by default, such as tsconfig,
+  oxlint, ESLint, and Biome files, suppression baselines, and `.github/workflows/`. A
+  merge queue would make both rules redundant. After updating, run `addystack build`.
 - **`mergeWhenApproved` merges an approved PR with no go**: a policy setting, off by
   default. When on, an approval of a verified PR's head, by the review App or by a person
   who can push, with no request for changes, stands in for the user's merge go once its

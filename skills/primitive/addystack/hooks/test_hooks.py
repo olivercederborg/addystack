@@ -4011,6 +4011,59 @@ class MergeGate(unittest.TestCase):
         self.scenario()
         self.assertIn("files it changes (`f`): restack it", self.reason("gh pr merge 12"))
 
+    def current(self, n=12, merge_state="CLEAN", reviews=(("APPROVED", "sam", True),)):
+        """The scenario with PR n reported as GitHub's merge state and reviewed by reviews."""
+        self.scenario(prs={n: "SUCCESS"})
+        data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+        data["repository"][f"p{n}"].update({
+            "mergeStateStatus": merge_state, "reviewRequests": {"totalCount": 0}, "timelineItems": {"nodes": []},
+            "latestOpinionatedReviews": {"nodes": [
+                {"state": state, "authorCanPushToRepository": can_push, "author": {"__typename": "User", "login": login},
+                 "commit": {"oid": self.pr(n)}} for state, login, can_push in reviews]}})
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+
+    def test_a_current_pr_needs_no_restack_for_a_file_overlap(self):
+        # Dec 30, 2026: on one stack, 14 of 31 pushes only restacked unchanged code, and each cost
+        # an approval; a PR approved, green, verified as it stands, and CLEAN merges as it is.
+        self.pr(12, ["x.ts"])
+        self.verify(12)
+        self.land(["x.ts"])
+        self.current()
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        for name, kwargs in [("GitHub reports it behind", {"merge_state": "BEHIND"}),
+                             ("no approval", {"reviews": ()}),
+                             ("a request for changes", {"reviews": (("APPROVED", "sam", True),
+                                                                    ("CHANGES_REQUESTED", "alex", True))})]:
+            with self.subTest(name):
+                self.current(**kwargs)
+                self.assertIn("gained commits its verdict didn't check", self.reason("gh pr merge 12"))
+        with self.subTest("checks still running"):
+            self.current()
+            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+            data["repository"]["p12"]["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = {"state": "PENDING"}
+            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+            self.assertIn("gained commits its verdict didn't check", self.reason("gh pr merge 12"))
+
+    def test_a_base_change_to_lint_typecheck_or_ci_config_asks_for_a_restack(self):
+        # 6 weeks of a work repo: 10 of 19 merges that broke its default branch were a new lint,
+        # typecheck, CI, or baseline rule beside code written without it, 9 of 19 sharing no file.
+        self.pr(12, ["x.ts"])
+        self.verify(12)
+        for path in ["apps/web/oxlint-suppressions.json", "tsconfig.json", "packages/a/tsconfig.build.json",
+                     ".github/workflows/ci.yml", "eslint.config.mjs"]:
+            with self.subTest(path):
+                self.land([path], text=path)
+                self.current()  # approved, green, and CLEAN still restacks
+                reason = self.reason("gh pr merge 12")
+                self.assertIn("changed lint, typecheck, CI, or baseline config since its verdict", reason)
+                self.assertIn(f"`{path}`", reason)
+        with self.subTest("a repo's own globs"):
+            os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
+            resolved_state(self.env["ADDYSTACK_STATE"], json.dumps({"policy": {"defaults": {"restackOn": ["rules/**"]}}}))
+            self.land(["rules/no-sql.js"])
+            self.current()
+            self.assertIn("(`rules/no-sql.js`)", self.reason("gh pr merge 12"))
+
     def test_allows_a_pr_whose_base_moved_on_other_files(self):
         self.pr(12, ["x.ts"])
         self.verify(12)

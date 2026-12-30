@@ -13,7 +13,7 @@ working folder, or the current one. Run:
 ```
 
 It prints the fields in force (`planning`, `trust`, `pushVia`, `issues`, `lenses`,
-`verifySkill`, `decisionsSection`, `review`, `mergeWhenApproved`), `matched` (the sources that set them, in
+`verifySkill`, `decisionsSection`, `review`, `mergeWhenApproved`, `restackOn`), `matched` (the sources that set them, in
 order), `warnings`, such as a repo file key the kit ignored, and `explain`: each matched
 rule's `match` and `set`, plus `repoFile` and `unresolved` when they apply.
 

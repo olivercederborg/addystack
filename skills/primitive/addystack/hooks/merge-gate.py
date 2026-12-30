@@ -20,7 +20,14 @@ unless
   checks and verdict would otherwise have run against the older base, GitHub can't
   require up-to-date branches here, and owner threads build and merge PRs in parallel.
   A clean local restack and a fresh Done on the new base pass with no push, which a
-  repo that dismisses stale approvals would charge an approval for,
+  repo that dismisses stale approvals would charge an approval for. The overlap needs no
+  restack when the PR is current: its head approved (the review check's terms), its checks
+  passed, its Done for its diff as it stands, and GitHub reports it CLEAN. But a base
+  change since that newest base to a lint, typecheck, CI, or baseline config file, a glob
+  of the policy's `restackOn`, always asks for the restack and a fresh Done, whatever the
+  PR changes: in 6 weeks of a work repo, 10 of 19 merges that broke its default branch
+  were such a rule landing beside code written without it, and 9 of the 19 shared no file
+  with it. A merge queue would make both rules redundant,
 - the repo the merge lands in, the one it names (`-R` in any form gh reads, a PR's URL,
   T3's `repository`) or else gh's default there, is the origin of the checkout it runs
   from, whose policy and verdicts the checks read; a command that sets GH_REPO before its
@@ -72,7 +79,7 @@ checks from the current directory and prints the PRs it resolves, then each reas
 `would pass` (exit 1 or 0). It reads the latest prompt from this session's transcript
 (CLAUDE_CODE_SESSION_ID in Claude Code, CODEX_THREAD_ID in Codex), so ask it in the turn
 that would merge."""
-import json, os, re, signal, subprocess, sys
+import fnmatch, json, os, re, signal, subprocess, sys
 
 import merge_call
 from shell_dirs import origin, same_repo
@@ -233,7 +240,7 @@ def review_reasons(n, pull, app):
     return reasons
 
 def base_overlap(pull, done, above):
-    """(paths, stale): the paths both the PR and its base branch changed, the PR since its
+    """(paths, stale, configs): the paths both the PR and its base branch changed, the PR since its
     fork point and the base since the newest base its Done verdict `done` checked, against
     the fetched base tip: GitHub's baseRefOid stays where the PR last synced. The verdict's
     base counts only when it descends from the fork point, the tip and the head the Done
@@ -241,7 +248,8 @@ def base_overlap(pull, done, above):
     a clean local restack, and each Done in `above`, (number, Done) for the layers this
     merge lands on top of the PR, has a head that contains it too, so re-verifying only the
     bottom layer can't clear base commits an upper layer's Done never saw; `stale` names
-    those layers when they alone kept the PR's own verified base from counting. A matching
+    those layers when they alone kept the PR's own verified base from counting, and
+    `configs` the paths the base changed since then that match the policy's `restackOn`. A matching
     patch-id alone isn't enough: a Done on a baseRefOid the head never merged didn't run
     with its commits, and a rebase can land a hunk on another of two equal blocks than the
     merge does. Any other base, or one git can't read, leaves the fork point, so it never
@@ -266,10 +274,24 @@ def base_overlap(pull, done, above):
     stale = [m for m, upper in above if since != fork and not (upper and contains(verified, upper.reviewed.head))]
     since = fork if stale else since
     if since == tip:
-        return [], []
+        return [], [], []
     changed = lambda old, new: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", old,
                                                     new).split("\0")))
-    return sorted(changed(fork, pull["headRefOid"]) & changed(since, tip)), stale
+    on_base = changed(since, tip)
+    return sorted(changed(fork, pull["headRefOid"]) & on_base), stale, sorted(filter(restacks, on_base))
+
+def restacks(path):
+    """Whether a base change to path asks for a restack: it matches a `restackOn` glob, where `*`
+    crosses folders and a leading `**/` matches at the top level too."""
+    return any(fnmatch.fnmatchcase(path, glob) or glob.startswith("**/") and fnmatch.fnmatchcase(path, glob[3:])
+               for glob in policy.restackOn)
+
+def current(n, pull, state):
+    """Whether PR n needs no restack for a file overlap: its checks passed, its Done holds for
+    its diff as it stands (found by its patch-id), GitHub reports it CLEAN, and its head is
+    approved on the review check's terms."""
+    return (state == "SUCCESS" and bool(done[n]) and pull.get("mergeStateStatus") == "CLEAN"
+            and not review_reasons(n, pull, policy.review.app if policy.review else None))
 
 def ci_skips(n, pull, default):
     """Whether every workflow at the PR's base, head, merge commit, and the default branch
@@ -369,7 +391,7 @@ try:
             deny(f"`{merge.line}` merges in {owner}/{name}, gh's default repo here, but this checkout's origin is "
                  "another repo, whose policy and verdicts the gate would read: merge from a checkout of "
                  f"{owner}/{name}, or point gh at origin's repo with `gh repo set-default`", WHERE)
-    prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state baseRefName baseRefOid headRefOid "
+    prs = " ".join(f"p{n}: pullRequest(number: {n}) {{ number state baseRefName baseRefOid headRefOid mergeStateStatus "
                    "potentialMergeCommit { oid } stack { number } "
                    "reviewRequests { totalCount } "
                    "latestOpinionatedReviews(first: 100) { nodes { state authorCanPushToRepository "
@@ -453,10 +475,19 @@ for n in numbers:
                        "diff: run /verify-work")
     if policy.review:
         reasons.extend(review_reasons(n, pr, policy.review.app))
-    paths_hit, stale = overlap[n]
+    paths_hit, stale, configs = overlap[n]
     paths = ", ".join(f"`{path}`" for path in paths_hit[:3])
     more = f", and {len(paths_hit) - 3} more" if len(paths_hit) > 3 else ""
-    if paths_hit and stale:
+    if configs:
+        named = ", ".join(f"`{path}`" for path in configs[:3]) + (f", and {len(configs) - 3} more" if len(configs) > 3 else "")
+        reasons.append(f"#{n}'s base `{pr['baseRefName']}` changed lint, typecheck, CI, or baseline config since its "
+                       f"verdict ({named}), which can fail code written without it: restack it locally onto "
+                       f"`origin/{pr['baseRefName']}` with `{STACK_SH} restack`, rerun its checks and /verify-work there, "
+                       "and push only when the restack changed its diff or GitHub reports a conflict or wants the "
+                       "branch up to date, since a push can dismiss approvals")
+    elif paths_hit and current(n, pr, state):
+        pass  # approved, green, verified as it stands, and CLEAN: the overlap needs no restack
+    elif paths_hit and stale:
         layers = ", ".join(f"#{m}" for m in stale)
         reasons.append(f"#{n}'s Done checked the new commits on `{pr['baseRefName']}` that touch files it changes "
                        f"({paths}{more}), but the Done of {layers}, merged on top of it, didn't: restack "
