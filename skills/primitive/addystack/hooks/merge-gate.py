@@ -262,7 +262,7 @@ def base_overlap(pull, done, above):
     merge lands on top of the PR, has a head that contains it too, so re-verifying only the
     bottom layer can't clear base commits an upper layer's Done never saw; `stale` names
     those layers when they alone kept the PR's own verified base from counting. `configs`
-    are the `restackOn` paths any base commit changed since the PR's own verified base, and
+    are the `restackOn` paths the base changed since the PR's own verified base, and
     `stack_configs` those since the fork point when a layer is stale. A matching
     patch-id alone isn't enough: a Done on a baseRefOid the head never merged didn't run
     with its commits, and a rebase can land a hunk on another of two equal blocks than the
@@ -289,10 +289,9 @@ def base_overlap(pull, done, above):
     own, since = since, fork if stale else since
     changed = lambda old, new: set(filter(None, run("git", "diff", "-z", "--name-only", "--no-renames", old,
                                                     new).split("\0")))
-    # Config is read commit by commit, so a change the base later reverted still counts: code
-    # verified while it held may not hold without it.
-    touched = lambda old: sorted(filter(restacks, set(filter(None, run(
-        "git", "log", "-z", "--format=", "--name-only", "--no-renames", f"{old}..{tip}").split("\0")))))
+    # Config is diffed from the PR's own verified base, not the stack's fork point, so a change
+    # its Done held that the base then reverted still counts.
+    touched = lambda old: sorted(filter(restacks, changed(old, tip))) if old != tip else []
     paths = sorted(changed(fork, pull["headRefOid"]) & changed(since, tip)) if since != tip else []
     return paths, stale, touched(own), touched(since) if stale else []
 
