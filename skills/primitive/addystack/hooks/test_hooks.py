@@ -5934,6 +5934,13 @@ class CardCheck(unittest.TestCase):
         for text in people:
             with self.subTest(text):
                 self.assertIsNone(self.run_hook(("stop:push", text), env=env, cwd=folder.name))
+        with self.subTest("a visible line that names a person"):
+            # Review round 3: the hidden block named only a bot, the line the user saw named sam too.
+            offered = [{"key": "a", "class": "stop:push", "text": "push #12 (dismisses coderabbitai[bot]'s approval)"}]
+            reply = ("Push?\n\n- `a` → push #12 (dismisses coderabbitai[bot]'s and sam's approvals)\n\n"
+                     + block({"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}],
+                              "options": offered}))
+            self.assertIsNone(self.run_hook(reply=reply, env=env, cwd=folder.name))
         with self.subTest("a routine option"):
             self.assertIsNone(self.run_hook(("routine", "push #12 (dismisses frankie-reviewer's approval)"),
                                             env=env, cwd=folder.name))
