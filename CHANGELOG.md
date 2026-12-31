@@ -10,8 +10,8 @@ you had.
   findings edited test files, committed, restacked, and pushed in workers' checkouts, and
   went on after the user corrected it. The new `coordinator-hands-off-gate` hook denies
   those calls in a coordinator thread and says to send the work to the PR's owner, or a
-  fresh worktree worker. Reads, the project folder, `gh pr comment`, `gh pr ready`,
-  merges, and a push the user asks for in that thread still pass. It's opt-in: add
+  fresh worktree worker. Reads, the project folder, `gh pr comment`, `gh pr ready`, and
+  merges still pass. A push goes to the worker too, which pushes on your go. It's opt-in: add
   `"hooks": { "enable": ["coordinator-hands-off-gate"] }` to your `addystack.jsonc` and
   run `addystack install`.
 - **merge-gate skips the restack for a current PR, and asks for one when lint or CI

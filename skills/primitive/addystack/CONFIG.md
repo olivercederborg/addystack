@@ -94,7 +94,7 @@ setting is off. `addystack doctor` checks that it answers. The coordinator skill
 
 `"hooks": { "enable": ["coordinator-hands-off-gate"] }` turns on a hook that denies a
 coordinator thread the worker's work: editing files in a git checkout, committing,
-restacking, pushing without your go, and rewriting PR descriptions. Run `addystack
+restacking, pushing, and rewriting PR descriptions. Run `addystack
 install` after adding it. [`hooks/README.md`](hooks/README.md) lists what still passes.
 
 ## Agent roles

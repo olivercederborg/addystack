@@ -669,6 +669,7 @@ class CoordinatorHandsOffGate(unittest.TestCase):
                               "git log --oneline origin/main..origin/feature/find | cat; git diff origin/main...origin/feature/find | git patch-id --stable"),
         "a push dry run": "cd {checkout} && git push --dry-run origin feature/make-update",
         # A valued option's value is no flag: `-committerdate` isn't `-c` (review-loop r3).
+        "a checkout-index": "git checkout-index -a --prefix=/tmp/export/",  # not `git checkout`
         "branch listings": ("git branch --show-current; git branch -a -v --list feature/x; "
                             "git branch --sort=-committerdate --merged main; git branch --sort -committerdate"),
         "a command's help": "git commit -h; gh stack push --help; gh pr create --help; gh pr edit --help",
@@ -770,7 +771,7 @@ class CoordinatorHandsOffGate(unittest.TestCase):
             with self.subTest(name):
                 self.denied(self.bash(command), said)
 
-    def test_denies_a_branch_switch_push_gate_counts(self):
+    def test_denies_a_branch_switch(self):
         # A switch in a worker's checkout moves the worker's branch (review-loop r1).
         for command, said in (("cd {checkout} && gh pr checkout 12 && git log -1", "`gh pr checkout`"),
                               ("gh pr co 12", "`gh pr co`"), ("gh stack init", "`gh stack init`"),
@@ -823,29 +824,15 @@ class CoordinatorHandsOffGate(unittest.TestCase):
         self.assertIsNone(self.run_on("mcp__t3-code__pull_request_create", {"title": "x"},
                                       env={"T3CODE_THREAD_ID": "thread-worker"}))
 
-    def test_a_push_the_user_asked_for_passes_to_push_gate(self):
-        # references/push.md: the coordinator runs a push a worker stopped at, on the user's go
-        # in this thread. The Dec 17 "a" picked such a push; push-gate checks it covers the dismissal.
+    def test_a_push_goes_to_the_worker_even_on_the_users_go(self):
+        # references/push.md: on the user's go the coordinator sends the worker the go, and the
+        # worker pushes. The Dec 17 "a" picked such a push, and the coordinator pushed it itself.
         said, sent = ("run the project", self.offer(), "a"), [("run the project", "user"), ("a", "user")]
-        for name, command in (("Dec 17 push", self.PUSH), ("Dec 16 force push", self.FORCE), ("stack push", self.STACK_PUSH)):
+        for name, command, push in (("Dec 17 push", self.PUSH, "`git push`"), ("Dec 16 force push", self.FORCE, "`git push`"),
+                                    ("stack push", self.STACK_PUSH, "`gh stack push`")):
             with self.subTest(name):
-                self.assertIsNone(self.bash(command, said=said, sent=sent))
-        typed = ("run the project", "push #12 and #13")
-        self.assertIsNone(self.bash(self.PUSH, said=typed, sent=[(text, "user") for text in typed]))
-        # The go is for the push alone: the commit before it is still the worker's.
-        self.denied(self.bash(self.COMMIT + " && git push origin feature/make-update", said=said, sent=sent), "`git commit`")
-
-    def test_a_push_without_the_users_go_is_denied(self):
-        cases = (("a PR watch wake", ("run the project", self.offer(), self.WAKE),
-                  [("run the project", "user"), (self.WAKE, "agent")]),
-                 ("the other option", ("run the project", self.offer(), "b"), [("run the project", "user"), ("b", "user")]),
-                 ("a question about the push", ("run the project", "why push if approved?"),
-                  [("run the project", "user"), ("why push if approved?", "user")]),
-                 ("no T3 record of the session", ("run the project", self.offer(), "a"), None))
-        for name, said, sent in cases:
-            with self.subTest(name):
-                self.denied(self.bash(self.PUSH, said=said, sent=sent), "`git push`",
-                            "the user's latest prompt in this thread asks for the push")
+                self.denied(self.bash(command, said=said, sent=sent), push,
+                            "on the user's go, send the worker the go, and the worker pushes (references/push.md)")
 
     def test_passes_every_call_in_a_thread_no_project_names(self):
         for name, env in (("another thread", {"T3CODE_THREAD_ID": "thread-worker"}),

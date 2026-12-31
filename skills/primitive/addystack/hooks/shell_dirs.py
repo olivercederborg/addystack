@@ -60,9 +60,8 @@ BRANCH_MOVES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:
                    r"|branch(?:\s+\S+)*?\s+(?:-[acdfilmqrtuvCDM]*[DdMmCcf][acdfilmqrtuvCDM]*|--(?:force|delete|move|copy)))(?![\w-])"
                    r"|\bgh\s+stack\s+(?:push|submit|rebase|sync|add|modify|checkout|switch|up|down|top|bottom|merge)(?![\w-])"
                    r"|\bgh\s+pr\s+update-branch(?![\w-])")
-# A piece that switches the checkout's branch or stack, so what a later command reads there
-# changes (push-gate.py), and a coordinator's switch in a worker's checkout moves the worker's
-# branch (coordinator-hands-off-gate.py).
+# A piece that switches the checkout's branch or stack, which in a worker's checkout moves
+# the worker's branch from under it (coordinator-hands-off-gate.py).
 SWITCHES = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:checkout|switch)(?![\w-])"
                       r"|\bgh\s+(?:pr\s+(?:checkout|co)|stack\s+(?:checkout|switch|up|down|top|bottom|add|init))(?![\w-])")
 
