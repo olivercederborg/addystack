@@ -42,6 +42,11 @@ you had.
   reading are denied, each denial naming what's left. Workers, subagents, and threads that
   coordinate nothing are unaffected. In Claude Code only. After updating, run
   `addystack install`.
+- **The Codex reviewer now runs GPT 6.3 Astra at high effort**: `reviewers.codex`
+  defaulted to GPT 6.1 Terra at `max`. It now defaults to `gpt-6.3-astra` at `high`, so
+  your Codex account needs access to it. A config that sets its own `reviewers.codex`
+  keeps it. To stay on Terra, set `reviewers.codex` to
+  `{ "driverKind": "codex", "model": "gpt-6.1-terra", "options": { "reasoningEffort": "max" } }`.
 - **scope-grill lists every place a cross-cutting rule applies**: a plan decision such as
   "every query reads only the authorized tenant's rows" named the rule but not where it
   holds, so the build kept finding new places mid-run, and the final review found three

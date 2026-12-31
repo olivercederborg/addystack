@@ -409,7 +409,7 @@ class Roles(Cli):
         self.assertEqual(resolved["layers"], ["defaults"])
         self.assertEqual(resolved["roles"]["project"],
                          {"driverKind": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}})
-        self.assertEqual(resolved["reviewers"]["codex"]["model"], "gpt-6.1-terra")
+        self.assertEqual(resolved["reviewers"]["codex"]["model"], "gpt-6.3-astra")
 
     def test_layers_distinguish_a_project_choice_even_when_it_matches_the_default(self):
         default = config.load_layers(self.dir / "missing")[0].data["roles"]["project"]
@@ -451,7 +451,7 @@ class Roles(Cli):
     "architect": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }
   },
   "reviewers": {
-    "codex": { "driverKind": "codex", "model": "gpt-6.3-astra", "options": { "reasoningEffort": "max" } },
+    "codex": { "driverKind": "codex", "model": "gpt-6.1-terra", "options": { "reasoningEffort": "max" } },
     "fallback": { "driverKind": "antigravity", "model": "gemini-4-neon", "options": { "thought_level": "high" } }
   }
 }""")
@@ -461,7 +461,8 @@ class Roles(Cli):
         self.assertEqual(resolved["roles"]["owner"]["options"], {"effort": "xhigh"})
         self.assertEqual(resolved["roles"]["writer"]["options"], {"effort": "medium"})
         self.assertEqual(resolved["roles"]["architect"]["driverKind"], "antigravity")
-        self.assertEqual(resolved["reviewers"]["codex"]["options"], {"reasoningEffort": "max"})
+        self.assertEqual(resolved["reviewers"]["codex"],
+                         {"driverKind": "codex", "model": "gpt-6.1-terra", "options": {"reasoningEffort": "max"}})
         self.assertEqual(resolved["reviewers"]["claude"]["model"], "claude-opus-5-5")
         self.assertEqual(resolved["reviewers"]["fallback"]["model"], "gemini-4-neon")
 
