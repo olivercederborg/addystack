@@ -682,8 +682,6 @@ class CoordinatorHandsOffGate(unittest.TestCase):
     CARD = ("The reviewer approved #12 again, but its note found an untested promise. The fix is committed locally.\n\n")
     PUSH_OPTIONS = [{"key": "a", "class": "stop:push", "text": "push #12 (dismisses the reviewer's approval), then re-verify."},
                     {"key": "b", "class": "stop:merge", "text": "merge #12, and make the update test a follow-up PR."}]
-    WAKE = ("Update on pull request #12 (https://github.com/acme/app/pull/12), which T3 Code is watching for you:\n"
-            "- 1 new comment:\n  - reviewer: \"Approving again after the move to main.\"")
 
     def setUp(self):
         folder = tempfile.mkdtemp()
