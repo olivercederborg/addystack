@@ -686,7 +686,7 @@ class CoordinatorHandsOffGate(unittest.TestCase):
     def setUp(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder)
-        self.dir = pathlib.Path(folder)
+        self.dir = pathlib.Path(folder).resolve()  # the gate reports real paths: /var is /private/var on macOS
         self.state = self.dir / "orchestrate"
         (self.state / "p").mkdir(parents=True)
         (self.state / "p" / "project.md").write_text(
