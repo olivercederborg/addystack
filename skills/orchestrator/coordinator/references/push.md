@@ -3,7 +3,9 @@
 A push that dismisses a person's approval waits for the user's go. approval-reminder, a git
 pre-push hook, stops an agent's first such push once, naming each PR and who approved it,
 then lets the next through. It can't tell whether the user agreed: that's what this step
-settles.
+settles. A push that dismisses only a GitHub App's approval, such as the review App's, is
+no stop: the worker pushes it with no card, and card-check sends back a `stop:push` card
+that offers one.
 
 1. **The card.** The worker stops at the push with a `stop:push` card. Its report names
    the PRs the push moves and whose approval it dismisses. Get either one the report lacks

@@ -34,9 +34,11 @@ none.
 ## Plan
 
 Find the policy once for each target repo, the checkout the work lands in. Take
-`planning` and `trust` from your brief's `Mode:` line, or for any it doesn't name, run
-`{{addystack}} policy --repo <target>` and read them from its JSON. Start every
-child task's brief with `Mode: planning <gated|autonomous>, trust <draft|gate|merge-on-go>`.
+`planning`, `trust`, and `mergeWhenApproved` from your brief's `Mode:` line, or for any
+it doesn't name, run `{{addystack}} policy --repo <target>` and read them from its JSON.
+Start every child task's brief with `Mode: planning <gated|autonomous>, trust
+<draft|gate|merge-on-go>`, then `, merge on approval` when `mergeWhenApproved` is on at
+`merge-on-go`.
 
 - **Autonomous** (`planning` is `autonomous`): `plan` is empty, and autopilot writes its
   own brief from the request.
@@ -57,7 +59,9 @@ Stop before the next action when it is one of these:
 - **Merging or marking ready** beyond the policy's `trust`. `draft` ends at a draft stack.
   `gate` marks a verified stack ready, and merges it once the merge-gate hook allows it.
   `merge-on-go` marks ready and merges when {{user}}'s go names merging, in the latest
-  message or the go that started the run; asking to merge covers marking ready.
+  message or the go that started the run; asking to merge covers marking ready. With
+  `mergeWhenApproved` on, it marks a verified stack ready with no go, and an approval of
+  a PR's head stands in for the merge go.
 - **A production write**, or a migration on shared data.
 - **A force-push** to a shared branch: the default branch, or one someone else pushed to.
 - **A message to a person**: Slack, a comment on someone else's PR, approving or

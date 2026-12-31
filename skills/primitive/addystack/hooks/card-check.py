@@ -60,7 +60,20 @@ prose mentions ("the resent `a` matched") is no ask; its pointers are still read
 "**a** builds it, …", and "earlier" that points to no steps or options pass, as does a T3
 delegated child's reply, whose reader is its parent agent, unless its brief opts into reply
 rules (t3_child.rules_on). When another check also holds, both reasons go back in one
-send-back."""
+send-back.
+
+It also sends back a `stop:push` option whose text says the push dismisses only a GitHub
+App's approval, as in "push #7221 (dismisses frankie-reviewer's approvals)": that push
+needs no go (router.md's Stops), yet on Dec 28 and 30, 2026 a coordinator held two such
+cards for the user, 24.5 hours in all. It reads one shape only (APP_PUSH): "push #12 and #13
+(dismisses X's and Y's approvals)", with nothing before or after, in both the block and the
+Next line the user sees, so a force-push, a branch someone else owns, or a person named
+another way keeps its card. Prose around the card isn't read, so a branch owner named only
+there is a known limit. Each name must be an App's:
+one that ends in `[bot]`, or the checkout's review App (resolved.policy) by its slug. The send-back says who pushes: the
+agent for its own branch, or, for a push a worker stopped at, that worker, told no go is
+needed.
+"""
 import json, os, re, sys, time
 from datetime import datetime
 
@@ -104,6 +117,38 @@ def unpickable(reply):
         if why and key not in {miss[0] for miss in missed}:
             missed.append((key, text, f"this reply {why}"))
     return missed
+
+
+# The one shape it reads, so a person named another way or another stop keeps the card:
+# "push #12 and #13 (dismisses frankie-reviewer's approvals)", nothing before or after.
+NAME = r"`?([\w.-]+(?:\[bot\])?)`?['’]s?"
+APP_PUSH = re.compile(rf"push(?:es)?\??(?:\s+#\d+(?:(?:,\s*|,?\s+and\s+)#\d+)*)?\s+"
+                      rf"\(dismiss(?:es|ing)\s+{NAME}((?:(?:,\s*|,?\s+and\s+){NAME})*)\s+approvals?\)[.?]?", re.I)
+
+
+def app_push(turn, cwd, reply=""):
+    """(key, text, names) for each stop:push option of turn whose block text and visible Next
+    line (turn_block.option_line) both read as APP_PUSH naming only GitHub Apps: a push that
+    needs no go."""
+    import turn_block
+    try:
+        import resolved
+        app = (resolved.policy(cwd).review or None) if cwd else None
+    except Exception:
+        app = None
+    apps = {app.app, f"{app.app}[bot]"} if app else set()
+    found = []
+    for option in turn.options if turn else ():
+        if option.cls != "stop:push":
+            continue
+        shown = turn_block.option_line(reply, option.key)[0]
+        shapes = [APP_PUSH.fullmatch(text.strip()) for text in (option.text, shown or "")]
+        if not all(shapes):
+            continue
+        names = [name for shape in shapes for name in (shape.group(1), *re.findall(NAME, shape.group(2)))]
+        if all(name.lower().endswith("[bot]") or name.lower() in apps for name in names):
+            found.append((option.key, option.text, sorted(set(names), key=names.index)))
+    return found
 
 
 # T3's work that outlives the run and wakes the thread when it ends (pendingBackgroundTurnItems).
@@ -460,8 +505,19 @@ def main():
     # A running block that parses carries no options, and one that doesn't gets no wake check, so the wake
     # check and the merge check never both hold; a quiet card that isn't the one on screen goes first. An
     # unanswerable reply joins any of them.
+    try:
+        bot_push = app_push(turn, event.get("cwd"), reply)
+    except Exception:
+        bot_push = []
     upper = lambda reason: reason[0].upper() + reason[1:]
     reasons, steps = [upper(blind)] if blind else [], ["with what it asks for shown"] if blind else []
+    if bot_push:
+        reasons.append("; ".join(
+            f'Option {key}, "{text}", stops for a push that dismisses only {" and ".join(names)}\'s approval, a '
+            "GitHub App's, which needs no go: the App reviews the new head itself (router.md's Stops)"
+            for key, text, names in bot_push))
+        steps.append("after that push is made with no card: by you when it's your own branch, or, for a push a "
+                     "worker stopped at, by that worker, once you've told it the push needs no go")
     if mismatch:
         reasons.append(upper(mismatch))
         steps.append("as the card or as its block")

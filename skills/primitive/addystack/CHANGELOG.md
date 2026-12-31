@@ -6,6 +6,43 @@ you had.
 
 ## Unreleased
 
+- **merge-gate skips the restack for a current PR, and asks for one when lint or CI
+  config moved**: a file overlap between a PR and its moved base asked for a restack and
+  a fresh Done, and the push after it cost an approval: on one 3-PR stack, 14 of 31
+  pushes only restacked unchanged code. Yet in 6 weeks of that repo, 10 of the 19 merges
+  that broke its default branch were a new lint, typecheck, CI, or baseline rule landing
+  beside code written without it, and 9 of the 19 shared no file at all. Now an overlap
+  needs no restack when the PR is approved, its checks passed, its Done holds for its
+  diff as it stands, and GitHub reports it `CLEAN`. A base change since its Done to a
+  file in the new policy field `restackOn` asks for the restack whatever the PR changes.
+  It lists lint, typecheck, CI, and baseline config by default, such as tsconfig,
+  oxlint, ESLint, and Biome files, suppression baselines, and `.github/workflows/`. A
+  merge queue would make both rules redundant. After updating, run `addystack build`.
+- **`mergeWhenApproved` merges an approved PR with no go**: a policy setting, off by
+  default. When on, an approval of a verified PR's head, by the review App or by a person
+  who can push, with no request for changes, stands in for the user's merge go once its
+  checks pass: at `merge-on-go`, which then marks a verified stack ready with no go, and
+  in merge-gate for a PR with no checks, which used to wait for a typed go even after its
+  reviewer approved. `draft` ignores it, and merge-gate's other checks still hold.
+  At `merge-on-go`, a coordinator merges on the approval too, and a child's `Mode:`
+  line adds `, merge on approval`. Set it per repo in your config's `policy.repos`; a repo's own file can't turn it
+  on. After updating, run `addystack build`.
+- **A push that dismisses only an App's approval goes out with no card**: the rules already
+  said a GitHub App's approval needs no go, yet on Dec 28 and 30, 2026 a coordinator held
+  "push (dismisses frankie-reviewer's approvals)" for the user twice, 24.5 hours of a
+  50-hour stack. Now card-check sends back a `stop:push` option whose text names only
+  Apps, in one shape only, "push #12 (dismisses X's approval)", where every name ends in
+  `[bot]` or is the checkout's review App's slug; any other card stays. The push is made with no card, by a worker for
+  its own branch, and the reply is written again.
+- **A compacted coordinator reloads its project before it acts**: after a compaction, a
+  hook reminded the coordinator to read `project.md` and `standing-rules.md`, and on Dec
+  30, 2026 one skipped the reminder: its second call pushed a worker's stack, and it went
+  on doing workers' fixes, restacks, and pushes itself. Now the compaction also records
+  what the thread owes, and until a Skill call has loaded the coordinator skill and the
+  Read tool has read both files of each project it coordinates, its calls other than
+  reading are denied, each denial naming what's left. Workers, subagents, and threads that
+  coordinate nothing are unaffected. In Claude Code only. After updating, run
+  `addystack install`.
 - **scope-grill lists every place a cross-cutting rule applies**: a plan decision such as
   "every query reads only the authorized tenant's rows" named the rule but not where it
   holds, so the build kept finding new places mid-run, and the final review found three

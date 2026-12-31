@@ -15,7 +15,16 @@
       "lenses": [],
       "verifySkill": null,
       "decisionsSection": false,
-      "review": null
+      "review": null,
+      "mergeWhenApproved": false,
+      // The config files that, changed on the base, make merge-gate ask for a restack and
+      // a fresh Done: lint, typecheck, CI, and baseline config.
+      "restackOn": [
+        "**/tsconfig*.json", "**/jsconfig*.json", ".github/workflows/**",
+        "**/oxlint.config.*", "**/.oxlintrc*", "**/oxlint-suppressions.json", "**/.oxfmtrc*",
+        "**/eslint.config.*", "**/.eslintrc*", "**/eslint-suppressions.json",
+        "**/biome.json", "**/biome.jsonc", "**/.prettierrc*", "**/prettier.config.*", "**/knip.*"
+      ]
     },
     "repos": []
   },

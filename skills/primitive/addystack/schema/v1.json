@@ -82,7 +82,9 @@
             "lenses": { "$ref": "#/definitions/lenses" },
             "verifySkill": { "$ref": "#/definitions/verifySkill" },
             "decisionsSection": { "$ref": "#/definitions/decisionsSection" },
-            "review": { "$ref": "#/definitions/review" }
+            "review": { "$ref": "#/definitions/review" },
+            "mergeWhenApproved": { "$ref": "#/definitions/mergeWhenApproved" },
+            "restackOn": { "$ref": "#/definitions/restackOn" }
           }
         },
         "repos": {
@@ -408,6 +410,17 @@
       "default": false,
       "markdownDescription": "PR descriptions carry a Decisions section."
     },
+    "restackOn": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["**/tsconfig*.json", "**/jsconfig*.json", ".github/workflows/**", "**/oxlint.config.*", "**/.oxlintrc*", "**/oxlint-suppressions.json", "**/.oxfmtrc*", "**/eslint.config.*", "**/.eslintrc*", "**/eslint-suppressions.json", "**/biome.json", "**/biome.jsonc", "**/.prettierrc*", "**/prettier.config.*", "**/knip.*"],
+      "markdownDescription": "Globs, from the repo's top level, of the lint, typecheck, CI, and baseline config files that, changed on the base, make merge-gate ask for a local restack and a fresh Done, since a rule landing beside code written without it breaks the default branch with no file in common. `*` matches across folders, and a leading `**/` also matches at the top level. A rule's list replaces the kit's, so repeat the kit's globs you keep."
+    },
+    "mergeWhenApproved": {
+      "type": "boolean",
+      "default": false,
+      "markdownDescription": "Merge a verified PR as soon as it's approved and its checks pass, with no merge go from you, at trust `gate` or `merge-on-go` (`draft` ignores it): an approval of its head by the review App or by a person who can push stands in for the go that `merge-on-go`, or a PR with no checks, would wait for. Off by default."
+    },
     "review": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -480,7 +493,9 @@
         "lenses": { "$ref": "#/definitions/lenses" },
         "verifySkill": { "$ref": "#/definitions/verifySkill" },
         "decisionsSection": { "$ref": "#/definitions/decisionsSection" },
-        "review": { "$ref": "#/definitions/review" }
+        "review": { "$ref": "#/definitions/review" },
+        "mergeWhenApproved": { "$ref": "#/definitions/mergeWhenApproved" },
+        "restackOn": { "$ref": "#/definitions/restackOn" }
       }
     }
   }

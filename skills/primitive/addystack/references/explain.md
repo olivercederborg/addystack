@@ -13,7 +13,7 @@ working folder, or the current one. Run:
 ```
 
 It prints the fields in force (`planning`, `trust`, `pushVia`, `issues`, `lenses`,
-`verifySkill`, `decisionsSection`, `review`), `matched` (the sources that set them, in
+`verifySkill`, `decisionsSection`, `review`, `mergeWhenApproved`, `restackOn`), `matched` (the sources that set them, in
 order), `warnings`, such as a repo file key the kit ignored, and `explain`: each matched
 rule's `match` and `set`, plus `repoFile` and `unresolved` when they apply.
 
@@ -38,6 +38,8 @@ Tie the stop to the field that caused it:
   the architecture pick, and the go that starts the build.
 - **`trust`**: `draft` stops at a draft stack; `gate` marks ready and merges once the
   merge gate allows it; `merge-on-go` merges when the user's go names merging.
+- **`mergeWhenApproved: false`**: a verified, approved PR still waits for the user's merge
+  go where `trust` or a PR with no checks needs one; `true` merges it on the approval.
 - **`pushVia: gh-stack`**: the agent pushes and opens PRs with `gh stack`.
 
 Name the source: the rule's index and its `match`, or the repo file's path. When the

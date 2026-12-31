@@ -90,6 +90,10 @@ class Policy:
     review: Optional[Review]
     matched: tuple[str, ...]
     warnings: tuple[str, ...] = ()
+    # An approval of the head stands in for the user's merge go (merge-gate.py).
+    mergeWhenApproved: bool = False
+    # Globs of the config files that, changed on the base, ask for a restack (merge-gate.py).
+    restackOn: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -183,7 +187,14 @@ def _make_policy(fields: Dict[str, Any], matched: Tuple[str, ...]) -> Policy:
                   lenses=tuple(_typed(lens, str) for lens in lenses),
                   verifySkill=_typed(fields["verifySkill"], str, type(None)),
                   decisionsSection=_typed(fields["decisionsSection"], bool),
-                  review=_review(fields.get("review")), matched=matched)
+                  review=_review(fields.get("review")),
+                  # A resolved.json built before the field existed has none, so it reads as off.
+                  mergeWhenApproved=_typed(fields.get("mergeWhenApproved", False), bool),
+                  # A resolved.json built before the field existed gets the kit's list.
+                  restackOn=tuple(_typed(glob, str) for glob in _typed(
+                      fields["restackOn"] if "restackOn" in fields else _kit_defaults()["policy"]["defaults"]["restackOn"],
+                      list)),
+                  matched=matched)
 
 
 def _review(value: Any) -> Optional[Review]:

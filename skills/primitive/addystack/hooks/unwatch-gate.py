@@ -14,13 +14,14 @@ and none followed a prompt of the user's that asked to stop watching.
 
 An open draft the user wrote is denied too once it's due for ready: the hook's checkout
 (the payload's `cwd`) is a clone of the PR's repo, by its origin, whose policy resolves
-`trust: gate`, the PR isn't a fork's, and its current diff (`git diff base...head`, fetched
+`trust: gate`, or `merge-on-go` with `mergeWhenApproved`, the PR isn't a fork's, and its current diff (`git diff base...head`, fetched
 from origin) has a verify-work Done verdict. In a repo a person other than the user owns,
 it's due only once the default branch's rules require an approving review, so a ready PR
 waits on an approval. In the kit's own repo (the origin of a checkout of the kit itself, else the
 skills lock's source, as upstream.md finds it) the denial names requesting the owner's review, the
-router's one exception to its reviewer stop; in another person's repo it names offering
-the user that request. Rules come from the default branch, where a stack's layers merge,
+router's one exception to its reviewer stop, at `gate`; at `merge-on-go`, and in another
+person's repo, it names offering the user that request instead. At `merge-on-go`, a policy
+that names a review App skips the offer, since the App's review after ready is the wait. Rules come from the default branch, where a stack's layers merge,
 so a PR based on another long-lived branch is judged by the default branch's. The denial names `gh pr ready
 <N>` and a re-watch with `until: "checks"`, since ready starts any CI and review App the repo has. When the
 diff has no review-loop result, it names review-loop and then this dry run again instead,
@@ -202,7 +203,8 @@ def due(pr, me):
     policy = resolved.policy(checkout)  # an unresolved policy can still read gate, so it never counts
     if "unresolved" in policy.matched:
         return "this repo's policy is unresolved, so its trust can't count as `gate`"
-    if policy.trust != "gate":
+    # merge-on-go with mergeWhenApproved marks a verified PR ready with no go, as gate does.
+    if policy.trust != "gate" and not (policy.trust == "merge-on-go" and policy.mergeWhenApproved):
         return f"this repo's trust is `{policy.trust}`, not `gate`"
     if pr.get("isCrossRepository"):
         return "it comes from a fork, whose maintainer marks it ready"
@@ -220,7 +222,10 @@ def due(pr, me):
             return f"{login} owns {owner}/{name}, whose `{default}` requires no approving review, so {login} marks it ready"
         # Only the kit's owner is requested without asking (the router's one exception);
         # another person's repo gets the ready, and the request stays the user's call.
-        reviewer, person = (login, None) if same_repo(kit_repo(), home) else (None, login)
+        # The exception holds at gate only, so merge-on-go offers it like any other request, and
+        # there a review App, whose review is the wait after ready, needs no person offered.
+        reviewer, person = (login, None) if same_repo(kit_repo(), home) and policy.trust == "gate" else (
+            None, None if policy.review and policy.trust != "gate" else login)
     subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", pr["baseRefName"], f"pull/{n}/head"],
                    cwd=checkout, capture_output=True, check=True)
     diff = verdicts.diff(checkout, pr["baseRefOid"], pr["headRefOid"])
@@ -233,13 +238,13 @@ def due(pr, me):
            [f"offer the user a request for {person}'s review, a message to a person, since {owner}/{name}'s "
             f"`{default}` requires an approval"] if person else [])
     if verdicts.find_review(checkout, diff) is None:
-        return [f"#{n} has a Done verdict for its current diff in a `gate` repo, so it's due for ready, not an unwatch, "
+        return [f"#{n} has a Done verdict for its current diff in a `{policy.trust}` repo, so it's due for ready, not an unwatch, "
                 "but no review-loop result: run review-loop on it first, since the ready gate denies a ready without "
                 "one, and verify-work's quick re-check if review-loop changes the diff",
                 f"then run this dry run again (`unwatch-gate.py --dry-run '{pr['url']}' --session none` from its "
                 "checkout), which names the ready only once a Done verdict and a review-loop result cover the same "
                 "diff, since the ready gate checks only the review-loop result"]
-    return [f"#{n} has a Done verdict and a review-loop result for its current diff in a `gate` repo, so it's due "
+    return [f"#{n} has a Done verdict and a review-loop result for its current diff in a `{policy.trust}` repo, so it's due "
             "for ready, not an unwatch", *ask, f"then {ready}"]
 
 

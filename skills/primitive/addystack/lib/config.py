@@ -164,7 +164,7 @@ class Resolved(TypedDict):
 
 _KIT = Path(__file__).resolve().parent.parent
 _POLICY_FIELDS = ("planning", "trust", "pushVia", "issues", "lenses", "verifySkill", "decisionsSection",
-                  "review")
+                  "review", "mergeWhenApproved", "restackOn")
 # How strict each value is; a higher rank is stricter.
 _RANK = {
     "planning": {"autonomous": 0, "gated": 1},
@@ -499,6 +499,10 @@ def _unresolved(defaults: Dict[str, Any], rules: List[Rule]) -> Dict[str, Any]:
     for field, rank in _RANK.items():
         strictest[field] = max((policy[field] for policy in effective), key=rank.__getitem__)
     strictest["decisionsSection"] = any(policy["decisionsSection"] for policy in effective)
+    # Merging without a go is the looser value, so a failed lookup keeps it only when every rule does.
+    strictest["mergeWhenApproved"] = all(policy["mergeWhenApproved"] for policy in effective)
+    # Each glob asks for a restack, so the strictest list asks wherever any rule does.
+    strictest["restackOn"] = list(dict.fromkeys(glob for policy in effective for glob in policy["restackOn"]))
     strictest["lenses"] = list(dict.fromkeys(lens for policy in effective for lens in policy["lenses"]))
     ranked = sorted(rules, key=lambda rule: _strictness(_deep_merge(defaults, rule["set"])), reverse=True)
     for field in ("issues", "verifySkill"):

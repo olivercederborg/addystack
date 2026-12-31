@@ -262,12 +262,86 @@ class CoordinatorCompactContext(unittest.TestCase):
             "| Worker | Thread |\n|---|---|\n| paging | [paging](t3-thread://v2/local/worker-1) |\n")
         (folder / "standing-rules.md").write_text("1. Never merge without the user's go.\n")
 
-    def run_hook(self, thread, source="compact"):
+    def env(self, thread=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("T3CODE_")}
         env["ADDYSTACK_ORCHESTRATE"] = str(self.root)
+        env["ADDYSTACK_STATE"] = str(self.root / "state")
         if thread:
             env["T3CODE_THREAD_ID"] = thread
-        return run_hook("coordinator-compact-context.py", {"session_id": "s", "source": source}, env)
+        return env
+
+    def run_hook(self, thread, source="compact", session="s"):
+        return run_hook("coordinator-compact-context.py", {"session_id": session, "source": source}, self.env(thread))
+
+    def call(self, tool, session="s", ran=True, **tool_input):
+        """The deny reason the gate gives a call of tool, or "" when it lets the call run, which then
+        succeeds when ran, as PostToolUse reports it."""
+        payload = {"session_id": session, "tool_name": tool, "tool_input": tool_input}
+        payload.update(tool_input.pop("_extra", {}))
+        payload["tool_input"] = tool_input
+        hook = lambda mode: subprocess.run([str(HOOKS / "coordinator-compact-context.py"), mode], input=json.dumps(
+            payload), capture_output=True, text=True, check=True, env=self.env()).stdout
+        out = hook("--gate")
+        if not out and ran:
+            hook("--paid")
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
+
+    def test_a_read_still_running_or_failed_pays_nothing(self):
+        # Review round 1: paid at PreToolUse, a Bash call in the same batch as the reads ran
+        # before their results reached the coordinator.
+        folder = self.root / "exports"
+        self.run_hook(self.COORDINATOR)
+        self.assertEqual(self.call("Skill", ran=False, skill="coordinator"), "")
+        self.assertEqual(self.call("Read", ran=False, file_path=str(folder / "project.md")), "")
+        self.assertEqual(self.call("Read", ran=False, file_path=str(folder / "standing-rules.md")), "")
+        self.assertIn("load the coordinator skill", self.call("Bash", command="gh stack push"))
+
+    def test_after_compaction_only_reading_runs_until_the_project_is_reloaded(self):
+        # Dec 30, 2026: a coordinator's second call after a compaction pushed a worker's stack.
+        folder = self.root / "exports"
+        self.run_hook(self.COORDINATOR)
+        reason = self.call("Bash", command="gh stack push")
+        self.assertIn("only reading runs", reason)
+        for owed in ("load the coordinator skill", str(folder / "project.md"), str(folder / "standing-rules.md")):
+            self.assertIn(owed, reason)
+        self.assertEqual(self.call("Grep", pattern="Workers"), "")
+        self.assertEqual(self.call("Read", file_path=str(folder / "project.md"), offset=1, limit=2000), "")
+        self.assertNotIn("project.md", self.call("Edit", file_path="/c/a.ts"))
+        self.assertIn("standing-rules.md", self.call("mcp__t3-code__t3_thread_send", message="go"))
+        self.assertEqual(self.call("Skill", skill="coordinator"), "")
+        self.assertEqual(self.call("Read", file_path=str(folder / "standing-rules.md")), "")
+        self.assertEqual(self.call("Bash", command="gh stack push"), "")
+        self.assertEqual(list((self.root / "state" / "coordinator-compact").glob("*.json")), [])
+
+    def test_a_file_moved_or_deleted_since_the_compaction_is_owed_no_more(self):
+        # Kit owner's review of #240: a project folder renamed after the compaction left every
+        # call denied for good, naming the old path.
+        folder = self.root / "exports"
+        self.run_hook(self.COORDINATOR)
+        folder.rename(self.root / "exports-renamed")
+        reason = self.call("Bash", command="ls")
+        self.assertNotIn(str(folder / "project.md"), reason)
+        self.assertIn("load the coordinator skill", reason)
+        self.assertIn(str(self.root / "state" / "coordinator-compact"), reason)
+        self.assertEqual(self.call("Skill", skill="coordinator"), "")
+        self.assertEqual(self.call("Bash", command="ls"), "")
+
+    def test_a_skill_other_than_the_coordinator_pays_nothing(self):
+        self.run_hook(self.COORDINATOR)
+        self.assertEqual(self.call("Skill", skill="verify-work"), "")
+        self.assertIn("load the coordinator skill", self.call("Bash", command="ls"))
+
+    def test_the_gate_passes_every_other_session_and_a_subagent(self):
+        self.run_hook(self.COORDINATOR)
+        self.run_hook("worker-1", session="w")
+        cases = [
+            ("another session", self.call("Bash", session="other", command="ls")),
+            ("a worker's session after its own compaction", self.call("Bash", session="w", command="ls")),
+            ("a subagent of the coordinator", self.call("Bash", command="ls", _extra={"agent_id": "a1"})),
+        ]
+        for name, reason in cases:
+            with self.subTest(name):
+                self.assertEqual(reason, "")
 
     def test_loads_the_rules_and_points_at_project_md_in_the_coordinator_thread(self):
         context = self.run_hook(self.COORDINATOR)
@@ -883,6 +957,18 @@ class UnwatchGateDue(unittest.TestCase):
                 self.trust(trust)
                 self.passes(f"this repo's trust is `{trust}`, not `gate`")
 
+    def test_merge_on_go_with_merge_when_approved_marks_a_verified_draft_ready(self):
+        # Review round 1: a review App reviews on ready, so an approval that stands in for the
+        # go needs the draft marked ready first.
+        self.done()
+        self.reviewed()
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+            {"policy": {"defaults": {"trust": "merge-on-go", "mergeWhenApproved": True}}}))
+        self.assertIn("so it's due for ready", self.reason())
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+            {"policy": {"defaults": {"trust": "draft", "mergeWhenApproved": True}}}))
+        self.passes("this repo's trust is `draft`, not `gate`")
+
     def test_a_fork_pr_passes(self):
         self.done()
         self.reviewed()
@@ -927,6 +1013,19 @@ class UnwatchGateDue(unittest.TestCase):
         self.assertIn(f"request {owner}'s review with `gh pr edit 12 --add-reviewer {owner}`", reason)
         # The request comes before the ready and its "end the turn", so it isn't left undone.
         self.assertLess(reason.index("--add-reviewer"), reason.index("`gh pr ready 12`"))
+        # Review round 2: the exception holds at gate only, so merge-on-go offers the request.
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+            {"policy": {"defaults": {"trust": "merge-on-go", "mergeWhenApproved": True}}}))
+        reason = self.reason()
+        self.assertNotIn("--add-reviewer", reason)
+        self.assertIn(f"offer the user a request for {owner}'s review", reason)
+        self.assertIn("in a `merge-on-go` repo", reason)
+        # Review round 3: with a review App, its review after ready is the wait, so no person is offered.
+        resolved_state(self.env["ADDYSTACK_STATE"], json.dumps({"policy": {"defaults": {
+            "trust": "merge-on-go", "mergeWhenApproved": True, "review": {"app": "acme-reviewer"}}}}))
+        reason = self.reason()
+        self.assertNotIn("offer the user a request", reason)
+        self.assertIn("`gh pr ready 12`", reason)
 
     def test_a_kit_copy_inside_another_repo_isnt_the_kit(self):
         # A kit installed inside acme/app reads acme/app's origin from its enclosing checkout;
@@ -3594,6 +3693,57 @@ class MergeGate(unittest.TestCase):
         reviews()
         self.assertIsNone(self.reason("gh pr merge 12"))
 
+    def test_merge_when_approved_lets_an_approval_of_the_head_stand_in_for_the_go(self):
+        # Dec 30, 2026: the user asked that an approved, green PR merge at once, with the
+        # setting off by default; a PR with no checks waited on their typed go.
+        def policy(on, trust="merge-on-go"):
+            os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
+            resolved_state(self.env["ADDYSTACK_STATE"], json.dumps(
+                {"policy": {"defaults": {"trust": trust, "mergeWhenApproved": on}}}))
+
+        def reviews(*nodes, requested=()):
+            self.scenario(prs={12: None})
+            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+            data["repository"]["p12"].update({
+                "reviewRequests": {"totalCount": len(requested)}, "timelineItems": {"nodes": [
+                    {"__typename": "ReviewRequestedEvent", "requestedReviewer": {"login": login}} for login in requested]},
+                "latestOpinionatedReviews": {"nodes": [
+                    {"state": state, "authorCanPushToRepository": can_push, "author": {"__typename": "User", "login": login},
+                     "commit": {"oid": oid or self.pr(12)}} for state, login, can_push, oid in nodes]}})
+            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+        self.verify(12)
+        policy(True)
+        reviews(("APPROVED", "sam", True, None))
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        with self.subTest("another review still requested"):
+            # Review round 1: with no review App, a pending request isn't part of the approval.
+            reviews(("APPROVED", "sam", True, None), requested=("alex",))
+            self.assertIsNone(self.reason("gh pr merge 12"))
+        with self.subTest("a draft repo"):
+            # Review round 1: draft ends at a draft stack, whatever the setting says.
+            policy(True, trust="draft")
+            reviews(("APPROVED", "sam", True, None))
+            self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+            policy(True)
+        with self.subTest("a policy that didn't resolve"):
+            # Review round 2: an unreadable repo file falls back to the strictest rule, which still read on.
+            policy(True, trust="gate")
+            pathlib.Path(self.repo, ".agents").mkdir()
+            pathlib.Path(self.repo, ".agents", "addystack.jsonc").write_text('{ "trust": "draft",')
+            reviews(("APPROVED", "sam", True, None))
+            self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+        for name, nodes in [("no review", []), ("an approval of an older head", [("APPROVED", "sam", True, self.main)]),
+                            ("an approval from someone who can't push", [("APPROVED", "stranger", False, None)]),
+                            ("a request for changes", [("APPROVED", "sam", True, None),
+                                                       ("CHANGES_REQUESTED", "alex", True, None)])]:
+            with self.subTest(name):
+                reviews(*nodes)
+                self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+        with self.subTest("the setting off"):
+            policy(False)
+            reviews(("APPROVED", "sam", True, None))
+            self.assertIn("asks for the merge", self.reason("gh pr merge 12"))
+
     def test_a_gate_repo_merges_a_pr_without_checks_on_a_fresh_done_alone(self):
         # Nov 8, 2026: the user asked twice for prefrontal, a repo with no CI, to merge on
         # its own, then still answered 56 merge cards that week.
@@ -3907,6 +4057,92 @@ class MergeGate(unittest.TestCase):
         self.verify(13, since=old, base=restacked, head=local("rev-parse", "HEAD"))
         self.assertIsNone(self.reason("gh stack merge"))
 
+    def test_a_stale_upper_layer_restacks_though_the_lower_pr_is_current(self):
+        # Review round 2: a current #12 skipped its overlap before the stale #13 was read.
+        self.stale_upper_layer(config=False)
+
+    def test_a_config_change_names_the_stale_upper_layer(self):
+        # Review round 2: a config change named #12, whose Done already saw it, instead of #13.
+        self.stale_upper_layer(config=True)
+
+    def test_a_stack_names_the_lower_layers_own_config_change_first_even_once_reverted(self):
+        # Review round 3: with #13 stale, the stack compared from the fork, so a config change
+        # #12's Done held, then reverted, vanished, and a new one sent the restack to #13 first.
+        for reverted in (False, True):
+            with self.subTest(reverted=reverted):
+                self.setUp()
+                lines = [f"{i}\n" for i in range(20)]
+                self.main = self.land(["x.ts", "y.ts"], text="".join(lines))
+                if reverted:
+                    self.main = self.land(["tsconfig.json"], text="strict=true\n")
+                old = self.pr(12, {"x.ts": "".join(lines[:-1] + ["12\n"])})
+                self.git("push", "-q", "origin", f"{old}:refs/heads/layer-12")
+                self.git("checkout", "-q", "--detach", old)
+                pathlib.Path(self.writer, "y.ts").write_text("".join(lines[:-1] + ["13\n"]))
+                self.git("commit", "-qam", "13")
+                self.git("push", "-q", "origin", "HEAD:refs/pull/13/head")
+                self.heads[13] = self.git("rev-parse", "HEAD").strip()
+                self.git("checkout", "-q", "main")
+                verified = (self.land(["tsconfig.json"], text="strict=false\n") if reverted
+                            else self.land(["x.ts", "y.ts"], text="".join(["base\n"] + lines[1:])))
+                self.verify(12, base=verified, head=self.restacked(12))
+                self.land(["tsconfig.json"], text="strict=true\n")
+                self.current(12)
+                data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+                data["repository"]["p13"] = {**data["repository"]["p12"], "number": 13, "baseRefName": "layer-12",
+                                             "baseRefOid": old, "headRefOid": self.pr(13), "commits": {"nodes": [
+                                                 {"commit": {"oid": self.pr(13), "statusCheckRollup": {"state": "SUCCESS"}}}]}}
+                data["stack"]["branches"].append({"pr": {"number": 13, "state": "OPEN"}, "isMerged": False})
+                pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+                self.verify(13, since=old, base=old, head=self.pr(13))
+                reason = self.reason("gh stack merge") or ""
+                self.assertIn("#12's base `main` changed lint, typecheck, CI, or baseline config since its verdict "
+                              "(`tsconfig.json`)", reason)
+                self.assertNotIn("restack #13", reason)
+                self.doCleanups()
+
+    def test_a_config_change_reverted_after_the_done_asks_for_no_restack(self):
+        # verify-work: the base's config ends where the Done saw it, so a restack would check nothing new.
+        self.main = self.land(["tsconfig.json"], text="strict=true\n")
+        self.pr(12, ["x.ts"])
+        self.verify(12)
+        self.land(["tsconfig.json"], text="strict=false\n")
+        self.land(["tsconfig.json"], text="strict=true\n")
+        self.scenario()
+        self.assertIsNone(self.reason("gh pr merge 12"))
+
+    def stale_upper_layer(self, config):
+        lines = [f"{i}\n" for i in range(20)]
+        self.main = self.land(["x.ts", "y.ts"], text="".join(lines))
+        old = self.pr(12, {"x.ts": "".join(lines[:-1] + ["12\n"])})
+        self.git("push", "-q", "origin", f"{old}:refs/heads/layer-12")
+        self.git("checkout", "-q", "--detach", old)
+        pathlib.Path(self.writer, "y.ts").write_text("".join(lines[:-1] + ["13\n"]))
+        self.git("commit", "-qam", "13")
+        self.git("push", "-q", "origin", "HEAD:refs/pull/13/head")
+        self.heads[13] = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "-q", "main")
+        landed = self.land(["x.ts", "y.ts"], text="".join(["base\n"] + lines[1:]))
+        if config:
+            landed = self.land(["tsconfig.json"], text="{}")
+        self.current(12)
+        scenario = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+        scenario["repository"]["p13"] = {**scenario["repository"]["p12"], "number": 13, "baseRefName": "layer-12",
+                                         "baseRefOid": old, "headRefOid": self.pr(13), "mergeStateStatus": "BLOCKED",
+                                         "latestOpinionatedReviews": {"nodes": []},
+                                         "commits": {"nodes": [{"commit": {"oid": self.pr(13),
+                                                                           "statusCheckRollup": {"state": "SUCCESS"}}}]}}
+        scenario["stack"]["branches"].append({"pr": {"number": 13, "state": "OPEN"}, "isMerged": False})
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(scenario))
+        restacked = self.restacked(12)
+        self.verify(12, base=landed, head=restacked)
+        self.verify(13, since=old, base=old, head=self.pr(13))
+        reason = self.reason("gh stack merge")
+        self.assertIn("#12's Done checked the new commits on `main` that touch files it changes (`x.ts`), but the "
+                      "Done of #13, merged on top of it, didn't: restack #13", reason)
+        self.assertNotIn("restack it locally onto `origin/main`", reason)
+        self.assertIsNone(self.reason("gh pr merge 12"))
+
     def test_measures_from_the_fork_point_when_the_dones_base_is_off_the_base_branch(self):
         self.pr(12, ["x.ts"])
         self.land(["x.ts"])
@@ -3930,6 +4166,59 @@ class MergeGate(unittest.TestCase):
         self.land(["f"])
         self.scenario()
         self.assertIn("files it changes (`f`): restack it", self.reason("gh pr merge 12"))
+
+    def current(self, n=12, merge_state="CLEAN", reviews=(("APPROVED", "sam", True),)):
+        """The scenario with PR n reported as GitHub's merge state and reviewed by reviews."""
+        self.scenario(prs={n: "SUCCESS"})
+        data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+        data["repository"][f"p{n}"].update({
+            "mergeStateStatus": merge_state, "reviewRequests": {"totalCount": 0}, "timelineItems": {"nodes": []},
+            "latestOpinionatedReviews": {"nodes": [
+                {"state": state, "authorCanPushToRepository": can_push, "author": {"__typename": "User", "login": login},
+                 "commit": {"oid": self.pr(n)}} for state, login, can_push in reviews]}})
+        pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+
+    def test_a_current_pr_needs_no_restack_for_a_file_overlap(self):
+        # Dec 30, 2026: on one stack, 14 of 31 pushes only restacked unchanged code, and each cost
+        # an approval; a PR approved, green, verified as it stands, and CLEAN merges as it is.
+        self.pr(12, ["x.ts"])
+        self.verify(12)
+        self.land(["x.ts"])
+        self.current()
+        self.assertIsNone(self.reason("gh pr merge 12"))
+        for name, kwargs in [("GitHub reports it behind", {"merge_state": "BEHIND"}),
+                             ("no approval", {"reviews": ()}),
+                             ("a request for changes", {"reviews": (("APPROVED", "sam", True),
+                                                                    ("CHANGES_REQUESTED", "alex", True))})]:
+            with self.subTest(name):
+                self.current(**kwargs)
+                self.assertIn("gained commits its verdict didn't check", self.reason("gh pr merge 12"))
+        with self.subTest("checks still running"):
+            self.current()
+            data = json.loads(pathlib.Path(self.env["FAKE_GH"]).read_text())
+            data["repository"]["p12"]["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = {"state": "PENDING"}
+            pathlib.Path(self.env["FAKE_GH"]).write_text(json.dumps(data))
+            self.assertIn("gained commits its verdict didn't check", self.reason("gh pr merge 12"))
+
+    def test_a_base_change_to_lint_typecheck_or_ci_config_asks_for_a_restack(self):
+        # 6 weeks of a work repo: 10 of 19 merges that broke its default branch were a new lint,
+        # typecheck, CI, or baseline rule beside code written without it, 9 of 19 sharing no file.
+        self.pr(12, ["x.ts"])
+        self.verify(12)
+        for path in ["apps/web/oxlint-suppressions.json", "tsconfig.json", "packages/a/tsconfig.build.json",
+                     ".github/workflows/ci.yml", "eslint.config.mjs"]:
+            with self.subTest(path):
+                self.land([path], text=path)
+                self.current()  # approved, green, and CLEAN still restacks
+                reason = self.reason("gh pr merge 12")
+                self.assertIn("changed lint, typecheck, CI, or baseline config since its verdict", reason)
+                self.assertIn(f"`{path}`", reason)
+        with self.subTest("a repo's own globs"):
+            os.makedirs(self.env["ADDYSTACK_STATE"], exist_ok=True)
+            resolved_state(self.env["ADDYSTACK_STATE"], json.dumps({"policy": {"defaults": {"restackOn": ["rules/**"]}}}))
+            self.land(["rules/no-sql.js"])
+            self.current()
+            self.assertIn("(`rules/no-sql.js`)", self.reason("gh pr merge 12"))
 
     def test_allows_a_pr_whose_base_moved_on_other_files(self):
         self.pr(12, ["x.ts"])
@@ -5628,7 +5917,8 @@ class CardCheck(unittest.TestCase):
     """card-check.py on the merge options of real cards."""
     HIDDEN = "Merge?\n\n> - `a` → merge #12\n"  # a merge its key can't pick, in a quote
 
-    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None, timeout=None):
+    def run_hook(self, *options, active=False, transcript=None, reply=None, env=None, session=None, timeout=None,
+                 cwd=None):
         """card-check's send-back for a card offering options, each on its Next line, or for reply,
         outside T3 unless env says otherwise."""
         offered = [{"key": key, "class": cls, "text": text} for key, (cls, text) in zip("ab", options)]
@@ -5638,9 +5928,53 @@ class CardCheck(unittest.TestCase):
         outside = {key: value for key, value in os.environ.items() if not key.startswith("T3CODE_")}
         out = subprocess.run([str(HOOKS / "card-check.py")], capture_output=True, text=True, check=True, input=json.dumps(
             {"hook_event_name": "Stop", "last_assistant_message": reply, "stop_hook_active": active,
-             **({"transcript_path": transcript} if transcript else {}), **({"session_id": session} if session else {})}),
+             **({"transcript_path": transcript} if transcript else {}), **({"session_id": session} if session else {}),
+             **({"cwd": cwd} if cwd else {})}),
             env={**outside, "T3_STATE_DB": "/nonexistent/statev2.sqlite", **(env or {})}, timeout=timeout).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
+
+    def test_sends_back_a_push_card_that_dismisses_only_an_apps_approval(self):
+        # Dec 28 and 30, 2026: a coordinator held "push (dismisses frankie-reviewer's approvals)"
+        # for the user's go twice, 24.5 hours in all, though an App's approval needs none.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = resolved_state(folder.name, json.dumps({"policy": {"defaults": {"review": {"app": "frankie-reviewer"}}}}))
+        app_only = ["push #7221, #7222 and #7223 (dismisses frankie-reviewer's approvals)",
+                    "push #12 (dismisses `frankie-reviewer[bot]`’s approval)",
+                    "push? (dismisses frankie-reviewer's approvals)",
+                    "push #12 (dismisses coderabbitai[bot]'s and frankie-reviewer's approvals)"]
+        for text in app_only:
+            with self.subTest(text):
+                sent = self.run_hook(("stop:push", text), env=env, cwd=folder.name)
+                self.assertIn("needs no go", sent or "")
+                self.assertIn("by that worker, once you've told it the push needs no go", sent)
+        # Review round 1: a person named after the App's approval, the slug's first word, and a
+        # force-push, a stop of its own, all still stop.
+        people = ["push #12 (dismisses the reviewer's approval)",
+                  "push #12 (dismisses frankie-reviewer's and sam's approvals)",
+                  "push #12 (dismisses coderabbitai[bot]'s approval) and #13 (sam's)",
+                  "push #12 (dismisses Frankie's approval)",
+                  "force-push to the shared main branch (dismisses coderabbitai[bot]'s approval)",
+                  "force-push #12 onto develop",
+                  # Review round 2: a person named without an 's, or a branch someone else owns.
+                  "push #12 (dismisses frankie-reviewer's approval and one from sam)",
+                  "push #12, a branch owned by sam (dismisses frankie-reviewer's approval)",
+                  "push #12 (dismisses frankie-reviewer's approval), then post the reply"]
+        for text in people:
+            with self.subTest(text):
+                self.assertIsNone(self.run_hook(("stop:push", text), env=env, cwd=folder.name))
+        with self.subTest("a visible line that names a person"):
+            # Review round 3: the hidden block named only a bot, the line the user saw named sam too.
+            offered = [{"key": "a", "class": "stop:push", "text": "push #12 (dismisses coderabbitai[bot]'s approval)"}]
+            reply = ("Push?\n\n- `a` → push #12 (dismisses coderabbitai[bot]'s and sam's approvals)\n\n"
+                     + block({"state": "stop", "needs": [{"id": 1, "kind": "decide", "name": "push the fixes"}],
+                              "options": offered}))
+            self.assertIsNone(self.run_hook(reply=reply, env=env, cwd=folder.name))
+        with self.subTest("a routine option"):
+            self.assertIsNone(self.run_hook(("routine", "push #12 (dismisses frankie-reviewer's approval)"),
+                                            env=env, cwd=folder.name))
+        with self.subTest("an App named by slug only where the policy names it"):
+            self.assertIsNone(self.run_hook(("stop:push", "push #12 (dismisses frankie-reviewer's approval)")))
 
     def test_checks_a_card_written_again_after_another_hooks_block(self):
         # What Claude Code 2.1.332 writes when another Stop hook blocks: the reason as meta, then a

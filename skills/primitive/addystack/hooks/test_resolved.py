@@ -19,7 +19,7 @@ USER = """// A user's config.
   "policy": {
     "defaults": { "planning": "autonomous", "trust": "merge-on-go" },
     "repos": [
-      { "match": { "remote": "/(blog|site)" }, "trust": "gate" },
+      { "match": { "remote": "/(blog|site)" }, "trust": "gate", "mergeWhenApproved": true },
       { "match": { "path": "PATHS/*" }, "issues": "github" },
       { "match": { "remote": "[:/]acme-team/" }, "planning": "gated", "trust": "draft", "pushVia": "gh-stack",
         "issues": "linear", "lenses": ["team-conventions"], "verifySkill": "verify-team", "decisionsSection": true },
@@ -93,6 +93,16 @@ class Policy(Fixture):
     def test_a_rule_sets_only_its_own_fields(self):
         path = self.repo(origin="https://github.com/sam/site.git")
         self.assertEqual(self.fields(path, *FIELDS), ("autonomous", "gate", "git", "none", ("user#0",)))
+
+    def test_merge_when_approved_is_off_unless_a_rule_turns_it_on(self):
+        self.assertTrue(resolved.policy(self.repo(origin="https://github.com/sam/site.git")).mergeWhenApproved)
+        self.assertFalse(resolved.policy(self.repo(origin="git@github.com:sam/skills.git")).mergeWhenApproved)
+        # A resolved.json built before the field existed reads it as off.
+        state = json.loads(self.state.read_text())
+        for table in (state["policy"]["defaults"], *(rule["set"] for rule in state["policy"]["rules"])):
+            table.pop("mergeWhenApproved", None)
+        self.state.write_text(json.dumps(state))
+        self.assertFalse(resolved.policy(self.repo(origin="https://github.com/sam/site.git")).mergeWhenApproved)
 
     def test_matching_rules_apply_field_by_field_in_order(self):
         path = self.repo("paths/blog", origin="git@github.com:sam/blog.git")

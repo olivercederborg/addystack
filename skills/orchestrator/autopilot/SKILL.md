@@ -193,8 +193,7 @@ layer passes with evidence.
 
 Push the stack and open draft PRs with `open-pr`, bottom first, each listing its checks
 and evidence. The top layer also marks the milestone built in the plan. Merge only when
-the repo's trust value allows it (`gate`, or `merge on go` with a go that names
-merging), `<kit>/hooks/merge-gate.py --dry-run` (`<kit>`: addystack's folder)
+the repo's [trust](references/workflow.md#trust-per-repo) allows it, `<kit>/hooks/merge-gate.py --dry-run` (`<kit>`: addystack's folder)
 says `would pass` on the line `scripts/stack.sh where` prints, and `scripts/github.sh mergeable N`
 ([GitHub commands](references/github.md)) says `mergeable: yes` on each PR. Check what
 the merge starts, such as a release workflow or a store build, and that its needs are
@@ -236,6 +235,6 @@ Decisions logged: 14, the 3 that shaped behavior listed here. Optional findings:
   **Decide**.
 - **The fold**: the checks line, the decision log summary, and queued Optional findings.
 
-**Done when:** every layer is a draft PR, or at `gate` a ready one, with its evidence,
-every open PR is at maintenance done or watched, the handoff note is written, and the
-report names anything unverified or open.
+**Done when:** each layer is a draft PR, or a ready one where its trust marks ready,
+with its evidence, every open PR is at maintenance done or watched, the
+handoff is written, and the report names what's unverified or open.
